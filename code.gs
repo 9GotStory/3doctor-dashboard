@@ -95,10 +95,10 @@ function getElderlyJson() {
     var cache = CacheService.getScriptCache();
     var cached = cache.get('elderlyJson');
     if (cached) {
-      Logger.log("getElderlyJson: cache HIT");
+      console.log("getElderlyJson: cache HIT");
       return JSON.parse(cached);
     }
-    Logger.log("getElderlyJson: cache MISS — reading Sheet");
+    console.log("getElderlyJson: cache MISS — reading Sheet");
 
     var ss = SpreadsheetApp.getActiveSpreadsheet();
     var meta = ss.getSheetByName(CONFIG.META_SHEET);
@@ -181,7 +181,7 @@ function getElderlyJson() {
     try { cache.put('elderlyJson', JSON.stringify(result), 600); } catch(ce) {}
     return result;
   } catch(e) {
-    Logger.log("getElderlyJson error: " + e.message + "\n" + e.stack);
+    console.error({step: "getElderlyJson", error: e});
     return { error: e.message };
   }
 }
@@ -236,7 +236,7 @@ function getElderlyScreened(page, tambon, resultFilter) {
     var cacheKey = 'eScr_' + (page||1) + '_' + (tambon||'') + '_' + (resultFilter||'');
     var sCache   = CacheService.getScriptCache();
     var hit      = sCache.get(cacheKey);
-    if (hit) { Logger.log("getElderlyScreened cache HIT: " + cacheKey); return hit; }
+    if (hit) { console.log({step: "getElderlyScreened cache HIT", key: cacheKey}); return hit; }
 
     var ss    = SpreadsheetApp.getActiveSpreadsheet();
     var sheet = ss.getSheetByName(CONFIG.ELDERLY_OK_SHEET);
@@ -253,8 +253,8 @@ function getElderlyScreened(page, tambon, resultFilter) {
     var needCols = ['คำนำหน้า','ชื่อ-นามสกุล','วัน/เดือน/ปี(เกิด)','ตำบล','สรุปผล','ผู้คัดกรอง'];
     var missing  = needCols.filter(function(k){ return colIdx[k] === undefined; });
     if (missing.length > 0) {
-      Logger.log("Missing columns: " + missing.join(', '));
-      Logger.log("Available: " + Object.keys(colIdx).join(', '));
+      console.error({step: "getElderlyScreened", error: "Missing columns",
+                     missing: missing, available: Object.keys(colIdx)});
       return { error: "ไม่พบ column: " + missing.join(', '), records: [], total: 0, page: 1, pages: 0 };
     }
 
@@ -317,7 +317,7 @@ function getElderlyScreened(page, tambon, resultFilter) {
     try { sCache.put(cacheKey, out, 300); } catch(ce) {} // 5 นาที
     return out;
   } catch(e) {
-    Logger.log("getElderlyScreened error: " + e.message + "\n" + e.stack);
+    console.error({step: "getElderlyScreened", error: e});
     return JSON.stringify({ error: e.message, records: [], total: 0, page: 1, pages: 0 });
   }
 }
@@ -353,16 +353,14 @@ function buildResponse(sheetName, metaKey) {
 //  LockService ป้องกัน race กับ runFetch/retryFetch
 // ─────────────────────────────────────────────
 function fetchAll() {
-  Logger.log("════════════════════════════════");
-  Logger.log("▶ เริ่ม fetchAll() " + new Date().toLocaleString("th-TH"));
-  Logger.log("════════════════════════════════");
+  console.log({step: "fetchAll start", time: new Date().toLocaleString("th-TH")});
 
   const props    = PropertiesService.getScriptProperties();
   const pid      = props.getProperty(CONFIG.PROP_PID);
   const password = props.getProperty(CONFIG.PROP_PASSWORD);
 
   if (!pid || !password) {
-    Logger.log("❌ ไม่พบ credential — กรุณารัน setCredentials() ก่อน");
+    console.error({step: "fetchAll", error: "Credentials not set — run setCredentials() first"});
     return;
   }
 
@@ -371,15 +369,15 @@ function fetchAll() {
   try {
     lock.waitLock(CONFIG.LOCK_TIMEOUT_MS);
   } catch (e) {
-    Logger.log("⚠️ fetchAll: ไม่ได้รับ lock — sync อื่นกำลังทำงาน ข้ามไป");
+    console.warn({step: "fetchAll", warning: "Lock not acquired, another sync running — skipping"});
     return;
   }
 
   try {
     // Login ครั้งเดียว ใช้กับทุก module
     const session = doLogin(pid, password);
-    if (!session) { Logger.log("❌ Login ล้มเหลว"); return; }
-    Logger.log("✅ Login สำเร็จ");
+    if (!session) { console.error({step: "fetchAll", error: "Login failed"}); return; }
+    console.log("✅ Login สำเร็จ");
 
     // ดึงทุก module ตามลำดับใน MODULE_GROUPS.ALL
     // (lookup จาก MODULE_REGISTRY → ไม่ต้อง duplicate config)
@@ -387,7 +385,7 @@ function fetchAll() {
     for (let i = 0; i < modules.length; i++) {
       const m = modules[i];
       if (i > 0) Utilities.sleep(CONFIG.INTER_MODULE_DELAY_MS);
-      Logger.log("\n── ดึงข้อมูล [" + m.key + "] ──");
+      console.log("\n── ดึงข้อมูล [" + m.key + "] ──");
       fetchModuleWithRetry(session, m);
     }
 
@@ -401,10 +399,10 @@ function fetchAll() {
       scheduleRetry();
     } else {
       cancelRetry(); // ทุก module สำเร็จแล้ว ยกเลิก retry ถ้ามี
-      Logger.log("\n🎉 fetchAll() เสร็จสิ้น — ทุก module สำเร็จ!");
+      console.log("🎉 fetchAll() เสร็จสิ้น — ทุก module สำเร็จ!");
       return;
     }
-    Logger.log("\n⚠️ fetchAll() เสร็จสิ้น — บาง module ล้มเหลว (retry scheduled)");
+    console.warn("⚠️ fetchAll() เสร็จสิ้น — บาง module ล้มเหลว (retry scheduled)");
     // invalidate elderly cache เสมอหลัง fetch
     invalidateElderlyCache();
   } finally {
@@ -417,8 +415,10 @@ function invalidateElderlyCache() {
     var cache = CacheService.getScriptCache();
     cache.remove('elderlyJson');
     // ล้าง screened pages (สูงสุด 218 หน้า × filter combos — ล้างทั้งหมดไม่ได้ แต่ expire เองใน 5 นาที)
-    Logger.log("Cache invalidated: elderlyJson");
-  } catch(e) {}
+    console.log("Cache invalidated: elderlyJson");
+  } catch(e) {
+    console.warn({step: "invalidateElderlyCache", warning: "Failed to invalidate cache", error: e.message});
+  }
 }
 
 // ─────────────────────────────────────────────
@@ -442,7 +442,8 @@ function scheduleRetry() {
   var retryCount = parseInt(props.getProperty(CONFIG.RETRY_COUNT_KEY) || "0", 10);
 
   if (retryCount >= CONFIG.RETRY_MAX) {
-    Logger.log("⛔ Retry หมดแล้ว (" + retryCount + "/" + CONFIG.RETRY_MAX + ") — หยุดตั้ง retry trigger");
+    console.warn({step: "scheduleRetry", warning: "Max retries reached",
+                  retryCount: retryCount, max: CONFIG.RETRY_MAX});
     updateMetaStatus(CONFIG.NCDS_META_KEY, null,
       "❌ หยุดลองใหม่แล้ว (เกิน " + CONFIG.RETRY_MAX + " ครั้ง) — โปรดตรวจสอบที่หน้า Sync");
     return;
@@ -457,8 +458,8 @@ function scheduleRetry() {
 
   props.setProperty(CONFIG.RETRY_TRIGGER_KEY, trigger.getUniqueId());
   props.setProperty(CONFIG.RETRY_COUNT_KEY,   String(retryCount + 1));
-  Logger.log("⏰ ตั้ง retry trigger ครั้งที่ " + (retryCount + 1) + "/" + CONFIG.RETRY_MAX +
-             " ใน " + CONFIG.RETRY_DELAY_MIN + " นาที (id: " + trigger.getUniqueId() + ")");
+  console.log({step: "scheduleRetry", retryCount: retryCount + 1, max: CONFIG.RETRY_MAX,
+               delayMin: CONFIG.RETRY_DELAY_MIN, triggerId: trigger.getUniqueId()});
 }
 
 /** cancelRetry — ลบ retry trigger ถ้ามี */
@@ -470,7 +471,7 @@ function cancelRetry() {
   ScriptApp.getProjectTriggers().forEach(function(t) {
     if (t.getUniqueId() === triggerId) {
       ScriptApp.deleteTrigger(t);
-      Logger.log("🗑️ ลบ retry trigger แล้ว (" + triggerId + ")");
+      console.log({step: "cancelRetry", deleted: triggerId});
     }
   });
   props.deleteProperty(CONFIG.RETRY_TRIGGER_KEY);
@@ -484,10 +485,8 @@ function cancelRetry() {
 function retryFetch() {
   var props      = PropertiesService.getScriptProperties();
   var retryCount = parseInt(props.getProperty(CONFIG.RETRY_COUNT_KEY) || "0", 10);
-  Logger.log("════════════════════════════════");
-  Logger.log("🔄 retryFetch() ครั้งที่ " + retryCount + "/" + CONFIG.RETRY_MAX +
-             " — " + new Date().toLocaleString("th-TH"));
-  Logger.log("════════════════════════════════");
+  console.log({step: "retryFetch start", retryCount: retryCount, max: CONFIG.RETRY_MAX,
+               time: new Date().toLocaleString("th-TH")});
 
   // ลบ trigger ปัจจุบัน (one-time trigger ต้องลบเองหลังใช้งาน)
   cancelRetry();
@@ -496,11 +495,10 @@ function retryFetch() {
   var carbOk    = checkModuleOk(CONFIG.CARB_META_KEY);
   var ewaitOk   = checkModuleOk(CONFIG.ELDERLY_WAIT_KEY);
   var escreenOk = checkModuleOk(CONFIG.ELDERLY_OK_KEY);
-  Logger.log("สถานะก่อน retry — NCDs: " + (ncdsOk?"✅":"❌") + " | CARB: " + (carbOk?"✅":"❌") +
-             " | EW: " + (ewaitOk?"✅":"❌") + " | ES: " + (escreenOk?"✅":"❌"));
+  console.log({step: "retryFetch status", NCDS: ncdsOk, CARB: carbOk, EW: ewaitOk, ES: escreenOk});
 
   if (ncdsOk && carbOk && ewaitOk && escreenOk) {
-    Logger.log("✅ ทุก module สำเร็จแล้ว ไม่ต้อง retry");
+    console.log("✅ ทุก module สำเร็จแล้ว ไม่ต้อง retry");
     props.deleteProperty(CONFIG.RETRY_COUNT_KEY);
     return;
   }
@@ -510,7 +508,7 @@ function retryFetch() {
   try {
     lock.waitLock(CONFIG.LOCK_TIMEOUT_MS);
   } catch (e) {
-    Logger.log("⚠️ retryFetch: ไม่ได้รับ lock — ข้าม retry รอบนี้ (จะลองใหม่ใน trigger ถัดไป)");
+    console.warn({step: "retryFetch", warning: "Lock not acquired — will retry on next trigger"});
     scheduleRetry();
     return;
   }
@@ -519,11 +517,11 @@ function retryFetch() {
     // Login ครั้งเดียว
     var pid      = props.getProperty(CONFIG.PROP_PID);
     var password = props.getProperty(CONFIG.PROP_PASSWORD);
-    if (!pid || !password) { Logger.log("❌ ไม่พบ credential"); return; }
+    if (!pid || !password) { console.error({step: "retryFetch", error: "Credentials not set"}); return; }
 
     var session = doLogin(pid, password);
-    if (!session) { Logger.log("❌ Login ล้มเหลว"); scheduleRetry(); return; }
-    Logger.log("✅ Login สำเร็จ");
+    if (!session) { console.error({step: "retryFetch", error: "Login failed"}); scheduleRetry(); return; }
+    console.log("✅ Login สำเร็จ");
 
     // สร้าง retry list จาก MODULE_REGISTRY — lookup เฉพาะ module ที่ยังไม่สำเร็จ
     var anyFailed = false;
@@ -538,14 +536,14 @@ function retryFetch() {
 
     for (var ri = 0; ri < retryList.length; ri++) {
       if (ri > 0) Utilities.sleep(CONFIG.INTER_MODULE_DELAY_MS);
-      Logger.log("── retry " + retryList[ri].key + " ──");
+      console.log("── retry " + retryList[ri].key + " ──");
       if (!fetchModuleWithRetry(session, retryList[ri])) anyFailed = true;
     }
 
     if (anyFailed) {
       scheduleRetry(); // ยังไม่สำเร็จ → ตั้ง retry อีกครั้ง
     } else {
-      Logger.log("🎉 retry สำเร็จทุก module!");
+      console.log("🎉 retry สำเร็จทุก module!");
       props.deleteProperty(CONFIG.RETRY_COUNT_KEY); // reset count
     }
     // invalidate cache เสมอ — cache เดิมอาจเก่าจาก fetch ก่อนหน้า
@@ -564,10 +562,10 @@ function fetchModuleWithRetry(session, cfg) {
   const RETRY_DELAY = CONFIG.MODULE_RETRY_DELAY_MS;
 
   for (var attempt = 1; attempt <= MAX_RETRY; attempt++) {
-    Logger.log("  attempt " + attempt + "/" + MAX_RETRY + " [" + cfg.key + "]");
+    console.log({step: "fetchModuleWithRetry", module: cfg.key, attempt: attempt, max: MAX_RETRY});
     var blob = fetchExcel(session, cfg.url, cfg.payload, cfg.referer);
     if (!blob) {
-      Logger.log("❌ " + cfg.key + ": fetch failed attempt " + attempt);
+      console.error({step: "fetchModuleWithRetry", module: cfg.key, attempt: attempt, error: "fetchExcel returned null"});
       if (attempt < MAX_RETRY) Utilities.sleep(RETRY_DELAY);
       continue;
     }
@@ -575,10 +573,10 @@ function fetchModuleWithRetry(session, cfg) {
       var count = parseAndStore(blob, cfg.sheet, cfg.headerRows);
       updateMetaStatus(cfg.key, new Date(),
         "✅ สำเร็จ — " + count + " แถว (attempt " + attempt + ")");
-      Logger.log("✅ " + cfg.key + ": " + count + " แถว");
+      console.log({step: "fetchModuleWithRetry", module: cfg.key, rows: count, status: "success"});
       return true;
     } catch (e) {
-      Logger.log("❌ " + cfg.key + ": parse failed attempt " + attempt + " — " + e.message);
+      console.error({step: "fetchModuleWithRetry", module: cfg.key, attempt: attempt, error: e});
     }
     if (attempt < MAX_RETRY) Utilities.sleep(RETRY_DELAY);
   }
@@ -589,11 +587,12 @@ function fetchModuleWithRetry(session, cfg) {
   var hasOldData = sheet && sheet.getLastRow() >= 2;
 
   if (hasOldData) {
-    Logger.log("⚠️ " + cfg.key + ": ใช้ข้อมูลเก่าจาก Sheet แทน");
+    console.warn({step: "fetchModuleWithRetry", module: cfg.key, warning: "Using stale data from Sheet",
+                  lastUpdated: getLastUpdated(cfg.key)});
     updateMetaStatus(cfg.key, null,
       "⚠️ ดึงไม่สำเร็จ (ใช้ข้อมูลเก่า ณ " + getLastUpdated(cfg.key) + ")");
   } else {
-    Logger.log("❌ " + cfg.key + ": ไม่มีข้อมูลเลย");
+    console.error({step: "fetchModuleWithRetry", module: cfg.key, error: "No fallback data in Sheet"});
     updateMetaStatus(cfg.key, null, "❌ ดึงไม่สำเร็จ — ไม่มีข้อมูลสำรอง");
   }
   return false;
@@ -619,7 +618,7 @@ function fetchAndStore() { fetchAll(); }
 // ─────────────────────────────────────────────
 function doLogin(pid, password) {
   // 1a: GET หน้า login → รับ csrf_token จาก HTML + cookie เริ่มต้น
-  Logger.log("→ GET หน้า login...");
+  console.log("→ GET หน้า login...");
   let loginPageRes;
   try {
     loginPageRes = UrlFetchApp.fetch(CONFIG.LOGIN_PAGE, {
@@ -629,12 +628,12 @@ function doLogin(pid, password) {
       followRedirects: true,
     });
   } catch (e) {
-    Logger.log("❌ GET login page error: " + e.message);
+    console.error({step: "doLogin GET login page", error: e});
     return null;
   }
 
   if (loginPageRes.getResponseCode() !== 200) {
-    Logger.log("❌ GET login page status: " + loginPageRes.getResponseCode());
+    console.error({step: "doLogin GET login page", status: loginPageRes.getResponseCode()});
     return null;
   }
 
@@ -643,19 +642,18 @@ function doLogin(pid, password) {
   const csrfMatch = html.match(/name=["']csrf_token["'][^>]*value=["']([a-f0-9]+)["']/i)
                  || html.match(/value=["']([a-f0-9]{32})["'][^>]*name=["']csrf_token["']/i);
   if (!csrfMatch) {
-    Logger.log("❌ หา csrf_token ใน HTML ไม่เจอ");
-    Logger.log("   snippet: " + html.substring(0, 400));
+    console.error({step: "doLogin csrf_token", error: "csrf_token not found in HTML", snippet: html.substring(0, 400)});
     return null;
   }
   const csrfToken = csrfMatch[1];
-  Logger.log("   csrf_token: " + csrfToken);
+  console.log("   csrf_token: " + csrfToken);
 
   // แยก cookie จาก login page
   const pageCookies = extractCookies(loginPageRes);
-  Logger.log("   page cookies: " + JSON.stringify(Object.keys(pageCookies)));
+  console.log("   page cookies: " + JSON.stringify(Object.keys(pageCookies)));
 
   // 1b: POST checkLogin
-  Logger.log("→ POST checkLogin...");
+  console.log("→ POST checkLogin...");
   const payload = "csrf_token=" + encodeURIComponent(csrfToken) +
                   "&pid="        + encodeURIComponent(pid) +
                   "&password="   + encodeURIComponent(password);
@@ -677,20 +675,19 @@ function doLogin(pid, password) {
       followRedirects:  false,  // อย่า follow เพื่อจับ Set-Cookie
     });
   } catch (e) {
-    Logger.log("❌ POST checkLogin error: " + e.message);
+    console.error({step: "doLogin POST checkLogin", error: e});
     return null;
   }
 
-  Logger.log("   checkLogin status: " + loginRes.getResponseCode());
-  Logger.log("   checkLogin body: "   + loginRes.getContentText().substring(0, 200));
+  console.log({step: "doLogin checkLogin", status: loginRes.getResponseCode(), body: loginRes.getContentText().substring(0, 200)});
 
   // รวม cookie เก่า + cookie ใหม่จาก response
   const newCookies = extractCookies(loginRes);
   const allCookies = Object.assign({}, pageCookies, newCookies);
-  Logger.log("   all cookies: " + JSON.stringify(Object.keys(allCookies)));
+  console.log("   all cookies: " + JSON.stringify(Object.keys(allCookies)));
 
   if (!allCookies["ci_session"]) {
-    Logger.log("❌ ไม่พบ ci_session — login ไม่สำเร็จ");
+    console.error({step: "doLogin", error: "ci_session cookie missing — login failed"});
     return null;
   }
 
@@ -714,7 +711,7 @@ function fetchExcel(session, exportUrl, exportPayload, refererPath) {
   };
 
   // ── 2a: POST → รับ JSON { filePath, fileName } ──
-  Logger.log("→ POST " + exportUrl + " (รอ JSON path)...");
+  console.log("→ POST " + exportUrl + " (รอ JSON path)...");
   let exportRes;
   try {
     exportRes = UrlFetchApp.fetch(exportUrl, {
@@ -730,26 +727,24 @@ function fetchExcel(session, exportUrl, exportPayload, refererPath) {
       deadline:           60,
     });
   } catch (e) {
-    Logger.log("❌ POST export error: " + e.message);
+    console.error({step: "fetchExcel POST export", url: exportUrl, error: e});
     return null;
   }
 
   const exportBody = exportRes.getContentText();
-  Logger.log("   POST status: " + exportRes.getResponseCode());
-  Logger.log("   POST body: " + exportBody);
+  console.log({step: "fetchExcel POST export", status: exportRes.getResponseCode(), body: exportBody});
 
   // Parse JSON response
   let fileInfo;
   try {
     fileInfo = JSON.parse(exportBody);
   } catch (e) {
-    Logger.log("❌ Parse JSON error: " + e.message);
-    Logger.log("   body was: " + exportBody.substring(0, 300));
+    console.error({step: "fetchExcel parse JSON", error: e, bodySnippet: exportBody.substring(0, 300)});
     return null;
   }
 
   if (!fileInfo.fileName && !fileInfo.filePath) {
-    Logger.log("❌ ไม่พบ fileName/filePath ใน response");
+    console.error({step: "fetchExcel", error: "fileName/filePath missing in response", body: exportBody.substring(0, 300)});
     return null;
   }
 
@@ -757,8 +752,8 @@ function fetchExcel(session, exportUrl, exportPayload, refererPath) {
   const fileName    = fileInfo.fileName;
   const filePath    = fileInfo.filePath;
   const downloadUrl = CONFIG.BASE_URL + "/main/generate_excel?download=1&file=" + encodeURIComponent(filePath);
-  Logger.log("✅ ได้ fileName: " + fileName);
-  Logger.log("→ GET: " + downloadUrl);
+  console.log("✅ ได้ fileName: " + fileName);
+  console.log("→ GET: " + downloadUrl);
 
   Utilities.sleep(1500);
 
@@ -774,24 +769,24 @@ function fetchExcel(session, exportUrl, exportPayload, refererPath) {
       deadline:           60,
     });
   } catch (e) {
-    Logger.log("❌ GET file error: " + e.message);
+    console.error({step: "fetchExcel GET file", url: downloadUrl, error: e});
     return null;
   }
 
   const fileCode        = fileRes.getResponseCode();
   const fileContentType = (fileRes.getHeaders()["Content-Type"] || fileRes.getHeaders()["content-type"] || "").toLowerCase();
-  Logger.log("   GET status: " + fileCode + " | content-type: " + fileContentType);
+  console.log({step: "fetchExcel GET file", status: fileCode, contentType: fileContentType});
 
   if (fileCode !== 200) {
-    Logger.log("❌ GET file HTTP " + fileCode + ": " + fileRes.getContentText().substring(0, 200));
+    console.error({step: "fetchExcel GET file", status: fileCode, bodySnippet: fileRes.getContentText().substring(0, 200)});
     return null;
   }
   if (fileContentType.includes("text/html")) {
-    Logger.log("❌ ได้ HTML แทน Excel: " + fileRes.getContentText().substring(0, 200));
+    console.error({step: "fetchExcel GET file", error: "Got HTML instead of Excel", bodySnippet: fileRes.getContentText().substring(0, 200)});
     return null;
   }
 
-  Logger.log("✅ ได้ไฟล์ Excel: " + fileRes.getBlob().getBytes().length + " bytes");
+  console.log("✅ ได้ไฟล์ Excel: " + fileRes.getBlob().getBytes().length + " bytes");
   return fileRes.getBlob();
 }
 
@@ -811,7 +806,7 @@ function parseAndStore(blob, sheetName, headerRows) {
   if (headerRows === undefined) {
     headerRows = sheetName === CONFIG.ELDERLY_OK_SHEET ? 2 : 1;
   }
-  Logger.log("→ แปลง Excel → Google Sheets (" + sheetName + ", headerRows=" + headerRows + ")...");
+  console.log("→ แปลง Excel → Google Sheets (" + sheetName + ", headerRows=" + headerRows + ")...");
 
   const token     = ScriptApp.getOAuthToken();
   const metadata  = JSON.stringify({
@@ -861,7 +856,7 @@ function parseAndStore(blob, sheetName, headerRows) {
   }
 
   const convertedId = uploadData.id;
-  Logger.log("   converted sheet id: " + convertedId);
+  console.log("   converted sheet id: " + convertedId);
 
   // อ่านข้อมูลจาก sheet ที่แปลงแล้ว
   const allValues = SpreadsheetApp.openById(convertedId)
@@ -888,7 +883,7 @@ function parseAndStore(blob, sheetName, headerRows) {
     if (allValues[3] && allValues[3].every(function(v){ return !v; })) dataStart = 4;
   }
   const dataRows = allValues.slice(dataStart).filter(r => r[0] !== "" && r[0] !== null);
-  Logger.log("   rows: " + dataRows.length);
+  console.log("   rows: " + dataRows.length);
 
   writeToSheet(SpreadsheetApp.getActiveSpreadsheet(), sheetName, header, dataRows);
 
@@ -899,7 +894,7 @@ function parseAndStore(blob, sheetName, headerRows) {
       headers: { "Authorization": "Bearer " + token },
       muteHttpExceptions: true,
     });
-    Logger.log("   ลบ temp sheet แล้ว (" + convertedId + ")");
+    console.log("   ลบ temp sheet แล้ว (" + convertedId + ")");
   } catch (e) {
     console.warn("ลบ temp sheet ไม่สำเร็จ (" + convertedId + "): " + e.message);
   }
@@ -945,7 +940,7 @@ function writeToSheet(ss, sheetName, header, dataRows) {
       sheet.getRange(2, 1, dataRows.length, header.length).setValues(dataRows);
     sheet.autoResizeColumns(1, header.length);
   } catch(e) {
-    Logger.log("writeToSheet error [" + sheetName + "]: " + e.message);
+    console.error({step: "writeToSheet", sheet: sheetName, error: e});
     throw e; // re-throw ให้ caller จัดการ
   }
 }
@@ -978,7 +973,7 @@ function updateMetaStatus(metaKey, timestamp, statusText) {
 
   } catch(e) {
     // log + re-throw เพื่อให้ caller รู้ว่า meta ไม่ถูกอัปเดต (→ status ใน dashboard อาจผิด)
-    console.error("updateMetaStatus error [" + metaKey + "]: " + e.message);
+    console.error({step: "updateMetaStatus", metaKey: metaKey, error: e});
     throw e;
   }
 }
@@ -1093,7 +1088,7 @@ function validateModuleRegistry() {
 (function validateOnLoad() {
   const errs = validateModuleRegistry();
   if (errs.length > 0) {
-    Logger.log("⚠️ MODULE_REGISTRY validation errors:\n  " + errs.join("\n  "));
+    console.warn({step: "validateModuleRegistry", errors: errs});
   }
 })();
 
@@ -1136,7 +1131,7 @@ function runFetch(pin, moduleKey) {
   const logs = [];
   function log(msg) {
     logs.push(logEntry(msg));
-    Logger.log(msg);
+    console.log(msg);
   }
 
   // Top-level try/catch — ทุก error ต้อง return {success, logs} ไม่ใช่ throw
@@ -1209,7 +1204,7 @@ function runFetch(pin, moduleKey) {
       lock.releaseLock();
     }
   } catch (e) {
-    console.error("runFetch unexpected error: " + e.message + "\n" + e.stack);
+    console.error({step: "runFetch unexpected", moduleKey: moduleKey, error: e});
     log("❌ Unexpected error: " + e.message);
     return { success: false, logs: logs };
   }
@@ -1302,7 +1297,7 @@ function setCredentials() {
     ui.ButtonSet.OK_CANCEL
   );
   if (pidRes.getSelectedButton() !== ui.Button.OK) {
-    Logger.log('⚠️ ยกเลิกการตั้งค่า credentials');
+    console.log('⚠️ ยกเลิกการตั้งค่า credentials');
     return;
   }
   const pwdRes = ui.prompt(
@@ -1311,7 +1306,7 @@ function setCredentials() {
     ui.ButtonSet.OK_CANCEL
   );
   if (pwdRes.getSelectedButton() !== ui.Button.OK) {
-    Logger.log('⚠️ ยกเลิกการตั้งค่า credentials');
+    console.log('⚠️ ยกเลิกการตั้งค่า credentials');
     return;
   }
 
@@ -1327,7 +1322,7 @@ function setCredentials() {
     [CONFIG.PROP_PASSWORD]: password,
   });
   ui.alert('✅ บันทึก Credentials แล้ว\nรัน setupTrigger() เพื่อตั้ง auto-fetch');
-  Logger.log('✅ บันทึก Credentials แล้ว (PID: ' + pid.substring(0, 3) + '...)');
+  console.log('✅ บันทึก Credentials แล้ว (PID: ' + pid.substring(0, 3) + '...)');
 }
 
 /**
@@ -1340,62 +1335,60 @@ function setupTrigger() {
     .forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger("fetchAll").timeBased().everyHours(6).create();
   PropertiesService.getScriptProperties().deleteProperty(CONFIG.RETRY_COUNT_KEY);
-  Logger.log("✅ ตั้ง Trigger ทุก 6 ชั่วโมงแล้ว + reset retry count");
+  console.log("✅ ตั้ง Trigger ทุก 6 ชั่วโมงแล้ว + reset retry count");
 }
 
 /** testLogin() — ทดสอบ login อย่างเดียว */
 function testLogin() {
   const props = PropertiesService.getScriptProperties();
   const session = doLogin(props.getProperty(CONFIG.PROP_PID), props.getProperty(CONFIG.PROP_PASSWORD));
-  Logger.log(session ? "🎉 Login OK: " + session.ciSession.substring(0, 16) + "..." : "❌ Login FAILED");
+  console.log(session ? "🎉 Login OK: " + session.ciSession.substring(0, 16) + "..." : "❌ Login FAILED");
 }
 
 function testGetElderlyScreened() {
   try {
-    Logger.log("=== testGetElderlyScreened ===");
+    console.log("=== testGetElderlyScreened ===");
     var raw = getElderlyScreened(1, '', '');
-    Logger.log("raw type: " + typeof raw);
+    console.log("raw type: " + typeof raw);
     // getElderlyScreened return string (JSON.stringify) — parse ก่อนเข้าถึง field
     var result = typeof raw === "string" ? JSON.parse(raw) : raw;
     if (result) {
-      Logger.log("total: " + result.total + " | pages: " + result.pages + " | records: " + (result.records||[]).length);
-      if (result.error) Logger.log("⚠️ error: " + result.error);
+      console.log("total: " + result.total + " | pages: " + result.pages + " | records: " + (result.records||[]).length);
+      if (result.error) console.log("⚠️ error: " + result.error);
     } else {
-      Logger.log("result is NULL");
+      console.log("result is NULL");
     }
   } catch(e) {
-    Logger.log("EXCEPTION: " + e.message);
-    Logger.log("STACK: " + e.stack);
+    console.error({test: "testGetElderlyScreened", error: e});
   }
 }
 
 /** testGetElderlyJson() — รันใน Apps Script Editor เพื่อดู error จริง */
 function testGetElderlyJson() {
   try {
-    Logger.log("=== testGetElderlyJson ===");
+    console.log("=== testGetElderlyJson ===");
     var ss = SpreadsheetApp.getActiveSpreadsheet();
-    Logger.log("Spreadsheet: " + ss.getName());
-    Logger.log("Sheets: " + ss.getSheets().map(function(s){return s.getName();}).join(", "));
+    console.log("Spreadsheet: " + ss.getName());
+    console.log("Sheets: " + ss.getSheets().map(function(s){return s.getName();}).join(", "));
 
     var waitSheet   = ss.getSheetByName(CONFIG.ELDERLY_WAIT_SHEET);
     var screenSheet = ss.getSheetByName(CONFIG.ELDERLY_OK_SHEET);
-    Logger.log("ELDERLY_WAIT_SHEET (" + CONFIG.ELDERLY_WAIT_SHEET + "): " + (waitSheet ? "FOUND rows=" + waitSheet.getLastRow() : "NOT FOUND"));
-    Logger.log("ELDERLY_OK_SHEET   (" + CONFIG.ELDERLY_OK_SHEET   + "): " + (screenSheet ? "FOUND rows=" + screenSheet.getLastRow() : "NOT FOUND"));
+    console.log("ELDERLY_WAIT_SHEET (" + CONFIG.ELDERLY_WAIT_SHEET + "): " + (waitSheet ? "FOUND rows=" + waitSheet.getLastRow() : "NOT FOUND"));
+    console.log("ELDERLY_OK_SHEET   (" + CONFIG.ELDERLY_OK_SHEET   + "): " + (screenSheet ? "FOUND rows=" + screenSheet.getLastRow() : "NOT FOUND"));
 
     var result = getElderlyJson();
-    Logger.log("getElderlyJson result type: " + typeof result);
-    Logger.log("result: " + JSON.stringify(result).substring(0, 500));
+    console.log("getElderlyJson result type: " + typeof result);
+    console.log("result: " + JSON.stringify(result).substring(0, 500));
   } catch(e) {
-    Logger.log("EXCEPTION: " + e.message);
-    Logger.log("STACK: " + e.stack);
+    console.error({test: "testGetElderlyJson", error: e});
   }
 }
 /** testApi() — ทดสอบ JSON output */
 function testApi() {
   const ncds = getNcdsJson();
-  Logger.log("NCDs: " + ncds.total + " | " + ncds.updatedAt);
+  console.log("NCDs: " + ncds.total + " | " + ncds.updatedAt);
   const carb = getCarbJson();
-  Logger.log("CARB: " + carb.total + " | " + carb.updatedAt);
+  console.log("CARB: " + carb.total + " | " + carb.updatedAt);
 }
 
 /**
@@ -1408,14 +1401,14 @@ function testApi() {
  *   INVALID: null ✓
  */
 function testResolveModules() {
-  Logger.log("=== testResolveModules ===");
+  console.log("=== testResolveModules ===");
   var all = resolveModules("ALL");
-  Logger.log("ALL:     " + (all ? all.map(function(m){return m.key;}).join(",") : "null"));
+  console.log("ALL:     " + (all ? all.map(function(m){return m.key;}).join(",") : "null"));
   var elderly = resolveModules("ELDERLY");
-  Logger.log("ELDERLY: " + (elderly ? elderly.map(function(m){return m.key;}).join(",") : "null"));
+  console.log("ELDERLY: " + (elderly ? elderly.map(function(m){return m.key;}).join(",") : "null"));
   var ncds = resolveModules("NCDS");
-  Logger.log("NCDS:    " + (ncds ? ncds.map(function(m){return m.key;}).join(",") : "null"));
+  console.log("NCDS:    " + (ncds ? ncds.map(function(m){return m.key;}).join(",") : "null"));
   var invalid = resolveModules("XXX");
-  Logger.log("INVALID: " + (invalid === null ? "null ✓" : "BUG ✗"));
-  Logger.log("=== total modules in registry: " + Object.keys(MODULE_REGISTRY).length + " ===");
+  console.log("INVALID: " + (invalid === null ? "null ✓" : "BUG ✗"));
+  console.log("=== total modules in registry: " + Object.keys(MODULE_REGISTRY).length + " ===");
 }
