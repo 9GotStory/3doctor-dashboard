@@ -353,16 +353,14 @@ function buildResponse(sheetName, metaKey) {
 //  LockService ป้องกัน race กับ runFetch/retryFetch
 // ─────────────────────────────────────────────
 function fetchAll() {
-  Logger.log("════════════════════════════════");
-  Logger.log("▶ เริ่ม fetchAll() " + new Date().toLocaleString("th-TH"));
-  Logger.log("════════════════════════════════");
+  console.log({step: "fetchAll start", time: new Date().toLocaleString("th-TH")});
 
   const props    = PropertiesService.getScriptProperties();
   const pid      = props.getProperty(CONFIG.PROP_PID);
   const password = props.getProperty(CONFIG.PROP_PASSWORD);
 
   if (!pid || !password) {
-    Logger.log("❌ ไม่พบ credential — กรุณารัน setCredentials() ก่อน");
+    console.error({step: "fetchAll", error: "Credentials not set — run setCredentials() first"});
     return;
   }
 
@@ -371,15 +369,15 @@ function fetchAll() {
   try {
     lock.waitLock(CONFIG.LOCK_TIMEOUT_MS);
   } catch (e) {
-    Logger.log("⚠️ fetchAll: ไม่ได้รับ lock — sync อื่นกำลังทำงาน ข้ามไป");
+    console.warn({step: "fetchAll", warning: "Lock not acquired, another sync running — skipping"});
     return;
   }
 
   try {
     // Login ครั้งเดียว ใช้กับทุก module
     const session = doLogin(pid, password);
-    if (!session) { Logger.log("❌ Login ล้มเหลว"); return; }
-    Logger.log("✅ Login สำเร็จ");
+    if (!session) { console.error({step: "fetchAll", error: "Login failed"}); return; }
+    console.log("✅ Login สำเร็จ");
 
     // ดึงทุก module ตามลำดับใน MODULE_GROUPS.ALL
     // (lookup จาก MODULE_REGISTRY → ไม่ต้อง duplicate config)
@@ -387,7 +385,7 @@ function fetchAll() {
     for (let i = 0; i < modules.length; i++) {
       const m = modules[i];
       if (i > 0) Utilities.sleep(CONFIG.INTER_MODULE_DELAY_MS);
-      Logger.log("\n── ดึงข้อมูล [" + m.key + "] ──");
+      console.log("\n── ดึงข้อมูล [" + m.key + "] ──");
       fetchModuleWithRetry(session, m);
     }
 
@@ -401,10 +399,10 @@ function fetchAll() {
       scheduleRetry();
     } else {
       cancelRetry(); // ทุก module สำเร็จแล้ว ยกเลิก retry ถ้ามี
-      Logger.log("\n🎉 fetchAll() เสร็จสิ้น — ทุก module สำเร็จ!");
+      console.log("🎉 fetchAll() เสร็จสิ้น — ทุก module สำเร็จ!");
       return;
     }
-    Logger.log("\n⚠️ fetchAll() เสร็จสิ้น — บาง module ล้มเหลว (retry scheduled)");
+    console.warn("⚠️ fetchAll() เสร็จสิ้น — บาง module ล้มเหลว (retry scheduled)");
     // invalidate elderly cache เสมอหลัง fetch
     invalidateElderlyCache();
   } finally {
@@ -417,8 +415,10 @@ function invalidateElderlyCache() {
     var cache = CacheService.getScriptCache();
     cache.remove('elderlyJson');
     // ล้าง screened pages (สูงสุด 218 หน้า × filter combos — ล้างทั้งหมดไม่ได้ แต่ expire เองใน 5 นาที)
-    Logger.log("Cache invalidated: elderlyJson");
-  } catch(e) {}
+    console.log("Cache invalidated: elderlyJson");
+  } catch(e) {
+    console.warn({step: "invalidateElderlyCache", warning: "Failed to invalidate cache", error: e.message});
+  }
 }
 
 // ─────────────────────────────────────────────
@@ -442,7 +442,8 @@ function scheduleRetry() {
   var retryCount = parseInt(props.getProperty(CONFIG.RETRY_COUNT_KEY) || "0", 10);
 
   if (retryCount >= CONFIG.RETRY_MAX) {
-    Logger.log("⛔ Retry หมดแล้ว (" + retryCount + "/" + CONFIG.RETRY_MAX + ") — หยุดตั้ง retry trigger");
+    console.warn({step: "scheduleRetry", warning: "Max retries reached",
+                  retryCount: retryCount, max: CONFIG.RETRY_MAX});
     updateMetaStatus(CONFIG.NCDS_META_KEY, null,
       "❌ หยุดลองใหม่แล้ว (เกิน " + CONFIG.RETRY_MAX + " ครั้ง) — โปรดตรวจสอบที่หน้า Sync");
     return;
@@ -457,8 +458,8 @@ function scheduleRetry() {
 
   props.setProperty(CONFIG.RETRY_TRIGGER_KEY, trigger.getUniqueId());
   props.setProperty(CONFIG.RETRY_COUNT_KEY,   String(retryCount + 1));
-  Logger.log("⏰ ตั้ง retry trigger ครั้งที่ " + (retryCount + 1) + "/" + CONFIG.RETRY_MAX +
-             " ใน " + CONFIG.RETRY_DELAY_MIN + " นาที (id: " + trigger.getUniqueId() + ")");
+  console.log({step: "scheduleRetry", retryCount: retryCount + 1, max: CONFIG.RETRY_MAX,
+               delayMin: CONFIG.RETRY_DELAY_MIN, triggerId: trigger.getUniqueId()});
 }
 
 /** cancelRetry — ลบ retry trigger ถ้ามี */
@@ -470,7 +471,7 @@ function cancelRetry() {
   ScriptApp.getProjectTriggers().forEach(function(t) {
     if (t.getUniqueId() === triggerId) {
       ScriptApp.deleteTrigger(t);
-      Logger.log("🗑️ ลบ retry trigger แล้ว (" + triggerId + ")");
+      console.log({step: "cancelRetry", deleted: triggerId});
     }
   });
   props.deleteProperty(CONFIG.RETRY_TRIGGER_KEY);
@@ -484,10 +485,8 @@ function cancelRetry() {
 function retryFetch() {
   var props      = PropertiesService.getScriptProperties();
   var retryCount = parseInt(props.getProperty(CONFIG.RETRY_COUNT_KEY) || "0", 10);
-  Logger.log("════════════════════════════════");
-  Logger.log("🔄 retryFetch() ครั้งที่ " + retryCount + "/" + CONFIG.RETRY_MAX +
-             " — " + new Date().toLocaleString("th-TH"));
-  Logger.log("════════════════════════════════");
+  console.log({step: "retryFetch start", retryCount: retryCount, max: CONFIG.RETRY_MAX,
+               time: new Date().toLocaleString("th-TH")});
 
   // ลบ trigger ปัจจุบัน (one-time trigger ต้องลบเองหลังใช้งาน)
   cancelRetry();
@@ -496,11 +495,10 @@ function retryFetch() {
   var carbOk    = checkModuleOk(CONFIG.CARB_META_KEY);
   var ewaitOk   = checkModuleOk(CONFIG.ELDERLY_WAIT_KEY);
   var escreenOk = checkModuleOk(CONFIG.ELDERLY_OK_KEY);
-  Logger.log("สถานะก่อน retry — NCDs: " + (ncdsOk?"✅":"❌") + " | CARB: " + (carbOk?"✅":"❌") +
-             " | EW: " + (ewaitOk?"✅":"❌") + " | ES: " + (escreenOk?"✅":"❌"));
+  console.log({step: "retryFetch status", NCDS: ncdsOk, CARB: carbOk, EW: ewaitOk, ES: escreenOk});
 
   if (ncdsOk && carbOk && ewaitOk && escreenOk) {
-    Logger.log("✅ ทุก module สำเร็จแล้ว ไม่ต้อง retry");
+    console.log("✅ ทุก module สำเร็จแล้ว ไม่ต้อง retry");
     props.deleteProperty(CONFIG.RETRY_COUNT_KEY);
     return;
   }
@@ -510,7 +508,7 @@ function retryFetch() {
   try {
     lock.waitLock(CONFIG.LOCK_TIMEOUT_MS);
   } catch (e) {
-    Logger.log("⚠️ retryFetch: ไม่ได้รับ lock — ข้าม retry รอบนี้ (จะลองใหม่ใน trigger ถัดไป)");
+    console.warn({step: "retryFetch", warning: "Lock not acquired — will retry on next trigger"});
     scheduleRetry();
     return;
   }
@@ -519,11 +517,11 @@ function retryFetch() {
     // Login ครั้งเดียว
     var pid      = props.getProperty(CONFIG.PROP_PID);
     var password = props.getProperty(CONFIG.PROP_PASSWORD);
-    if (!pid || !password) { Logger.log("❌ ไม่พบ credential"); return; }
+    if (!pid || !password) { console.error({step: "retryFetch", error: "Credentials not set"}); return; }
 
     var session = doLogin(pid, password);
-    if (!session) { Logger.log("❌ Login ล้มเหลว"); scheduleRetry(); return; }
-    Logger.log("✅ Login สำเร็จ");
+    if (!session) { console.error({step: "retryFetch", error: "Login failed"}); scheduleRetry(); return; }
+    console.log("✅ Login สำเร็จ");
 
     // สร้าง retry list จาก MODULE_REGISTRY — lookup เฉพาะ module ที่ยังไม่สำเร็จ
     var anyFailed = false;
@@ -538,14 +536,14 @@ function retryFetch() {
 
     for (var ri = 0; ri < retryList.length; ri++) {
       if (ri > 0) Utilities.sleep(CONFIG.INTER_MODULE_DELAY_MS);
-      Logger.log("── retry " + retryList[ri].key + " ──");
+      console.log("── retry " + retryList[ri].key + " ──");
       if (!fetchModuleWithRetry(session, retryList[ri])) anyFailed = true;
     }
 
     if (anyFailed) {
       scheduleRetry(); // ยังไม่สำเร็จ → ตั้ง retry อีกครั้ง
     } else {
-      Logger.log("🎉 retry สำเร็จทุก module!");
+      console.log("🎉 retry สำเร็จทุก module!");
       props.deleteProperty(CONFIG.RETRY_COUNT_KEY); // reset count
     }
     // invalidate cache เสมอ — cache เดิมอาจเก่าจาก fetch ก่อนหน้า
@@ -564,10 +562,10 @@ function fetchModuleWithRetry(session, cfg) {
   const RETRY_DELAY = CONFIG.MODULE_RETRY_DELAY_MS;
 
   for (var attempt = 1; attempt <= MAX_RETRY; attempt++) {
-    Logger.log("  attempt " + attempt + "/" + MAX_RETRY + " [" + cfg.key + "]");
+    console.log({step: "fetchModuleWithRetry", module: cfg.key, attempt: attempt, max: MAX_RETRY});
     var blob = fetchExcel(session, cfg.url, cfg.payload, cfg.referer);
     if (!blob) {
-      Logger.log("❌ " + cfg.key + ": fetch failed attempt " + attempt);
+      console.error({step: "fetchModuleWithRetry", module: cfg.key, attempt: attempt, error: "fetchExcel returned null"});
       if (attempt < MAX_RETRY) Utilities.sleep(RETRY_DELAY);
       continue;
     }
@@ -575,10 +573,10 @@ function fetchModuleWithRetry(session, cfg) {
       var count = parseAndStore(blob, cfg.sheet, cfg.headerRows);
       updateMetaStatus(cfg.key, new Date(),
         "✅ สำเร็จ — " + count + " แถว (attempt " + attempt + ")");
-      Logger.log("✅ " + cfg.key + ": " + count + " แถว");
+      console.log({step: "fetchModuleWithRetry", module: cfg.key, rows: count, status: "success"});
       return true;
     } catch (e) {
-      Logger.log("❌ " + cfg.key + ": parse failed attempt " + attempt + " — " + e.message);
+      console.error({step: "fetchModuleWithRetry", module: cfg.key, attempt: attempt, error: e});
     }
     if (attempt < MAX_RETRY) Utilities.sleep(RETRY_DELAY);
   }
@@ -589,11 +587,12 @@ function fetchModuleWithRetry(session, cfg) {
   var hasOldData = sheet && sheet.getLastRow() >= 2;
 
   if (hasOldData) {
-    Logger.log("⚠️ " + cfg.key + ": ใช้ข้อมูลเก่าจาก Sheet แทน");
+    console.warn({step: "fetchModuleWithRetry", module: cfg.key, warning: "Using stale data from Sheet",
+                  lastUpdated: getLastUpdated(cfg.key)});
     updateMetaStatus(cfg.key, null,
       "⚠️ ดึงไม่สำเร็จ (ใช้ข้อมูลเก่า ณ " + getLastUpdated(cfg.key) + ")");
   } else {
-    Logger.log("❌ " + cfg.key + ": ไม่มีข้อมูลเลย");
+    console.error({step: "fetchModuleWithRetry", module: cfg.key, error: "No fallback data in Sheet"});
     updateMetaStatus(cfg.key, null, "❌ ดึงไม่สำเร็จ — ไม่มีข้อมูลสำรอง");
   }
   return false;
