@@ -973,7 +973,7 @@ function updateMetaStatus(metaKey, timestamp, statusText) {
 
   } catch(e) {
     // log + re-throw เพื่อให้ caller รู้ว่า meta ไม่ถูกอัปเดต (→ status ใน dashboard อาจผิด)
-    console.error("updateMetaStatus error [" + metaKey + "]: " + e.message);
+    console.error({step: "updateMetaStatus", metaKey: metaKey, error: e});
     throw e;
   }
 }
@@ -1088,7 +1088,7 @@ function validateModuleRegistry() {
 (function validateOnLoad() {
   const errs = validateModuleRegistry();
   if (errs.length > 0) {
-    Logger.log("⚠️ MODULE_REGISTRY validation errors:\n  " + errs.join("\n  "));
+    console.warn({step: "validateModuleRegistry", errors: errs});
   }
 })();
 
@@ -1131,7 +1131,7 @@ function runFetch(pin, moduleKey) {
   const logs = [];
   function log(msg) {
     logs.push(logEntry(msg));
-    Logger.log(msg);
+    console.log(msg);
   }
 
   // Top-level try/catch — ทุก error ต้อง return {success, logs} ไม่ใช่ throw
@@ -1204,7 +1204,7 @@ function runFetch(pin, moduleKey) {
       lock.releaseLock();
     }
   } catch (e) {
-    console.error("runFetch unexpected error: " + e.message + "\n" + e.stack);
+    console.error({step: "runFetch unexpected", moduleKey: moduleKey, error: e});
     log("❌ Unexpected error: " + e.message);
     return { success: false, logs: logs };
   }
