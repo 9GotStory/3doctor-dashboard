@@ -1,0 +1,1042 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sync — สสอ.สอง</title>
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Sans+Thai:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      :root {
+        --bg: #0d1117;
+        --bg2: #161b22;
+        --bg3: #21262d;
+        --border: #30363d;
+        --green: #3fb950;
+        --cyan: #79c0ff;
+        --yellow: #e3b341;
+        --red: #f85149;
+        --white: #e6edf3;
+        --muted: #7d8590;
+        --teal: #0d9488;
+        --font-mono: "IBM Plex Mono", monospace;
+        --font-thai: "Noto Sans Thai", sans-serif;
+      }
+      body {
+        background: var(--bg);
+        color: var(--white);
+        font-family: var(--font-thai);
+        min-height: 100vh;
+      }
+
+      /* ─── PIN Screen ─── */
+      #pin-screen {
+        position: fixed;
+        inset: 0;
+        background: var(--bg);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 24px;
+        z-index: 100;
+      }
+      .pin-logo {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+      }
+      .pin-logo .icon {
+        width: 56px;
+        height: 56px;
+        background: var(--bg3);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .pin-logo .icon svg {
+        width: 28px;
+        height: 28px;
+        stroke: var(--cyan);
+      }
+      .pin-logo h1 {
+        font-size: 18px;
+        font-weight: 600;
+        color: var(--white);
+      }
+      .pin-logo p {
+        font-size: 12px;
+        color: var(--muted);
+        font-family: var(--font-mono);
+      }
+
+      .pin-box {
+        background: var(--bg2);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 24px 28px;
+        width: 320px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+      .pin-label {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--muted);
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+      .pin-input-wrap {
+        position: relative;
+      }
+      .pin-input {
+        width: 100%;
+        background: var(--bg3);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 10px 40px 10px 14px;
+        font-size: 20px;
+        font-family: var(--font-mono);
+        color: var(--white);
+        letter-spacing: 6px;
+        outline: none;
+        transition: border-color 0.15s;
+        -webkit-text-security: disc;
+      }
+      .pin-input:focus {
+        border-color: var(--cyan);
+      }
+      .pin-input::placeholder {
+        letter-spacing: 2px;
+        font-size: 14px;
+        color: var(--muted);
+        -webkit-text-security: none;
+      }
+      .pin-eye {
+        position: absolute;
+        right: 12px;
+        top: 50%;
+        transform: translateY(-50%);
+        cursor: pointer;
+        color: var(--muted);
+        background: none;
+        border: none;
+        display: flex;
+      }
+      .pin-btn {
+        background: var(--teal);
+        color: #fff;
+        border: none;
+        border-radius: 8px;
+        padding: 11px;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        font-family: var(--font-thai);
+        transition: background 0.15s;
+      }
+      .pin-btn:hover {
+        background: #0f766e;
+      }
+      .pin-btn:active {
+        background: #115e59;
+      }
+      .pin-err {
+        font-size: 12px;
+        color: var(--red);
+        text-align: center;
+        display: none;
+      }
+
+      /* ─── Main App ─── */
+      #app {
+        display: none;
+        max-width: 900px;
+        margin: 0 auto;
+        padding: 24px 16px 60px;
+      }
+
+      .topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 24px;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+      .topbar-left {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .topbar-left .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--green);
+        animation: pulse 2s infinite;
+      }
+      @keyframes pulse {
+        0%,
+        100% {
+          opacity: 1;
+        }
+        50% {
+          opacity: 0.3;
+        }
+      }
+      .topbar-left h1 {
+        font-size: 16px;
+        font-weight: 600;
+        color: var(--white);
+      }
+      .topbar-left p {
+        font-size: 11px;
+        color: var(--muted);
+        font-family: var(--font-mono);
+      }
+      .logout-btn {
+        font-size: 12px;
+        color: var(--muted);
+        background: var(--bg3);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 6px 12px;
+        cursor: pointer;
+        font-family: var(--font-thai);
+        transition: color 0.15s;
+      }
+      .logout-btn:hover {
+        color: var(--red);
+        border-color: var(--red);
+      }
+
+      /* ─── Status Cards ─── */
+      .status-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+        margin-bottom: 20px;
+      }
+      @media (max-width: 640px) {
+        .status-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+      .status-card {
+        background: var(--bg2);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 16px;
+        position: relative;
+        overflow: hidden;
+      }
+      .status-card .sc-label {
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        margin-bottom: 6px;
+      }
+      .status-card .sc-name {
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--white);
+        margin-bottom: 12px;
+      }
+      .status-card .sc-row {
+        display: flex;
+        justify-content: space-between;
+        font-size: 11px;
+        font-family: var(--font-mono);
+        margin-bottom: 4px;
+      }
+      .status-card .sc-key {
+        color: var(--muted);
+      }
+      .status-card .sc-val {
+        color: var(--cyan);
+      }
+      .status-ok {
+        color: var(--green) !important;
+      }
+      .status-warn {
+        color: var(--yellow) !important;
+      }
+      .status-err {
+        color: var(--red) !important;
+      }
+
+      /* ─── Action Bar ─── */
+      .action-bar {
+        background: var(--bg2);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 14px 16px;
+        margin-bottom: 16px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .action-label {
+        font-size: 12px;
+        color: var(--muted);
+        font-family: var(--font-mono);
+        flex-shrink: 0;
+      }
+      .fetch-btn {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 8px 16px;
+        border-radius: 7px;
+        border: 1px solid;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        font-family: var(--font-thai);
+        transition: all 0.15s;
+        background: transparent;
+      }
+      .fetch-btn.ncds {
+        border-color: var(--cyan);
+        color: var(--cyan);
+      }
+      .fetch-btn.carb {
+        border-color: #f97316;
+        color: #f97316;
+      }
+      .fetch-btn.all {
+        border-color: var(--green);
+        color: var(--green);
+      }
+      .fetch-btn:hover {
+        filter: brightness(1.2);
+        background: rgba(255, 255, 255, 0.04);
+      }
+      .fetch-btn:disabled {
+        opacity: 0.35;
+        cursor: not-allowed;
+        filter: none;
+        background: transparent;
+      }
+      .fetch-btn svg {
+        width: 13px;
+        height: 13px;
+      }
+
+      /* ─── Terminal ─── */
+      .terminal {
+        background: #010409;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        overflow: hidden;
+        font-family: var(--font-mono);
+      }
+      .terminal-header {
+        background: var(--bg2);
+        border-bottom: 1px solid var(--border);
+        padding: 10px 14px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .terminal-dots {
+        display: flex;
+        gap: 6px;
+      }
+      .terminal-dots span {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+      }
+      .terminal-dots .d-r {
+        background: #ff5f57;
+      }
+      .terminal-dots .d-y {
+        background: #febc2e;
+      }
+      .terminal-dots .d-g {
+        background: #28c840;
+      }
+      .terminal-title {
+        font-size: 11px;
+        color: var(--muted);
+        margin-left: 4px;
+      }
+      .terminal-body {
+        padding: 14px 16px;
+        min-height: 320px;
+        max-height: 480px;
+        overflow-y: auto;
+        scroll-behavior: smooth;
+      }
+      .terminal-body::-webkit-scrollbar {
+        width: 6px;
+      }
+      .terminal-body::-webkit-scrollbar-track {
+        background: transparent;
+      }
+      .terminal-body::-webkit-scrollbar-thumb {
+        background: var(--border);
+        border-radius: 3px;
+      }
+      .log-line {
+        font-size: 12px;
+        line-height: 1.8;
+        display: flex;
+        gap: 10px;
+      }
+      .log-time {
+        color: var(--muted);
+        flex-shrink: 0;
+        user-select: none;
+      }
+      .log-msg {
+        flex: 1;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+      .log-msg.green {
+        color: var(--green);
+      }
+      .log-msg.cyan {
+        color: var(--cyan);
+      }
+      .log-msg.yellow {
+        color: var(--yellow);
+      }
+      .log-msg.red {
+        color: var(--red);
+      }
+      .log-msg.muted {
+        color: var(--muted);
+      }
+      .log-msg.white {
+        color: var(--white);
+      }
+      .cursor {
+        display: inline-block;
+        width: 8px;
+        height: 14px;
+        background: var(--green);
+        animation: blink 0.8s step-end infinite;
+        vertical-align: middle;
+      }
+      @keyframes blink {
+        0%,
+        100% {
+          opacity: 1;
+        }
+        50% {
+          opacity: 0;
+        }
+      }
+
+      .terminal-footer {
+        background: var(--bg2);
+        border-top: 1px solid var(--border);
+        padding: 8px 16px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .tf-prompt {
+        font-size: 11px;
+        color: var(--muted);
+        font-family: var(--font-mono);
+      }
+      #tf-status {
+        font-size: 11px;
+        font-family: var(--font-mono);
+        color: var(--muted);
+      }
+    </style>
+  </head>
+  <body>
+    <!-- ── PIN Screen ── -->
+    <div id="pin-screen">
+      <div class="pin-logo">
+        <div class="icon">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M12 2L2 7l10 5 10-5-10-5z" />
+            <path d="M2 17l10 5 10-5" />
+            <path d="M2 12l10 5 10-5" />
+          </svg>
+        </div>
+        <h1>Sync Console</h1>
+        <p>สสอ.สอง · 3doctor.hss.moph.go.th</p>
+      </div>
+      <div class="pin-box">
+        <div class="pin-label">กรอก PIN เพื่อเข้าใช้งาน</div>
+        <div class="pin-input-wrap">
+          <input
+            type="password"
+            id="pin-input"
+            class="pin-input"
+            placeholder="● ● ● ●"
+            maxlength="4"
+            autocomplete="off"
+          />
+          <button
+            class="pin-eye"
+            onclick="togglePin()"
+            tabindex="-1"
+            id="pin-eye-btn"
+          >
+            <svg
+              id="eye-icon"
+              viewBox="0 0 24 24"
+              width="18"
+              height="18"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+          </button>
+        </div>
+        <button class="pin-btn" onclick="submitPin()">เข้าสู่ระบบ</button>
+        <p id="pin-err" class="pin-err">PIN ไม่ถูกต้อง กรุณาลองใหม่</p>
+      </div>
+    </div>
+
+    <!-- ── Main App ── -->
+    <div id="app">
+      <div class="topbar">
+        <div class="topbar-left">
+          <div>
+            <div style="display: flex; align-items: center; gap: 8px">
+              <div class="dot"></div>
+              <h1>Sync Console</h1>
+            </div>
+            <p
+              style="
+                font-size: 11px;
+                color: var(--muted);
+                font-family: var(--font-mono);
+                margin-top: 2px;
+              "
+            >
+              สำนักงานสาธารณสุขอำเภอสอง
+            </p>
+          </div>
+        </div>
+        <div style="display: flex; gap: 8px; align-items: center">
+          <a
+            id="dashboard-link"
+            href="#"
+            onclick="
+              goToDashboard();
+              return false;
+            "
+            style="
+              font-size: 12px;
+              color: var(--cyan);
+              background: var(--bg3);
+              border: 1px solid var(--border);
+              border-radius: 6px;
+              padding: 6px 12px;
+              text-decoration: none;
+              font-family: var(--font-thai);
+            "
+          >
+            ← Dashboard
+          </a>
+          <button class="logout-btn" onclick="logout()">ออกจากระบบ</button>
+        </div>
+      </div>
+
+      <!-- Status -->
+      <div class="status-grid">
+        <div class="status-card">
+          <div class="sc-label">Module 1</div>
+          <div class="sc-name">🟢 ต่อสู้โรค NCDs</div>
+          <div class="sc-row">
+            <span class="sc-key">updatedAt</span
+            ><span class="sc-val" id="s-ncds-updated">—</span>
+          </div>
+          <div class="sc-row">
+            <span class="sc-key">status</span
+            ><span class="sc-val" id="s-ncds-status">—</span>
+          </div>
+          <div class="sc-row">
+            <span class="sc-key">lastRun</span
+            ><span class="sc-val" id="s-ncds-run">—</span>
+          </div>
+        </div>
+        <div class="status-card">
+          <div class="sc-label">Module 2</div>
+          <div class="sc-name">🟠 ชวนนับคาร์บ</div>
+          <div class="sc-row">
+            <span class="sc-key">updatedAt</span
+            ><span class="sc-val" id="s-carb-updated">—</span>
+          </div>
+          <div class="sc-row">
+            <span class="sc-key">status</span
+            ><span class="sc-val" id="s-carb-status">—</span>
+          </div>
+          <div class="sc-row">
+            <span class="sc-key">lastRun</span
+            ><span class="sc-val" id="s-carb-run">—</span>
+          </div>
+        </div>
+        <div class="status-card">
+          <div class="sc-label">Module 3</div>
+          <div class="sc-name">🟣 ผู้สูงอายุ รอคัดกรอง</div>
+          <div class="sc-row">
+            <span class="sc-key">updatedAt</span
+            ><span class="sc-val" id="s-ew-updated">—</span>
+          </div>
+          <div class="sc-row">
+            <span class="sc-key">status</span
+            ><span class="sc-val" id="s-ew-status">—</span>
+          </div>
+          <div class="sc-row">
+            <span class="sc-key">lastRun</span
+            ><span class="sc-val" id="s-ew-run">—</span>
+          </div>
+        </div>
+        <div class="status-card">
+          <div class="sc-label">Module 4</div>
+          <div class="sc-name">🔴 ผู้สูงอายุ ผลคัดกรอง</div>
+          <div class="sc-row">
+            <span class="sc-key">updatedAt</span
+            ><span class="sc-val" id="s-es-updated">—</span>
+          </div>
+          <div class="sc-row">
+            <span class="sc-key">status</span
+            ><span class="sc-val" id="s-es-status">—</span>
+          </div>
+          <div class="sc-row">
+            <span class="sc-key">lastRun</span
+            ><span class="sc-val" id="s-es-run">—</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Actions -->
+      <div class="action-bar">
+        <span class="action-label">$ sync</span>
+        <button
+          class="fetch-btn ncds"
+          onclick="startFetch('NCDS')"
+          id="btn-ncds"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <polyline points="23 4 23 10 17 10" />
+            <polyline points="1 20 1 14 7 14" />
+            <path
+              d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"
+            />
+          </svg>
+          NCDs
+        </button>
+        <button
+          class="fetch-btn carb"
+          onclick="startFetch('CARB')"
+          id="btn-carb"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <polyline points="23 4 23 10 17 10" />
+            <polyline points="1 20 1 14 7 14" />
+            <path
+              d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"
+            />
+          </svg>
+          CARB
+        </button>
+        <button class="fetch-btn all" onclick="startFetch('ALL')" id="btn-all">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <polyline points="23 4 23 10 17 10" />
+            <polyline points="1 20 1 14 7 14" />
+            <path
+              d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"
+            />
+          </svg>
+          Sync All
+        </button>
+        <button
+          class="fetch-btn"
+          style="border-color: #7c3aed; color: #7c3aed"
+          onclick="startFetch('ELDERLY')"
+          id="btn-elderly"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <polyline points="23 4 23 10 17 10" />
+            <polyline points="1 20 1 14 7 14" />
+            <path
+              d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"
+            />
+          </svg>
+          ผู้สูงอายุ
+        </button>
+        <button
+          class="fetch-btn"
+          style="
+            border-color: var(--muted);
+            color: var(--muted);
+            margin-left: auto;
+          "
+          onclick="clearTerminal()"
+        >
+          Clear
+        </button>
+      </div>
+
+      <!-- Terminal -->
+      <div class="terminal">
+        <div class="terminal-header">
+          <div class="terminal-dots">
+            <span class="d-r"></span><span class="d-y"></span
+            ><span class="d-g"></span>
+          </div>
+          <span class="terminal-title">sync-console — สสอ.สอง</span>
+        </div>
+        <div class="terminal-body" id="terminal-body">
+          <div class="log-line">
+            <span class="log-time">─────────</span>
+            <span class="log-msg muted"
+              >Sync Console พร้อมใช้งาน เลือก module เพื่อเริ่มดึงข้อมูล</span
+            >
+          </div>
+        </div>
+        <div class="terminal-footer">
+          <span class="tf-prompt">sso-song@sync:~$</span>
+          <span id="tf-status">ready</span>
+          <span class="cursor" id="tf-cursor"></span>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      var PIN = "";
+
+      function goToDashboard() {
+        var base = window.location.href.split("?")[0];
+        window.location.href = base;
+      }
+      var isFetching = false;
+
+      // ─── PIN ───
+      document
+        .getElementById("pin-input")
+        .addEventListener("keydown", function (e) {
+          if (e.key === "Enter") submitPin();
+        });
+      document
+        .getElementById("pin-input")
+        .addEventListener("input", function () {
+          document.getElementById("pin-err").style.display = "none";
+          if (this.value.length === 4) submitPin();
+        });
+
+      function submitPin() {
+        var val = document.getElementById("pin-input").value.trim();
+        if (!val) return;
+        PIN = val;
+        // Validate via server
+        setStatus("กำลังตรวจสอบ PIN...");
+        google.script.run
+          .withSuccessHandler(function (res) {
+            if (res.error) {
+              document.getElementById("pin-err").style.display = "block";
+              document.getElementById("pin-input").value = "";
+              PIN = "";
+              setStatus("ready");
+            } else {
+              enterApp(res);
+            }
+          })
+          .withFailureHandler(function (err) {
+            document.getElementById("pin-err").textContent =
+              typeof err === "string" ? err : "เกิดข้อผิดพลาด";
+            document.getElementById("pin-err").style.display = "block";
+            PIN = "";
+            setStatus("ready");
+          })
+          .getSyncStatus(PIN);
+      }
+
+      function togglePin() {
+        var input = document.getElementById("pin-input");
+        var isHidden = input.type === "password";
+        input.type = isHidden ? "text" : "password";
+        document.getElementById("eye-icon").innerHTML = isHidden
+          ? '<line x1="1" y1="1" x2="23" y2="23"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 11 7 11 7a13.16 13.16 0 0 1-1.67 2.68M6.61 6.61A13.526 13.526 0 0 0 1 12s4 8 11 8a9.74 9.74 0 0 0 5.39-1.61"/>'
+          : '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>';
+      }
+
+      function enterApp(statusData) {
+        document.getElementById("pin-screen").style.display = "none";
+        document.getElementById("app").style.display = "block";
+        updateStatusCards(statusData);
+        termLog("─".repeat(40), "muted");
+        termLog("✅ เข้าสู่ระบบสำเร็จ", "green");
+        termLog("📋 โหลดสถานะล่าสุด...", "cyan");
+        if (statusData.NCDS)
+          termLog("   NCDs  — " + (statusData.NCDS.updatedAt || "-"), "white");
+        if (statusData.CARB)
+          termLog("   CARB  — " + (statusData.CARB.updatedAt || "-"), "white");
+        termLog("─".repeat(40), "muted");
+        if (statusData.ELDERLY_WAIT)
+          termLog(
+            "   EW    — " + (statusData.ELDERLY_WAIT.updatedAt || "-"),
+            "white",
+          );
+        if (statusData.ELDERLY_OK)
+          termLog(
+            "   ES    — " + (statusData.ELDERLY_OK.updatedAt || "-"),
+            "white",
+          );
+        termLog("─".repeat(40), "muted");
+        termLog("พร้อมใช้งาน กดปุ่ม Sync เพื่อดึงข้อมูล", "muted");
+      }
+
+      function logout() {
+        PIN = "";
+        document.getElementById("pin-input").value = "";
+        document.getElementById("pin-err").style.display = "none";
+        document.getElementById("pin-screen").style.display = "flex";
+        document.getElementById("app").style.display = "none";
+      }
+
+      // ─── Status cards ───
+      function updateStatusCards(data) {
+        function set(id, val, type) {
+          var el = document.getElementById(id);
+          if (!el) return;
+          el.textContent = val || "—";
+          el.className = "sc-val";
+          if (type === "ok") el.classList.add("status-ok");
+          if (type === "warn") el.classList.add("status-warn");
+          if (type === "err") el.classList.add("status-err");
+        }
+        function statusType(s) {
+          if (!s || s === "-" || s === "unknown") return "";
+          if (s.startsWith("✅")) return "ok";
+          if (s.startsWith("⚠️")) return "warn";
+          if (s.startsWith("❌")) return "err";
+          return "";
+        }
+        if (data.NCDS) {
+          set("s-ncds-updated", data.NCDS.updatedAt, "ok");
+          set(
+            "s-ncds-status",
+            data.NCDS.lastStatus,
+            statusType(data.NCDS.lastStatus),
+          );
+          set("s-ncds-run", data.NCDS.lastRun, "");
+        }
+        if (data.CARB) {
+          set("s-carb-updated", data.CARB.updatedAt, "ok");
+          set(
+            "s-carb-status",
+            data.CARB.lastStatus,
+            statusType(data.CARB.lastStatus),
+          );
+          set("s-carb-run", data.CARB.lastRun, "");
+        }
+        if (data.ELDERLY_WAIT) {
+          set("s-ew-updated", data.ELDERLY_WAIT.updatedAt, "ok");
+          set(
+            "s-ew-status",
+            data.ELDERLY_WAIT.lastStatus,
+            statusType(data.ELDERLY_WAIT.lastStatus),
+          );
+          set("s-ew-run", data.ELDERLY_WAIT.lastRun, "");
+        }
+        if (data.ELDERLY_OK) {
+          set("s-es-updated", data.ELDERLY_OK.updatedAt, "ok");
+          set(
+            "s-es-status",
+            data.ELDERLY_OK.lastStatus,
+            statusType(data.ELDERLY_OK.lastStatus),
+          );
+          set("s-es-run", data.ELDERLY_OK.lastRun, "");
+        }
+      }
+
+      // ─── Fetch ───
+      function startFetch(moduleKey) {
+        if (isFetching) return;
+        isFetching = true;
+        setButtons(true);
+        setStatus("running...");
+
+        var label =
+          { NCDS: "NCDs", CARB: "CARB", ALL: "All modules" }[moduleKey] ||
+          moduleKey;
+        termLog("\n" + "─".repeat(40), "muted");
+        termLog("$ sync " + moduleKey.toLowerCase(), "cyan");
+        termLog("⏳ กำลังดึงข้อมูล " + label + " — โปรดรอ...", "yellow");
+        termLog("   (อาจใช้เวลา 30-90 วินาที)", "muted");
+        termLog("─".repeat(40), "muted");
+
+        google.script.run
+          .withSuccessHandler(function (res) {
+            isFetching = false;
+            setButtons(false);
+
+            if (res.error) {
+              termLog("❌ " + res.error, "red");
+              setStatus("error");
+              return;
+            }
+
+            // animate logs one by one
+            animateLogs(res.logs || [], function () {
+              setStatus(res.success ? "done ✓" : "done (with errors)");
+              // refresh status cards
+              google.script.run
+                .withSuccessHandler(updateStatusCards)
+                .withFailureHandler(function () {})
+                .getSyncStatus(PIN);
+            });
+          })
+          .withFailureHandler(function (err) {
+            isFetching = false;
+            setButtons(false);
+            termLog(
+              "❌ Script error: " +
+                (typeof err === "string" ? err : JSON.stringify(err)),
+              "red",
+            );
+            setStatus("error");
+          })
+          .runFetch(PIN, moduleKey);
+      }
+
+      // ─── Animate logs ───
+      function animateLogs(logs, onDone) {
+        var i = 0;
+        function next() {
+          if (i >= logs.length) {
+            if (onDone) onDone();
+            return;
+          }
+          var entry = logs[i++];
+          termLog(entry.msg, msgColor(entry.msg), entry.time);
+          // delay varies: longer for wait messages
+          var delay =
+            entry.msg.includes("รอ") || entry.msg.includes("sleep") ? 200 : 40;
+          setTimeout(next, delay);
+        }
+        next();
+      }
+
+      function msgColor(msg) {
+        if (!msg) return "white";
+        if (msg.startsWith("✅") || msg.startsWith("🎉")) return "green";
+        if (msg.startsWith("❌")) return "red";
+        if (msg.startsWith("⚠️")) return "yellow";
+        if (msg.startsWith("⏳") || msg.startsWith("→") || msg.startsWith("──"))
+          return "cyan";
+        if (msg.startsWith("─") || msg === "" || msg.startsWith("   "))
+          return "muted";
+        if (msg.startsWith("🕐") || msg.startsWith("📋")) return "cyan";
+        return "white";
+      }
+
+      // ─── Terminal helpers ───
+      function termLog(msg, color, time) {
+        var body = document.getElementById("terminal-body");
+        var line = document.createElement("div");
+        line.className = "log-line";
+        var t = document.createElement("span");
+        t.className = "log-time";
+        t.textContent = time || now();
+        var m = document.createElement("span");
+        m.className = "log-msg " + (color || "white");
+        m.textContent = msg;
+        line.appendChild(t);
+        line.appendChild(m);
+        body.appendChild(line);
+        body.scrollTop = body.scrollHeight;
+      }
+
+      function clearTerminal() {
+        document.getElementById("terminal-body").innerHTML =
+          '<div class="log-line"><span class="log-time">─────────</span><span class="log-msg muted">Terminal cleared.</span></div>';
+        setStatus("ready");
+      }
+
+      function now() {
+        return new Date().toLocaleTimeString("th-TH", {
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+          hour12: false,
+        });
+      }
+
+      function setStatus(txt) {
+        document.getElementById("tf-status").textContent = txt;
+        var cursor = document.getElementById("tf-cursor");
+        cursor.style.display =
+          txt === "ready" || txt.includes("done") ? "inline-block" : "none";
+      }
+
+      function setButtons(disabled) {
+        ["btn-ncds", "btn-carb", "btn-elderly", "btn-all"].forEach(
+          function (id) {
+            document.getElementById(id).disabled = disabled;
+          },
+        );
+      }
+    </script>
+  </body>
+</html>

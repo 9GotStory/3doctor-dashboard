@@ -1,0 +1,2367 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Dashboard อสม. — สสอ.สอง</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@500;600&display=swap"
+      rel="stylesheet"
+    />
+    <script
+      src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"
+      defer
+    ></script>
+    <script
+      src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"
+      defer
+    ></script>
+    <script
+      src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"
+      defer
+    ></script>
+
+    <style type="text/tailwindcss">
+      @theme {
+        --font-sans: "Sarabun", sans-serif;
+        --font-mono: "IBM Plex Mono", monospace;
+        --color-primary: #0d5c63;
+        --color-primary-d: #093f44;
+        --color-primary-l: #e6f4f5;
+      }
+      body {
+        font-family: Sarabun, sans-serif;
+      }
+      @keyframes fadeUp {
+        from {
+          opacity: 0;
+          transform: translateY(10px);
+        }
+        to {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      @keyframes shimmer {
+        from {
+          background-position: -200% 0;
+        }
+        to {
+          background-position: 200% 0;
+        }
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      .fade-up {
+        animation: fadeUp 0.4s ease both;
+      }
+      .stagger > *:nth-child(1) {
+        animation: fadeUp 0.4s 0.04s ease both;
+      }
+      .stagger > *:nth-child(2) {
+        animation: fadeUp 0.4s 0.09s ease both;
+      }
+      .stagger > *:nth-child(3) {
+        animation: fadeUp 0.4s 0.14s ease both;
+      }
+      .stagger > *:nth-child(4) {
+        animation: fadeUp 0.4s 0.19s ease both;
+      }
+      .stagger > *:nth-child(5) {
+        animation: fadeUp 0.4s 0.24s ease both;
+      }
+      .stagger > *:nth-child(6) {
+        animation: fadeUp 0.4s 0.29s ease both;
+      }
+      .stagger > *:nth-child(7) {
+        animation: fadeUp 0.4s 0.34s ease both;
+      }
+      .skel {
+        background: linear-gradient(
+          90deg,
+          #e5e7eb 25%,
+          #d1d5db 50%,
+          #e5e7eb 75%
+        );
+        background-size: 200% 100%;
+        animation: shimmer 1.4s ease-in-out infinite;
+      }
+      .spinning {
+        animation: spin 0.8s linear infinite;
+      }
+      /* Tailwind v4 doesn't support @apply for custom classes - all components use utility classes directly */
+    </style>
+  </head>
+  <body class="min-h-screen bg-gray-100 text-gray-900 overflow-x-hidden">
+    <!-- ══ Initial Loading ══ -->
+    <div id="loading" class="fixed inset-0 bg-gray-100 z-50 overflow-auto">
+      <div class="max-w-screen-xl mx-auto px-4 py-6">
+        <div class="flex justify-between items-start mb-6">
+          <div class="space-y-2">
+            <div class="skel h-3 w-44 rounded-lg"></div>
+            <div class="skel h-7 w-64 rounded-lg"></div>
+            <div class="skel h-3 w-40 rounded-lg"></div>
+          </div>
+          <div class="skel h-12 w-44 rounded-xl"></div>
+        </div>
+        <div class="skel h-16 rounded-2xl mb-6"></div>
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
+          <div class="skel h-32 rounded-2xl"></div>
+          <div class="skel h-32 rounded-2xl"></div>
+          <div class="skel h-32 rounded-2xl opacity-60"></div>
+          <div class="skel h-32 rounded-2xl opacity-30"></div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
+          <div class="skel h-56 rounded-2xl"></div>
+          <div class="skel h-56 rounded-2xl"></div>
+        </div>
+        <div class="skel h-72 rounded-2xl"></div>
+      </div>
+    </div>
+
+    <!-- ══ Drawer Overlay ══ -->
+    <div
+      id="drawer-overlay"
+      class="fixed inset-0 bg-black/40 z-40 lg:hidden opacity-0 pointer-events-none transition-opacity duration-300"
+      onclick="closeDrawer()"
+    ></div>
+
+    <!-- ══ Filter Drawer ══ -->
+    <div
+      id="filter-drawer"
+      class="fixed left-0 right-0 bottom-0 bg-white rounded-t-3xl shadow-2xl z-50 transform translate-y-full transition-transform duration-300 ease-out max-h-[90vh] overflow-y-auto lg:hidden"
+    >
+      <div class="w-12 h-1.5 rounded-full bg-gray-200 mx-auto mt-3"></div>
+      <div
+        class="flex items-center justify-between px-5 py-4 border-b border-gray-200"
+      >
+        <span class="text-xl font-bold text-gray-900">กรองข้อมูล</span>
+        <button
+          onclick="closeDrawer()"
+          class="w-11 h-11 flex items-center justify-center rounded-xl bg-gray-100 text-gray-600 active:bg-gray-200"
+        >
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-5 flex flex-col gap-5 pb-12">
+        <div>
+          <label class="block text-base font-bold text-gray-700 mb-2"
+            >ค้นหาชื่อ</label
+          >
+          <div class="relative">
+            <i
+              data-lucide="search"
+              class="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none"
+            ></i>
+            <input
+              type="text"
+              id="search-mob"
+              placeholder="พิมพ์ชื่อ-นามสกุล..."
+              class="w-full border-2 border-gray-300 rounded-xl px-4 py-3.5 pl-12 text-lg font-[Sarabun] text-gray-900 focus:outline-none focus:border-[#0d5c63] focus:ring-4 focus:ring-[#0d5c63]/10"
+              oninput="debounceSearch(applyDrawerFilters, 300)"
+            />
+          </div>
+        </div>
+        <div>
+          <label class="block text-base font-bold text-gray-700 mb-2"
+            >ตำบล</label
+          >
+          <select
+            id="filter-tambon-mob"
+            onchange="updateUnitDropdown(this.value)"
+            class="w-full border-2 border-gray-300 rounded-xl px-4 py-3.5 text-lg font-[Sarabun] text-gray-900 bg-white focus:outline-none focus:border-[#0d5c63] focus:ring-4 focus:ring-[#0d5c63]/10"
+          >
+            <option value="">ทุกตำบล</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-base font-bold text-gray-700 mb-2"
+            >หน่วยบริการ</label
+          >
+          <select
+            id="filter-unit-mob"
+            class="w-full border-2 border-gray-300 rounded-xl px-4 py-3.5 text-lg font-[Sarabun] text-gray-900 bg-white focus:outline-none focus:border-[#0d5c63] focus:ring-4 focus:ring-[#0d5c63]/10"
+          >
+            <option value="">ทุกหน่วยบริการ</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-base font-bold text-gray-700 mb-2"
+            >สถานะ</label
+          >
+          <select
+            id="filter-status-mob"
+            class="w-full border-2 border-gray-300 rounded-xl px-4 py-3.5 text-lg font-[Sarabun] text-gray-900 bg-white focus:outline-none focus:border-[#0d5c63] focus:ring-4 focus:ring-[#0d5c63]/10"
+          >
+            <option value="">ทุกสถานะ</option>
+            <option value="done">ครบทุกบทบาท</option>
+            <option value="pending">มีรอดำเนินการ</option>
+          </select>
+        </div>
+        <button
+          onclick="
+            applyDrawerFilters();
+            closeDrawer();
+          "
+          class="w-full bg-[#0d5c63] hover:bg-[#093f44] active:bg-[#093f44] text-white rounded-xl py-4 text-lg font-bold flex items-center justify-center gap-2 transition-colors"
+        >
+          <i data-lucide="search" class="w-5 h-5"></i>ดูผลลัพธ์
+        </button>
+      </div>
+    </div>
+
+    <!-- ══ Privacy Modal ══ -->
+    <div
+      id="priv-overlay"
+      onclick="closePrivacy()"
+      class="hidden fixed inset-0 bg-black/50 z-[200]"
+    ></div>
+    <div
+      id="priv-modal"
+      class="hidden fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[201] bg-white rounded-2xl shadow-2xl w-[calc(100%-2rem)] max-w-xl max-h-[90vh] overflow-y-auto"
+    >
+      <div
+        class="sticky top-0 bg-white px-6 py-5 border-b border-gray-200 flex items-center justify-between rounded-t-2xl"
+      >
+        <div class="flex items-center gap-3">
+          <div
+            class="w-11 h-11 bg-[#e6f4f5] rounded-xl flex items-center justify-center flex-shrink-0"
+          >
+            <i data-lucide="shield-check" class="w-5 h-5 text-[#0d5c63]"></i>
+          </div>
+          <div>
+            <p class="font-bold text-gray-900">นโยบายคุ้มครองข้อมูลส่วนบุคคล</p>
+            <p class="text-sm text-gray-400">Privacy Notice · สสอ.สอง</p>
+          </div>
+        </div>
+        <button
+          onclick="closePrivacy()"
+          class="w-10 h-10 flex items-center justify-center rounded-xl bg-gray-100 text-gray-500 hover:bg-gray-200"
+        >
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-6 text-base leading-relaxed text-gray-700 space-y-5">
+        <div
+          class="bg-[#e6f4f5] border-l-4 border-[#0d5c63] rounded-r-lg px-4 py-3 text-sm text-[#093f44]"
+        >
+          เอกสารฉบับนี้จัดทำตาม พ.ร.บ.คุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562 (PDPA)
+        </div>
+        <div>
+          <p class="font-bold text-gray-900 flex items-center gap-2 mb-3">
+            <span
+              class="w-6 h-6 bg-[#0d5c63] text-white rounded-md flex items-center justify-center text-xs flex-shrink-0"
+              >1</span
+            >
+            วัตถุประสงค์การเก็บและใช้ข้อมูล
+          </p>
+          <p class="mb-2">
+            สำนักงานสาธารณสุขอำเภอสอง เก็บรวบรวมข้อมูล
+            <strong
+              >ชื่อ-นามสกุล ตำบล จังหวัด สังกัด และสถานะการปฏิบัติงาน</strong
+            >
+            เพื่อ
+          </p>
+          <ul class="list-disc ml-5 space-y-1 text-gray-700">
+            <li>
+              ติดตามผลการปฏิบัติงาน อสม. NCDs และชวนนับคาร์บ ปีงบประมาณ 2569
+            </li>
+            <li>ติดตามสถานะคัดกรองสุขภาพผู้สูงอายุในชุมชน</li>
+            <li>รายงานต่อหน่วยงานต้นสังกัดตามระบบกระทรวงสาธารณสุข</li>
+          </ul>
+          <p class="text-sm text-gray-500 mt-2">
+            ฐานทางกฎหมาย: มาตรา 24(4) และ มาตรา 24(6)
+          </p>
+          <p
+            class="text-sm text-amber-700 bg-amber-50 rounded-lg px-3 py-2 mt-2"
+          >
+            ⚠️ ผลคัดกรอง 9 ด้าน (มาตรา 26) — แสดงเฉพาะสถิติรวม
+            ไม่เปิดเผยรายบุคคล
+          </p>
+        </div>
+        <div>
+          <p class="font-bold text-gray-900 flex items-center gap-2 mb-3">
+            <span
+              class="w-6 h-6 bg-blue-600 text-white rounded-md flex items-center justify-center text-xs flex-shrink-0"
+              >2</span
+            >
+            สิทธิ์ของเจ้าของข้อมูล (PDPA)
+          </p>
+          <div class="grid grid-cols-2 gap-2">
+            <div class="bg-gray-50 rounded-xl p-3">
+              <p class="font-bold text-sm mb-1">สิทธิ์เข้าถึงข้อมูล</p>
+              <p class="text-sm text-gray-500">ขอตรวจสอบข้อมูลของตนเองได้</p>
+            </div>
+            <div class="bg-gray-50 rounded-xl p-3">
+              <p class="font-bold text-sm mb-1">สิทธิ์แก้ไขข้อมูล</p>
+              <p class="text-sm text-gray-500">ขอให้แก้ไขข้อมูลที่ไม่ถูกต้อง</p>
+            </div>
+            <div class="bg-gray-50 rounded-xl p-3">
+              <p class="font-bold text-sm mb-1">สิทธิ์คัดค้าน</p>
+              <p class="text-sm text-gray-500">คัดค้านการประมวลผลในบางกรณี</p>
+            </div>
+            <div class="bg-gray-50 rounded-xl p-3">
+              <p class="font-bold text-sm mb-1">สิทธิ์ร้องเรียน</p>
+              <p class="text-sm text-gray-500">
+                ร้องเรียนต่อ สคส. ได้หากพบการละเมิด
+              </p>
+            </div>
+          </div>
+        </div>
+        <div>
+          <p class="font-bold text-gray-900 flex items-center gap-2 mb-3">
+            <span
+              class="w-6 h-6 bg-purple-600 text-white rounded-md flex items-center justify-center text-xs flex-shrink-0"
+              >3</span
+            >
+            ระยะเวลาการเก็บรักษาข้อมูล
+          </p>
+          <p class="mb-2">
+            ข้อมูลจะถูกลบภายใน <strong>1 ปี</strong> หลังสิ้นสุดปีงบประมาณ
+            (ภายใน 30 กันยายนของปีถัดไป)
+          </p>
+          <ul class="list-disc ml-5 space-y-1 text-gray-600 text-sm">
+            <li>เว้นแต่มีกฎหมายหรือระเบียบกำหนดให้เก็บนานกว่า</li>
+            <li>ข้อมูลอยู่ระหว่างกระบวนการร้องเรียนหรือสอบสวน</li>
+          </ul>
+        </div>
+        <p class="text-xs text-gray-400 text-center pt-2">
+          ปรับปรุงล่าสุด: มีนาคม 2569
+        </p>
+      </div>
+    </div>
+
+    <!-- ══ App ══ -->
+    <div id="app" class="hidden max-w-screen-xl mx-auto px-4 py-5 pb-24">
+      <!-- Header -->
+      <header
+        class="flex items-start justify-between gap-3 mb-5 flex-wrap fade-up"
+      >
+        <div>
+          <div class="flex items-center gap-2 mb-1.5">
+            <i
+              data-lucide="building"
+              class="w-4 h-4 text-[#0d5c63] flex-shrink-0"
+            ></i>
+            <span
+              class="text-sm font-bold text-[#0d5c63] font-[IBM_Plex_Mono] tracking-wider"
+              >สำนักงานสาธารณสุขอำเภอสอง</span
+            >
+          </div>
+          <h1
+            class="text-2xl sm:text-3xl font-extrabold text-gray-900 leading-snug"
+          >
+            Dashboard อสม.
+          </h1>
+          <p class="text-base text-gray-500 mt-1">
+            อำเภอสอง จังหวัดแพร่ • ปีงบประมาณ 2569
+          </p>
+        </div>
+        <div
+          id="ts-badge"
+          class="flex items-center gap-2 bg-white border-2 border-gray-200 rounded-xl px-4 py-2.5 text-base font-[IBM_Plex_Mono] text-gray-600 flex-shrink-0 mt-1"
+        >
+          <i
+            data-lucide="clock"
+            id="ts-icon"
+            class="w-4 h-4 text-[#0d5c63]"
+          ></i>
+          <span id="updated-at" class="font-semibold text-gray-700">—</span>
+        </div>
+      </header>
+
+      <!-- Module Tabs -->
+      <div
+        class="bg-white rounded-2xl border-2 border-gray-200 mb-6 overflow-hidden"
+      >
+        <div
+          class="flex overflow-x-auto border-b-2 border-gray-200 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          <button
+            id="tab-ncds"
+            onclick="switchModule('ncds')"
+            class="flex items-center gap-2 px-5 py-4 text-base font-bold text-gray-400 border-b-[3px] border-transparent -mb-[2px] cursor-pointer whitespace-nowrap hover:text-gray-700 transition-colors [&.active]:text-[#0d5c63] [&.active]:border-[#0d5c63] active"
+          >
+            <i data-lucide="activity" class="w-5 h-5"></i>ต่อสู้โรค NCDs
+          </button>
+          <button
+            id="tab-carb"
+            onclick="switchModule('carb')"
+            class="flex items-center gap-2 px-5 py-4 text-base font-bold text-gray-400 border-b-[3px] border-transparent -mb-[2px] cursor-pointer whitespace-nowrap hover:text-gray-700 transition-colors [&.active]:text-[#0d5c63] [&.active]:border-[#0d5c63]"
+          >
+            <i data-lucide="salad" class="w-5 h-5"></i>ชวนนับคาร์บ
+          </button>
+          <button
+            id="tab-elderly"
+            onclick="switchModule('elderly')"
+            class="flex items-center gap-2 px-5 py-4 text-base font-bold text-gray-400 border-b-[3px] border-transparent -mb-[2px] cursor-pointer whitespace-nowrap hover:text-gray-700 transition-colors [&.active]:text-[#0d5c63] [&.active]:border-[#0d5c63]"
+          >
+            <i data-lucide="heart-pulse" class="w-5 h-5"></i>ผู้สูงอายุ
+          </button>
+        </div>
+        <!-- Tab skeleton loading -->
+        <div id="tab-loading" class="hidden p-4 space-y-3">
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div class="skel h-28 rounded-xl"></div>
+            <div class="skel h-28 rounded-xl"></div>
+            <div class="skel h-28 rounded-xl opacity-60"></div>
+            <div class="skel h-28 rounded-xl opacity-30"></div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="skel h-48 rounded-xl"></div>
+            <div class="skel h-48 rounded-xl"></div>
+          </div>
+          <div class="skel h-40 rounded-xl"></div>
+        </div>
+      </div>
+
+      <!-- Dashboard content -->
+      <div id="dashboard">
+        <!-- KPI -->
+        <div id="sec-overview">
+          <div
+            class="flex items-center gap-2 text-sm font-bold text-gray-400 uppercase tracking-widest mb-3 after:content-[''] after:flex-1 after:h-0.5 after:bg-gray-200"
+          >
+            <i data-lucide="bar-chart-2" class="w-4 h-4"></i>ภาพรวม
+          </div>
+          <div
+            id="kpi-strip"
+            class="flex gap-3 overflow-x-auto pb-1 [scroll-snap-type:x_mandatory] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:grid sm:grid-cols-2 sm:overflow-visible sm:pb-0 lg:grid-cols-4 mb-6 stagger"
+          ></div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
+            <div class="bg-white rounded-2xl border-2 border-gray-200 p-5">
+              <p
+                class="text-sm font-bold text-gray-400 uppercase tracking-wide mb-3"
+              >
+                % สำเร็จแต่ละบทบาท
+              </p>
+              <div class="relative h-48">
+                <canvas id="chart-roles"></canvas>
+              </div>
+            </div>
+            <div class="bg-white rounded-2xl border-2 border-gray-200 p-5">
+              <p
+                class="text-sm font-bold text-gray-400 uppercase tracking-wide mb-3"
+              >
+                สัดส่วน อสม. ต่อตำบล
+              </p>
+              <div class="relative h-48">
+                <canvas id="chart-tambon"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Unit -->
+        <div id="sec-unit">
+          <div
+            class="flex items-center gap-2 text-sm font-bold text-gray-400 uppercase tracking-widest mb-3 after:content-[''] after:flex-1 after:h-0.5 after:bg-gray-200"
+          >
+            <i data-lucide="building-2" class="w-4 h-4"></i>สรุปแยกหน่วยบริการ
+          </div>
+          <div id="unit-cards" class="flex flex-col gap-3 mb-6 lg:hidden"></div>
+          <div
+            class="bg-white rounded-2xl border-2 border-gray-200 overflow-hidden mb-6 hidden lg:block"
+          >
+            <div class="overflow-x-auto">
+              <table class="w-full text-base border-collapse">
+                <thead>
+                  <tr id="unit-thead"></tr>
+                </thead>
+                <tbody id="unit-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Records List -->
+        <div id="sec-list">
+          <div
+            class="flex items-center gap-2 text-sm font-bold text-gray-400 uppercase tracking-widest mb-3 after:content-[''] after:flex-1 after:h-0.5 after:bg-gray-200"
+          >
+            <i data-lucide="users" class="w-4 h-4"></i>รายชื่อ อสม.
+          </div>
+          <div
+            class="bg-white rounded-2xl border-2 border-gray-200 overflow-hidden"
+          >
+            <!-- Desktop toolbar -->
+            <div
+              class="hidden lg:flex flex-wrap gap-3 p-4 border-b-2 border-gray-200 items-end"
+            >
+              <div class="flex-1 min-w-[200px]">
+                <label class="block text-sm font-bold text-gray-600 mb-1.5"
+                  >ค้นหา</label
+                >
+                <div class="relative">
+                  <i
+                    data-lucide="search"
+                    class="absolute left-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none"
+                  ></i>
+                  <input
+                    type="text"
+                    id="search"
+                    placeholder="ชื่อ-นามสกุล..."
+                    class="w-full border-2 border-gray-200 rounded-xl px-4 py-3 pl-11 text-base font-[Sarabun] text-gray-900 focus:outline-none focus:border-[#0d5c63] focus:ring-4 focus:ring-[#0d5c63]/10"
+                    oninput="
+                      debounceSearch(() => {
+                        currentPage = 1;
+                        applyFilters();
+                      }, 300)
+                    "
+                  />
+                </div>
+              </div>
+              <div class="min-w-[140px]">
+                <label class="block text-sm font-bold text-gray-600 mb-1.5"
+                  >ตำบล</label
+                >
+                <select
+                  id="filter-tambon"
+                  onchange="
+                    updateUnitDropdown(this.value);
+                    currentPage = 1;
+                    applyFilters();
+                  "
+                  class="w-full border-2 border-gray-200 rounded-xl px-4 py-3 text-base font-[Sarabun] bg-white text-gray-900 focus:outline-none focus:border-[#0d5c63]"
+                >
+                  <option value="">ทุกตำบล</option>
+                </select>
+              </div>
+              <div class="min-w-[170px]">
+                <label class="block text-sm font-bold text-gray-600 mb-1.5"
+                  >หน่วยบริการ</label
+                >
+                <select
+                  id="filter-unit"
+                  onchange="
+                    currentPage = 1;
+                    applyFilters();
+                  "
+                  class="w-full border-2 border-gray-200 rounded-xl px-4 py-3 text-base font-[Sarabun] bg-white text-gray-900 focus:outline-none focus:border-[#0d5c63]"
+                >
+                  <option value="">ทุกหน่วยบริการ</option>
+                </select>
+              </div>
+              <div class="min-w-[170px]">
+                <label class="block text-sm font-bold text-gray-600 mb-1.5"
+                  >สถานะ</label
+                >
+                <select
+                  id="filter-status"
+                  onchange="
+                    currentPage = 1;
+                    applyFilters();
+                  "
+                  class="w-full border-2 border-gray-200 rounded-xl px-4 py-3 text-base font-[Sarabun] bg-white text-gray-900 focus:outline-none focus:border-[#0d5c63]"
+                >
+                  <option value="">ทุกสถานะ</option>
+                  <option value="done">ครบทุกบทบาท</option>
+                  <option value="pending">มีรอดำเนินการ</option>
+                </select>
+              </div>
+              <button
+                onclick="exportCSV()"
+                class="flex items-center gap-2 px-4 py-3 border-2 border-gray-200 rounded-xl text-base font-bold text-gray-600 bg-white hover:border-[#0d5c63] hover:text-[#0d5c63] transition-colors"
+              >
+                <i data-lucide="download" class="w-4 h-4"></i>CSV
+              </button>
+              <span
+                id="result-count"
+                class="self-center text-base text-gray-400 font-[IBM_Plex_Mono]"
+              ></span>
+            </div>
+            <!-- Mobile toolbar -->
+            <div
+              class="flex lg:hidden items-center justify-between px-4 py-3 border-b-2 border-gray-200"
+            >
+              <span
+                id="result-count-mob"
+                class="text-base text-gray-500 font-[IBM_Plex_Mono]"
+              ></span>
+              <button
+                id="filter-badge"
+                onclick="openDrawer()"
+                class="flex items-center gap-2 px-4 py-2.5 bg-[#0d5c63] text-white rounded-xl text-base font-bold"
+              >
+                <i data-lucide="sliders-horizontal" class="w-4 h-4"></i
+                >กรองข้อมูล
+              </button>
+            </div>
+            <!-- Mobile record cards -->
+            <div
+              id="records-cards"
+              class="lg:hidden divide-y divide-gray-100"
+            ></div>
+            <!-- Desktop table -->
+            <div class="hidden lg:block overflow-x-auto">
+              <table class="w-full text-base border-collapse">
+                <thead>
+                  <tr id="records-thead"></tr>
+                </thead>
+                <tbody id="records-tbody"></tbody>
+              </table>
+            </div>
+            <div
+              id="pagination"
+              class="flex items-center justify-center gap-1.5 p-4 border-t-2 border-gray-200 flex-wrap"
+            ></div>
+          </div>
+        </div>
+      </div>
+
+      <footer
+        class="mt-10 text-center pb-2 text-sm text-gray-400 font-[IBM_Plex_Mono]"
+      >
+        สำนักงานสาธารณสุขอำเภอสอง • ข้อมูลจาก 3doctor.hss.moph.go.th
+        <span class="mx-2">•</span>
+        <button
+          onclick="openPrivacy()"
+          class="text-gray-400 underline bg-transparent border-none font-[IBM_Plex_Mono] text-sm cursor-pointer hover:text-gray-600"
+        >
+          นโยบายคุ้มครองข้อมูลส่วนบุคคล
+        </button>
+      </footer>
+    </div>
+
+    <!-- Bottom Nav -->
+    <nav
+      class="fixed bottom-0 left-0 right-0 bg-white border-t-2 border-gray-200 flex lg:hidden z-40 shadow-[0_-2px_16px_rgba(0,0,0,0.06)]"
+      id="bottom-nav"
+    >
+      <div id="bnav-osm" style="display: contents">
+        <button
+          class="nav-btn flex-1 flex flex-col items-center justify-center gap-1 py-3 text-xs font-bold text-gray-400 min-h-[60px]"
+          onclick="navScrollTo('sec-overview', this)"
+        >
+          <i data-lucide="bar-chart-2" class="w-6 h-6"></i>ภาพรวม
+        </button>
+
+        <button
+          class="nav-btn flex-1 flex flex-col items-center justify-center gap-1 py-3 text-xs font-bold text-gray-400 min-h-[60px]"
+          onclick="navScrollTo('sec-unit', this)"
+        >
+          <i data-lucide="building-2" class="w-6 h-6"></i>หน่วยบริการ
+        </button>
+        <button
+          class="nav-btn flex-1 flex flex-col items-center justify-center gap-1 py-3 text-xs font-bold text-gray-400 min-h-[60px]"
+          onclick="navScrollTo('sec-list', this)"
+        >
+          <i data-lucide="users" class="w-6 h-6"></i>รายชื่อ
+        </button>
+      </div>
+      <div id="bnav-elderly" style="display: none">
+        <button
+          class="nav-btn flex-1 flex flex-col items-center justify-center gap-1 py-3 text-xs font-bold text-gray-400 min-h-[60px]"
+          onclick="navScrollTo('sec-e-kpi', this)"
+        >
+          <i data-lucide="bar-chart-2" class="w-6 h-6"></i>ภาพรวม
+        </button>
+        <button
+          class="nav-btn flex-1 flex flex-col items-center justify-center gap-1 py-3 text-xs font-bold text-gray-400 min-h-[60px]"
+          onclick="navScrollTo('sec-e-charts', this)"
+        >
+          <i data-lucide="pie-chart" class="w-6 h-6"></i>กราฟ
+        </button>
+        <button
+          class="nav-btn flex-1 flex flex-col items-center justify-center gap-1 py-3 text-xs font-bold text-gray-400 min-h-[60px]"
+          onclick="navScrollTo('sec-e-wait', this)"
+        >
+          <i data-lucide="clock" class="w-6 h-6"></i>รอคัดกรอง
+        </button>
+        <button
+          class="nav-btn flex-1 flex flex-col items-center justify-center gap-1 py-3 text-xs font-bold text-gray-400 min-h-[60px]"
+          onclick="navScrollTo('sec-e-done', this)"
+        >
+          <i data-lucide="clipboard-check" class="w-6 h-6"></i>คัดกรองแล้ว
+        </button>
+      </div>
+    </nav>
+
+    <div
+      id="tip"
+      class="fixed z-[9999] px-3 py-2.5 bg-gray-800 text-white text-sm rounded-xl shadow-lg pointer-events-none opacity-0 transition-opacity duration-150 w-56 text-center leading-relaxed"
+      style="font-family: &quot;Sarabun&quot;, sans-serif"
+    ></div>
+
+    <script>
+      // ── Performance: debounced lucide + search ──
+      let _iconTimer = null;
+      function queueIcons() {
+        clearTimeout(_iconTimer);
+        _iconTimer = setTimeout(function () {
+          lucide.createIcons();
+        }, 50);
+      }
+
+      let _searchTimer = null;
+      function debounceSearch(fn, delay) {
+        clearTimeout(_searchTimer);
+        _searchTimer = setTimeout(fn, delay || 300);
+      }
+
+      // ═══════════════════════════════════════
+      //  Module Config
+      // ═══════════════════════════════════════
+      const MODULES = {
+        ncds: {
+          label: "ต่อสู้โรค NCDs",
+          icon: "activity",
+          color: "#0d9488",
+          roleKeys: [
+            "สถานะการคัดกรองตนเอง",
+            "สถานะการคัดกรองประชาชนกลุ่มเป้าหมาย 35 ปีขึ้นไป",
+            "สถานะการให้คำแนะนำประชาชนในการปรับเปลี่ยนพฤติกรรมสุขภาพ",
+            "สถานะการสร้างอาสาสมัครประจำครอบครัว (อสค.)",
+            "สถานะการติดตามเยี่ยมบ้านร่วมกับเจ้าหน้าที่",
+            "สถานะการร่วมกิจกรรมรณรงค์แก้ไขปัญหา NCDs ในชุมชน",
+          ],
+          roleShort: [
+            "คัดกรองตนเอง",
+            "คัดกรองปชช.",
+            "ให้คำแนะนำ",
+            "สร้าง อสค.",
+            "เยี่ยมบ้าน",
+            "รณรงค์ NCDs",
+          ],
+          roleNotes: [
+            "อสม. คัดกรองความเสี่ยง NCDs ของตนเองตามแบบประเมินที่กำหนด",
+            "อสม. คัดกรองประชาชนกลุ่มเป้าหมายอายุ 35 ปีขึ้นไปในพื้นที่รับผิดชอบ",
+            "อสม. ให้คำแนะนำประชาชนในการปรับเปลี่ยนพฤติกรรมสุขภาพ 3อ 2ส",
+            "อสม. จัดตั้งและพัฒนาอาสาสมัครประจำครอบครัว (อสค.) ในชุมชน",
+            "อสม. ติดตามเยี่ยมบ้านผู้ป่วย/กลุ่มเสี่ยงร่วมกับเจ้าหน้าที่สาธารณสุข",
+            "อสม. เข้าร่วมกิจกรรมรณรงค์แก้ไขปัญหาโรคไม่ติดต่อเรื้อรังในชุมชน",
+          ],
+          roleColors: [
+            "#0d9488",
+            "#0284c7",
+            "#7c3aed",
+            "#db2777",
+            "#ea580c",
+            "#65a30d",
+          ],
+          apiFn: "getNcdsJson",
+        },
+        carb: {
+          label: "ชวนนับคาร์บ",
+          icon: "salad",
+          color: "#ea580c",
+          roleKeys: ["สถานะนับคาร์บตนเอง", "สถานะนับคาร์บประชาชน"],
+          roleShort: ["นับคาร์บตนเอง", "นับคาร์บประชาชน"],
+          roleNotes: [
+            "อสม. นับคาร์บอาหารของตนเองตามแบบประเมินที่กำหนด",
+            "อสม. ช่วยนับคาร์บอาหารให้ประชาชนในพื้นที่รับผิดชอบ",
+          ],
+          roleColors: ["#ea580c", "#f59e0b"],
+          apiFn: "getCarbJson",
+        },
+        elderly: {
+          label: "ผู้สูงอายุ",
+          icon: "heart-pulse",
+          color: "#7c3aed",
+          apiFn: "getElderlyJson",
+          // elderly ไม่ใช้ roleKeys/roleShort — มี renderElderlyDashboard() แยก
+        },
+      };
+
+      const ELDERLY_DIMS = [
+        "ผลการคัดกรอง_ด้านที่ 1",
+        "ด้านที่ 2",
+        "ด้านที่ 3",
+        "ด้านที่ 4",
+        "ด้านที่ 5",
+        "ด้านที่ 6",
+        "ด้านที่ 7",
+        "ด้านที่ 8",
+        "ด้านที่ 9",
+      ];
+      const ELDERLY_DIM_LABELS = [
+        "ด้านที่ 1",
+        "ด้านที่ 2",
+        "ด้านที่ 3",
+        "ด้านที่ 4",
+        "ด้านที่ 5",
+        "ด้านที่ 6",
+        "ด้านที่ 7",
+        "ด้านที่ 8",
+        "ด้านที่ 9",
+      ];
+
+      // ═══════════════════════════════════════
+      //  State
+      // ═══════════════════════════════════════
+      let currentModule = "ncds";
+      let cache = { ncds: null, carb: null, elderly: null }; // cache ข้อมูลที่โหลดแล้ว
+      let allRecords = [],
+        filtered = [],
+        currentPage = 1;
+      const PAGE_SIZE = 25;
+
+      // ═══════════════════════════════════════
+      //  Boot — โหลด NCDs ทันที
+      // ═══════════════════════════════════════
+      google.script.run
+        .withSuccessHandler((json) => onModuleData("ncds", json))
+        .withFailureHandler((err) => onModuleError("ncds", err))
+        .getNcdsJson();
+
+      function onModuleData(mod, json) {
+        // guard: null response
+        if (!json) {
+          onModuleError(
+            mod,
+            "ไม่ได้รับข้อมูลจาก server — กรุณาตรวจสอบที่หน้า Sync",
+          );
+          return;
+        }
+        // top-level error (e.g. exception in server)
+        if (json.error) {
+          onModuleError(mod, json.error);
+          return;
+        }
+
+        // Elderly: { wait: {...}, screened: {...} }
+        if (mod === "elderly") {
+          // ถ้าทั้ง 2 ตัวเป็น error แสดงว่ายังไม่มีข้อมูลเลย
+          const waitErr = !json.wait || json.wait.error;
+          const screenedErr = !json.screened || json.screened.error;
+          if (waitErr && screenedErr) {
+            onModuleError(
+              mod,
+              "ยังไม่มีข้อมูลผู้สูงอายุ — กรุณาไปที่หน้า Sync เพื่อดึงข้อมูล",
+            );
+            return;
+          }
+          // ใช้ข้อมูลที่มีได้ (อาจมีแค่ตัวเดียว)
+          cache[mod] = {
+            wait: !waitErr
+              ? json.wait
+              : { records: [], total: 0, updatedAt: "-" },
+            screened: !screenedErr
+              ? json.screened
+              : { records: [], total: 0, updatedAt: "-" },
+          };
+          if (mod === currentModule) {
+            const ts =
+              (json.screened && json.screened.updatedAt) ||
+              (json.wait && json.wait.updatedAt) ||
+              "—";
+            document.getElementById("updated-at").textContent = ts;
+            renderElderlyDashboard(cache[mod]);
+            document.getElementById("loading").classList.add("hidden");
+            document.getElementById("app").classList.remove("hidden");
+            document.getElementById("tab-loading").style.display = "none";
+            queueIcons();
+          }
+          return;
+        }
+
+        // อสม. modules (ncds / carb)
+        const status = json.lastStatus || "";
+        if (
+          status.startsWith("❌") &&
+          (!json.records || json.records.length === 0)
+        ) {
+          onModuleError(mod, status);
+          return;
+        }
+
+        cache[mod] = json;
+        if (mod === currentModule) {
+          allRecords = json.records || [];
+          const ts = (json.updatedAt || "—").replace(/^'/, "");
+          document.getElementById("updated-at").textContent = ts;
+          updateTimestampStyle(ts);
+          renderAll();
+          document.getElementById("loading").classList.add("hidden");
+          document.getElementById("app").classList.remove("hidden");
+          document.getElementById("tab-loading").style.display = "none";
+          queueIcons();
+        }
+      }
+      function onModuleError(mod, err) {
+        console.error(mod, err);
+        document.getElementById("loading").classList.add("hidden");
+        document.getElementById("app").classList.remove("hidden");
+        document.getElementById("tab-loading").style.display = "none";
+
+        // ถ้ามี cache เก่า → แสดงข้อมูลเก่าเงียบๆ ไม่แสดง warning
+        if (cache[mod] && cache[mod].records && cache[mod].records.length > 0) {
+          if (mod === currentModule) {
+            allRecords = cache[mod].records;
+            document.getElementById("updated-at").textContent =
+              cache[mod].updatedAt || "—";
+            renderAll();
+            queueIcons();
+          }
+          return;
+        }
+
+        // ไม่มีข้อมูลเลย — แสดง empty state
+        showEmptyState(
+          mod,
+          typeof err === "string" ? err : "ยังไม่มีข้อมูล กรุณาไปที่หน้า Sync",
+        );
+        queueIcons();
+      }
+
+      function showEmptyState(mod, errMsg) {
+        document.getElementById("dashboard").innerHTML =
+          `<div style="padding:60px 20px;text-align:center">
+      <div class="w-16 h-16 bg-red-50 rounded-full flex items-center justify-center mx-auto mb-5">
+        <i data-lucide="wifi-off" style="width:22px;height:22px;color:#ef4444"></i>
+      </div>
+      <p class="text-lg font-bold text-gray-900">ยังไม่มีข้อมูล</p>
+      <p class="text-base text-gray-400 mb-1">${errMsg}</p>
+      <p style="font-size:16px;color:#cbd5e1;margin:0">กรุณาไปที่หน้า Sync เพื่อดึงข้อมูล</p>
+      <a id="sync-link" href="#" onclick="openSyncPage();return false;"
+        class="inline-flex items-center gap-2 mt-3 px-5 py-3 bg-[#0d5c63] text-white rounded-xl text-base font-bold no-underline">
+        ไปหน้า Sync
+      </a>
+    </div>`;
+      }
+
+      // ═══════════════════════════════════════
+      //  Module switch
+      // ═══════════════════════════════════════
+      // ── Dashboard HTML template (อสม. modules) ──
+      // เก็บไว้เพื่อ restore เมื่อ switch กลับจาก elderly
+      const DASHBOARD_TEMPLATE = `
+    <div id="sec-overview">
+      <div class="flex items-center gap-2 text-sm font-bold text-gray-400 uppercase tracking-widest mb-3 after:content-[''] after:flex-1 after:h-0.5 after:bg-gray-200">
+        <i data-lucide="bar-chart-2" class="w-4 h-4"></i>ภาพรวม
+      </div>
+      <div id="kpi-strip" class="flex gap-3 overflow-x-auto pb-1 [scroll-snap-type:x_mandatory] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:grid sm:grid-cols-2 sm:overflow-visible sm:pb-0 lg:grid-cols-4 mb-6 stagger"></div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
+        <div class="bg-white rounded-2xl border-2 border-gray-200 p-5">
+          <p class="text-sm font-bold text-gray-400 uppercase tracking-wide mb-3">% สำเร็จแต่ละบทบาท</p>
+          <div class="relative h-48"><canvas id="chart-roles"></canvas></div>
+        </div>
+        <div class="bg-white rounded-2xl border-2 border-gray-200 p-5">
+          <p class="text-sm font-bold text-gray-400 uppercase tracking-wide mb-3">สัดส่วน อสม. ต่อตำบล</p>
+          <div class="relative h-48"><canvas id="chart-tambon"></canvas></div>
+        </div>
+      </div>
+    </div>
+    <div id="sec-unit">
+      <div class="flex items-center gap-2 text-sm font-bold text-gray-400 uppercase tracking-widest mb-3 after:content-[''] after:flex-1 after:h-0.5 after:bg-gray-200">
+        <i data-lucide="building-2" class="w-4 h-4"></i>สรุปแยกหน่วยบริการ
+      </div>
+      <div id="unit-cards" class="flex flex-col gap-3 mb-6 lg:hidden"></div>
+      <div class="bg-white rounded-2xl border-2 border-gray-200 overflow-hidden mb-6 hidden lg:block">
+        <div class="overflow-x-auto">
+          <table class="w-full text-base border-collapse"><thead><tr id="unit-thead"></tr></thead><tbody id="unit-tbody"></tbody></table>
+        </div>
+      </div>
+    </div>
+    <div id="sec-list">
+      <div class="flex items-center gap-2 text-sm font-bold text-gray-400 uppercase tracking-widest mb-3 after:content-[''] after:flex-1 after:h-0.5 after:bg-gray-200">
+        <i data-lucide="users" class="w-4 h-4"></i>รายชื่อ อสม.
+      </div>
+      <div class="bg-white rounded-2xl border-2 border-gray-200 overflow-hidden">
+        <div class="hidden lg:flex flex-wrap gap-3 p-4 border-b-2 border-gray-200 items-end">
+          <div class="flex-1 min-w-[200px]">
+            <label class="block text-sm font-bold text-gray-600 mb-1.5">ค้นหา</label>
+            <div class="relative">
+              <i data-lucide="search" class="absolute left-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none"></i>
+              <input type="text" id="search" placeholder="ชื่อ-นามสกุล..."
+                class="w-full border-2 border-gray-200 rounded-xl px-4 py-3 pl-11 text-base font-[Sarabun] text-gray-900 focus:outline-none focus:border-[#0d5c63] focus:ring-4 focus:ring-[#0d5c63]/10"
+                oninput="debounceSearch(()=>{currentPage=1;applyFilters();},300)"/>
+            </div>
+          </div>
+          <div class="min-w-[140px]">
+            <label class="block text-sm font-bold text-gray-600 mb-1.5">ตำบล</label>
+            <select id="filter-tambon" onchange="updateUnitDropdown(this.value);currentPage=1;applyFilters()"
+              class="w-full border-2 border-gray-200 rounded-xl px-4 py-3 text-base font-[Sarabun] bg-white text-gray-900 focus:outline-none focus:border-[#0d5c63]">
+              <option value="">ทุกตำบล</option>
+            </select>
+          </div>
+          <div class="min-w-[170px]">
+            <label class="block text-sm font-bold text-gray-600 mb-1.5">หน่วยบริการ</label>
+            <select id="filter-unit" onchange="currentPage=1;applyFilters()"
+              class="w-full border-2 border-gray-200 rounded-xl px-4 py-3 text-base font-[Sarabun] bg-white text-gray-900 focus:outline-none focus:border-[#0d5c63]">
+              <option value="">ทุกหน่วยบริการ</option>
+            </select>
+          </div>
+          <div class="min-w-[170px]">
+            <label class="block text-sm font-bold text-gray-600 mb-1.5">สถานะ</label>
+            <select id="filter-status" onchange="currentPage=1;applyFilters()"
+              class="w-full border-2 border-gray-200 rounded-xl px-4 py-3 text-base font-[Sarabun] bg-white text-gray-900 focus:outline-none focus:border-[#0d5c63]">
+              <option value="">ทุกสถานะ</option>
+              <option value="done">ครบทุกบทบาท</option>
+              <option value="pending">มีรอดำเนินการ</option>
+            </select>
+          </div>
+          <button onclick="exportCSV()"
+            class="flex items-center gap-2 px-4 py-3 border-2 border-gray-200 rounded-xl text-base font-bold text-gray-600 bg-white hover:border-[#0d5c63] hover:text-[#0d5c63] transition-colors">
+            <i data-lucide="download" class="w-4 h-4"></i>CSV
+          </button>
+          <span id="result-count" class="self-center text-base text-gray-400 font-[IBM_Plex_Mono]"></span>
+        </div>
+        <div class="flex lg:hidden items-center justify-between px-4 py-3 border-b-2 border-gray-200">
+          <span id="result-count-mob" class="text-base text-gray-500 font-[IBM_Plex_Mono]"></span>
+          <button id="filter-badge" onclick="openDrawer()"
+            class="flex items-center gap-2 px-4 py-2.5 bg-[#0d5c63] text-white rounded-xl text-base font-bold">
+            <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>กรองข้อมูล
+          </button>
+        </div>
+        <div id="records-cards" class="lg:hidden divide-y divide-gray-100"></div>
+        <div class="hidden lg:block overflow-x-auto">
+          <table class="w-full text-base border-collapse">
+            <thead><tr id="records-thead"></tr></thead>
+            <tbody id="records-tbody"></tbody>
+          </table>
+        </div>
+        <div id="pagination" class="flex items-center justify-center gap-1.5 p-4 border-t-2 border-gray-200 flex-wrap"></div>
+      </div>
+    </div>`;
+
+      let _prevModule = null; // track previous module for restore
+
+      function switchModule(mod) {
+        if (mod === currentModule) return;
+        const prevMod = currentModule;
+        currentModule = mod;
+
+        // Update tabs UI
+        // Update tab active state — select by id pattern, not class
+        ["ncds", "carb", "elderly"].forEach((m) => {
+          const t = document.getElementById("tab-" + m);
+          if (!t) return;
+          if (m === mod) {
+            t.classList.add("active");
+          } else {
+            t.classList.remove("active");
+          }
+        });
+        const tabEl = document.getElementById("tab-" + mod);
+        if (tabEl) tabEl.classList.add("active");
+        // toggle bottom nav sections
+        var osmNav = document.getElementById("bnav-osm");
+        var elderlyNav = document.getElementById("bnav-elderly");
+        if (osmNav)
+          osmNav.style.display = mod === "elderly" ? "none" : "contents";
+        if (elderlyNav)
+          elderlyNav.style.display = mod === "elderly" ? "contents" : "none";
+        // reset active state
+        // Reset all nav-btn colors in both groups
+        document.querySelectorAll("#bottom-nav .nav-btn").forEach((b) => {
+          b.classList.remove("text-[#0d5c63]");
+          b.classList.add("text-gray-400");
+        });
+        var firstBtn = document.querySelector(
+          (mod === "elderly" ? "#bnav-elderly" : "#bnav-osm") + " .nav-btn",
+        );
+        if (firstBtn) {
+          firstBtn.classList.remove("text-gray-400");
+          firstBtn.classList.add("text-[#0d5c63]");
+        }
+
+        // ถ้า switch จาก elderly → อสม. ต้อง restore dashboard template ก่อน
+        if (prevMod === "elderly" && mod !== "elderly") {
+          if (chartElderlyResult) {
+            chartElderlyResult.destroy();
+            chartElderlyResult = null;
+          }
+          if (chartElderlyDim) {
+            chartElderlyDim.destroy();
+            chartElderlyDim = null;
+          }
+          if (chartElderlyTambon) {
+            chartElderlyTambon.destroy();
+            chartElderlyTambon = null;
+          }
+          document.getElementById("dashboard").innerHTML = DASHBOARD_TEMPLATE;
+          // reset applyFilters scope key so it re-renders
+          applyFilters._lastKey = null;
+        }
+
+        // ถ้ามี cache ใช้ได้เลย
+        if (cache[mod]) {
+          if (mod === "elderly") {
+            const ts =
+              (cache[mod].screened && cache[mod].screened.updatedAt) || "—";
+            document.getElementById("updated-at").textContent = ts;
+            renderElderlyDashboard(cache[mod]);
+          } else {
+            allRecords = cache[mod].records || [];
+            const tsc = (cache[mod].updatedAt || "—").replace(/^'/, "");
+            document.getElementById("updated-at").textContent = tsc;
+            updateTimestampStyle(tsc);
+            resetFilters();
+            renderAll();
+          }
+          queueIcons();
+          return;
+        }
+
+        // ยังไม่มี cache — โหลดใหม่
+        document.getElementById("tab-loading").style.display = "block";
+        document.getElementById("dashboard").style.opacity = ".3";
+        google.script.run
+          .withSuccessHandler((json) => {
+            document.getElementById("dashboard").style.opacity = "1";
+            onModuleData(mod, json);
+          })
+          .withFailureHandler((err) => {
+            document.getElementById("dashboard").style.opacity = "1";
+            onModuleError(mod, err);
+          })
+          [MODULES[mod].apiFn]();
+      }
+
+      // ═══════════════════════════════════════
+      //  Helpers
+      // ═══════════════════════════════════════
+      const isDone = (v) =>
+        typeof v === "string" && v.startsWith("ดำเนินการสำเร็จ");
+      const pct = (d, t) => {
+        if (!t) return 0;
+        if (d === t) return 100; // ครบ 100% จริงๆ เท่านั้น
+        return Math.floor((d / t) * 100); // ใช้ floor ป้องกันปัดขึ้น 100% ขณะยังมีรอ
+      };
+      const mod = () => MODULES[currentModule];
+
+      function roleSummary(rows) {
+        return mod().roleKeys.map((key, i) => {
+          const done = rows.filter((r) => isDone(r[key])).length;
+          return {
+            key,
+            label: mod().roleShort[i],
+            done,
+            pending: rows.length - done,
+            pct: pct(done, rows.length),
+            color: mod().roleColors[i],
+          };
+        });
+      }
+      function unitLabel(name) {
+        const n = (name || "").trim();
+        if (n === "โรงพยาบาลสอง")
+          return {
+            short: "รพ.สอง",
+            tag: "รพ.",
+            cls: "background:#eff6ff;color:#1d4ed8",
+          };
+        if (n.includes("สถานบริการสาธารณสุขชุมชน"))
+          return {
+            short: n.replace("สถานบริการสาธารณสุขชุมชน", "สสช.").trim(),
+            tag: "สสช.",
+            cls: "background:#fffbeb;color:#b45309",
+          };
+        if (n.includes("สำนักงานสาธารณสุขอำเภอ"))
+          return {
+            short: n.replace("สำนักงานสาธารณสุขอำเภอ", "สสอ.").trim(),
+            tag: "สสอ.",
+            cls: "background:#fdf4ff;color:#7e22ce",
+          };
+        return {
+          short: n.replace("โรงพยาบาลส่งเสริมสุขภาพตำบล", "รพ.สต.").trim(),
+          tag: "รพ.สต.",
+          cls: "background:#f0fdfa;color:#0f766e",
+        };
+      }
+
+      // ═══════════════════════════════════════
+      //  UI helpers
+      // ═══════════════════════════════════════
+      // ── Timestamp stale indicator ──
+      function updateTimestampStyle(tsText) {
+        var badge = document.getElementById("ts-badge");
+        var icon = document.getElementById("ts-icon");
+        if (!badge || !tsText || tsText === "—") return;
+        // parse "dd/mm/yyyy HH:mm"
+        var m = tsText.match(/(\d{2})\/(\d{2})\/(\d{4})\s+(\d{2}):(\d{2})/);
+        if (!m) return;
+        var then = new Date(
+          parseInt(m[3]) - 543,
+          parseInt(m[2]) - 1,
+          parseInt(m[1]),
+          parseInt(m[4]),
+          parseInt(m[5]),
+        );
+        var ageHrs = (Date.now() - then.getTime()) / 3600000;
+        if (ageHrs > 24) {
+          badge.classList.add("!bg-amber-50", "!border-amber-300");
+          icon.classList.replace("text-[#0d5c63]", "text-amber-500");
+          document.getElementById("updated-at").classList.add("text-amber-700");
+          badge.title = "ข้อมูลเก่ากว่า 24 ชั่วโมง";
+        } else {
+          badge.classList.remove("!bg-amber-50", "!border-amber-300");
+          icon.classList.replace("text-amber-500", "text-[#0d5c63]");
+          document
+            .getElementById("updated-at")
+            .classList.remove("text-amber-700");
+          badge.title = "";
+        }
+      }
+
+      function navScrollTo(id, btn) {
+        document
+          .getElementById(id)
+          ?.scrollIntoView({ behavior: "smooth", block: "start" });
+        // Only reset buttons in the active nav group (osm or elderly)
+        const group = btn.closest("#bnav-osm, #bnav-elderly");
+        if (group) {
+          group.querySelectorAll(".nav-btn").forEach((b) => {
+            b.classList.remove("text-[#0d5c63]");
+            b.classList.add("text-gray-400");
+          });
+        }
+        btn.classList.remove("text-gray-400");
+        btn.classList.add("text-[#0d5c63]");
+      }
+      function openDrawer() {
+        const drawer = document.getElementById("filter-drawer");
+        const overlay = document.getElementById("drawer-overlay");
+        drawer.classList.remove("translate-y-full");
+        overlay.classList.remove("opacity-0", "pointer-events-none");
+        overlay.classList.add("opacity-100");
+        document.body.style.overflow = "hidden";
+      }
+      function closeDrawer() {
+        const drawer = document.getElementById("filter-drawer");
+        const overlay = document.getElementById("drawer-overlay");
+        drawer.classList.add("translate-y-full");
+        overlay.classList.add("opacity-0", "pointer-events-none");
+        overlay.classList.remove("opacity-100");
+        document.body.style.overflow = "";
+      }
+      function openPrivacy() {
+        document.getElementById("priv-overlay").style.display = "block";
+        document.getElementById("priv-modal").style.display = "block";
+        document.body.style.overflow = "hidden";
+        queueIcons();
+      }
+      function openSyncPage() {
+        // เปิด URL เดิม + ?page=sync ใน tab ใหม่
+        var base = window.location.href.split("?")[0];
+        window.open(base + "?page=sync", "_blank");
+      }
+
+      function closePrivacy() {
+        document.getElementById("priv-overlay").style.display = "none";
+        document.getElementById("priv-modal").style.display = "none";
+        document.body.style.overflow = "";
+      }
+
+      // Tooltip
+      const tipEl = document.getElementById("tip");
+      let tipTimer;
+      document.addEventListener("mouseover", (e) => {
+        const el = e.target.closest(".has-tooltip");
+        if (!el) return;
+        const text = el.dataset.tip;
+        if (!text) return;
+        clearTimeout(tipTimer);
+        tipEl.textContent = text;
+        tipEl.classList.remove("opacity-0");
+        tipEl.classList.add("opacity-100");
+        posTip(e);
+      });
+      document.addEventListener("mousemove", (e) => {
+        if (tipEl.classList.contains("opacity-100")) posTip(e);
+      });
+      document.addEventListener("mouseout", (e) => {
+        if (e.target.closest(".has-tooltip"))
+          tipTimer = setTimeout(() => {
+            tipEl.classList.remove("opacity-100");
+            tipEl.classList.add("opacity-0");
+          }, 100);
+      });
+      function posTip(e) {
+        const tw = 220,
+          th = tipEl.offsetHeight || 60;
+        tipEl.style.left =
+          Math.max(
+            8,
+            Math.min(e.clientX - tw / 2, window.innerWidth - tw - 8),
+          ) + "px";
+        tipEl.style.top = Math.max(8, e.clientY - th - 14) + "px";
+      }
+
+      // ═══════════════════════════════════════
+      //  Render
+      // ═══════════════════════════════════════
+      function renderAll() {
+        if (currentModule === "elderly") return; // elderly มี renderElderlyDashboard() แยก
+        buildDropdowns();
+        buildTableHeader();
+        renderKPI(allRecords);
+        renderCharts(allRecords);
+        renderUnitTable(allRecords);
+        bindFilters();
+        applyFilters();
+      }
+
+      function resetFilters() {
+        if (currentModule === "elderly") return;
+        // reset dropdowns
+        [
+          "filter-tambon",
+          "filter-unit",
+          "filter-status",
+          "search",
+          "filter-tambon-mob",
+          "filter-unit-mob",
+          "filter-status-mob",
+          "search-mob",
+        ].forEach((id) => {
+          const el = document.getElementById(id);
+          if (el) el.value = "";
+        });
+        // rebuild dropdowns
+        ["filter-tambon", "filter-tambon-mob"].forEach((id) => {
+          const el = document.getElementById(id);
+          if (el) el.innerHTML = '<option value="">ทุกตำบล</option>';
+        });
+        buildDropdowns();
+      }
+
+      function buildTableHeader() {
+        const el = document.getElementById("records-thead");
+        if (!el) return;
+        el.innerHTML =
+          '<th class="px-4 py-3 text-left text-xs font-bold text-gray-400 uppercase tracking-wider bg-gray-50 border-b-2 border-gray-200">#</th>' +
+          '<th class="px-4 py-3 text-left text-xs font-bold text-gray-400 uppercase tracking-wider bg-gray-50 border-b-2 border-gray-200">ชื่อ-นามสกุล</th>' +
+          '<th class="px-4 py-3 text-left text-xs font-bold text-gray-400 uppercase tracking-wider bg-gray-50 border-b-2 border-gray-200">ตำบล</th>' +
+          '<th class="px-4 py-3 text-left text-xs font-bold text-gray-400 uppercase tracking-wider bg-gray-50 border-b-2 border-gray-200">หน่วยบริการ</th>' +
+          mod()
+            .roleShort.map(
+              (s, i) =>
+                `<th class="px-4 py-3 text-left text-xs font-bold text-gray-400 uppercase tracking-wider bg-gray-50 border-b-2 border-gray-200"><span class="has-tooltip flex items-center gap-1 cursor-help" data-tip="${mod().roleNotes[i]}">${s}<i data-lucide="info" class="w-2.5 h-2.5 text-gray-300 flex-shrink-0"></i></span></th>`,
+            )
+            .join("");
+      }
+
+      function buildDropdowns() {
+        const tambons = [
+          ...new Set(allRecords.map((r) => r["ตำบล"]).filter(Boolean)),
+        ].sort();
+        ["filter-tambon", "filter-tambon-mob"].forEach((id) => {
+          const sel = document.getElementById(id);
+          if (!sel) return;
+          tambons.forEach((t) =>
+            sel.insertAdjacentHTML(
+              "beforeend",
+              `<option value="${t}">${t}</option>`,
+            ),
+          );
+        });
+        updateUnitDropdown("");
+      }
+      function updateUnitDropdown(tambon) {
+        const pool = tambon
+          ? allRecords.filter((r) => r["ตำบล"] === tambon)
+          : allRecords;
+        const units = [
+          ...new Set(pool.map((r) => r["สังกัดหน่วยบริการ"]).filter(Boolean)),
+        ].sort();
+        ["filter-unit", "filter-unit-mob"].forEach((id) => {
+          const sel = document.getElementById(id);
+          if (!sel) return;
+          const prev = sel.value;
+          sel.innerHTML = '<option value="">ทุกหน่วยบริการ</option>';
+          units.forEach((u) => {
+            const { short } = unitLabel(u);
+            sel.insertAdjacentHTML(
+              "beforeend",
+              `<option value="${u}" ${u === prev ? "selected" : ""}>${short}</option>`,
+            );
+          });
+        });
+      }
+
+      // ── KPI ──
+      function renderKPI(rows) {
+        const strip = document.getElementById("kpi-strip");
+        strip.innerHTML = "";
+        const total = rows.length;
+        strip.insertAdjacentHTML(
+          "beforeend",
+          `
+    <div class="flex-shrink-0 [scroll-snap-align:start] min-w-[200px] sm:min-w-0 bg-[#e6f4f5] border-2 border-[#0d5c63]/30 rounded-2xl p-5 relative overflow-hidden" style="border-left:4px solid ${mod().color}">
+      <div class="flex items-center gap-1.5 mb-1.5">
+        <i data-lucide="users" class="w-3.5 h-3.5 flex-shrink-0" style="color:${mod().color}"></i>
+        <p class="text-sm font-bold text-gray-400 uppercase tracking-wide">อสม. ทั้งหมด</p>
+      </div>
+      <p class="text-4xl font-extrabold font-[IBM_Plex_Mono] text-gray-900 leading-none">${total.toLocaleString()}</p>
+      <p class="text-base text-gray-400 mt-1">8 ตำบล</p>
+    </div>`,
+        );
+        roleSummary(rows).forEach((r, i) => {
+          const pctColor =
+            r.pct >= 70 ? "#0d9488" : r.pct >= 40 ? "#d97706" : "#dc2626";
+          strip.insertAdjacentHTML(
+            "beforeend",
+            `
+      <div class="flex-shrink-0 [scroll-snap-align:start] min-w-[200px] sm:min-w-0 bg-white border-2 border-gray-200 rounded-2xl p-5 relative overflow-hidden hover:border-gray-300 transition-colors">
+        <div class="absolute top-0 left-0 right-0 h-1.5 rounded-t-2xl" style="background:${r.color}"></div>
+        <div class="has-tooltip flex items-center gap-1.5 text-sm font-bold text-gray-400 uppercase tracking-wide mb-2 mt-0.5 cursor-help" data-tip="${mod().roleNotes[i]}">${r.label}
+          <i data-lucide="info" style="width:12px;height:12px;color:#9ca3af"></i>
+        </div>
+        <div class="text-[clamp(1.8rem,5vw,2.8rem)] font-extrabold font-[IBM_Plex_Mono] leading-none mb-1" style="color:${r.color}">${r.done.toLocaleString()}</div>
+        <div class="text-sm text-gray-400 mb-3">รอ ${r.pending.toLocaleString()} ราย</div>
+        <div class="h-2 rounded-full bg-gray-100 overflow-hidden mb-1.5">
+          <div class="h-full rounded-full transition-all duration-500" style="width:${r.pct}%;background:${r.color}"></div>
+        </div>
+        <div class="text-base font-bold font-[IBM_Plex_Mono]" style="color:${pctColor}">${r.pct}%</div>
+      </div>`,
+          );
+        });
+      }
+
+      // ── Charts ──
+      let chartRoles = null,
+        chartTambon = null;
+      let chartElderlyResult = null,
+        chartElderlyDim = null,
+        chartElderlyTambon = null;
+      function renderCharts(rows) {
+        if (chartRoles) {
+          chartRoles.destroy();
+          chartRoles = null;
+        }
+        if (chartTambon) {
+          chartTambon.destroy();
+          chartTambon = null;
+        }
+        const roles = roleSummary(rows);
+        chartRoles = new Chart(document.getElementById("chart-roles"), {
+          type: "bar",
+          data: {
+            labels: mod().roleShort,
+            datasets: [
+              {
+                data: roles.map((r) => r.pct),
+                backgroundColor: mod().roleColors,
+                borderRadius: 7,
+                borderSkipped: false,
+              },
+            ],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { display: false },
+              tooltip: { callbacks: { label: (c) => c.raw + "%" } },
+            },
+            scales: {
+              x: {
+                grid: { display: false },
+                ticks: {
+                  font: { size: 10 },
+                  color: "#94a3b8",
+                  maxRotation: 30,
+                },
+              },
+              y: {
+                min: 0,
+                max: 100,
+                ticks: {
+                  callback: (v) => v + "%",
+                  color: "#94a3b8",
+                  font: { size: 10 },
+                },
+                grid: { color: "#f1f5f9" },
+              },
+            },
+          },
+        });
+        const tambons = [
+          ...new Set(rows.map((r) => r["ตำบล"]).filter(Boolean)),
+        ].sort();
+        const palette = [
+          "#0d9488",
+          "#0284c7",
+          "#7c3aed",
+          "#db2777",
+          "#ea580c",
+          "#65a30d",
+          "#0891b2",
+          "#d97706",
+        ];
+        chartTambon = new Chart(document.getElementById("chart-tambon"), {
+          type: "doughnut",
+          data: {
+            labels: tambons,
+            datasets: [
+              {
+                data: tambons.map(
+                  (t) => rows.filter((r) => r["ตำบล"] === t).length,
+                ),
+                backgroundColor: palette,
+                borderWidth: 2,
+                borderColor: "#fff",
+              },
+            ],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: {
+                position: "right",
+                labels: {
+                  font: { size: 10 },
+                  color: "#64748b",
+                  padding: 8,
+                  boxWidth: 10,
+                },
+              },
+              tooltip: {
+                callbacks: {
+                  label: (ctx) => {
+                    const tot = ctx.dataset.data.reduce((a, b) => a + b, 0);
+                    return ` ${ctx.label}: ${ctx.raw} คน (${tot ? Math.round((ctx.raw / tot) * 100) : 0}%)`;
+                  },
+                },
+              },
+            },
+          },
+        });
+      }
+
+      // ── Tambon ──
+
+      // ── Unit ──
+      function renderUnitTable(rows) {
+        const thead = document.getElementById("unit-thead");
+        const tbody = document.getElementById("unit-tbody");
+        const cards = document.getElementById("unit-cards");
+        thead.innerHTML = "";
+        tbody.innerHTML = "";
+        cards.innerHTML = "";
+        const units = [
+          ...new Set(rows.map((r) => r["สังกัดหน่วยบริการ"]).filter(Boolean)),
+        ].sort(
+          (a, b) =>
+            rows.filter((r) => r["สังกัดหน่วยบริการ"] === b).length -
+            rows.filter((r) => r["สังกัดหน่วยบริการ"] === a).length,
+        );
+
+        thead.innerHTML =
+          `<th class="px-4 py-3 text-left text-xs font-bold text-gray-400 uppercase tracking-wider bg-gray-50 border-b-2 border-gray-200 whitespace-nowrap">หน่วยบริการ</th>` +
+          `<th class="px-4 py-3 text-right text-xs font-bold text-gray-400 uppercase tracking-wider bg-gray-50 border-b-2 border-gray-200">อสม.</th>` +
+          mod()
+            .roleShort.map(
+              (s) =>
+                `<th class="px-4 py-3 text-center text-xs font-bold text-gray-400 uppercase tracking-wider bg-gray-50 border-b-2 border-gray-200 whitespace-nowrap">${s}</th>`,
+            )
+            .join("") +
+          `<th class="px-4 py-3 text-center text-xs font-bold text-gray-400 uppercase tracking-wider bg-gray-50 border-b-2 border-gray-200 whitespace-nowrap">ครบทุกบทบาท</th>`;
+
+        units.forEach((name) => {
+          const urows = rows.filter((r) => r["สังกัดหน่วยบริการ"] === name);
+          const roles = roleSummary(urows);
+          const ap = pct(
+            urows.filter((r) => mod().roleKeys.every((k) => isDone(r[k])))
+              .length,
+            urows.length,
+          );
+          const { short, tag, cls } = unitLabel(name);
+          const tagSpan = `<span class="text-sm font-bold px-2 py-0.5 rounded ml-1" style="${cls}">${tag}</span>`;
+          const barCells = roles
+            .map(
+              (r) => `<td class="px-4 py-3.5">
+      <div class="flex items-center gap-1 justify-center">
+        <div class="w-12 h-2 rounded-full bg-gray-100 overflow-hidden"><div class="h-full rounded-full transition-all duration-500" style="width:${r.pct}%;background:${r.color}"></div></div>
+        <span class="font-[IBM_Plex_Mono] text-gray-500 w-6 text-base">${r.pct}%</span>
+      </div></td>`,
+            )
+            .join("");
+          tbody.insertAdjacentHTML(
+            "beforeend",
+            `<tr class="border-b border-gray-100 hover:bg-gray-50 transition-colors">
+      <td class="px-4 py-3.5 whitespace-nowrap"><span class="font-medium text-gray-800">${short}</span>${tagSpan}</td>
+      <td class="px-4 py-3.5 font-[IBM_Plex_Mono] text-gray-500 text-base text-right">${urows.length}</td>
+      ${barCells}
+      <td class="px-4 py-3.5 text-center"><span class="${ap >= 70 ? "inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-sm font-bold bg-green-50 text-green-700 border border-green-200" : "inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-sm font-bold bg-amber-50 text-amber-700 border border-amber-200"}">${ap}%</span></td></tr>`,
+          );
+          const mobileBars = roles
+            .map(
+              (r) => `<div class="flex items-center gap-2 mb-1">
+      <span class="text-gray-400 w-20 flex-shrink-0 overflow-hidden text-ellipsis whitespace-nowrap text-base">${r.label}</span>
+      <div class="flex-1 h-2 rounded-full bg-gray-100 overflow-hidden"><div class="h-full rounded-full transition-all duration-500" style="width:${r.pct}%;background:${r.color}"></div></div>
+      <span class="font-[IBM_Plex_Mono] text-gray-500 w-6 text-right text-base">${r.pct}%</span>
+    </div>`,
+            )
+            .join("");
+          cards.insertAdjacentHTML(
+            "beforeend",
+            `<div class="bg-white rounded-2xl border-2 border-gray-200 p-4">
+      <div class="flex items-center justify-between mb-3">
+        <div><span class="font-semibold text-gray-900">${short}</span>${tagSpan}</div>
+        <div class="flex items-center gap-2">
+          <span class="font-[IBM_Plex_Mono] text-gray-400 text-base">${urows.length} คน</span>
+          <span class="${ap >= 70 ? "inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-sm font-bold bg-green-50 text-green-700 border border-green-200" : "inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-sm font-bold bg-amber-50 text-amber-700 border border-amber-200"}">${ap}%</span>
+        </div>
+      </div>${mobileBars}</div>`,
+          );
+        });
+      }
+
+      // ── Filters ──
+      function bindFilters() {
+        document.getElementById("search").addEventListener("input", () => {
+          currentPage = 1;
+          applyFilters();
+        });
+        document
+          .getElementById("filter-status")
+          .addEventListener("change", () => {
+            currentPage = 1;
+            applyFilters();
+          });
+        document
+          .getElementById("filter-unit")
+          .addEventListener("change", () => {
+            currentPage = 1;
+            applyFilters();
+          });
+        document
+          .getElementById("filter-tambon")
+          .addEventListener("change", () => {
+            updateUnitDropdown(document.getElementById("filter-tambon").value);
+            currentPage = 1;
+            applyFilters();
+          });
+        document
+          .getElementById("filter-tambon-mob")
+          .addEventListener("change", () => {
+            updateUnitDropdown(
+              document.getElementById("filter-tambon-mob").value,
+            );
+          });
+      }
+      function applyDrawerFilters() {
+        document.getElementById("search").value =
+          document.getElementById("search-mob").value;
+        document.getElementById("filter-tambon").value =
+          document.getElementById("filter-tambon-mob").value;
+        document.getElementById("filter-unit").value =
+          document.getElementById("filter-unit-mob").value;
+        document.getElementById("filter-status").value =
+          document.getElementById("filter-status-mob").value;
+        currentPage = 1;
+        applyFilters();
+      }
+      function applyFilters() {
+        const q = document.getElementById("search").value.trim().toLowerCase();
+        const tambon = document.getElementById("filter-tambon").value;
+        const unit = document.getElementById("filter-unit").value;
+        const status = document.getElementById("filter-status").value;
+        filtered = allRecords.filter((r) => {
+          if (q && !(r["ชื่อ-นามสกุล"] || "").toLowerCase().includes(q))
+            return false;
+          if (tambon && r["ตำบล"] !== tambon) return false;
+          if (unit && r["สังกัดหน่วยบริการ"] !== unit) return false;
+          if (status === "done" && !mod().roleKeys.every((k) => isDone(r[k])))
+            return false;
+          if (status === "pending" && mod().roleKeys.every((k) => isDone(r[k])))
+            return false;
+          return true;
+        });
+        const countTxt = filtered.length.toLocaleString() + " รายการ";
+        document.getElementById("result-count").textContent = countTxt;
+        document.getElementById("result-count-mob").textContent = countTxt;
+        const scopeRows = allRecords.filter((r) => {
+          if (tambon && r["ตำบล"] !== tambon) return false;
+          if (unit && r["สังกัดหน่วยบริการ"] !== unit) return false;
+          return true;
+        });
+        // skip re-render summaries ถ้า scope (tambon+unit+count) ไม่เปลี่ยน
+        var scopeKey =
+          (tambon || "") + "|" + (unit || "") + "|" + scopeRows.length;
+        if (scopeKey !== applyFilters._lastKey) {
+          applyFilters._lastKey = scopeKey;
+          renderKPI(scopeRows);
+          renderCharts(scopeRows);
+          renderUnitTable(scopeRows);
+        }
+        queueIcons();
+        renderTable();
+        renderPagination();
+        const badge = document.getElementById("filter-badge");
+        if (tambon || unit || status || q) {
+          badge.style.background = "#0d9488";
+          badge.style.color = "#fff";
+        } else {
+          badge.style.background = "#f0fdfa";
+          badge.style.color = "#0d9488";
+        }
+      }
+
+      // ── Table / Cards ──
+      function renderTable() {
+        const start = (currentPage - 1) * PAGE_SIZE;
+        const page = filtered.slice(start, start + PAGE_SIZE);
+
+        // Desktop table rows
+        document.getElementById("records-tbody").innerHTML = page
+          .map((r, i) => {
+            const { short, tag, cls } = unitLabel(r["สังกัดหน่วยบริการ"] || "");
+            const chips = mod()
+              .roleKeys.map((k) => {
+                const ok = isDone(r[k]);
+                return `<td class="px-4 py-3.5">
+        <span class="${
+          ok
+            ? "inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-sm font-bold bg-green-50 text-green-700 border border-green-200"
+            : "inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-sm font-bold bg-amber-50 text-amber-700 border border-amber-200"
+        }">
+          <i data-lucide="${ok ? "check" : "clock"}" style="width:11px;height:11px"></i>${ok ? "สำเร็จ" : "รอ"}
+        </span>
+      </td>`;
+              })
+              .join("");
+            return `<tr class="border-b border-gray-100 hover:bg-[#f0fdf4] transition-colors">
+      <td class="px-4 py-3.5 text-sm font-[IBM_Plex_Mono] text-gray-400">${start + i + 1}</td>
+      <td class="px-4 py-3.5 font-semibold text-gray-900 whitespace-nowrap">${r["คำนำหน้า"] || ""}${r["ชื่อ-นามสกุล"] || ""}</td>
+      <td class="px-4 py-3.5 text-gray-600 whitespace-nowrap">${r["ตำบล"] || ""}</td>
+      <td class="px-4 py-3.5 whitespace-nowrap">
+        <span class="px-2.5 py-1 rounded-lg text-xs font-bold mr-1" style="${cls}">${tag}</span>
+        <span class="text-sm text-gray-600">${short}</span>
+      </td>
+      ${chips}
+    </tr>`;
+          })
+          .join("");
+
+        // Mobile record cards
+        document.getElementById("records-cards").innerHTML = page
+          .map((r, i) => {
+            const { short, tag, cls } = unitLabel(r["สังกัดหน่วยบริการ"] || "");
+            const doneCount = mod().roleKeys.filter((k) => isDone(r[k])).length;
+            const allOk = doneCount === mod().roleKeys.length;
+            const badges = mod()
+              .roleKeys.map((k, ki) => {
+                const ok = isDone(r[k]);
+                return `<span class="${
+                  ok
+                    ? "bg-green-50 text-green-700 border-green-200"
+                    : "bg-amber-50 text-amber-700 border-amber-200"
+                } text-xs font-semibold px-2 py-0.5 rounded-md border whitespace-nowrap">${mod().roleShort[ki]}</span>`;
+              })
+              .join("");
+            return `<div class="px-4 py-4 border-b border-gray-100 active:bg-gray-50">
+      <div class="flex items-start justify-between gap-2 mb-2">
+        <div>
+          <p class="text-base font-bold text-gray-900">${r["คำนำหน้า"] || ""}${r["ชื่อ-นามสกุล"] || ""}</p>
+          <p class="text-sm text-gray-500 mt-0.5">${r["ตำบล"] || ""} · ${short}</p>
+        </div>
+        <span class="${
+          allOk ? "bg-green-100 text-green-700" : "bg-amber-100 text-amber-700"
+        } text-xs font-bold px-2.5 py-1 rounded-lg flex-shrink-0">${doneCount}/${mod().roleKeys.length}</span>
+      </div>
+      <div class="flex flex-wrap gap-1.5">${badges}</div>
+    </div>`;
+          })
+          .join("");
+
+        queueIcons();
+      }
+      function renderPagination() {
+        const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+        const el = document.getElementById("pagination");
+        if (!el) return;
+        const btn = (label, p, dis, act) =>
+          `<button class="${act ? "min-w-[44px] min-h-[44px] px-3 py-2 rounded-xl border-2 border-[#0d5c63] bg-[#0d5c63] text-white font-bold text-sm flex items-center justify-center" : "min-w-[44px] min-h-[44px] px-3 py-2 rounded-xl border-2 border-gray-200 bg-white text-gray-600 font-bold text-sm flex items-center justify-center hover:border-[#0d5c63] hover:text-[#0d5c63] transition-colors"} ${dis ? "opacity-40 pointer-events-none" : ""}" onclick="goPage(${p})">${label}</button>`;
+        let h =
+          btn(
+            '<i data-lucide="chevrons-left" style="width:14px;height:14px"></i>',
+            1,
+            currentPage === 1,
+            false,
+          ) +
+          btn(
+            '<i data-lucide="chevron-left"  style="width:14px;height:14px"></i>',
+            currentPage - 1,
+            currentPage === 1,
+            false,
+          );
+        for (
+          let p = Math.max(1, currentPage - 2);
+          p <= Math.min(pages, currentPage + 2);
+          p++
+        )
+          h += btn(p, p, false, p === currentPage);
+        h +=
+          btn(
+            '<i data-lucide="chevron-right"  style="width:14px;height:14px"></i>',
+            currentPage + 1,
+            currentPage === pages,
+            false,
+          ) +
+          btn(
+            '<i data-lucide="chevrons-right" style="width:14px;height:14px"></i>',
+            pages,
+            currentPage === pages,
+            false,
+          );
+        el.innerHTML = h;
+        queueIcons();
+      }
+      function renderElderlyDashboard(json) {
+        const waited = (json.wait && json.wait.records) || [];
+        const screened = json.screened || {};
+        const sRecs = screened.records || [];
+        const sum = screened.summary || {};
+        const total = waited.length + (screened.total || 0);
+        const riskCount = sum.risk || 0;
+        const normalCount = sum.normal || 0;
+        [chartElderlyResult, chartElderlyDim, chartElderlyTambon].forEach(
+          (ch) => {
+            if (ch) ch.destroy();
+          },
+        );
+        chartElderlyResult = chartElderlyDim = chartElderlyTambon = null;
+
+        document.getElementById("dashboard").innerHTML = `
+  <div id="sec-e-kpi" class="flex items-center gap-2 text-sm font-bold text-gray-400 uppercase tracking-widest mb-3"><i data-lucide="bar-chart-2" class="w-4 h-4"></i> ภาพรวมผู้สูงอายุ</div>
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6 stagger">
+    <div class="bg-purple-50 border-purple-200 border-2 rounded-2xl p-5 relative overflow-hidden" style="border-left:4px solid #7c3aed">
+      <div class="text-sm font-bold text-gray-400 uppercase tracking-wide mb-1.5">คัดกรองแล้ว</div>
+      <div class="text-4xl font-extrabold font-[IBM_Plex_Mono] text-gray-900">${(screened.total || 0).toLocaleString()}</div>
+      <div class="text-base text-gray-400 mt-1">${pct(screened.total || 0, total)}% ของทั้งหมด</div>
+    </div>
+    <div class="bg-orange-50 border-orange-200 border-2 rounded-2xl p-5 relative overflow-hidden" style="border-left:4px solid #ea580c">
+      <div class="text-sm font-bold text-gray-400 uppercase tracking-wide mb-1.5">รอคัดกรอง</div>
+      <div class="text-4xl font-extrabold font-[IBM_Plex_Mono] text-gray-900">${waited.length.toLocaleString()}</div>
+      <div class="text-base text-gray-400 mt-1">${pct(waited.length, total)}% ของทั้งหมด</div>
+    </div>
+    <div class="bg-green-50 border-green-200 border-2 rounded-2xl p-5 relative overflow-hidden" style="border-left:4px solid #16a34a">
+      <div class="text-sm font-bold text-gray-400 uppercase tracking-wide mb-1.5">ผลปกติ</div>
+      <div class="text-4xl font-extrabold font-[IBM_Plex_Mono] text-gray-900">${normalCount.toLocaleString()}</div>
+      <div class="text-base text-gray-400 mt-1">${pct(normalCount, screened.total || 0)}% ของผู้คัดกรอง</div>
+    </div>
+    <div class="bg-red-50 border-red-200 border-2 rounded-2xl p-5 relative overflow-hidden" style="border-left:4px solid #dc2626">
+      <div class="text-sm font-bold text-gray-400 uppercase tracking-wide mb-1.5">ผลเสี่ยง</div>
+      <div class="text-4xl font-extrabold font-[IBM_Plex_Mono] text-gray-900">${riskCount.toLocaleString()}</div>
+      <div class="text-base text-gray-400 mt-1">${pct(riskCount, screened.total || 0)}% ของผู้คัดกรอง</div>
+    </div>
+  </div>
+  <div id="sec-e-charts" class="flex items-center gap-2 text-sm font-bold text-gray-400 uppercase tracking-widest mb-3"><i data-lucide="pie-chart" class="w-4 h-4"></i> วิเคราะห์ผล</div>
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
+    <div class="bg-white rounded-2xl border-2 border-gray-200 p-4">
+      <p class="text-sm font-bold text-gray-400 uppercase tracking-wide mb-3">สรุปผล ปกติ vs เสี่ยง</p>
+      <div style="position:relative;height:176px"><canvas id="chart-e-result"></canvas></div>
+    </div>
+    <div class="bg-white rounded-2xl border-2 border-gray-200 p-4 lg:col-span-2">
+      <p class="text-sm font-bold text-gray-400 uppercase tracking-wide mb-3">% เสี่ยงแต่ละด้าน (9 ด้าน)</p>
+      <div style="position:relative;height:176px"><canvas id="chart-e-dim"></canvas></div>
+    </div>
+  </div>
+  <div class="bg-white rounded-2xl border-2 border-gray-200 p-4 mb-6">
+    <p class="text-sm font-bold text-gray-400 uppercase tracking-wide mb-3">ปกติ vs เสี่ยง แต่ละตำบล</p>
+    <div style="position:relative;height:200px"><canvas id="chart-e-tambon"></canvas></div>
+  </div>
+  <div id="sec-e-wait" class="flex items-center gap-2 text-sm font-bold text-gray-400 uppercase tracking-widest mb-3"><i data-lucide="clock" class="w-4 h-4"></i> รายชื่อรอคัดกรอง</div>
+  <div class="bg-white rounded-2xl border-2 border-gray-200 overflow-hidden mb-6">
+    <div class="px-4 py-3 border-b border-gray-100 flex items-center gap-2 flex-wrap">
+      <div class="relative flex-1 min-w-[160px]">
+        <i data-lucide="search" class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none"></i>
+        <input type="text" id="e-wait-search" placeholder="ค้นหา..." class="w-full border-2 border-gray-200 rounded-xl px-4 py-3 pl-10 text-base font-[Sarabun] text-gray-900 focus:outline-none focus:border-[#0d5c63] focus:ring-4 focus:ring-[#0d5c63]/10" oninput="debounceSearch(filterElderlyWait, 300)"/>
+      </div>
+      <select id="e-wait-tambon" class="border-2 border-gray-200 rounded-xl px-3 py-3 text-base font-[Sarabun] bg-white text-gray-900 focus:outline-none focus:border-[#0d5c63]" onchange="filterElderlyWait()"><option value="">ทุกตำบล</option></select>
+      <span id="e-wait-count" class="text-base text-gray-400 font-[IBM_Plex_Mono]"></span>
+    </div>
+    <div class="overflow-x-auto"><table class="w-full text-base border-collapse"><thead><tr>
+      <th class="px-4 py-3 text-left text-xs font-bold text-gray-400 uppercase tracking-wider bg-gray-50 border-b-2 border-gray-200">#</th>
+      <th class="px-4 py-3 text-left text-xs font-bold text-gray-400 uppercase tracking-wider bg-gray-50 border-b-2 border-gray-200">ชื่อ-นามสกุล</th>
+      <th class="px-4 py-3 text-left text-xs font-bold text-gray-400 uppercase tracking-wider bg-gray-50 border-b-2 border-gray-200">อายุ</th>
+      <th class="px-4 py-3 text-left text-xs font-bold text-gray-400 uppercase tracking-wider bg-gray-50 border-b-2 border-gray-200">ตำบล</th>
+      <th class="px-4 py-3 text-left text-xs font-bold text-gray-400 uppercase tracking-wider bg-gray-50 border-b-2 border-gray-200">หมู่ที่</th>
+      <th class="px-4 py-3 text-left text-xs font-bold text-gray-400 uppercase tracking-wider bg-gray-50 border-b-2 border-gray-200">อสม.รับผิดชอบ</th>
+    </tr></thead><tbody id="e-wait-tbody"></tbody></table></div>
+    <div id="e-wait-pg" class="flex items-center justify-center gap-1 p-3 border-t border-gray-100 flex-wrap"></div>
+  </div>
+  <div id="sec-e-done" class="flex items-center gap-2 text-sm font-bold text-gray-400 uppercase tracking-widest mb-3"><i data-lucide="clipboard-check" class="w-4 h-4"></i> รายชื่อคัดกรองแล้ว</div>
+  <div class="bg-white rounded-2xl border-2 border-gray-200 overflow-hidden">
+    <div class="px-4 py-3 border-b border-gray-100 flex items-center gap-2 flex-wrap">
+      <div class="relative flex-1 min-w-[160px]">
+        <i data-lucide="search" class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none"></i>
+        <input type="text" id="e-ok-search" placeholder="ค้นหา..." class="w-full border-2 border-gray-200 rounded-xl px-4 py-3 pl-10 text-base font-[Sarabun] text-gray-900 focus:outline-none focus:border-[#0d5c63] focus:ring-4 focus:ring-[#0d5c63]/10" oninput="debounceSearch(filterElderlyOk, 300)"/>
+      </div>
+      <select id="e-ok-tambon" class="border-2 border-gray-200 rounded-xl px-3 py-3 text-base font-[Sarabun] bg-white text-gray-900 focus:outline-none focus:border-[#0d5c63]" onchange="filterElderlyOk()"><option value="">ทุกตำบล</option></select>
+
+      <span id="e-ok-count" class="text-base text-gray-400 font-[IBM_Plex_Mono]"></span>
+    </div>
+    <div class="overflow-x-auto"><table class="w-full text-base border-collapse"><thead><tr>
+      <th class="px-4 py-3 text-left text-xs font-bold text-gray-400 uppercase tracking-wider bg-gray-50 border-b-2 border-gray-200">#</th>
+      <th class="px-4 py-3 text-left text-xs font-bold text-gray-400 uppercase tracking-wider bg-gray-50 border-b-2 border-gray-200">ชื่อ-นามสกุล</th>
+      <th class="px-4 py-3 text-left text-xs font-bold text-gray-400 uppercase tracking-wider bg-gray-50 border-b-2 border-gray-200">ปีเกิด</th>
+      <th class="px-4 py-3 text-left text-xs font-bold text-gray-400 uppercase tracking-wider bg-gray-50 border-b-2 border-gray-200">ตำบล</th>
+      <th class="px-4 py-3 text-left text-xs font-bold text-gray-400 uppercase tracking-wider bg-gray-50 border-b-2 border-gray-200">ผู้คัดกรอง</th>
+    </tr></thead><tbody id="e-ok-tbody"></tbody></table></div>
+    <div id="e-ok-pg" class="flex items-center justify-center gap-1 p-3 border-t border-gray-100 flex-wrap"></div>
+  </div>`;
+
+        requestAnimationFrame(() => {
+          buildElderlyCharts(screened);
+          buildElderlyTambonFilter(waited, "e-wait-tambon");
+          buildElderlyScreenedTambonFilter(screened.summary);
+          eWaitData = waited;
+          eWaitFiltered = waited;
+          eWaitPage = 1;
+          eOkPage = 1;
+          eOkTambon = "";
+          eOkResult = "";
+          renderElderlyWaitTable();
+          loadElderlyScreened(1, "", "");
+          queueIcons();
+        });
+      }
+
+      let eWaitData = [],
+        eWaitFiltered = [],
+        eWaitPage = 1;
+      // screened ใช้ server-side pagination
+      let eOkPage = 1,
+        eOkTotal = 0,
+        eOkPages = 0;
+      let eOkTambon = "";
+      const E_PAGE = 20;
+
+      function buildElderlyTambonFilter(rows, selId) {
+        const sel = document.getElementById(selId);
+        if (!sel) return;
+        const first = sel.options[0].outerHTML;
+        const tambons = [
+          ...new Set(rows.map((r) => r["ตำบล"]).filter(Boolean)),
+        ].sort();
+        sel.innerHTML = first;
+        tambons.forEach((t) =>
+          sel.insertAdjacentHTML(
+            "beforeend",
+            `<option value="${t}">${t}</option>`,
+          ),
+        );
+      }
+
+      // populate screened tambon dropdown from summary
+      function buildElderlyScreenedTambonFilter(summary) {
+        const sel = document.getElementById("e-ok-tambon");
+        if (!sel || !summary || !summary.tambons) return;
+        sel.innerHTML = '<option value="">ทุกตำบล</option>';
+        summary.tambons.forEach((t) =>
+          sel.insertAdjacentHTML(
+            "beforeend",
+            `<option value="${t.name}">${t.name}</option>`,
+          ),
+        );
+      }
+
+      function buildElderlyCharts(screened) {
+        // ใช้ summary ที่ aggregate มาจาก server (ไม่ iterate records)
+        var summary = screened.summary || {};
+        var normalC = summary.normal || 0;
+        var riskC = summary.risk || 0;
+
+        var c1 = document.getElementById("chart-e-result");
+        if (c1) {
+          chartElderlyResult = new Chart(c1, {
+            type: "doughnut",
+            data: {
+              labels: ["ปกติ", "เสี่ยง"],
+              datasets: [
+                {
+                  data: [normalC, riskC],
+                  backgroundColor: ["#16a34a", "#dc2626"],
+                  borderWidth: 2,
+                  borderColor: "#fff",
+                },
+              ],
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: {
+                legend: {
+                  position: "bottom",
+                  labels: {
+                    font: { size: 11 },
+                    color: "#64748b",
+                    padding: 8,
+                    boxWidth: 10,
+                  },
+                },
+                tooltip: {
+                  callbacks: {
+                    label: (ctx) => {
+                      const tot = ctx.dataset.data.reduce((a, b) => a + b, 0);
+                      return ` ${ctx.label}: ${ctx.raw.toLocaleString()} ราย (${tot ? Math.round((ctx.raw / tot) * 100) : 0}%)`;
+                    },
+                  },
+                },
+              },
+            },
+          });
+        }
+
+        // % เสี่ยงแต่ละด้าน — จาก dimCounts
+        var dimCounts = summary.dimCounts || {};
+        var dimPcts = ELDERLY_DIMS.map((key) => {
+          var d = dimCounts[key];
+          return d && d.total ? Math.round((d.risk / d.total) * 100) : 0;
+        });
+        var c2 = document.getElementById("chart-e-dim");
+        if (c2) {
+          chartElderlyDim = new Chart(c2, {
+            type: "bar",
+            data: {
+              labels: ELDERLY_DIM_LABELS,
+              datasets: [
+                {
+                  data: dimPcts,
+                  backgroundColor: "#7c3aed",
+                  borderRadius: 6,
+                  borderSkipped: false,
+                },
+              ],
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: {
+                legend: { display: false },
+                tooltip: { callbacks: { label: (c) => c.raw + "%" } },
+              },
+              scales: {
+                x: {
+                  grid: { display: false },
+                  ticks: {
+                    font: { size: 10 },
+                    color: "#94a3b8",
+                    maxRotation: 0,
+                  },
+                },
+                y: {
+                  min: 0,
+                  max: 100,
+                  ticks: {
+                    callback: (v) => v + "%",
+                    color: "#94a3b8",
+                    font: { size: 10 },
+                  },
+                  grid: { color: "#f1f5f9" },
+                },
+              },
+            },
+          });
+        }
+
+        // ปกติ/เสี่ยง ต่อตำบล — จาก tambons array
+        var tambons = summary.tambons || [];
+        var tambonNames = tambons.map((t) => t.name);
+        var c3 = document.getElementById("chart-e-tambon");
+        if (c3) {
+          chartElderlyTambon = new Chart(c3, {
+            type: "bar",
+            data: {
+              labels: tambonNames,
+              datasets: [
+                {
+                  label: "ปกติ",
+                  data: tambons.map((t) => t.normal),
+                  backgroundColor: "#16a34a",
+                  borderRadius: 4,
+                  borderSkipped: false,
+                },
+                {
+                  label: "เสี่ยง",
+                  data: tambons.map((t) => t.risk),
+                  backgroundColor: "#dc2626",
+                  borderRadius: 4,
+                  borderSkipped: false,
+                },
+              ],
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: {
+                legend: {
+                  position: "bottom",
+                  labels: {
+                    font: { size: 11 },
+                    color: "#64748b",
+                    boxWidth: 10,
+                  },
+                },
+                tooltip: { mode: "index", intersect: false },
+              },
+              scales: {
+                x: {
+                  grid: { display: false },
+                  ticks: { font: { size: 11 }, color: "#94a3b8" },
+                },
+                y: {
+                  ticks: { color: "#94a3b8", font: { size: 10 } },
+                  grid: { color: "#f1f5f9" },
+                },
+              },
+            },
+          });
+        }
+      }
+
+      function filterElderlyWait() {
+        const q = (document.getElementById("e-wait-search").value || "")
+          .trim()
+          .toLowerCase();
+        const tb = document.getElementById("e-wait-tambon").value || "";
+        eWaitFiltered = eWaitData.filter((r) => {
+          if (q && !(r["ชื่อ-นามสกุล"] || "").toLowerCase().includes(q))
+            return false;
+          if (tb && r["ตำบล"] !== tb) return false;
+          return true;
+        });
+        eWaitPage = 1;
+        renderElderlyWaitTable();
+      }
+      function filterElderlyOk() {
+        eOkTambon = document.getElementById("e-ok-tambon").value || "";
+        const q = (document.getElementById("e-ok-search").value || "").trim();
+        // search ต้องโหลดใหม่จาก server เพราะ paginate ฝั่ง server
+        loadElderlyScreened(1, eOkTambon, "", q);
+      }
+
+      function loadElderlyScreened(page, tambon, resultFilter, searchQ) {
+        const tbody = document.getElementById("e-ok-tbody");
+        const cnt = document.getElementById("e-ok-count");
+        if (!tbody) return;
+        // show loading
+        tbody.innerHTML = `<tr><td colspan="5" class="text-center p-5 text-gray-400 text-base">
+    <div class="inline-block w-5 h-5 border-2 border-gray-100 border-t-[#0d5c63] rounded-full spinning align-middle mr-2"></div>
+    กำลังโหลด...</td></tr>`;
+        if (cnt) cnt.textContent = "";
+        google.script.run
+          .withSuccessHandler((raw) => {
+            let res;
+            try {
+              res = typeof raw === "string" ? JSON.parse(raw) : raw;
+            } catch (e) {
+              res = null;
+            }
+            renderElderlyOkPage(res);
+          })
+          .withFailureHandler((err) => {
+            const tbody2 = document.getElementById("e-ok-tbody");
+            const msg =
+              typeof err === "string"
+                ? err
+                : err && err.message
+                  ? err.message
+                  : JSON.stringify(err);
+            console.error("getElderlyScreened error:", msg);
+            if (tbody2)
+              tbody2.innerHTML = `<tr><td colspan="5" class="text-center p-5 text-gray-400">โหลดไม่สำเร็จ: ${msg}</td></tr>`;
+          })
+          .getElderlyScreened(page || 1, tambon || "", resultFilter || "");
+      }
+
+      function renderElderlyOkPage(res) {
+        const tbody = document.getElementById("e-ok-tbody");
+        const cnt = document.getElementById("e-ok-count");
+        if (!tbody) return; // tab ถูกเปลี่ยนไปแล้ว
+
+        if (!res) {
+          tbody.innerHTML = `<tr><td colspan="5" class="text-center p-5 text-gray-400">ไม่ได้รับข้อมูล (null response)</td></tr>`;
+          return;
+        }
+        if (res.error) {
+          tbody.innerHTML = `<tr><td colspan="5" class="text-center p-5 text-gray-400">${res.error}</td></tr>`;
+          if (cnt) cnt.textContent = "0 รายการ";
+          return;
+        }
+
+        eOkPage = res.page || 1;
+        eOkTotal = res.total || 0;
+        eOkPages = res.pages || 1;
+        if (cnt) cnt.textContent = eOkTotal.toLocaleString() + " รายการ";
+        const start = (eOkPage - 1) * 50;
+        const riskStyle = "background:#fef2f2;color:#dc2626";
+        const normStyle = "background:#f0fdf4;color:#16a34a";
+        tbody.innerHTML = (res.records || [])
+          .map((r, i) => {
+            return `<tr>
+      <td class="px-4 py-3.5 text-gray-400 font-[IBM_Plex_Mono] text-base">${start + i + 1}</td>
+      <td style="font-weight:500;white-space:nowrap">${r.prefix || ""}${r.name || ""}</td>
+      <td class="px-4 py-3.5 font-[IBM_Plex_Mono] text-gray-500 text-base whitespace-nowrap">${r.birth || ""}</td>
+      <td style="color:#64748b;white-space:nowrap">${r.tambon || ""}</td>
+      <td class="px-4 py-3.5 text-gray-500 text-base whitespace-nowrap">${r.screener || ""}</td>
+    </tr>`;
+          })
+          .join("");
+        renderElderlyOkPagination();
+        queueIcons();
+      }
+
+      function renderElderlyOkPagination() {
+        const el = document.getElementById("e-ok-pg");
+        if (!el) return;
+        const pages = eOkPages;
+        const cur = eOkPage;
+        const btn = (label, p, dis, act) =>
+          `<button class="${
+            act
+              ? "min-w-[44px] min-h-[44px] px-3 py-2 rounded-xl border-2 border-[#0d5c63] bg-[#0d5c63] text-white font-bold text-sm flex items-center justify-center"
+              : "min-w-[44px] min-h-[44px] px-3 py-2 rounded-xl border-2 border-gray-200 bg-white text-gray-600 font-bold text-sm flex items-center justify-center hover:border-[#0d5c63] hover:text-[#0d5c63] transition-colors"
+          } ${dis ? "opacity-40 pointer-events-none" : ""}" onclick="loadElderlyScreened(${p},'${eOkTambon}','${eOkResult}')">${label}</button>`;
+        let h =
+          btn(
+            '<i data-lucide="chevrons-left" style="width:14px;height:14px"></i>',
+            1,
+            cur === 1,
+            false,
+          ) +
+          btn(
+            '<i data-lucide="chevron-left"  style="width:14px;height:14px"></i>',
+            cur - 1,
+            cur === 1,
+            false,
+          );
+        for (let p = Math.max(1, cur - 2); p <= Math.min(pages, cur + 2); p++)
+          h += btn(p, p, false, p === cur);
+        h +=
+          btn(
+            '<i data-lucide="chevron-right"  style="width:14px;height:14px"></i>',
+            cur + 1,
+            cur === pages,
+            false,
+          ) +
+          btn(
+            '<i data-lucide="chevrons-right" style="width:14px;height:14px"></i>',
+            pages,
+            cur === pages,
+            false,
+          );
+        el.innerHTML = h;
+        queueIcons();
+      }
+      function renderElderlyWaitTable() {
+        const start = (eWaitPage - 1) * E_PAGE;
+        const page = eWaitFiltered.slice(start, start + E_PAGE);
+        const tbody = document.getElementById("e-wait-tbody");
+        const cnt = document.getElementById("e-wait-count");
+        if (!tbody) return;
+        cnt.textContent = eWaitFiltered.length.toLocaleString() + " รายการ";
+        tbody.innerHTML = page
+          .map(
+            (
+              r,
+              i,
+            ) => `<tr class="border-b border-gray-100 hover:bg-[#f0fdf4] transition-colors">
+    <td class="px-4 py-3.5 text-gray-400 font-[IBM_Plex_Mono] text-base">${start + i + 1}</td>
+    <td class="px-4 py-3.5 font-semibold text-gray-900 whitespace-nowrap">${r["คำนำหน้า"] || ""}${r["ชื่อ-นามสกุล"] || ""}</td>
+    <td class="px-4 py-3.5 font-[IBM_Plex_Mono] text-gray-500 text-base">${r["อายุ (ปี)"] || ""}</td>
+    <td class="px-4 py-3.5 text-gray-600 whitespace-nowrap">${r["ตำบล"] || ""}</td>
+    <td class="px-4 py-3.5 text-gray-600 whitespace-nowrap">${(r["หมู่ที่"] || "").toString().replace(/^'/, "")}</td>
+    <td class="px-4 py-3.5 text-gray-500 text-base whitespace-nowrap">${r["อสม.รับผิดชอบ"] || ""}</td>
+  </tr>`,
+          )
+          .join("");
+        elderlyPg("e-wait-pg", eWaitFiltered.length, eWaitPage, (p) => {
+          eWaitPage = p;
+          renderElderlyWaitTable();
+        });
+      }
+      function elderlyPg(id, total, current, cb) {
+        const pages = Math.max(1, Math.ceil(total / E_PAGE));
+        const el = document.getElementById(id);
+        if (!el) return;
+        const btn = (label, p, dis, act) =>
+          `<button class="${
+            act
+              ? "min-w-[44px] min-h-[44px] px-3 py-2 rounded-xl border-2 border-[#0d5c63] bg-[#0d5c63] text-white font-bold text-sm flex items-center justify-center"
+              : "min-w-[44px] min-h-[44px] px-3 py-2 rounded-xl border-2 border-gray-200 bg-white text-gray-600 font-bold text-sm flex items-center justify-center hover:border-[#0d5c63] hover:text-[#0d5c63] transition-colors"
+          } ${dis ? "opacity-40 pointer-events-none" : ""}" onclick="(${cb.toString()})(${p})">${label}</button>`;
+        let h =
+          btn(
+            '<i data-lucide="chevrons-left" style="width:14px;height:14px"></i>',
+            1,
+            current === 1,
+            false,
+          ) +
+          btn(
+            '<i data-lucide="chevron-left"  style="width:14px;height:14px"></i>',
+            current - 1,
+            current === 1,
+            false,
+          );
+        for (
+          let p = Math.max(1, current - 2);
+          p <= Math.min(pages, current + 2);
+          p++
+        )
+          h += btn(p, p, false, p === current);
+        h +=
+          btn(
+            '<i data-lucide="chevron-right"  style="width:14px;height:14px"></i>',
+            current + 1,
+            current === pages,
+            false,
+          ) +
+          btn(
+            '<i data-lucide="chevrons-right" style="width:14px;height:14px"></i>',
+            pages,
+            current === pages,
+            false,
+          );
+        el.innerHTML = h;
+        queueIcons();
+      }
+
+      // ── Export CSV ──
+      function exportCSV() {
+        if (currentModule === "elderly") return; // elderly ใช้ server-side pagination
+        if (!filtered || filtered.length === 0) return;
+
+        const m = MODULES[currentModule];
+        const headers = [
+          "คำนำหน้า",
+          "ชื่อ-นามสกุล",
+          "ตำบล",
+          "สังกัดหน่วยบริการ",
+        ].concat(m.roleShort);
+        const rows = filtered.map((r) => {
+          const { short } = unitLabel(r["สังกัดหน่วยบริการ"] || "");
+          return [
+            r["คำนำหน้า"] || "",
+            r["ชื่อ-นามสกุล"] || "",
+            r["ตำบล"] || "",
+            short,
+            ...m.roleKeys.map((k) => (isDone(r[k]) ? "สำเร็จ" : "รอ")),
+          ]
+            .map((v) => '"' + String(v).replace(/"/g, '""') + '"')
+            .join(",");
+        });
+        const csv = "\uFEFF" + headers.join(",") + "\r\n" + rows.join("\r\n");
+        const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download =
+          "osm_" +
+          currentModule +
+          "_" +
+          new Date().toISOString().slice(0, 10) +
+          ".csv";
+        a.click();
+        URL.revokeObjectURL(url);
+      }
+
+      function goPage(p) {
+        const total = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+        currentPage = Math.max(1, Math.min(total, p));
+        renderTable();
+        renderPagination();
+      }
+    </script>
+  </body>
+</html>

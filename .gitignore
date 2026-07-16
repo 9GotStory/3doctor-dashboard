@@ -1,0 +1,26 @@
+# Apps Script / clasp
+.clasp.json          # มี scriptId — sensitive
+.clasprc             # clasp global config (auth)
+
+# Backup files
+*.bak
+*.backup
+*.backup-pre-refactor
+
+# Node / npm
+node_modules/
+package-lock.json
+*.log
+npm-debug.log*
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+
+# Secrets
+.env
+.env.local
+*.secret
