@@ -619,7 +619,7 @@ function fetchAndStore() { fetchAll(); }
 // ─────────────────────────────────────────────
 function doLogin(pid, password) {
   // 1a: GET หน้า login → รับ csrf_token จาก HTML + cookie เริ่มต้น
-  Logger.log("→ GET หน้า login...");
+  console.log("→ GET หน้า login...");
   let loginPageRes;
   try {
     loginPageRes = UrlFetchApp.fetch(CONFIG.LOGIN_PAGE, {
@@ -629,12 +629,12 @@ function doLogin(pid, password) {
       followRedirects: true,
     });
   } catch (e) {
-    Logger.log("❌ GET login page error: " + e.message);
+    console.error({step: "doLogin GET login page", error: e});
     return null;
   }
 
   if (loginPageRes.getResponseCode() !== 200) {
-    Logger.log("❌ GET login page status: " + loginPageRes.getResponseCode());
+    console.error({step: "doLogin GET login page", status: loginPageRes.getResponseCode()});
     return null;
   }
 
@@ -643,19 +643,18 @@ function doLogin(pid, password) {
   const csrfMatch = html.match(/name=["']csrf_token["'][^>]*value=["']([a-f0-9]+)["']/i)
                  || html.match(/value=["']([a-f0-9]{32})["'][^>]*name=["']csrf_token["']/i);
   if (!csrfMatch) {
-    Logger.log("❌ หา csrf_token ใน HTML ไม่เจอ");
-    Logger.log("   snippet: " + html.substring(0, 400));
+    console.error({step: "doLogin csrf_token", error: "csrf_token not found in HTML", snippet: html.substring(0, 400)});
     return null;
   }
   const csrfToken = csrfMatch[1];
-  Logger.log("   csrf_token: " + csrfToken);
+  console.log("   csrf_token: " + csrfToken);
 
   // แยก cookie จาก login page
   const pageCookies = extractCookies(loginPageRes);
-  Logger.log("   page cookies: " + JSON.stringify(Object.keys(pageCookies)));
+  console.log("   page cookies: " + JSON.stringify(Object.keys(pageCookies)));
 
   // 1b: POST checkLogin
-  Logger.log("→ POST checkLogin...");
+  console.log("→ POST checkLogin...");
   const payload = "csrf_token=" + encodeURIComponent(csrfToken) +
                   "&pid="        + encodeURIComponent(pid) +
                   "&password="   + encodeURIComponent(password);
@@ -677,20 +676,19 @@ function doLogin(pid, password) {
       followRedirects:  false,  // อย่า follow เพื่อจับ Set-Cookie
     });
   } catch (e) {
-    Logger.log("❌ POST checkLogin error: " + e.message);
+    console.error({step: "doLogin POST checkLogin", error: e});
     return null;
   }
 
-  Logger.log("   checkLogin status: " + loginRes.getResponseCode());
-  Logger.log("   checkLogin body: "   + loginRes.getContentText().substring(0, 200));
+  console.log({step: "doLogin checkLogin", status: loginRes.getResponseCode(), body: loginRes.getContentText().substring(0, 200)});
 
   // รวม cookie เก่า + cookie ใหม่จาก response
   const newCookies = extractCookies(loginRes);
   const allCookies = Object.assign({}, pageCookies, newCookies);
-  Logger.log("   all cookies: " + JSON.stringify(Object.keys(allCookies)));
+  console.log("   all cookies: " + JSON.stringify(Object.keys(allCookies)));
 
   if (!allCookies["ci_session"]) {
-    Logger.log("❌ ไม่พบ ci_session — login ไม่สำเร็จ");
+    console.error({step: "doLogin", error: "ci_session cookie missing — login failed"});
     return null;
   }
 
