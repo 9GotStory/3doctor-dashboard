@@ -712,7 +712,7 @@ function fetchExcel(session, exportUrl, exportPayload, refererPath) {
   };
 
   // ── 2a: POST → รับ JSON { filePath, fileName } ──
-  Logger.log("→ POST " + exportUrl + " (รอ JSON path)...");
+  console.log("→ POST " + exportUrl + " (รอ JSON path)...");
   let exportRes;
   try {
     exportRes = UrlFetchApp.fetch(exportUrl, {
@@ -728,26 +728,24 @@ function fetchExcel(session, exportUrl, exportPayload, refererPath) {
       deadline:           60,
     });
   } catch (e) {
-    Logger.log("❌ POST export error: " + e.message);
+    console.error({step: "fetchExcel POST export", url: exportUrl, error: e});
     return null;
   }
 
   const exportBody = exportRes.getContentText();
-  Logger.log("   POST status: " + exportRes.getResponseCode());
-  Logger.log("   POST body: " + exportBody);
+  console.log({step: "fetchExcel POST export", status: exportRes.getResponseCode(), body: exportBody});
 
   // Parse JSON response
   let fileInfo;
   try {
     fileInfo = JSON.parse(exportBody);
   } catch (e) {
-    Logger.log("❌ Parse JSON error: " + e.message);
-    Logger.log("   body was: " + exportBody.substring(0, 300));
+    console.error({step: "fetchExcel parse JSON", error: e, bodySnippet: exportBody.substring(0, 300)});
     return null;
   }
 
   if (!fileInfo.fileName && !fileInfo.filePath) {
-    Logger.log("❌ ไม่พบ fileName/filePath ใน response");
+    console.error({step: "fetchExcel", error: "fileName/filePath missing in response", body: exportBody.substring(0, 300)});
     return null;
   }
 
@@ -755,8 +753,8 @@ function fetchExcel(session, exportUrl, exportPayload, refererPath) {
   const fileName    = fileInfo.fileName;
   const filePath    = fileInfo.filePath;
   const downloadUrl = CONFIG.BASE_URL + "/main/generate_excel?download=1&file=" + encodeURIComponent(filePath);
-  Logger.log("✅ ได้ fileName: " + fileName);
-  Logger.log("→ GET: " + downloadUrl);
+  console.log("✅ ได้ fileName: " + fileName);
+  console.log("→ GET: " + downloadUrl);
 
   Utilities.sleep(1500);
 
@@ -772,24 +770,24 @@ function fetchExcel(session, exportUrl, exportPayload, refererPath) {
       deadline:           60,
     });
   } catch (e) {
-    Logger.log("❌ GET file error: " + e.message);
+    console.error({step: "fetchExcel GET file", url: downloadUrl, error: e});
     return null;
   }
 
   const fileCode        = fileRes.getResponseCode();
   const fileContentType = (fileRes.getHeaders()["Content-Type"] || fileRes.getHeaders()["content-type"] || "").toLowerCase();
-  Logger.log("   GET status: " + fileCode + " | content-type: " + fileContentType);
+  console.log({step: "fetchExcel GET file", status: fileCode, contentType: fileContentType});
 
   if (fileCode !== 200) {
-    Logger.log("❌ GET file HTTP " + fileCode + ": " + fileRes.getContentText().substring(0, 200));
+    console.error({step: "fetchExcel GET file", status: fileCode, bodySnippet: fileRes.getContentText().substring(0, 200)});
     return null;
   }
   if (fileContentType.includes("text/html")) {
-    Logger.log("❌ ได้ HTML แทน Excel: " + fileRes.getContentText().substring(0, 200));
+    console.error({step: "fetchExcel GET file", error: "Got HTML instead of Excel", bodySnippet: fileRes.getContentText().substring(0, 200)});
     return null;
   }
 
-  Logger.log("✅ ได้ไฟล์ Excel: " + fileRes.getBlob().getBytes().length + " bytes");
+  console.log("✅ ได้ไฟล์ Excel: " + fileRes.getBlob().getBytes().length + " bytes");
   return fileRes.getBlob();
 }
 
@@ -809,7 +807,7 @@ function parseAndStore(blob, sheetName, headerRows) {
   if (headerRows === undefined) {
     headerRows = sheetName === CONFIG.ELDERLY_OK_SHEET ? 2 : 1;
   }
-  Logger.log("→ แปลง Excel → Google Sheets (" + sheetName + ", headerRows=" + headerRows + ")...");
+  console.log("→ แปลง Excel → Google Sheets (" + sheetName + ", headerRows=" + headerRows + ")...");
 
   const token     = ScriptApp.getOAuthToken();
   const metadata  = JSON.stringify({
@@ -859,7 +857,7 @@ function parseAndStore(blob, sheetName, headerRows) {
   }
 
   const convertedId = uploadData.id;
-  Logger.log("   converted sheet id: " + convertedId);
+  console.log("   converted sheet id: " + convertedId);
 
   // อ่านข้อมูลจาก sheet ที่แปลงแล้ว
   const allValues = SpreadsheetApp.openById(convertedId)
@@ -886,7 +884,7 @@ function parseAndStore(blob, sheetName, headerRows) {
     if (allValues[3] && allValues[3].every(function(v){ return !v; })) dataStart = 4;
   }
   const dataRows = allValues.slice(dataStart).filter(r => r[0] !== "" && r[0] !== null);
-  Logger.log("   rows: " + dataRows.length);
+  console.log("   rows: " + dataRows.length);
 
   writeToSheet(SpreadsheetApp.getActiveSpreadsheet(), sheetName, header, dataRows);
 
@@ -897,7 +895,7 @@ function parseAndStore(blob, sheetName, headerRows) {
       headers: { "Authorization": "Bearer " + token },
       muteHttpExceptions: true,
     });
-    Logger.log("   ลบ temp sheet แล้ว (" + convertedId + ")");
+    console.log("   ลบ temp sheet แล้ว (" + convertedId + ")");
   } catch (e) {
     console.warn("ลบ temp sheet ไม่สำเร็จ (" + convertedId + "): " + e.message);
   }
