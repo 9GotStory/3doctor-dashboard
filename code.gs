@@ -95,10 +95,10 @@ function getElderlyJson() {
     var cache = CacheService.getScriptCache();
     var cached = cache.get('elderlyJson');
     if (cached) {
-      Logger.log("getElderlyJson: cache HIT");
+      console.log("getElderlyJson: cache HIT");
       return JSON.parse(cached);
     }
-    Logger.log("getElderlyJson: cache MISS — reading Sheet");
+    console.log("getElderlyJson: cache MISS — reading Sheet");
 
     var ss = SpreadsheetApp.getActiveSpreadsheet();
     var meta = ss.getSheetByName(CONFIG.META_SHEET);
@@ -181,7 +181,7 @@ function getElderlyJson() {
     try { cache.put('elderlyJson', JSON.stringify(result), 600); } catch(ce) {}
     return result;
   } catch(e) {
-    Logger.log("getElderlyJson error: " + e.message + "\n" + e.stack);
+    console.error({step: "getElderlyJson", error: e});
     return { error: e.message };
   }
 }
@@ -236,7 +236,7 @@ function getElderlyScreened(page, tambon, resultFilter) {
     var cacheKey = 'eScr_' + (page||1) + '_' + (tambon||'') + '_' + (resultFilter||'');
     var sCache   = CacheService.getScriptCache();
     var hit      = sCache.get(cacheKey);
-    if (hit) { Logger.log("getElderlyScreened cache HIT: " + cacheKey); return hit; }
+    if (hit) { console.log({step: "getElderlyScreened cache HIT", key: cacheKey}); return hit; }
 
     var ss    = SpreadsheetApp.getActiveSpreadsheet();
     var sheet = ss.getSheetByName(CONFIG.ELDERLY_OK_SHEET);
@@ -253,8 +253,8 @@ function getElderlyScreened(page, tambon, resultFilter) {
     var needCols = ['คำนำหน้า','ชื่อ-นามสกุล','วัน/เดือน/ปี(เกิด)','ตำบล','สรุปผล','ผู้คัดกรอง'];
     var missing  = needCols.filter(function(k){ return colIdx[k] === undefined; });
     if (missing.length > 0) {
-      Logger.log("Missing columns: " + missing.join(', '));
-      Logger.log("Available: " + Object.keys(colIdx).join(', '));
+      console.error({step: "getElderlyScreened", error: "Missing columns",
+                     missing: missing, available: Object.keys(colIdx)});
       return { error: "ไม่พบ column: " + missing.join(', '), records: [], total: 0, page: 1, pages: 0 };
     }
 
@@ -317,7 +317,7 @@ function getElderlyScreened(page, tambon, resultFilter) {
     try { sCache.put(cacheKey, out, 300); } catch(ce) {} // 5 นาที
     return out;
   } catch(e) {
-    Logger.log("getElderlyScreened error: " + e.message + "\n" + e.stack);
+    console.error({step: "getElderlyScreened", error: e});
     return JSON.stringify({ error: e.message, records: [], total: 0, page: 1, pages: 0 });
   }
 }
@@ -940,7 +940,7 @@ function writeToSheet(ss, sheetName, header, dataRows) {
       sheet.getRange(2, 1, dataRows.length, header.length).setValues(dataRows);
     sheet.autoResizeColumns(1, header.length);
   } catch(e) {
-    Logger.log("writeToSheet error [" + sheetName + "]: " + e.message);
+    console.error({step: "writeToSheet", sheet: sheetName, error: e});
     throw e; // re-throw ให้ caller จัดการ
   }
 }
