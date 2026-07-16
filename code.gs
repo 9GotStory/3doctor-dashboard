@@ -1297,7 +1297,7 @@ function setCredentials() {
     ui.ButtonSet.OK_CANCEL
   );
   if (pidRes.getSelectedButton() !== ui.Button.OK) {
-    Logger.log('⚠️ ยกเลิกการตั้งค่า credentials');
+    console.log('⚠️ ยกเลิกการตั้งค่า credentials');
     return;
   }
   const pwdRes = ui.prompt(
@@ -1306,7 +1306,7 @@ function setCredentials() {
     ui.ButtonSet.OK_CANCEL
   );
   if (pwdRes.getSelectedButton() !== ui.Button.OK) {
-    Logger.log('⚠️ ยกเลิกการตั้งค่า credentials');
+    console.log('⚠️ ยกเลิกการตั้งค่า credentials');
     return;
   }
 
@@ -1322,7 +1322,7 @@ function setCredentials() {
     [CONFIG.PROP_PASSWORD]: password,
   });
   ui.alert('✅ บันทึก Credentials แล้ว\nรัน setupTrigger() เพื่อตั้ง auto-fetch');
-  Logger.log('✅ บันทึก Credentials แล้ว (PID: ' + pid.substring(0, 3) + '...)');
+  console.log('✅ บันทึก Credentials แล้ว (PID: ' + pid.substring(0, 3) + '...)');
 }
 
 /**
@@ -1335,62 +1335,60 @@ function setupTrigger() {
     .forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger("fetchAll").timeBased().everyHours(6).create();
   PropertiesService.getScriptProperties().deleteProperty(CONFIG.RETRY_COUNT_KEY);
-  Logger.log("✅ ตั้ง Trigger ทุก 6 ชั่วโมงแล้ว + reset retry count");
+  console.log("✅ ตั้ง Trigger ทุก 6 ชั่วโมงแล้ว + reset retry count");
 }
 
 /** testLogin() — ทดสอบ login อย่างเดียว */
 function testLogin() {
   const props = PropertiesService.getScriptProperties();
   const session = doLogin(props.getProperty(CONFIG.PROP_PID), props.getProperty(CONFIG.PROP_PASSWORD));
-  Logger.log(session ? "🎉 Login OK: " + session.ciSession.substring(0, 16) + "..." : "❌ Login FAILED");
+  console.log(session ? "🎉 Login OK: " + session.ciSession.substring(0, 16) + "..." : "❌ Login FAILED");
 }
 
 function testGetElderlyScreened() {
   try {
-    Logger.log("=== testGetElderlyScreened ===");
+    console.log("=== testGetElderlyScreened ===");
     var raw = getElderlyScreened(1, '', '');
-    Logger.log("raw type: " + typeof raw);
+    console.log("raw type: " + typeof raw);
     // getElderlyScreened return string (JSON.stringify) — parse ก่อนเข้าถึง field
     var result = typeof raw === "string" ? JSON.parse(raw) : raw;
     if (result) {
-      Logger.log("total: " + result.total + " | pages: " + result.pages + " | records: " + (result.records||[]).length);
-      if (result.error) Logger.log("⚠️ error: " + result.error);
+      console.log("total: " + result.total + " | pages: " + result.pages + " | records: " + (result.records||[]).length);
+      if (result.error) console.log("⚠️ error: " + result.error);
     } else {
-      Logger.log("result is NULL");
+      console.log("result is NULL");
     }
   } catch(e) {
-    Logger.log("EXCEPTION: " + e.message);
-    Logger.log("STACK: " + e.stack);
+    console.error({test: "testGetElderlyScreened", error: e});
   }
 }
 
 /** testGetElderlyJson() — รันใน Apps Script Editor เพื่อดู error จริง */
 function testGetElderlyJson() {
   try {
-    Logger.log("=== testGetElderlyJson ===");
+    console.log("=== testGetElderlyJson ===");
     var ss = SpreadsheetApp.getActiveSpreadsheet();
-    Logger.log("Spreadsheet: " + ss.getName());
-    Logger.log("Sheets: " + ss.getSheets().map(function(s){return s.getName();}).join(", "));
+    console.log("Spreadsheet: " + ss.getName());
+    console.log("Sheets: " + ss.getSheets().map(function(s){return s.getName();}).join(", "));
 
     var waitSheet   = ss.getSheetByName(CONFIG.ELDERLY_WAIT_SHEET);
     var screenSheet = ss.getSheetByName(CONFIG.ELDERLY_OK_SHEET);
-    Logger.log("ELDERLY_WAIT_SHEET (" + CONFIG.ELDERLY_WAIT_SHEET + "): " + (waitSheet ? "FOUND rows=" + waitSheet.getLastRow() : "NOT FOUND"));
-    Logger.log("ELDERLY_OK_SHEET   (" + CONFIG.ELDERLY_OK_SHEET   + "): " + (screenSheet ? "FOUND rows=" + screenSheet.getLastRow() : "NOT FOUND"));
+    console.log("ELDERLY_WAIT_SHEET (" + CONFIG.ELDERLY_WAIT_SHEET + "): " + (waitSheet ? "FOUND rows=" + waitSheet.getLastRow() : "NOT FOUND"));
+    console.log("ELDERLY_OK_SHEET   (" + CONFIG.ELDERLY_OK_SHEET   + "): " + (screenSheet ? "FOUND rows=" + screenSheet.getLastRow() : "NOT FOUND"));
 
     var result = getElderlyJson();
-    Logger.log("getElderlyJson result type: " + typeof result);
-    Logger.log("result: " + JSON.stringify(result).substring(0, 500));
+    console.log("getElderlyJson result type: " + typeof result);
+    console.log("result: " + JSON.stringify(result).substring(0, 500));
   } catch(e) {
-    Logger.log("EXCEPTION: " + e.message);
-    Logger.log("STACK: " + e.stack);
+    console.error({test: "testGetElderlyJson", error: e});
   }
 }
 /** testApi() — ทดสอบ JSON output */
 function testApi() {
   const ncds = getNcdsJson();
-  Logger.log("NCDs: " + ncds.total + " | " + ncds.updatedAt);
+  console.log("NCDs: " + ncds.total + " | " + ncds.updatedAt);
   const carb = getCarbJson();
-  Logger.log("CARB: " + carb.total + " | " + carb.updatedAt);
+  console.log("CARB: " + carb.total + " | " + carb.updatedAt);
 }
 
 /**
@@ -1403,14 +1401,14 @@ function testApi() {
  *   INVALID: null ✓
  */
 function testResolveModules() {
-  Logger.log("=== testResolveModules ===");
+  console.log("=== testResolveModules ===");
   var all = resolveModules("ALL");
-  Logger.log("ALL:     " + (all ? all.map(function(m){return m.key;}).join(",") : "null"));
+  console.log("ALL:     " + (all ? all.map(function(m){return m.key;}).join(",") : "null"));
   var elderly = resolveModules("ELDERLY");
-  Logger.log("ELDERLY: " + (elderly ? elderly.map(function(m){return m.key;}).join(",") : "null"));
+  console.log("ELDERLY: " + (elderly ? elderly.map(function(m){return m.key;}).join(",") : "null"));
   var ncds = resolveModules("NCDS");
-  Logger.log("NCDS:    " + (ncds ? ncds.map(function(m){return m.key;}).join(",") : "null"));
+  console.log("NCDS:    " + (ncds ? ncds.map(function(m){return m.key;}).join(",") : "null"));
   var invalid = resolveModules("XXX");
-  Logger.log("INVALID: " + (invalid === null ? "null ✓" : "BUG ✗"));
-  Logger.log("=== total modules in registry: " + Object.keys(MODULE_REGISTRY).length + " ===");
+  console.log("INVALID: " + (invalid === null ? "null ✓" : "BUG ✗"));
+  console.log("=== total modules in registry: " + Object.keys(MODULE_REGISTRY).length + " ===");
 }
