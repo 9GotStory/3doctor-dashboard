@@ -25,21 +25,21 @@ function getCarbJson() {
 function getElderlyJson() {
   try {
     // ตรวจ CacheService ก่อน (~6 วินาที แทนที่ 8+ วินาที)
-    var cache = CacheService.getScriptCache();
-    var cached = cache.get('elderlyJson');
+    const cache = CacheService.getScriptCache();
+    const cached = cache.get('elderlyJson');
     if (cached) {
       console.log({step: "getElderlyJson", status: "cache HIT"});
       return JSON.parse(cached);
     }
     console.log({step: "getElderlyJson", status: "cache MISS — reading Sheet"});
 
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
-    var meta = ss.getSheetByName(CONFIG.META_SHEET);
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const meta = ss.getSheetByName(CONFIG.META_SHEET);
 
     function getMetaTs(key) {
       if (!meta) return "-";
-      var vals = meta.getDataRange().getDisplayValues();
-      for (var i = 0; i < vals.length; i++) {
+      const vals = meta.getDataRange().getDisplayValues();
+      for (let i = 0; i < vals.length; i++) {
         if (vals[i][0] === key + "_updatedAt") return (vals[i][1] || "-").trim();
         if (vals[i][0] === key + "_lastStatus") continue;
       }
@@ -47,35 +47,36 @@ function getElderlyJson() {
     }
     function getMetaStatus(key) {
       if (!meta) return "unknown";
-      var vals = meta.getDataRange().getDisplayValues();
-      for (var i = 0; i < vals.length; i++) {
+      const vals = meta.getDataRange().getDisplayValues();
+      for (let i = 0; i < vals.length; i++) {
         if (vals[i][0] === key + "_lastStatus") return (vals[i][1] || "unknown").trim();
       }
       return "unknown";
     }
 
     // ── Wait records (1,473 rows × 11 fields ≈ 700 KB) ──
-    var waitResult = buildResponse(CONFIG.ELDERLY_WAIT_SHEET, CONFIG.ELDERLY_WAIT_KEY);
+    const waitResult = buildResponse(CONFIG.ELDERLY_WAIT_SHEET, CONFIG.ELDERLY_WAIT_KEY);
 
     // ── Screened: aggregate only — ไม่ส่ง records ──
-    var screenSheet = ss.getSheetByName(CONFIG.ELDERLY_OK_SHEET);
-    var screenedResult;
+    const screenSheet = ss.getSheetByName(CONFIG.ELDERLY_OK_SHEET);
+    let screenedResult;
     if (!screenSheet || screenSheet.getLastRow() < 2) {
       screenedResult = { error: "ยังไม่มีข้อมูลผลการคัดกรอง", total: 0, updatedAt: "-", summary: null };
     } else {
-      var lastRow = screenSheet.getLastRow();
-      var headers = screenSheet.getRange(1, 1, 1, screenSheet.getLastColumn()).getValues()[0];
-      var data    = screenSheet.getRange(2, 1, lastRow - 1, screenSheet.getLastColumn()).getValues();
-      var rows    = data.filter(function(r) { return r[0] !== "" && r[0] !== null; });
+      const lastRow = screenSheet.getLastRow();
+      const headers = screenSheet.getRange(1, 1, 1, screenSheet.getLastColumn()).getValues()[0];
+      const data    = screenSheet.getRange(2, 1, lastRow - 1, screenSheet.getLastColumn()).getValues();
+      const rows    = data.filter(function(r) { return r[0] !== "" && r[0] !== null; });
 
-      var colIdx = {};
+      const colIdx = {};
       headers.forEach(function(h, i) { if (h) colIdx[h] = i; });
 
-      var tambons = {}, dimCounts = {}, normalCount = 0, riskCount = 0;
+      const tambons = {}, dimCounts = {};
+      let normalCount = 0, riskCount = 0;
 
       rows.forEach(function(r) {
-        var tambon  = r[colIdx['ตำบล']]   || '';
-        var summary = r[colIdx['สรุปผล']] || '';
+        const tambon  = r[colIdx['ตำบล']]   || '';
+        const summary = r[colIdx['สรุปผล']] || '';
         if (summary === 'ปกติ')  normalCount++;
         if (summary === 'เสี่ยง') riskCount++;
         if (!tambons[tambon]) tambons[tambon] = { normal: 0, risk: 0 };
@@ -84,7 +85,7 @@ function getElderlyJson() {
 
         headers.forEach(function(h, ci) {
           if (!h) return;
-          var isDim = (h === 'ผลการคัดกรอง_ด้านที่ 1') || (h.match && h.match(/^ด้านที่\s*\d+$/) && ci >= 10 && ci <= 18);
+          const isDim = (h === 'ผลการคัดกรอง_ด้านที่ 1') || (h.match && h.match(/^ด้านที่\s*\d+$/) && ci >= 10 && ci <= 18);
           if (!isDim) return;
           if (!dimCounts[h]) dimCounts[h] = { total: 0, risk: 0 };
           if (r[ci] === 'ปกติ' || r[ci] === 'เสี่ยง') {
@@ -94,7 +95,7 @@ function getElderlyJson() {
         });
       });
 
-      var tambonArr = Object.keys(tambons).sort().map(function(t) {
+      const tambonArr = Object.keys(tambons).sort().map(function(t) {
         return { name: t, normal: tambons[t].normal, risk: tambons[t].risk };
       });
 
@@ -106,7 +107,7 @@ function getElderlyJson() {
       };
     }
 
-    var result = {
+    const result = {
       wait:     waitResult || { error: "ไม่มีข้อมูลรอคัดกรอง", records: [], total: 0, updatedAt: "-" },
       screened: screenedResult,
     };
@@ -128,21 +129,21 @@ function getElderlyJson() {
 // รองรับ: Date object, "2492-11-30T00:00:00.000Z", "30-11-2492", "30/11/2492"
 function formatBirthYear(v) {
   if (!v) return '';
-  var y;
+  let y;
   if (v instanceof Date) {
     y = v.getFullYear();
     // ถ้า Sheets เก็บ CE 2492 (แปลง พ.ศ. ผิด) → ไม่บวก 543
     return (y < 2400 ? y + 543 : y).toString();
   }
-  var s = String(v).trim();
+  const s = String(v).trim();
   // ISO: "2492-11-30T..." หรือ "1949-11-30T..."
-  var iso = s.match(/^(\d{4})-\d{2}-\d{2}/);
+  const iso = s.match(/^(\d{4})-\d{2}-\d{2}/);
   if (iso) {
     y = parseInt(iso[1]);
     return (y < 2400 ? y + 543 : y).toString();
   }
   // dd-mm-yyyy หรือ dd/mm/yyyy
-  var dmy = s.match(/^\d{1,2}[-\/]\d{1,2}[-\/](\d{4})$/);
+  const dmy = s.match(/^\d{1,2}[-\/]\d{1,2}[-\/](\d{4})$/);
   if (dmy) {
     y = parseInt(dmy[1]);
     return (y < 2400 ? y + 543 : y).toString();
@@ -152,27 +153,27 @@ function formatBirthYear(v) {
 
 function getElderlyScreened(page, tambon, resultFilter) {
   try {
-    var PAGE_SIZE = 50;
+    const PAGE_SIZE = 50;
     // Cache key รวม filter params — expire 5 นาที
-    var cacheKey = 'eScr_' + (page||1) + '_' + (tambon||'') + '_' + (resultFilter||'');
-    var sCache   = CacheService.getScriptCache();
-    var hit      = sCache.get(cacheKey);
+    const cacheKey = 'eScr_' + (page||1) + '_' + (tambon||'') + '_' + (resultFilter||'');
+    const sCache   = CacheService.getScriptCache();
+    const hit      = sCache.get(cacheKey);
     if (hit) { console.log({step: "getElderlyScreened cache HIT", key: cacheKey}); return hit; }
 
-    var ss    = SpreadsheetApp.getActiveSpreadsheet();
-    var sheet = ss.getSheetByName(CONFIG.ELDERLY_OK_SHEET);
+    const ss    = SpreadsheetApp.getActiveSpreadsheet();
+    const sheet = ss.getSheetByName(CONFIG.ELDERLY_OK_SHEET);
     if (!sheet || sheet.getLastRow() < 2)
       return { records: [], total: 0, page: 1, pages: 0 };
 
     // อ่าน header row เพื่อ map ชื่อ → index
-    var lastCol = sheet.getLastColumn();
-    var headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
-    var colIdx  = {};
+    const lastCol = sheet.getLastColumn();
+    const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+    const colIdx  = {};
     headers.forEach(function(h, i) { if (h) colIdx[h] = i; });
 
     // ตรวจสอบ column ที่ต้องการมีอยู่
-    var needCols = ['คำนำหน้า','ชื่อ-นามสกุล','วัน/เดือน/ปี(เกิด)','ตำบล','สรุปผล','ผู้คัดกรอง'];
-    var missing  = needCols.filter(function(k){ return colIdx[k] === undefined; });
+    const needCols = ['คำนำหน้า','ชื่อ-นามสกุล','วัน/เดือน/ปี(เกิด)','ตำบล','สรุปผล','ผู้คัดกรอง'];
+    const missing  = needCols.filter(function(k){ return colIdx[k] === undefined; });
     if (missing.length > 0) {
       console.error({step: "getElderlyScreened", msg: "Missing columns",
                      missing: missing, available: Object.keys(colIdx)});
@@ -180,51 +181,51 @@ function getElderlyScreened(page, tambon, resultFilter) {
     }
 
     // หา index จริง (0-based) แล้วอ่าน 1 ครั้ง spanning ช่วง col ที่ต้องการ
-    var iPrefix  = colIdx['คำนำหน้า'];
-    var iFull    = colIdx['ชื่อ-นามสกุล'];
-    var iBirth   = colIdx['วัน/เดือน/ปี(เกิด)'];
-    var iTambon  = colIdx['ตำบล'];
-    var iResult  = colIdx['สรุปผล'];
-    var iScreener= colIdx['ผู้คัดกรอง'];
+    const iPrefix  = colIdx['คำนำหน้า'];
+    const iFull    = colIdx['ชื่อ-นามสกุล'];
+    const iBirth   = colIdx['วัน/เดือน/ปี(เกิด)'];
+    const iTambon  = colIdx['ตำบล'];
+    const iResult  = colIdx['สรุปผล'];
+    const iScreener= colIdx['ผู้คัดกรอง'];
 
-    var lastRow    = sheet.getLastRow();
-    var numRows    = lastRow - 1;
-    var neededCols = [iPrefix, iFull, iBirth, iTambon, iResult, iScreener];
-    var startCol   = Math.min.apply(null, neededCols); // 0-based
-    var endCol     = Math.max.apply(null, neededCols); // 0-based
-    var spanCols   = endCol - startCol + 1;
+    const lastRow    = sheet.getLastRow();
+    const numRows    = lastRow - 1;
+    const neededCols = [iPrefix, iFull, iBirth, iTambon, iResult, iScreener];
+    const startCol   = Math.min.apply(null, neededCols); // 0-based
+    const endCol     = Math.max.apply(null, neededCols); // 0-based
+    const spanCols   = endCol - startCol + 1;
 
     // อ่าน Sheet 1 ครั้งเดียว — ลด API calls จาก 6 → 1
-    var raw = sheet.getRange(2, startCol + 1, numRows, spanCols).getValues();
-    var iP = iPrefix   - startCol;
-    var iF = iFull     - startCol;
-    var iB = iBirth    - startCol;
-    var iT = iTambon   - startCol;
-    var iR = iResult   - startCol;
-    var iS = iScreener - startCol;
+    const raw = sheet.getRange(2, startCol + 1, numRows, spanCols).getValues();
+    const iP = iPrefix   - startCol;
+    const iF = iFull     - startCol;
+    const iB = iBirth    - startCol;
+    const iT = iTambon   - startCol;
+    const iR = iResult   - startCol;
+    const iS = iScreener - startCol;
 
-    var names     = raw.map(function(r){ return r[iF]; });
-    var prefixes  = raw.map(function(r){ return r[iP]; });
-    var births    = raw.map(function(r){ return r[iB]; });
-    var tambons   = raw.map(function(r){ return r[iT]; });
-    var results   = raw.map(function(r){ return r[iR]; });
-    var screeners = raw.map(function(r){ return r[iS]; });
+    const names     = raw.map(function(r){ return r[iF]; });
+    const prefixes  = raw.map(function(r){ return r[iP]; });
+    const births    = raw.map(function(r){ return r[iB]; });
+    const tambons   = raw.map(function(r){ return r[iT]; });
+    const results   = raw.map(function(r){ return r[iR]; });
+    const screeners = raw.map(function(r){ return r[iS]; });
 
     // filter
-    var indices = [];
-    for (var i = 0; i < names.length; i++) {
+    const indices = [];
+    for (let i = 0; i < names.length; i++) {
       if (!names[i] && names[i] !== 0) continue;
       if (tambon       && tambons[i] !== tambon)       continue;
       if (resultFilter && results[i] !== resultFilter) continue;
       indices.push(i);
     }
 
-    var total  = indices.length;
-    var pages  = Math.max(1, Math.ceil(total / PAGE_SIZE));
-    var p      = Math.max(1, Math.min(page || 1, pages));
-    var sliced = indices.slice((p - 1) * PAGE_SIZE, p * PAGE_SIZE);
+    const total  = indices.length;
+    const pages  = Math.max(1, Math.ceil(total / PAGE_SIZE));
+    const p      = Math.max(1, Math.min(page || 1, pages));
+    const sliced = indices.slice((p - 1) * PAGE_SIZE, p * PAGE_SIZE);
 
-    var records = sliced.map(function(i) {
+    const records = sliced.map(function(i) {
       return {
         prefix:   prefixes[i]  || '',
         name:     names[i]     || '',
@@ -234,7 +235,7 @@ function getElderlyScreened(page, tambon, resultFilter) {
       };
     });
 
-    var out = JSON.stringify({ records: records, total: total, page: p, pages: pages });
+    const out = JSON.stringify({ records: records, total: total, page: p, pages: pages });
     try { sCache.put(cacheKey, out, 300); } catch(ce) {} // 5 นาที
     return out;
   } catch(e) {
