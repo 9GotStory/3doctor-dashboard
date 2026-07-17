@@ -340,72 +340,8 @@ function fetchAll() {
   }
 }
 
-function invalidateElderlyCache() {
-  try {
-    var cache = CacheService.getScriptCache();
-    cache.remove('elderlyJson');
-    // ล้าง screened pages (สูงสุด 218 หน้า × filter combos — ล้างทั้งหมดไม่ได้ แต่ expire เองใน 5 นาที)
-    console.log("Cache invalidated: elderlyJson");
-  } catch(e) {
-    console.warn({step: "invalidateElderlyCache", warning: "Failed to invalidate cache", error: e.message});
-  }
-}
-
-// ─────────────────────────────────────────────
-//  Auto-Retry Logic
-// ─────────────────────────────────────────────
-
-/** checkModuleOk — ตรวจว่า module นี้ status สำเร็จ */
-function checkModuleOk(metaKey) {
-  var status = getMetaValue(metaKey + "_lastStatus");
-  return status.startsWith("✅");
-}
-
-/**
- * scheduleRetry()
- * ตั้ง one-time trigger ให้ retryFetch() ทำงานใน 10 นาที
- * ถ้ามี retry trigger เดิมอยู่ → ลบก่อนแล้วตั้งใหม่
- * จะไม่ตั้งถ้า retry count เกิน MAX แล้ว
- */
-function scheduleRetry() {
-  var props      = PropertiesService.getScriptProperties();
-  var retryCount = parseInt(props.getProperty(CONFIG.RETRY_COUNT_KEY) || "0", 10);
-
-  if (retryCount >= CONFIG.RETRY_MAX) {
-    console.error({step: "scheduleRetry", msg: "Max retries reached — system failing",
-                   retryCount: retryCount, max: CONFIG.RETRY_MAX});
-    updateMetaStatus(CONFIG.NCDS_META_KEY, null,
-      "❌ หยุดลองใหม่แล้ว (เกิน " + CONFIG.RETRY_MAX + " ครั้ง) — โปรดตรวจสอบที่หน้า Sync");
-    return;
-  }
-
-  cancelRetry(); // ลบ trigger เก่าก่อน
-
-  var trigger = ScriptApp.newTrigger("retryFetch")
-    .timeBased()
-    .after(CONFIG.RETRY_DELAY_MIN * 60 * 1000)
-    .create();
-
-  props.setProperty(CONFIG.RETRY_TRIGGER_KEY, trigger.getUniqueId());
-  props.setProperty(CONFIG.RETRY_COUNT_KEY,   String(retryCount + 1));
-  console.log({step: "scheduleRetry", retryCount: retryCount + 1, max: CONFIG.RETRY_MAX,
-               delayMin: CONFIG.RETRY_DELAY_MIN, triggerId: trigger.getUniqueId()});
-}
-
-/** cancelRetry — ลบ retry trigger ถ้ามี */
-function cancelRetry() {
-  var props     = PropertiesService.getScriptProperties();
-  var triggerId = props.getProperty(CONFIG.RETRY_TRIGGER_KEY);
-  if (!triggerId) return;
-
-  ScriptApp.getProjectTriggers().forEach(function(t) {
-    if (t.getUniqueId() === triggerId) {
-      ScriptApp.deleteTrigger(t);
-      console.log({step: "cancelRetry", deleted: triggerId});
-    }
-  });
-  props.deleteProperty(CONFIG.RETRY_TRIGGER_KEY);
-}
+// (invalidateElderlyCache + checkModuleOk + scheduleRetry + cancelRetry
+//  moved to src/Retry.gs in Phase 2 step 2.6)
 
 /**
  * retryFetch()
