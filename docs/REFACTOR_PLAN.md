@@ -310,74 +310,240 @@ Logger.log → console.log/error/warn ทั้งไฟล์ → ใช้ Sta
 ## 🚦 Phase 2 — File Split (2–3 วัน)
 
 ### 🎯 เป้าหมาย
-`code.gs` 1,420 บรรทัด → 12 ไฟล์ ~100–200 บรรทัด each (ดู structure ด้านบน)
+`code.gs` 1,425 บรรทัด (single file) → **12 ไฟล์ใน `src/`** แต่ละไฟล์ ~50–230 บรรทัด ตาม domain concern — โดยที่ behavior เดิม 100% เปลี่ยนแปลง ไม่ได้
 
-### 📋 Strategy
+### 📐 Best-practice principles (grounded in context7)
 
-**Atomic unit principle:** ย้าย function ที่อ้างอิงกันเป็นชุดเดียวกัน — ไม่แยกเพราะจะทำให้ cross-file reference พังชั่วคราวระหว่าง transition
+| # | Principle | ที่มา (context7) |
+|---|---|---|
+| P1 | **All `.gs` files share one global scope** — no `import/export` (V8 ไม่รองรับ ES6 modules) | [V8 runtime guide](https://developers.google.com/apps-script/guides/v8-runtime) |
+| P2 | **File order ไม่มีผลต่อ function execution** ตั้งแต่ June 2022 update — functions cross-file hoist ได้ | [Apps Script releases 2022-06-06](https://developers.google.com/apps-script/releases) |
+| P3 | **Top-level `const`/`let` อยู่ใน TDZ จนกว่าจะถูก declare** — top-level side-effect code (IIFE) อ้าง cross-file const ต้องระวัง | [V8 migration guide](https://developers.google.com/apps-script/guides/v8-runtime/migration) |
+| P4 | **clasp อนุรักษ์ directory structure** — `src/Foo.gs` ในเครื่อง = `src/Foo.gs` บน Apps Script | [clasp guide](https://developers.google.com/apps-script/guides/clasp) |
+| P5 | **Reassign `const` → TypeError ใน V8** — ระวัง re-declare ชื่อ const ซ้ำข้ามไฟล์ (SyntaxError ทันที) | [V8 incompatibilities](https://developers.google.com/apps-script/guides/v8-runtime/migration) |
 
-### 📋 Pre-flight check (ก่อนเริ่ม)
+### 📊 Dependency Graph (จากการ trace code.gs จริง)
 
-```bash
-# 1. เช็ค global scope collision ก่อน split
-grep -E "^(function|const|var) " code.gs | sort | uniq -d
-# ↑ ถ้ามี output → แก้ก่อนเริ่ม Phase 2
+```
+                    ┌─────────────────────────┐
+                    │ Config.gs (atomic #1)    │
+                    │  CONFIG (L10)            │
+                    │  MODULE_REGISTRY (L1022) │←── depends on CONFIG
+                    │  MODULE_GROUPS (L1058)   │
+                    │  validateModuleRegistry  │←── depends on MODULE_REGISTRY
+                    │  resolveModules          │←── depends on GROUPS+REGISTRY
+                    │  IIFE validateOnLoad     │←── runs at load, calls validate
+                    └──────────┬──────────────┘
+                               │ referenced by
+        ┌──────────┬───────────┼─────────────┬──────────┐
+        ▼          ▼           ▼             ▼          ▼
+   ClientApi    Fetch       Retry        Excel       Sheet
+   (L80-348)   (L355-614)  (L413-554)   (L704-903)  (L931-1016)
+        │          │           │             │          │
+        │          │  uses     │  uses       │  uses    │  uses
+        │          ▼          ▼             ▼          ▼
+        │      doLogin ──► extractCookies, buildCookieHeader  (Auth.gs)
+        │      fetchModuleWithRetry ──► fetchExcel, parseAndStore, updateMetaStatus
+        │      scheduleRetry/cancelRetry ──► updateMetaStatus
+        │
+        └─── uses ─► buildResponse ──► CONFIG.META_SHEET
+                                  └──► writeToSheet (transitive)
 
-# 2. ดู function ที่ยังไม่ได้ใช้ (dead code candidates)
-grep -E "^function " code.gs | wc -l
-# นับแล้วเทียบกับ callers — ถ้า function ไม่ถูกเรียกเลย → remove ใน Phase 3
+   Setup.gs (L1291-1339) ─► CONFIG, setupTrigger references "fetchAndStore" string
+   Entry.gs (L68)        ─► HtmlService only (no internal deps)
+   Tests.gs (L1342-1425) ─► cross-file calls to doLogin, getElderlyJson, etc.
 ```
 
-### 📋 Order (atomic units, low → high risk)
+**Insight:** `Config.gs` เป็น leaf ที่ทุกไฟล์พึ่งพา → ย้ายก่อนเป็นไฟล์แรก (alphabetical 'C' ช่วยให้ load ก่อนอัตโนมัติ ตามหลัก defensive programming)
 
-| Step | ไฟล์ใหม่ | ย้าย atomic unit | Risk |
-|---|---|---|---|
-| 2.1 | `Config.gs` | **CONFIG + MODULE_REGISTRY + MODULE_GROUPS + validateModuleRegistry + resolveModules + IIFE validateOnLoad** (ทั้งชุดเลย) | ต่ำ |
-| 2.2 | `Utils.gs` | deepFreeze, maskPII (ใหม่ใน Phase 3) | ต่ำ |
-| 2.3 | `Entry.gs` | doGet | ต่ำ |
-| 2.4 | `Auth.gs` | doLogin + extractCookies + buildCookieHeader (atomic) | ต่ำ |
-| 2.5 | `Sheet.gs` | writeToSheet, updateMetaStatus, getMetaValue, getOrCreateFolder, getLastUpdated | ต่ำ |
-| 2.6 | `Excel.gs` | fetchExcel + parseAndStore (atomic — ใช้ร่วมกัน) | กลาง — มี Drive API |
-| 2.7 | `ClientApi.gs` | getNcdsJson, getCarbJson, getElderlyJson, getElderlyScreened, buildResponse, formatBirthYear, maskName | กลาง |
-| 2.8 | `Retry.gs` | scheduleRetry, cancelRetry, checkModuleOk, invalidateElderlyCache | กลาง — trigger logic |
-| 2.9 | `Fetch.gs` | fetchAll, retryFetch, fetchModuleWithRetry (atomic) | สูง — main pipeline |
-| 2.10 | `SyncApi.gs` | getSyncStatus, runFetch, runFetchModule, logEntry | สูง — UI sync |
-| 2.11 | `Setup.gs` | setCredentials, setupTrigger | ต่ำ |
-| 2.12 | `Tests.gs` | test* functions | ต่ำ — ไม่ใช่ production |
-| 2.13 | ลบ `code.gs` (empty) | — | cleanup |
+### 📋 Pre-flight checks (RUN ก่อน step 2.1)
 
-### 📋 Steps (per file)
+```powershell
+# 1. ตรวจ duplicate declarations ใน code.gs (must be empty)
+# NOTE: Matches[0] = whole match, Groups[2] = second capture group (the identifier)
+Select-String -Path code.gs -Pattern '^(function|const|let|var)\s+(\w+)' |
+  ForEach-Object { $_.Matches[0].Groups[2].Value } |
+  Group-Object | Where-Object { $_.Count -gt 1 }
+# Expected: no output → no duplicates
 
-1. สร้างไฟล์ใหม่ `src/<Name>.gs`
-2. คัดลอก atomic unit จาก code.gs → ไฟล์ใหม่
-3. **ตรวจ dependencies ที่จะขาด**: function ในไฟล์ใหม่อ้างอะไรที่ยังอยู่ใน code.gs ไหม? (OK เพราะ Apps Script global scope — แต่ต้องย้ายให้ครบในท้ายที่สุด)
-4. ลบ code เดิมออกจาก code.gs
-5. `clasp push` + รัน `testResolveModules` + `testApi`
-6. รัน manual test subset: **B6 (Sync All) + B7 (cache)** ทุกครั้ง
-7. `git commit -m "refactor: extract <Name>.gs from code.gs"`
-8. `clasp version "post-<Name>.gs"`
+# 2. List top-level identifiers ที่จะกระจายข้ามไฟล์ (เพื่อ cross-check หลัง split)
+Select-String -Path code.gs -Pattern '^(function|const)\s+(\w+)' |
+  ForEach-Object { $_.Matches[0].Groups[2].Value } | Sort-Object
 
-### ✅ Verification (per file)
-- [ ] `clasp push` สำเร็จ (no syntax error)
-- [ ] Apps Script Editor เห็นไฟล์ใหม่ (refresh ถ้าจำเป็น)
-- [ ] `testResolveModules` ผ่าน
-- [ ] `testApi` ผ่าน
-- [ ] B6 Sync All ผ่าน (terminal แสดง 4 modules)
-- [ ] B7 cache invalidation ผ่าน
-- [ ] `code.gs` ขนาดลดลง (check line count)
+# 3. หา top-level executable code (side-effects) — only IIFE expected
+Select-String -Path code.gs -Pattern '^\(function'
 
-### ⚠️ Risk + Mitigation
-| Risk | Mitigation |
-|---|---|
-| Global scope collision | pre-flight grep `uniq -d` ก่อน |
-| IDE ไม่ reload | refresh Apps Script Editor tab |
-| ลืมย้าย helper | `testApi` จะ crash ถ้า function หาย |
-| Order ในไฟล์สำคัญไหม | Apps Script V8 hoists function declarations → order ไม่สำคัญ |
-| **Auth scope change** | deploy `/dev` ก่อน test → ถ้า user ต้อง re-authorize จะได้รู้ก่อน |
-| **Web app URL เปลี่ยน** | ใช้ `clasp redeploy` ไม่ใช่ `clasp deploy` (deployment ID เดิม = URL เดิม) |
+# 4. นับ function declarations vs callers (dead code screening)
+# Count = 1 หมายถึง "มีแค่ declaration ไม่มี caller"
+$funcs = Select-String -Path code.gs -Pattern '^function\s+(\w+)' |
+         ForEach-Object { $_.Matches[0].Groups[1].Value }
+foreach ($f in $funcs) {
+  $refs = (Select-String -Path code.gs -Pattern "\b$f\b").Count
+  if ($refs -le 1) { Write-Host "DEAD CODE candidate (0 callers): $f" }
+}
+# Expected (verified 2026-07-17):
+#   - getOrCreateFolder (count=1) — confirmed dead code → Sheet.gs step 2.4
+#   - maskName (count=1)          — confirmed dead code → ClientApi.gs step 2.7 (logical home)
+#   Phase 3 will remove both after grep confirms 0 callers in src/*.gs + html files
+# NOTE: fetchAndStore (count=2: declaration + string in setupTrigger) จะไม่ถูก flag
+#       ตรวจ string-only caller ด้วยมือ: grep -E '"\w+"|\\?\b\w+\\?' ใน setupTrigger
+```
 
-### 📚 Context7 refs
-- [Apps Script clasp multi-file](https://developers.google.com/apps-script/guides/clasp) — local/remote structure
+**Pre-flight ต้องผ่านครบ** ก่อนเริ่ม step 2.1 — ถ้าพบ duplicate หรือ unexpected side-effect → แก้ใน code.gs ก่อน
+
+### 📋 Atomic Units (อ้างอิงบรรทัดจริงใน code.gs ฉบับ v4.1.0)
+
+| Step | ไฟล์ใหม่ | สิ่งที่ย้าย (ระบุบรรทัดใน code.gs) | ระยะเวลา | Risk |
+|---|---|---|---|---|
+| **2.1** | `src/Config.gs` | **project header comment (L1–5)**, `const CONFIG` (L10–63), `const MODULE_REGISTRY` (L1022–1055), `const MODULE_GROUPS` (L1058–1065), `validateModuleRegistry` (L1073–1085), IIFE `validateOnLoad` (L1088–1093), `resolveModules` (L1102–1114) | 30 นาที | ต่ำ — pure data + pure functions |
+| **2.2** | `src/Entry.gs` | `doGet` (L68–75) | 5 นาที | ต่ำ — no internal deps |
+| **2.3** | `src/Auth.gs` | `doLogin` (L619–699), `extractCookies` (L908–922), `buildCookieHeader` (L924–926) | 20 นาที | ต่ำ — atomic cluster (doLogin ใช้ cookies helpers) |
+| **2.4** | `src/Sheet.gs` | `writeToSheet` (L931–946), `updateMetaStatus` (L948–979), `getOrCreateFolder` (L980–983) ⚠️ *dead code — Phase 3 candidate*, `getMetaValue` (L1007–1016), `getLastUpdated` (L602–611) | 20 นาที | ต่ำ — all access META_SHEET or Drive |
+| **2.5** | `src/Excel.gs` | `fetchExcel` (L704–791), `parseAndStore` (L804–903) | 30 นาที | กลาง — Drive API + multipart upload |
+| **2.6** | `src/Retry.gs` | `invalidateElderlyCache` (L413–422), `checkModuleOk` (L429–432), `scheduleRetry` (L440–463), `cancelRetry` (L466–478) | 25 นาที | กลาง — trigger logic |
+| **2.7** | `src/ClientApi.gs` | `getNcdsJson` (L80–83), `getCarbJson` (L84–87), `getElderlyJson` (L92–187), `formatBirthYear` (L195–217), `maskName` (L221–230) ⚠️ *dead code — Phase 3 candidate*, `getElderlyScreened` (L232–323), `buildResponse` (L325–348) | 40 นาที | กลาง — มี cache + Sheet + pure helpers ผสม |
+| **2.8** | `src/Fetch.gs` | `fetchAll` (L355–411), `retryFetch` (L485–554), `fetchModuleWithRetry` (L560–599), `fetchAndStore` (L614) | 35 นาที | สูง — main pipeline |
+| **2.9** | `src/SyncApi.gs` | `const SYNC_PIN` (L988), `getSyncStatus` (L993–1005), `runFetch` (L1126–1211), `runFetchModule` (L1221–1271), `logEntry` (L1273–1278) | 30 นาที | สูง — UI entry points |
+| **2.10** | `src/Setup.gs` | `setCredentials` (L1291–1326), `setupTrigger` (L1332–1339) | 10 นาที | ต่ำ |
+| **2.11** | `src/Tests.gs` | `testLogin` (L1342–1346), `testGetElderlyScreened` (L1348–1364), `testGetElderlyJson` (L1367–1397), `testApi` (L1399–1404), `testResolveModules` (L1415–1425) | 15 นาที | ต่ำ — non-production |
+| **2.12** | `src/Utils.gs` | (สร้างไฟล์เปล่า — placeholder สำหรับ Phase 3 `deepFreeze` + `maskPII`) | 2 นาที | ต่ำ |
+| **2.13** | ลบ `code.gs` | — หลัง confirm ว่า src/* ครบ + ทุก test ผ่าน | 5 นาที | cleanup |
+
+**รวม:** ~4 ชั่วโมง full-time (รวม manual test)
+
+### 🔄 Step Procedure (ทำซ้ำสำหรับทุก step 2.1–2.11)
+
+> **Critical:** แต่ละ step ต้องจบใน commit เดียว — อย่ารวมหลาย step ใน commit เดียว เพราะถ้า break จะ bisect ยาก
+
+> **Step 2.1 special:** ในการสร้าง `src/Config.gs` ให้คัดลอก **project header comment** (code.gs L1–5) ไปด้วย เพื่อรักษา metadata (version, author, project name) เมื่อ code.gs ถูกลบใน step 2.13
+
+```
+┌─ 1. PREP ─────────────────────────────────────────────────────┐
+│  a. อ่าน code.gs section ที่จะย้าย (ใช้ line range จากตาราง)     │
+│  b. list internal dependencies (function/const ที่อ้าง)          │
+│  c. list external dependencies (ยังอยู่ใน code.gs — OK)          │
+└────────────────────────────────────────────────────────────────┘
+                          ▼
+┌─ 2. CREATE NEW FILE ──────────────────────────────────────────┐
+│  a. สร้าง src/<Name>.gs                                         │
+│  b. วาง atomic unit (รวม header comment)                       │
+│  c. อย่าแก้ logic — copy verbatim                                │
+└────────────────────────────────────────────────────────────────┘
+                          ▼
+┌─ 3. DELETE FROM code.gs ──────────────────────────────────────┐
+│  a. ลบ section เดิมออกจาก code.gs                               │
+│  b. ตรวจว่าไม่มี leftover blank lines > 2                          │
+│  c. **Critical:** อย่า leave duplicate (P5 — re-declare = SyntaxError)│
+└────────────────────────────────────────────────────────────────┘
+                          ▼
+┌─ 4. PUSH + VERIFY ────────────────────────────────────────────┐
+│  a. clasp push (ตรวจ no syntax error)                          │
+│  b. Apps Script Editor → refresh → ดูว่าไฟล์ใหม่ปรากฏ              │
+│  c. run testResolveModules → expected: ALL/ELDERLY/NCDS ถูกต้อง │
+│  d. run testApi → NCDs + CARB JSON โหลดได้                       │
+│  e. manual test B6 (Sync All ใน sync.html) → 4 modules success │
+│  f. manual test B7 (refresh dashboard → cache invalidate)      │
+└────────────────────────────────────────────────────────────────┘
+                          ▼
+┌─ 5. COMMIT + VERSION ─────────────────────────────────────────┐
+│  a. git add src/<Name>.gs code.gs                              │
+│  b. git commit -m "refactor(2.X): extract <Name>.gs from code.gs"│
+│  c. clasp version "post-<Name>.gs split"                       │
+│  d. (production only) clasp redeploy <id> <newVer> "vX.Y.Z"    │
+└────────────────────────────────────────────────────────────────┘
+```
+
+### 🧪 Verification Matrix (per step)
+
+> **Manual test definitions:** A1–A6, B6 (Sync All), B7 (cache invalidate) — ดู `docs/MANUAL_TEST_PLAN.md`
+> **B-RETRY (new):** ทดสอบ retry โดย set credential ผิด → รัน Sync All → trigger retry → ดูว่า scheduleRetry ตั้ง trigger ถูก (เช็คใน Executions log)
+
+| Step | testResolveModules | testApi | testLogin | testGetElderlyJson | Manual B6 | Manual B7 | Manual B-RETRY |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| 2.1 Config | ✅ critical | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| 2.2 Entry | – | – | – | – | ✅ (dashboard loads) | – | – |
+| 2.3 Auth | – | – | ✅ critical | – | ✅ (login works) | – | – |
+| 2.4 Sheet | – | ✅ | – | ✅ | ✅ | – | – |
+| 2.5 Excel | – | – | – | – | ✅ critical (4 modules write) | – | – |
+| 2.6 Retry | – | – | – | – | – | ✅ critical (invalidateElderlyCache moved) | ✅ critical (scheduleRetry + cancelRetry) |
+| 2.7 ClientApi | – | ✅ critical | – | ✅ critical | – | ✅ | – |
+| 2.8 Fetch | – | – | – | – | ✅ critical (Sync All pipeline) | ✅ | – |
+| 2.9 SyncApi | – | – | – | – | ✅ critical (Sync button → runFetch) | – | – |
+| 2.10 Setup | – | – | – | – | – | – | – |
+| 2.11 Tests | ✅ | ✅ | ✅ | ✅ | – | – | – |
+
+**Rule:** ถ้า step ไหนมี ✅ critical ใน column นั้น → ต้อง verify ให้ผ่านก่อน commit
+
+### 🛡️ Rollback Runbook (per step)
+
+```powershell
+# Scenario: step 2.X break production
+# 1. Undo local changes (file level)
+git checkout HEAD~1 -- src/<Name>.gs code.gs
+clasp push   # restore previous state
+
+# 2. ถ้า push แล้ว production พัง — redeploy version ก่อนหน้า
+clasp versions                    # find last working version
+clasp redeploy <deployId> <lastWorkingVerId> "rollback: step 2.X broke prod"
+
+# 3. ถ้า code.gs structure สับสน — reset กลับได้เสมอ
+git log --oneline -- code.gs      # find pre-split commit
+git checkout <pre-split-commit> -- code.gs
+rm src/<Name>.gs                  # delete the failed extraction
+clasp push
+```
+
+### ⚠️ Risk + Mitigation Matrix
+
+| # | Risk | Likelihood | Impact | Mitigation |
+|---|---|:-:|:-:|---|
+| R1 | **const re-declaration** SyntaxError (เหลือใน code.gs + ย้ายไป src/) | สูง | สูง | Pre-flight: หลังสร้าง src/<Name>.gs ใหม่ → `grep "const CONFIG" code.gs` ต้อง empty ก่อน push |
+| R2 | IIFE `validateOnLoad` ทำงานก่อน MODULE_REGISTRY declare | ต่ำ | สูง | ย้าย CONFIG + MODULE_REGISTRY + MODULE_GROUPS + validateModuleRegistry + IIFE เป็น atomic unit เดียว (step 2.1) **+ optional defensive:** เพิ่ม `filePushOrder: ["src/Config.gs"]` ใน `.clasp.json` เพื่อ force Config.gs upload ก่อน |
+| R3 | ลืม helper (e.g., extractCookies ตกหล่น) | กลาง | กลาง | รัน testApi + manual B6 ทุก step — function missing → crash ทันที |
+| R4 | clasp push ไม่ตรง sequence (race) | ต่ำ | กลาง | push ทีละครั้ง อย่ารวมหลาย commit; `clasp push --force` เฉพาะตอน recovery |
+| R5 | Apps Script Editor cache ไม่ reload | สูง | ต่ำ | Hard refresh tab (Ctrl+Shift+R) หลัง push ทุกครั้ง |
+| R6 | `setupTrigger` อ้าง string `"fetchAndStore"` ที่ย้ายไป Fetch.gs | ต่ำ | กลาง | string filter cross-file ใช้ได้ (global scope) — verify ใน step 2.10 โดยรัน setupTrigger |
+| R7 | Auth scope เปลี่ยน (เกิดจาก manifest change) | ต่ำ | สูง | Phase 2 ไม่แก้ appsscript.json — scope เดิมทั้งหมด |
+| R8 | URL `/exec` เปลี่ยน | ต่ำ | สูง | ใช้ `clasp redeploy` เท่านั้น ไม่ใช่ `clasp deploy` |
+| R9 | Stackdriver quota บวมจาก多次 push test | ต่ำ | ต่ำ | Phase 1 ทำสำเร็จแล้ว — log volume stable; monitor 7 วันหลัง Phase 2 |
+| R10 | `code.gs` ว่างเปล่าก่อน step 2.13 | กลาง | ต่ำ | clasp ยอมรับไฟล์ว่าง — แต่ delete ทิ้งใน 2.13 อย่าเก็บค้าง |
+
+### 📋 Step 2.13 — Final Cleanup Checklist (ก่อนประกาศ Phase 2 done)
+
+```powershell
+# 1. นับบรรทัด code.gs — ต้องเป็น 0 (หรือไฟล์หายไป)
+(Get-Content code.gs | Measure-Object -Line).Lines   # expect 0 or file-not-found
+
+# 2. นับ src/*.gs — ต้องมี 12 ไฟล์
+(Get-ChildItem src/*.gs).Count                        # expect 12
+
+# 3. Total line count ต้องใกล้เคียง original (~1425)
+(Get-ChildItem src/*.gs | ForEach-Object { (Get-Content $_ | Measure-Object -Line).Lines } |
+ Measure-Object -Sum).Sum                             # expect ~1425 ± 50
+
+# 4. Function count ต้องครบ
+$srcFuncs = Select-String -Path src/*.gs -Pattern '^function\s+(\w+)' |
+            ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object
+$srcFuncs.Count                                       # expect 39 (all original)
+
+# 5. const declarations — must NOT duplicate
+Select-String -Path src/*.gs -Pattern '^const\s+(\w+)' |
+  ForEach-Object { $_.Matches[0].Groups[1].Value } |
+  Group-Object | Where-Object { $_.Count -gt 1 }     # expect empty
+
+# 6. Logger.log残留 ต้องเป็น 0 (Phase 1 done)
+(Select-String -Path src/*.gs -Pattern 'Logger\.log').Count   # expect 0
+```
+
+### 📚 Context7 refs (verified 2026-07-17)
+
+| Topic | URL | เหตุผลใช้ใน Phase 2 |
+|---|---|---|
+| V8 runtime — modules unsupported | https://developers.google.com/apps-script/guides/v8-runtime | เหตุผลว่าทำไมต้อง multi-file ไม่ใช่ ES6 modules |
+| V8 migration — const strictness | https://developers.google.com/apps-script/guides/v8-runtime/migration | เหตุผลของ R1 (const re-declare = SyntaxError) |
+| 2022-06-06 release — file order independence | https://developers.google.com/apps-script/releases | ยืนยัน P2 — functions cross-file hoist |
+| clasp — local structure preserved | https://developers.google.com/apps-script/guides/clasp | ยืนยัน P4 — `src/Foo.gs` ในเครื่อง = same path บน Apps Script |
+| clasp — multi-environment deploy | https://developers.google.com/apps-script/guides/clasp | pattern สำหรับ `clasp redeploy` (R8 mitigation) |
 
 ---
 
@@ -586,138 +752,6 @@ function setupTestTrigger() {
 ### 📚 Context7 refs
 - [clasp run function](https://developers.google.com/apps-script/guides/clasp) — `clasp run -F`
 
----
-
-## 🚦 Phase 5 — Production Hardening (ongoing, optional)
-
-### 🎯 เป้าหมาย
-เพิ่ม observability + alerting + resilience — **ส่วนใหญ่ optional** ทำตาม priority
-
-### 📋 Priority Order
-
-| Priority | Task | Effort | ROI |
-|---|---|---|---|
-| 🥇 สูง | 5.1 LINE Notify (sync fail alert) | 2 ชม. | รู้ปัญหาทันที |
-| 🥇 สูง | 5.2 Health check endpoint | 1 ชม. | uptime monitoring |
-| 🥈 กลาง | 5.3 Weekly backup Sheet → Drive | 2 ชม. | disaster recovery |
-| 🥉 ต่ำ (optional) | 5.4 PWA + service worker | 1–2 วัน | UX improvement |
-| 🥉 ต่ำ (optional) | 5.5 Firestore migration | 1 สัปดาห์+ | เฉพาะ data โต > 100k rows |
-
-### 📋 Tasks
-
-#### 5.1 Alerting — LINE Notify เมื่อ sync fail
-
-**Setup ครั้งเดียว:**
-```javascript
-// รันผ่าน Apps Script Editor → setLINEtoken()
-function setLINEtoken() {
-  var ui = SpreadsheetApp.getUi();
-  var res = ui.prompt('LINE Notify Token', 'กรอก token จาก https://notify-bot.line.me/:', ui.ButtonSet.OK_CANCEL);
-  if (res.getSelectedButton() !== ui.Button.OK) return;
-  PropertiesService.getScriptProperties().setProperty('LINE_TOKEN', res.getResponseText().trim());
-  ui.alert('✅ บันทึก LINE token แล้ว');
-}
-```
-
-**Implementation:**
-```javascript
-// Alert.gs (ไฟล์ใหม่)
-function notifyLine(message) {
-  var token = PropertiesService.getScriptProperties().getProperty('LINE_TOKEN');
-  if (!token) {
-    console.warn('LINE_TOKEN not set — รัน setLINEtoken() ก่อน');
-    return;
-  }
-  try {
-    UrlFetchApp.fetch('https://notify-api.line.me/api/notify', {
-      method: 'post',
-      headers: { Authorization: 'Bearer ' + token },
-      payload: { message: message },
-      muteHttpExceptions: true,
-    });
-  } catch (e) {
-    console.error({module: 'notifyLine', error: e});
-  }
-}
-
-// ใช้ใน retryFetch เมื่อ retry count >= MAX
-if (retryCount >= CONFIG.RETRY_MAX) {
-  notifyLine('🚨 3Doctor sync ล้มเหลว ' + CONFIG.RETRY_MAX + ' ครั้ง — ตรวจสอบด่วน\n' +
-             'Modules: ' + failedModules.join(', ') + '\n' +
-             'ดูรายละเอียด: https://script.google.com/.../executions');
-}
-```
-
-#### 5.2 Health check endpoint
-
-```javascript
-// Entry.gs
-function doGet(e) {
-  if (e.parameter.page === 'health') {
-    return ContentService.createTextOutput(JSON.stringify({
-      status: 'ok',
-      version: '4.2.0',
-      modules: Object.keys(MODULE_REGISTRY).length,
-      lastFetch: getMetaValue(CONFIG.NCDS_META_KEY + '_updatedAt'),
-      uptime_status: checkModuleOk(CONFIG.NCDS_META_KEY) ? 'healthy' : 'degraded',
-    })).setMimeType(ContentService.MimeType.JSON);
-  }
-  // ... existing code (index/sync pages)
-}
-```
-
-→ ใช้กับ external uptime monitor (เช่น UptimeRobot, BetterStack)
-
-#### 5.3 Weekly backup Sheet → Drive
-
-```javascript
-// Backup.gs
-function backupSheet() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var driveFile = DriveApp.getFileById(ss.getId());
-  var dateStr = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd');
-  var backup = driveFile.makeCopy('3Doctor_backup_' + dateStr);
-
-  // ย้ายไปโฟลเดอร์ Backup
-  var folder = getOrCreateBackupFolder();
-  backup.moveTo(folder);
-
-  // ล้าง backup เก่ากว่า 30 วัน (PDPA retention)
-  var thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-  folder.getFiles().forEach(function(f) {
-    if (f.getDateCreated() < thirtyDaysAgo) f.setTrashed(true);
-  });
-
-  console.log('Backup created: ' + backup.getName());
-}
-
-function setupBackupTrigger() {
-  ScriptApp.newTrigger('backupSheet')
-    .timeBased()
-    .onWeekDay(ScriptApp.WeekDay.SUNDAY)
-    .atHour(2)  // เช้าตรู่ 2 โมง
-    .create();
-}
-```
-
-#### 5.4 PWA + service worker (OPTIONAL — internal tool)
-เฉพาะถ้า:
-- User เปิด dashboard บนมือถือบ่อย
-- ต้องการ offline access
-
-#### 5.5 Firestore migration (OPTIONAL — เฉพาะ data โต)
-**เกณฑ์ migration:**
-- ปัจจุบันมี 11,985 elderly records + ~1,574 NCDs = ~13,500 rows
-- ถ้าโตถึง **100,000+ rows** → ค่อย migrate
-- ก่อนถึงเกณฑ์ → Sheet ยังเพียงพอ + ใช้งานง่ายกว่า
-
-### ✅ Verification (per task)
-- 5.1: จำลอง sync fail → LINE ได้รับข้อความ
-- 5.2: `?page=health` คืน JSON status
-- 5.3: รอ trigger อาทิตย์หน้า → Drive มี backup + backup เก่าถูกลบ
-
----
-
 ## 📊 Timeline รวม
 
 | Phase | Effort (full-time) | Effort (part-time) | Risk | Dependency |
@@ -727,7 +761,6 @@ function setupBackupTrigger() {
 | 2 — File split | 2–3 วัน | 1 สัปดาห์ | กลาง | Phase 0 + **Phase 1** (sequential) |
 | 3 — Helpers | 1 วัน | 2–3 วัน | ต่ำ | Phase 2 |
 | 4 — Tests | 2–4 วัน | 1 สัปดาห์ | ต่ำ | Phase 2 |
-| 5 — Hardening (optional) | ongoing | ongoing | กลาง | Phase 4 |
 
 **Total (full-time):** 7–12 วัน + ongoing
 **Total (part-time):** 3–5 สัปดาห์ + ongoing
@@ -754,7 +787,6 @@ Phase 0 (Tooling: git + clasp)
 - Phase 0 ต้องทำก่อนทุกอย่าง
 - Phase 1 ทำก่อน Phase 2 (sequential — ไม่ใช่ parallel)
 - Phase 2 ทำก่อน Phase 3 + 4 (เพราะแยก pure logic ต้องรู้ file structure สุดท้าย)
-- Phase 5 แต่ละ task อิสระ ทำตาม priority ได้
 
 ---
 
@@ -920,6 +952,8 @@ clasp push
 |---|---|
 | 2026-07-16 | Initial draft — รวม issues ที่ defer จาก 4 รอบ recheck |
 | 2026-07-16 | **Recheck round 5** — เพิ่ม 22 fixes: clasp version/deploy workflow, pre-refactor backup, atomic Config unit, catch block pattern, LINE token setup, maskPII coverage, coverage metrics, dependency tree, success metrics, communication plan, rollback runbook, quota watch |
+| 2026-07-17 | **Phase 2 expansion** — ขยาย plan จาก outline เป็น implementation-ready: dependency graph อ้างอิงบรรทัดจริงใน code.gs, best-principle table (P1–P5) จาก context7, per-step verification matrix, per-step rollback runbook, 10-risk matrix (R1–R10), final cleanup checklist |
+| 2026-07-17 | **Phase 2 recheck (round 1)** — 6 fixes: (1) getOrCreateFolder ไม่ได้ assign ให้ไฟล์ไหน → ย้ายไป Sheet.gs + mark dead code, (2) PowerShell regex bug `$_.Matches[1].Value` → `$_.Matches[0].Groups[N].Value` (4 จุด), (3) testLogin range L1342 → L1342–1346, (4) project header comment L1–5 จะหายตอน delete code.gs → ย้ายไป Config.gs, (5) verification matrix เพิ่ม B-RETRY column สำหรับ step 2.6, (6) R2 mitigation เพิ่ม clasp filePushOrder option |
 
 ---
 
