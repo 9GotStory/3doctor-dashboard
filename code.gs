@@ -1,19 +1,8 @@
 // code.gs — legacy file (Phase 2 in progress)
-// Header + CONFIG + MODULE_REGISTRY + resolveModules moved to src/Config.gs
-// Remaining content will be distributed across src/*.gs in steps 2.2–2.11
+// Header + CONFIG + MODULE_REGISTRY + resolveModules → src/Config.gs (step 2.1)
+// doGet → src/Entry.gs (step 2.2)
+// Remaining content will be distributed across src/*.gs in steps 2.3–2.11
 // This file will be deleted in step 2.13.
-
-// ─────────────────────────────────────────────
-//  doGet — serve HTML Dashboard
-// ─────────────────────────────────────────────
-function doGet(e) {
-  var page  = (e && e.parameter && e.parameter.page) ? e.parameter.page : 'index';
-  var file  = (page === 'sync') ? 'sync' : 'index';
-  var title = (page === 'sync') ? 'Sync Console — สสอ.สอง' : 'Dashboard อสม. — สสอ.สอง';
-  return HtmlService.createHtmlOutputFromFile(file)
-    .setTitle(title)
-    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
-}
 
 // ─────────────────────────────────────────────
 //  Client API — เรียกผ่าน google.script.run
