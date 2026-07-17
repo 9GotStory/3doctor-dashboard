@@ -11,7 +11,7 @@
 // ─────────────────────────────────────────────
 //  CONFIG  (แก้ค่าตรงนี้เท่านั้น) — frozen เพื่อป้องกัน accidental mutation
 // ─────────────────────────────────────────────
-const CONFIG = Object.freeze({
+const CONFIG = deepFreeze({
   BASE_URL:   "https://3doctor.hss.moph.go.th",
   LOGIN_PAGE: "https://3doctor.hss.moph.go.th/main/login",
   LOGIN_URL:  "https://3doctor.hss.moph.go.th/main/checkLogin",
@@ -69,7 +69,7 @@ const CONFIG = Object.freeze({
 // ─────────────────────────────────────────────
 //  Module Registry — single source of truth
 // ─────────────────────────────────────────────
-const MODULE_REGISTRY = Object.freeze({
+const MODULE_REGISTRY = deepFreeze({
   NCDS: {
     key:        CONFIG.NCDS_META_KEY,
     url:        CONFIG.NCDS_EXPORT_URL,
@@ -104,14 +104,14 @@ const MODULE_REGISTRY = Object.freeze({
   },
 });
 
-// Group aliases สำหรับ multi-module fetch
-const MODULE_GROUPS = Object.freeze({
-  NCDS:         Object.freeze(["NCDS"]),
-  CARB:         Object.freeze(["CARB"]),
-  ELDERLY_WAIT: Object.freeze(["ELDERLY_WAIT"]),
-  ELDERLY_OK:   Object.freeze(["ELDERLY_OK"]),
-  ELDERLY:      Object.freeze(["ELDERLY_WAIT", "ELDERLY_OK"]),
-  ALL:          Object.freeze(["NCDS", "CARB", "ELDERLY_WAIT", "ELDERLY_OK"]),
+// Group aliases สำหรับ multi-module fetch (deepFreeze eliminates 6 nested Object.freeze)
+const MODULE_GROUPS = deepFreeze({
+  NCDS:         ["NCDS"],
+  CARB:         ["CARB"],
+  ELDERLY_WAIT: ["ELDERLY_WAIT"],
+  ELDERLY_OK:   ["ELDERLY_OK"],
+  ELDERLY:      ["ELDERLY_WAIT", "ELDERLY_OK"],
+  ALL:          ["NCDS", "CARB", "ELDERLY_WAIT", "ELDERLY_OK"],
 });
 
 /**
