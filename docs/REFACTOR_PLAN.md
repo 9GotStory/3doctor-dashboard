@@ -547,15 +547,191 @@ Select-String -Path src/*.gs -Pattern '^const\s+(\w+)' |
 
 ---
 
-## 🚦 Phase 3 — Helpers & Cleanup (1 วัน)
+## 🚦 Phase 3 — Helpers & Cleanup (1–2 วัน)
 
 ### 🎯 เป้าหมาย
-ลด code duplication + เพิ่ม defense in depth + ลบ dead code
+ลด code duplication + เพิ่ม defense in depth + ลบ dead code + แก้ inherited issues จาก Phase 2 recheck
 
-### 📋 Tasks
+### 📐 Best-practice principles (grounded in context7)
 
-#### 3.1 `deepFreeze` helper (Utils.gs)
+| # | Principle | ที่มา (context7) |
+|---|---|---|
+| P1 | **`console.error(e)` triggers auto Error Reporting** — เมื่อส่ง Error object (ไม่ใช่ string/plain obj) Cloud Error Reporting  populate fields อัตโนมัติ | [Logging guide — Error Reporting](https://developers.google.com/apps-script/guides/logging) |
+| P2 | **V8 `const` strictly enforced** — reassign throw TypeError (เปลี่ยนจาก Rhino ที่เคย silent fail) | [V8 migration — const strictness](https://developers.google.com/apps-script/guides/v8-runtime/migration) |
+| P3 | **`let`/`const` block-scoped** — V8 รองรับ block scope เต็มรูปแบบ (vs Rhino ใช้ function-scope) | [V8 runtime — let/const](https://developers.google.com/apps-script/guides/v8-runtime) |
+| P4 | **JSDoc enables editor autocomplete** — `@param`/`@return` tags ใช้แสดง hint ใน Apps Script Editor | [JSDoc in Apps Script](https://developers.google.com/apps-script/concepts/jsdoc) |
+| P5 | **console.* severity → Stackdriver** — `error`/`warn`/`info`/`log` map to ERROR/WARNING/INFO/DEBUG | [console reference](https://developers.google.com/apps-script/reference/base/console) |
+
+### 📊 Current State (จาก Phase 2 recheck)
+
+| Issue | Count | Location |
+|---|---|---|
+| `var` ที่ควรเป็น `let`/`const` | **129** | ClientApi (71), Fetch (22), Tests (11), Sheet (9), Retry (7), Excel (5), Entry (3), SyncApi (1) |
+| Catch block ใช้ structured log แทน `console.error(e)` | **13** | Auth (2), ClientApi (2), Excel (3), Fetch (1), Sheet (2), SyncApi (1), Tests (2) |
+| ไม่มี JSDoc สำหรับ public API | **8 files** | ClientApi, Excel, Sheet, Setup, Tests, Auth, Retry, Fetch, Entry |
+| Confirmed dead code | **2 functions** | `Sheet.gs::getOrCreateFolder`, `ClientApi.gs::maskName` |
+| Object.freeze ใช้แบบ verbose (nested arrays freeze ทีละตัว) | **3 sites** | Config.gs — CONFIG, MODULE_REGISTRY, MODULE_GROUPS |
+
+### 📋 Tasks (เรียงตาม risk + value)
+
+| § | Task | Risk | Effort | Value |
+|---|---|:-:|:-:|:-:|
+| **3.1** | ลบ confirmed dead code (2 functions) | ต่ำ | 5 นาที | กลาง |
+| **3.2** | แก้ catch blocks → `console.error(e)` สำหรับ Error Reporting | ต่ำ | 30 นาที | สูง |
+| **3.3** | `deepFreeze` helper + apply ที่ Config.gs | ต่ำ | 15 นาที | กลาง |
+| **3.4** | `maskPII` helper (PDPA defense) | ต่ำ | 20 นาที | สูง |
+| **3.5** | `logEntry` native Date API | ต่ำ | 5 นาที | ต่ำ |
+| **3.6** | `var` → `let`/`const` migration (129 sites) | กลาง | 1 ชม | กลาง |
+| **3.7** | JSDoc สำหรับ public APIs | ต่ำ | 1 ชม | กลาง |
+| **3.8** | Cosmetic: trailing newlines, comment cleanup | ต่ำ | 10 นาที | ต่ำ |
+
+**รวม:** ~4 ชม full-time
+
+---
+
+### §3.1 — Remove Confirmed Dead Code (5 นาที, risk: ต่ำ)
+
+**Rationale:** Phase 2 pre-flight ยืนยัน 0 callers — เก็บไว้สร้าง confusion ในอนาคต
+
+**Targets (verified 2026-07-17):**
+| Function | File | Lines | Reason dead |
+|---|---|---|---|
+| `getOrCreateFolder` | `src/Sheet.gs` | L64-67 (4 lines) + L63 blank | 0 callers — ไม่ถูกใช้นอกไฟล์ |
+| `maskName` | `src/ClientApi.gs` | L156-165 (10 lines) + L153-155 comment block | 0 callers — PDPA helper ที่ prepare ไว้แต่ไม่ได้ wire เข้า log |
+
+> ⚠️ **อย่าลบ `fetchAndStore`** — Phase 1 plan เดิมเขียนว่าเป็น dead code แต่จริงๆ ถูกอ้างเป็น string `"fetchAndStore"` ใน `setupTrigger` filter list (`src/Setup.gs` L41) สำหรับลบ trigger เก่า
+
+**Steps:**
+1. `Select-String -Path src/*.gs -Pattern '\bgetOrCreateFolder\b'` → confirm 0 refs (besides declaration)
+2. ลบ function + comment + 1 blank line ออกจาก `src/Sheet.gs`
+3. `Select-String -Path src/*.gs -Pattern '\bmaskName\b'` → confirm 0 refs
+4. ลบ function + JSDoc comment + 1 blank line ออกจาก `src/ClientApi.gs`
+5. `clasp push` → รัน `testResolveModules` + `testApi` → ยืนยันไม่พัง
+6. `git commit -m "refactor(3.1): remove dead code (getOrCreateFolder + maskName)"`
+
+**Verification:**
+```powershell
+# Before commit — both should return 0
+(Select-String -Path src/*.gs -Pattern '\bgetOrCreateFolder\b').Count
+(Select-String -Path src/*.gs -Pattern '\bmaskName\b').Count
+# Function count: 39 → 37
+```
+
+---
+
+### §3.2 — Fix Catch Blocks for Error Reporting (30 นาที, risk: ต่ำ)
+
+**Rationale (context7 ยืนยัน):** "When an exception occurs or console.error is used with an **Error object**, the system automatically populates the necessary fields without requiring manual configuration." — pattern ปัจจุบันส่ง plain object `{errorMessage, errorStack}` ไม่ trigger auto Error Reporting
+
+> ⚠️ **Important caveat:** context7 wording ว่า "used with an Error object" ไม่ได้ระบุชัดเจนว่า nested Error ใน plain object (`{error: e}`) จะ trigger Error Reporting หรือไม่ — **defensive choice คือส่ง Error object เป็น top-level arg**:
+> - ✅ `console.error(e)` — **definitely triggers Error Reporting**
+> - ⚠️ `console.error({step, error: e})` — *might* trigger แต่ไม่ documented
+> - ❌ `console.error({step, errorMessage: e.message})` — **does NOT trigger** (current pattern)
+
+**Pattern ผิด (13 sites — ทั้งหมดใช้ pattern เดียวกัน):**
 ```javascript
+// ❌ OLD — plain object, Error Reporting ไม่ทำงาน
+} catch (e) {
+  console.error({step: "doLogin", errorMessage: e.message, errorStack: e.stack ? e.stack.substring(0, 500) : ''});
+}
+```
+
+**Pattern ใหม่ (Recommended — ส่ง Error object เป็น first arg + context เป็น second):**
+```javascript
+// ✅ NEW — Error object เป็น first arg → Error Reporting  populate อัตโนมัติ
+//         + plain object เป็น second arg สำหรับ context
+} catch (e) {
+  console.error(e);
+  console.error({step: "doLogin", /* context fields */});
+}
+```
+
+**Alternative (single call, รักษา context ไว้ใน plain object แต่ Error แยก):**
+```javascript
+// ✅ Acceptable — two log entries แต่ trigger Error Reporting
+} catch (e) {
+  console.error(e);
+  console.error({step: "doLogin", action: "GET login page"});
+}
+```
+
+**Targets (13 sites — exact locations):**
+| File | Line | Function | Notes |
+|---|---|---|---|
+| `src/Auth.gs` | L24, L71 | doLogin (GET login page, POST checkLogin) | standard pattern |
+| `src/ClientApi.gs` | L118, L255 | getElderlyJson, getElderlyScreened | standard pattern |
+| `src/Excel.gs` | L37, L79 | fetchExcel (POST, GET) | standard |
+| `src/Excel.gs` | **L49** | fetchExcel (parse JSON) | ⚠️ has extra fields after errorStack — see below |
+| `src/Fetch.gs` | L172 | fetchModuleWithRetry | standard |
+| `src/Sheet.gs` | L26, L59 | writeToSheet, updateMetaStatus | standard |
+| `src/SyncApi.gs` | L124 | runFetch (top-level catch) | standard |
+| `src/Tests.gs` | L32, L65 | testGetElderlyScreened, testGetElderlyJson | standard |
+
+**⚠️ Excel.gs L49 — special case** (has extra `bodyLength` + `bodyStartsWith` fields after errorStack):
+```javascript
+// Current
+console.error({step: "fetchExcel parse JSON", errorMessage: e.message,
+  errorStack: e.stack ? e.stack.substring(0, 500) : '',
+  bodyLength: exportBody.length, bodyStartsWith: exportBody.substring(0, 50)});
+
+// After fix
+console.error(e);
+console.error({step: "fetchExcel parse JSON",
+  bodyLength: exportBody.length, bodyStartsWith: exportBody.substring(0, 50)});
+```
+
+**Strategy:** Find & Replace regex (handles 12/13 sites — Excel L49 manual)
+```
+# Search (PowerShell-compatible):
+console\.error\(\s*\{([^}]*?)errorMessage:\s*e\.message,\s*errorStack:\s*e\.stack\s*\?\s*e\.stack\.substring\(0,\s*500\)\s*:\s*''\s*\}\s*\)
+# Replace (will be verified manually for each site):
+console.error(e)
+```
+
+> ⚠️ Regex นี้จะ match เฉพาะ pattern ที่จบด้วย `''})` — **Excel.gs L49 จะไม่ match** (มี `, bodyLength...` หลัง errorStack) → handle manually
+
+**Per-file procedure:**
+1. Run Find & Replace with regex above (or do manually)
+2. After replace, **add context log** (preserves step name + URL for debugging):
+   ```javascript
+   // ตัวอย่างหลัง replace:
+   console.error(e);
+   console.error({step: "<original step>"});  // เพิ่มบรรทัดนี้ด้วยมือ
+   ```
+3. Special handling for Excel.gs L49 (preserve bodyLength + bodyStartsWith in second call)
+4. `clasp push` + manual test (force error)
+5. Check [Cloud Error Reporting](https://console.cloud.google.com/errors) — error should appear with stack trace
+
+**Verification:**
+```powershell
+# หลัง fix — count ควรเป็น 0
+(Select-String -Path src/*.gs -Pattern 'errorMessage:\s*e\.message').Count
+# console.error(e) ควร ≥ 13
+(Select-String -Path src/*.gs -Pattern 'console\.error\(e\)').Count
+```
+
+**Manual verify:** ทดสอบ trigger error (ลบ credential ชั่วคราว → run fetchAll) → ดู [Cloud Error Reporting console](https://console.cloud.google.com/errors) — error ควร populate อัตโนมัติพร้อม stack trace
+
+---
+
+### §3.3 — `deepFreeze` Helper (15 นาที, risk: ต่ำ)
+
+**Rationale:** ปัจจุบัน `MODULE_GROUPS` ต้อง `Object.freeze` ทุก array ภายใน (verbose). `deepFreeze` ทำ recursive freeze — เขียน cleaner ขึ้น + ป้องกัน accidental nested mutation
+
+**⚠️ Pre-condition:** `deepFreeze` ต้อง declare ก่อน `CONFIG` ใน load order — เนื่องจาก Config.gs ใช้ `deepFreeze(CONFIG)` ทันทีที่ parse ถ้า helper ยังไม่ถูก hoist จะ throw ReferenceError
+
+**Mitigation (defensive):**
+- **Option A (recommended):** Define `deepFreeze` ใน `src/Utils.gs` (file แยก) — พึ่ง function hoisting ข้ามไฟล์ (verified: V8 hoist function declarations ข้ามไฟล์ตั้งแต่ June 2022 update)
+- **Option B:** Define `deepFreeze` ที่ top ของ Config.gs ก่อน CONFIG
+
+**Step 1:** เพิ่ม helper ใน `src/Utils.gs`
+```javascript
+/**
+ * deepFreeze — recursively freeze object + nested objects/arrays
+ * Post-condition: พยายาม mutate field ใดๆ จะ throw TypeError (V8 strict)
+ * @param {Object} obj
+ * @return {Object} same obj, deeply frozen
+ */
 function deepFreeze(obj) {
   Object.keys(obj).forEach(function(key) {
     if (typeof obj[key] === 'object' && obj[key] !== null) {
@@ -566,79 +742,310 @@ function deepFreeze(obj) {
 }
 ```
 
-Apply:
+**Step 2:** Apply ใน `src/Config.gs` (3 sites)
 ```javascript
-// Config.gs
+// เดิม:
+const CONFIG = Object.freeze({ ... });
+const MODULE_REGISTRY = Object.freeze({ ... });
+const MODULE_GROUPS = Object.freeze({
+  NCDS:         Object.freeze(["NCDS"]),         // ← verbose
+  CARB:         Object.freeze(["CARB"]),
+  // ...
+});
+
+// ใหม่:
 const CONFIG = deepFreeze({ ... });
 const MODULE_REGISTRY = deepFreeze({ ... });
 const MODULE_GROUPS = deepFreeze({
-  NCDS: ["NCDS"],           // ← ไม่ต้อง Object.freeze ทุก array อีก
-  ...
+  NCDS:         ["NCDS"],     // ← deepFreeze แช่ไว้ให้
+  CARB:         ["CARB"],
+  ELDERLY_WAIT: ["ELDERLY_WAIT"],
+  ELDERLY_OK:   ["ELDERLY_OK"],
+  ELDERLY:      ["ELDERLY_WAIT", "ELDERLY_OK"],
+  ALL:          ["NCDS", "CARB", "ELDERLY_WAIT", "ELDERLY_OK"],
 });
 ```
 
-#### 3.2 `logEntry` cleanup
+**Verification:**
 ```javascript
-// SyncApi.gs
-function logEntry(msg) {
-  return {
-    time: new Date().toLocaleTimeString('th-TH', { hour12: false }),
-    msg:  msg,
-  };
+// ใน Apps Script Editor — run:
+function testDeepFreeze() {
+  'use strict';
+  try {
+    CONFIG.NCDS_SHEET_NAME = "HACKED";
+    console.log("❌ CONFIG mutable!");
+  } catch (e) {
+    console.log("✅ CONFIG frozen: " + e.message);
+  }
+  try {
+    MODULE_GROUPS.ALL.push("FAKE");
+    console.log("❌ MODULE_GROUPS mutable!");
+  } catch (e) {
+    console.log("✅ MODULE_GROUPS deeply frozen: " + e.message);
+  }
 }
 ```
-→ ใช้ native V8 Date API แทน Apps Script `Utilities.formatDate` (faster, ลด API calls)
 
-#### 3.3 `maskPII` helper (Utils.gs) — ครอบคลุม PII ทุกประเภท
+---
 
+### §3.4 — `maskPII` Helper (20 นาที, risk: ต่ำ)
+
+**Rationale:** PDPA defense-in-depth — ป้องกัน accidental PII leak ใน log ในอนาคต
+
+**Step 1:** เพิ่ม helper ใน `src/Utils.gs`
 ```javascript
 /**
- * maskPII(text) — mask ข้อมูลส่วนบุคคลก่อน log
- * ครอบคลุม: เลขบัตร 13 หลัก, เบอร์โทร, ชื่อ-นามสกุล (ใน JSON)
+ * maskPII — redact PII patterns ก่อน log
+ * ครอบคลุม: เลขบัตร 13 หลัก, เบอร์โทร 9-10 หลัก, ชื่อ-นามสกุล ใน JSON
+ * @param {string|Object} text — string หรือ object (จะ JSON.stringify)
+ * @return {string} text ที่ PII ถูก redact
  */
 function maskPII(text) {
   if (typeof text !== 'string') text = JSON.stringify(text);
   return text
-    .replace(/\d{13}/g, 'XXXXXXXXXXXXX')                    // เลขบัตร 13 หลัก
-    .replace(/"\d{10}"/g, '"XXXXXXXXXX"')                    // เบอร์โทร (ใน JSON)
-    .replace(/"ชื่อ-นามสกุล":"[^"]+"/g, '"ชื่อ-นามสกุล":"[REDACTED]"')
-    .replace(/"เลขบัตรประชาชน":"[^"]+"/g, '"เลขบัตรประชาชน":"[REDACTED]"');
+    .replace(/\b\d{13}\b/g, 'XXXXXXXXXXXXX')                              // เลขบัตร 13 หลัก
+    .replace(/"(tel|phone|mobile)"\s*:\s*"\d{9,10}"/gi, '"$1":"XXX"')     // เบอร์โทร (JSON)
+    .replace(/\b0\d{8,9}\b/g, 'XXX')                                       // เบอร์โทร (plain text)
+    .replace(/"(ชื่อ-นามสกุล|fullName|name)"\s*:\s*"[^"]+"/g, '"$1":"[REDACTED]"')
+    .replace(/"(เลขบัตรประชาชน|idCard|pid)"\s*:\s*"[^"]+"/g, '"$1":"[REDACTED]"');
+}
+```
+
+**Step 2:** Apply ในจุดที่ log ข้อมูล records (audit + ตัดสินใจทีละจุด)
+
+> **Note:** ปัจจุบันโค้ดเก่งมาก — `testGetElderlyJson` (Tests.gs L60) มี comment "Log summary เท่านั้น — ไม่ dump records" → ไม่จำเป็นต้อง mask เพราะไม่ได้ log records อยู่แล้ว
+>
+> **แต่** เป็น defensive helper สำหรับ future code — ถ้า developer ในอนาคตอยาก log ข้อมูล records สามารถเรียก `maskPII(records)` ก่อนได้
+
+**⚠️ Known regex limitations (document + revisit if needed):**
+- Pattern 3 `\b0\d{8,9}\b` — false positives possible (e.g. timestamps "0123456789", ZIP codes, internal IDs starting with 0). If over-masking becomes an issue, restrict to Thai mobile pattern `\b0[689]\d{8}\b`
+- Pattern 4 (`name` keyword) — only matches JSON keys, NOT plain text like `"John Doe" logged`. If you need to mask plain text names, expand pattern (but risk false positives on common words)
+- Pattern 1 `\b\d{13}\b` — Thai national ID คือ 13 หลักเสมอ แต่ pattern อาจ match non-Thai 13-digit numbers; acceptable trade-off
+- maskPII เป็น **best-effort defense** ไม่ใช่ substitute สำหรับการไม่ log PII ตั้งแต่ต้น
+
+**Verification:**
+```javascript
+function testMaskPII() {
+  var sample = '{"name":"สมชาย ใจดี","idCard":"1234567890123","phone":"0812345678"}';
+  var masked = maskPII(sample);
+  console.log(masked);
+  // Expected: name + idCard + phone all redacted
+  // ✓ ไม่มีเลข 13 หลัก, ไม่มีเบอร์โทร, name + idCard = [REDACTED]
+}
+```
+
+---
+
+### §3.5 — `logEntry` Native Date API (5 นาที, risk: ต่ำ)
+
+**Rationale:** `Utilities.formatDate` เป็น Apps Script service call (มี overhead). `Date.toLocaleTimeString` เป็น native V8 — เร็วกว่า + ลด API quota
+
+**Current (`src/SyncApi.gs` L190-195):**
+```javascript
+function logEntry(msg) {
+  return {
+    time: Utilities.formatDate(new Date(), "Asia/Bangkok", "HH:mm:ss"),
+    msg:  msg,
+  };
+}
+```
+
+**New:**
+```javascript
+function logEntry(msg) {
+  return {
+    time: new Date().toLocaleTimeString('th-TH', {
+      hour12: false,
+      timeZone: 'Asia/Bangkok',
+    }),
+    msg:  msg,
+  };
+}
+```
+
+**Verification:** รัน `runFetch("9999", "NCDS")` ใน Apps Script Editor → log panel แสดงเวลา `HH:mm:ss` เหมือนเดิม
+
+---
+
+### §3.6 — `var` → `let`/`const` Migration (1 ชม, risk: กลาง)
+
+**Rationale:** V8 รองรับ `let`/`const` ให้ block scope ที่ถูกต้อง; `var` มี function scope ที่ unexpected (เช่น closure-in-loop bug)
+
+**Strategy:** ทีละไฟล์ (ไม่ batch ข้ามไฟล์เพื่อให้ review ง่าย)
+
+**Order (high → low count):**
+| File | `var` count | Risk notes |
+|---|:-:|---|
+| `src/ClientApi.gs` | 71 | มี closure-in-loop risks (forEach callbacks) |
+| `src/Fetch.gs` | 22 | loops + try/catch |
+| `src/Tests.gs` | 11 | non-production |
+| `src/Sheet.gs` | 9 | |
+| `src/Retry.gs` | 7 | |
+| `src/Excel.gs` | 5 | multipart upload (ทดสอบละเอียด) |
+| `src/Entry.gs` | 3 | trivial |
+| `src/SyncApi.gs` | 1 | trivial |
+
+**Heuristic (กฎการแปลง):**
+- `var x = value;` ที่ **ไม่เคย** reassign → `const x = value;`
+- `var x = value;` ที่ reassign ภายหลัง → `let x = value;`
+- `var i` ใน `for (var i = 0; ...)` → `let i` (block scope ปลอดภัยกว่า)
+- `var args` ใน function param → leave as-is (rare; mostly N/A)
+
+**Caveat — Closure-in-loop:**
+```javascript
+// ⚠️ var ใน loop + closure → bug (callback ใช้ค่าสุดท้ายของ i)
+for (var i = 0; i < arr.length; i++) {
+  setTimeout(function() { console.log(arr[i]); }, 100);  // undefined!
 }
 
-// ตัวอย่างการใช้งาน:
-console.log("getElderlyJson result: " + maskPII(result).substring(0, 200));
+// ✅ let แก้ปัญหา
+for (let i = 0; i < arr.length; i++) {
+  setTimeout(function() { console.log(arr[i]); }, 100);  // ทำงานถูกต้อง
+}
 ```
 
-**สำคัญ:** ใช้ `maskPII()` ในทุกที่ที่ log ข้อมูล records จาก Sheet
+**Per-file procedure:**
+1. Search `var ` ในไฟล์ → list ทุก occurrence
+2. แต่ละ occurrence → ตัดสินใจ const/let โดยดูว่ามีการ reassign ไหม
+3. Replace (`let` if unsure, `const` if certain)
+4. `node --check` syntax
+5. Manual test ที่เกี่ยวข้อง (B6/B7 ถ้าแตะ Fetch/Excel/ClientApi)
+6. `clasp push` + `git commit -m "refactor(3.6.X): var → let/const in <File>"`
 
-#### 3.4 ลบ dead code
-
-```bash
-# หา function ที่ไม่ถูกเรียก
-grep -E "^function " src/*.gs | awk -F'[ (]' '{print $2}' | while read fn; do
-  count=$(grep -r "$fn" src/ --include='*.gs' | wc -l)
-  if [ "$count" -le 1 ]; then
-    echo "DEAD CODE: $fn (defined but never called)"
-  fi
-done
+**Verification matrix:**
+```powershell
+# After all 8 files migrated — expected 0
+(Select-String -Path src/*.gs -Pattern '\bvar\s+\w+' | Where-Object { $_.Line -notmatch '^\s*//' }).Count
 ```
 
-**Known dead code:**
-- `fetchAndStore()` — alias สำหรับ backward compat (ลบถ้าไม่มี caller ในไฟล์อื่น)
-- `getOrCreateFolder()` — ไม่ได้ใช้ใน production code
+---
 
-**Steps:**
-1. grep ทุก caller — ถ้า 0 → ลบ
-2. ถ้ามี caller ใน `Tests.gs` เท่านั้น → ย้ายไป Tests.gs (mark as test helper)
+### §3.7 — JSDoc Coverage (1 ชม, risk: ต่ำ)
 
-#### 3.5 ลบ `// TODO`, `// FIXME` comments
-- grep ทั้งหมด → address หรือสร้าง issue ใน git
+**Rationale (context7):** JSDoc tags enable autocomplete in Apps Script Editor — ลดเวลา developer ในการดู signature
 
-### ✅ Verification
-- [ ] `testResolveModules`, `testApi` ยังผ่าน
-- [ ] `MODULE_REGISTRY.NCDS.url = "X"` → throw (deepFreeze ทำงาน)
-- [ ] รัน `testGetElderlyJson` → Logger ไม่แสดง PII จริง (ใช้ `maskPII`)
-- [ ] `grep -E "^function " src/*.gs | wc -l` → ลดลง (dead code removed)
+**Priority files (most-used public APIs):**
+1. `src/ClientApi.gs` — 7 funcs, 0 JSDoc (dashboard data API — highest priority)
+2. `src/Excel.gs` — 2 funcs, 0 JSDoc (parseAndStore has subtle headerRows param)
+3. `src/Sheet.gs` — 5 funcs, 0 JSDoc
+4. `src/Setup.gs` — 2 funcs, 0 JSDoc
+5. `src/Auth.gs` — 3 funcs, 0 JSDoc
+
+**Template (Apps Script JSDoc — context7 compliant):**
+```javascript
+/**
+ * Builds a JSON response object from a sheet + META timestamps
+ *
+ * @param {string} sheetName - Name of the data sheet (e.g. "NCDS_DATA")
+ * @param {string} metaKey   - META key prefix (e.g. "NCDS")
+ * @return {{updatedAt: string, lastStatus: string, total: number, records: Array.<Object>}}
+ *         Object with timestamps + record array
+ */
+function buildResponse(sheetName, metaKey) { ... }
+```
+
+**Apps Script-specific tags:**
+- `@param {string}` — primitive types
+- `@param {{key: string, url: string}}` — object shape
+- `@param {Array.<Object>}` — typed array
+- `@param {string|number}` — union (context7 example)
+- `@return {boolean}` — return type
+
+---
+
+### §3.8 — Cosmetic Cleanup (10 นาที, risk: ต่ำ)
+
+**Tasks:**
+1. **Trailing newlines** — 12 src/*.gs files ไม่มี trailing newline (POSIX convention)
+2. **Comment cleanup** — remove "Phase 2 step X" markers ในไฟล์ที่ไม่จำเป็นแล้ว (keep ใน git history)
+3. **`code.gs` placeholder — DECISION required:**
+   - **Option A (recommended): DELETE the file**
+     - Apps Script doesn't require code.gs to exist (any .gs file works)
+     - But clasp needs at least one .gs at root? — actually no, src/*.gs is enough
+     - Test: delete code.gs locally → `clasp push` → verify Apps Script Editor shows src/*.gs only
+     - If push fails, restore placeholder
+   - **Option B: KEEP as 9-line placeholder** (current state)
+     - Pro: clasp always has at least one root .gs file
+     - Con: confusing for new developers ("why is code.gs empty?")
+   - **Recommendation:** Try Option A first in `/dev` URL — if push succeeds, ship it
+4. **TODO/FIXME audit** — `Select-String -Path src/*.gs -Pattern '\b(TODO|FIXME|XXX)\b'` (currently 0 false positives หลัง recheck)
+
+---
+
+### 🧪 Verification Matrix (per task + per file for §3.6)
+
+| Task | testResolveModules | testApi | testLogin | B6 (Sync All) | B7 (cache) | Special |
+|---|:-:|:-:|:-:|:-:|:-:|---|
+| §3.1 Dead code | ✅ | ✅ | ✅ | ✅ | ✅ | grep count: 39→37 |
+| §3.2 Catch fix | – | – | – | – | – | trigger error → Error Reporting populated |
+| §3.3 deepFreeze | – | – | – | – | – | testDeepFreeze → throw on mutate |
+| §3.4 maskPII | – | – | – | – | – | testMaskPII → no PII in output |
+| §3.5 logEntry | – | – | – | ✅ (log panel time format) | – | – |
+| §3.7 JSDoc | – | – | – | – | – | autocomplete test in Editor |
+| §3.8 Cosmetic | – | – | – | – | – | grep trailing newline |
+
+**§3.6 `var` → `let`/`const` — per-file verification:**
+
+| File | var count | Test required after migration | Notes |
+|---|:-:|---|---|
+| `src/ClientApi.gs` | 71 | testApi + testGetElderlyJson + B7 (cache) | Dashboard data — most user-facing |
+| `src/Fetch.gs` | 22 | B6 (Sync All) ✅ critical | Main pipeline |
+| `src/Tests.gs` | 11 | (none — non-production) | Tests only |
+| `src/Sheet.gs` | 9 | testApi + B6 (writeToSheet is in pipeline) | |
+| `src/Retry.gs` | 7 | B-RETRY (force fail → scheduleRetry) | Trigger logic |
+| `src/Excel.gs` | 5 | B6 ✅ critical | Multipart upload — test thoroughly |
+| `src/Entry.gs` | 3 | (load dashboard) | doGet |
+| `src/SyncApi.gs` | 1 | B6 ✅ critical | logEntry nested helper |
+
+> **Rule:** แต่ละไฟล์ commit แยก + manual test ตามตาราง → ถ้า break สามารถ bisect ได้ระดับไฟล์
+
+---
+
+### ⚠️ Risk + Mitigation Matrix
+
+| # | Risk | Likelihood | Impact | Mitigation |
+|---|---|:-:|:-:|---|
+| R1 | ลบ dead code ที่ถูกเรียกแบบไม่คาดฝัน (e.g. via eval) | ต่ำ | กลาง | grep -r ทุก pattern (string + identifier) ก่อนลบ |
+| R2 | `console.error(e)` ไม่ show context ที่อยากเห็น | กลาง | ต่ำ | use alternative pattern: `console.error(e); console.error({step})` ถ้าอยาก context |
+| R3 | `deepFreeze` ทำให้ performance ลด (recursive) | ต่ำ | ต่ำ | run once at load — irrelevant vs runtime |
+| R4 | `var` → `let` เปลี่ยน scope ทำให้ bug ใหม่ | กลาง | กลาง | ทยอยทีละไฟล์ + manual test B6/B7 + node --check |
+| R5 | JSDoc type ผิด → autocomplete แสดงผิด | ต่ำ | ต่ำ | code review |
+| R6 | maskPII regex ไม่ครอบคลุม edge case | กลาง | สูง | unit test + manual PII sample audit |
+| R7 | `logEntry` timezone เปลี่ยน (Asia/Bangkok vs UTC) | ต่ำ | ต่ำ | test in Apps Script Editor |
+
+---
+
+### 🛡️ Rollback Runbook (per task)
+
+```powershell
+# Phase 3 ทุก task commit แยก → git revert ง่าย
+git log --oneline                    # find task commit
+git revert <commit-hash>             # creates inverse commit
+clasp push                           # redeploy
+clasp version "rollback: <task>"     # new version
+clasp redeploy <deployId> -V <newVer>
+```
+
+**ถ้า Phase 3 ทั้งหมด break production:**
+```powershell
+# Rollback กลับไป Phase 2 final (v81 / commit 5d02903)
+clasp redeploy AKfycbyco64kA67KbZFp6FNeLLXSxKZtLK59xA1RGlxZ2udMfy62UfIR-1KRawE-xBQMbu0 -V 81 -d "rollback to v4.4.0 Phase 2 complete"
+git reset --hard 5d02903             # local rollback
+```
+
+---
+
+### 📚 Context7 References (verified 2026-07-17)
+
+| Topic | URL | เหตุผลใช้ใน Phase 3 |
+|---|---|---|
+| Logging — Error Reporting auto-populate | https://developers.google.com/apps-script/guides/logging | เหตุผลของ §3.2 (pass Error obj) |
+| V8 runtime — let/const block scope | https://developers.google.com/apps-script/guides/v8-runtime | เหตุผลของ §3.6 (var → let/const) |
+| V8 migration — const strictness | https://developers.google.com/apps-script/guides/v8-runtime/migration | เหตุผลของ §3.3 (deepFreeze for nested) |
+| JSDoc — autocomplete | https://developers.google.com/apps-script/concepts/jsdoc | เหตุผลของ §3.7 (JSDoc coverage) |
+| JSDoc — union types | https://developers.google.com/apps-script/concepts/jsdoc | เหตุผลของ `@param {string\|number}` pattern |
+| console reference — severity | https://developers.google.com/apps-script/reference/base/console | Severity mapping (P5) |
+| Cloud Error Reporting | https://developers.google.com/apps-script/guides/cloud-platform-projects | §3.2 manual verify |
 
 ---
 
@@ -954,6 +1361,8 @@ clasp push
 | 2026-07-16 | **Recheck round 5** — เพิ่ม 22 fixes: clasp version/deploy workflow, pre-refactor backup, atomic Config unit, catch block pattern, LINE token setup, maskPII coverage, coverage metrics, dependency tree, success metrics, communication plan, rollback runbook, quota watch |
 | 2026-07-17 | **Phase 2 expansion** — ขยาย plan จาก outline เป็น implementation-ready: dependency graph อ้างอิงบรรทัดจริงใน code.gs, best-principle table (P1–P5) จาก context7, per-step verification matrix, per-step rollback runbook, 10-risk matrix (R1–R10), final cleanup checklist |
 | 2026-07-17 | **Phase 2 recheck (round 1)** — 6 fixes: (1) getOrCreateFolder ไม่ได้ assign ให้ไฟล์ไหน → ย้ายไป Sheet.gs + mark dead code, (2) PowerShell regex bug `$_.Matches[1].Value` → `$_.Matches[0].Groups[N].Value` (4 จุด), (3) testLogin range L1342 → L1342–1346, (4) project header comment L1–5 จะหายตอน delete code.gs → ย้ายไป Config.gs, (5) verification matrix เพิ่ม B-RETRY column สำหรับ step 2.6, (6) R2 mitigation เพิ่ม clasp filePushOrder option |
+| 2026-07-17 | **Phase 3 expansion** — ขยาย plan จาก outline เป็น implementation-ready: 8 tasks (§3.1–3.8) พร้อม current-state audit, per-task line refs, verification matrix, risk matrix R1–R7, rollback runbook, 7 context7 refs. รวม inherited issues จาก Phase 2 recheck: 129 var occurrences, 13 catch blocks, JSDoc gaps, dead code |
+| 2026-07-17 | **Phase 3 recheck (round 1)** — 5 fixes: (1) dead code line numbers ผิด (getOrCreateFolder L40-43→L64-67, maskName L133-142→L156-165), (2) logEntry L172-176→L190-195, (3) §3.2 แก้ Error Reporting pattern — แนะนำ `console.error(e)` เป็น first arg (defensive choice) แทน `{step, error: e}` เพราะ context7 ไม่ระบุชัดว่า nested Error  trigger Error Reporting, (4) §3.2 เพิ่ม caveat Excel.gs L49 (มี extra fields — manual handling), (5) §3.6 verification matrix แยกเป็น per-file พร้อม risk levels + เพิ่ม §3.3 deepFreeze hoisting caveat + §3.8 code.gs placeholder decision options |
 
 ---
 
