@@ -1,11 +1,12 @@
 // ============================================================
-//  Tests.gs — Phase 2 step 2.11 (extracted from code.gs)
-//  Manual test functions (run from Apps Script Editor "Run" panel)
+//  Tests.gs — Manual test functions (run from Apps Script Editor "Run" panel)
 //  - testLogin: verify doLogin() returns ci_session
 //  - testGetElderlyScreened: paginated cache + filter sanity
 //  - testGetElderlyJson: full elderly payload + summary only (PDPA-safe log)
 //  - testApi: NCDs + CARB JSON shape
 //  - testResolveModules: MODULE_REGISTRY + MODULE_GROUPS consistency
+//  - testDeepFreeze: verify deep immutability of CONFIG / MODULE_GROUPS
+//  - testMaskPII: verify PII redaction patterns
 // ============================================================
 
 /** testLogin() — ทดสอบ login อย่างเดียว */
@@ -95,4 +96,55 @@ function testResolveModules() {
   var invalid = resolveModules("XXX");
   console.log("INVALID: " + (invalid === null ? "null ✓" : "BUG ✗"));
   console.log("=== total modules in registry: " + Object.keys(MODULE_REGISTRY).length + " ===");
+}
+
+/**
+ * testDeepFreeze — verify CONFIG + MODULE_GROUPS are deeply frozen.
+ * Mutation attempts should throw TypeError in V8 strict mode.
+ */
+function testDeepFreeze() {
+  'use strict';
+  console.log("=== testDeepFreeze ===");
+  var pass = 0, fail = 0;
+  function tryMutate(label, fn) {
+    try {
+      fn();
+      console.log("❌ " + label + " — mutate SUCCEEDED (frozen NOT working)");
+      fail++;
+    } catch (e) {
+      console.log("✅ " + label + " — TypeError: " + e.message);
+      pass++;
+    }
+  }
+  tryMutate("CONFIG.NCDS_SHEET_NAME = 'HACKED'", function() { CONFIG.NCDS_SHEET_NAME = 'HACKED'; });
+  tryMutate("MODULE_REGISTRY.NCDS.url = 'X'",     function() { MODULE_REGISTRY.NCDS.url = 'X'; });
+  tryMutate("MODULE_GROUPS.ALL.push('FAKE')",     function() { MODULE_GROUPS.ALL.push('FAKE'); });
+  tryMutate("MODULE_GROUPS.ALL[0] = 'HACK'",      function() { MODULE_GROUPS.ALL[0] = 'HACK'; });
+  console.log("Result: " + pass + " pass / " + fail + " fail");
+}
+
+/**
+ * testMaskPII — verify maskPII redacts all PII patterns.
+ */
+function testMaskPII() {
+  console.log("=== testMaskPII ===");
+  var sample = JSON.stringify({
+    name: "สมชาย ใจดี",
+    fullName: "Somchai Jaidee",
+    idCard: "1234567890123",
+    pid: "9876543210987",
+    "เลขบัตรประชาชน": "1111111111111",
+    "ชื่อ-นามสกุล": "มานี มีดี",
+    phone: "0812345678",
+    mobile: "0612345678",
+    tel: "021234567",
+  });
+  var masked = maskPII(sample);
+  console.log("Original: " + sample);
+  console.log("Masked:   " + masked);
+  var pass = true;
+  if (/\d{13}/.test(masked))                                  { console.log("❌ 13-digit ID leaked"); pass = false; }
+  if (!/\[REDACTED\]/.test(masked))                            { console.log("❌ name/idCard not redacted"); pass = false; }
+  if (/0812345678|0612345678/.test(masked))                    { console.log("❌ phone/mobile leaked"); pass = false; }
+  if (pass) console.log("✅ All PII patterns redacted");
 }
