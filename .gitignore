@@ -2,6 +2,11 @@
 .clasp.json          # มี scriptId — sensitive
 .clasprc             # clasp global config (auth)
 
+# clasp pull artifacts — clasp v3.x saves as .js (server stores SERVER_JS type)
+# We use .gs locally; pull creates duplicates if run accidentally
+code.js
+src/*.js
+
 # Backup files
 *.bak
 *.backup
