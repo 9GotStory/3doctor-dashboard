@@ -190,7 +190,10 @@ function runFetchModule(session, moduleCfg, log) {
 
 function logEntry(msg) {
   return {
-    time: Utilities.formatDate(new Date(), "Asia/Bangkok", "HH:mm:ss"),
+    time: new Date().toLocaleTimeString('th-TH', {
+      hour12: false,
+      timeZone: 'Asia/Bangkok',
+    }),
     msg:  msg,
   };
 }
