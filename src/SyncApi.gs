@@ -121,7 +121,8 @@ function runFetch(pin, moduleKey) {
       lock.releaseLock();
     }
   } catch (e) {
-    console.error({step: "runFetch unexpected", moduleKey: moduleKey, errorMessage: e.message, errorStack: e.stack ? e.stack.substring(0, 500) : ''});
+    console.error(e);
+    console.error({step: "runFetch unexpected", moduleKey: moduleKey});
     log("❌ Unexpected error: " + e.message);
     return { success: false, logs: logs };
   }

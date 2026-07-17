@@ -114,7 +114,8 @@ function getElderlyJson() {
     try { cache.put('elderlyJson', JSON.stringify(result), 600); } catch(ce) {}
     return result;
   } catch(e) {
-    console.error({step: "getElderlyJson", errorMessage: e.message, errorStack: e.stack ? e.stack.substring(0, 500) : ''});
+    console.error(e);
+    console.error({step: "getElderlyJson"});
     return { error: e.message };
   }
 }
@@ -237,7 +238,8 @@ function getElderlyScreened(page, tambon, resultFilter) {
     try { sCache.put(cacheKey, out, 300); } catch(ce) {} // 5 นาที
     return out;
   } catch(e) {
-    console.error({step: "getElderlyScreened", errorMessage: e.message, errorStack: e.stack ? e.stack.substring(0, 500) : ''});
+    console.error(e);
+    console.error({step: "getElderlyScreened"});
     return JSON.stringify({ error: e.message, records: [], total: 0, page: 1, pages: 0 });
   }
 }

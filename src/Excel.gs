@@ -34,7 +34,8 @@ function fetchExcel(session, exportUrl, exportPayload, refererPath) {
       deadline:           60,
     });
   } catch (e) {
-    console.error({step: "fetchExcel POST export", url: exportUrl, errorMessage: e.message, errorStack: e.stack ? e.stack.substring(0, 500) : ''});
+    console.error(e);
+    console.error({step: "fetchExcel POST export", url: exportUrl});
     return null;
   }
 
@@ -46,7 +47,8 @@ function fetchExcel(session, exportUrl, exportPayload, refererPath) {
   try {
     fileInfo = JSON.parse(exportBody);
   } catch (e) {
-    console.error({step: "fetchExcel parse JSON", errorMessage: e.message, errorStack: e.stack ? e.stack.substring(0, 500) : '', bodyLength: exportBody.length, bodyStartsWith: exportBody.substring(0, 50)});
+    console.error(e);
+    console.error({step: "fetchExcel parse JSON", bodyLength: exportBody.length, bodyStartsWith: exportBody.substring(0, 50)});
     return null;
   }
 
@@ -76,7 +78,8 @@ function fetchExcel(session, exportUrl, exportPayload, refererPath) {
       deadline:           60,
     });
   } catch (e) {
-    console.error({step: "fetchExcel GET file", url: downloadUrl, errorMessage: e.message, errorStack: e.stack ? e.stack.substring(0, 500) : ''});
+    console.error(e);
+    console.error({step: "fetchExcel GET file", url: downloadUrl});
     return null;
   }
 

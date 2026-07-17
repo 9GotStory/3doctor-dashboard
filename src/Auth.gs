@@ -21,7 +21,8 @@ function doLogin(pid, password) {
       followRedirects: true,
     });
   } catch (e) {
-    console.error({step: "doLogin GET login page", errorMessage: e.message, errorStack: e.stack ? e.stack.substring(0, 500) : ''});
+    console.error(e);
+    console.error({step: "doLogin GET login page"});
     return null;
   }
 
@@ -68,7 +69,8 @@ function doLogin(pid, password) {
       followRedirects:  false,  // อย่า follow เพื่อจับ Set-Cookie
     });
   } catch (e) {
-    console.error({step: "doLogin POST checkLogin", errorMessage: e.message, errorStack: e.stack ? e.stack.substring(0, 500) : ''});
+    console.error(e);
+    console.error({step: "doLogin POST checkLogin"});
     return null;
   }
 

@@ -21,7 +21,8 @@ function writeToSheet(ss, sheetName, header, dataRows) {
       sheet.getRange(2, 1, dataRows.length, header.length).setValues(dataRows);
     sheet.autoResizeColumns(1, header.length);
   } catch(e) {
-    console.error({step: "writeToSheet", sheet: sheetName, errorMessage: e.message, errorStack: e.stack ? e.stack.substring(0, 500) : ''});
+    console.error(e);
+    console.error({step: "writeToSheet", sheet: sheetName});
     throw e; // re-throw ให้ caller จัดการ
   }
 }
@@ -54,7 +55,8 @@ function updateMetaStatus(metaKey, timestamp, statusText) {
 
   } catch(e) {
     // log + re-throw เพื่อให้ caller รู้ว่า meta ไม่ถูกอัปเดต (→ status ใน dashboard อาจผิด)
-    console.error({step: "updateMetaStatus", metaKey: metaKey, errorMessage: e.message, errorStack: e.stack ? e.stack.substring(0, 500) : ''});
+    console.error(e);
+    console.error({step: "updateMetaStatus", metaKey: metaKey});
     throw e;
   }
 }

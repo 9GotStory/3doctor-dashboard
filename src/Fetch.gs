@@ -169,7 +169,8 @@ function fetchModuleWithRetry(session, cfg) {
       console.log({step: "fetchModuleWithRetry", module: cfg.key, rows: count, status: "success"});
       return true;
     } catch (e) {
-      console.error({step: "fetchModuleWithRetry", module: cfg.key, attempt: attempt, errorMessage: e.message, errorStack: e.stack ? e.stack.substring(0, 500) : ''});
+      console.error(e);
+      console.error({step: "fetchModuleWithRetry", module: cfg.key, attempt: attempt});
     }
     if (attempt < MAX_RETRY) Utilities.sleep(RETRY_DELAY);
   }

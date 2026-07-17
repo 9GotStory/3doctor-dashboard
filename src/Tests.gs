@@ -29,7 +29,8 @@ function testGetElderlyScreened() {
       console.log("result is NULL");
     }
   } catch(e) {
-    console.error({test: "testGetElderlyScreened", errorMessage: e.message, errorStack: e.stack ? e.stack.substring(0, 500) : ''});
+    console.error(e);
+    console.error({test: "testGetElderlyScreened"});
   }
 }
 
@@ -62,7 +63,8 @@ function testGetElderlyJson() {
       console.log({step: "testGetElderlyJson", summary: summary});
     }
   } catch(e) {
-    console.error({test: "testGetElderlyJson", errorMessage: e.message, errorStack: e.stack ? e.stack.substring(0, 500) : ''});
+    console.error(e);
+    console.error({test: "testGetElderlyJson"});
   }
 }
 /** testApi() — ทดสอบ JSON output */
