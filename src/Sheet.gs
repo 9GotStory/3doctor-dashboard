@@ -1,11 +1,9 @@
 // ============================================================
-//  Sheet.gs — Phase 2 step 2.4 (extracted from code.gs)
-//  Spreadsheet / META helpers
+//  Sheet.gs — spreadsheet / META helpers
 //  - writeToSheet: clear + write header (bold/blue) + data rows
 //  - updateMetaStatus: set _lastStatus / _lastRun / _updatedAt in META sheet
 //  - getMetaValue: read single value from META sheet
 //  - getLastUpdated: read _updatedAt timestamp from META
-//  - getOrCreateFolder: Drive helper (⚠️ dead code — Phase 3 removal candidate)
 // ============================================================
 
 // ─────────────────────────────────────────────
@@ -59,11 +57,6 @@ function updateMetaStatus(metaKey, timestamp, statusText) {
     console.error({step: "updateMetaStatus", metaKey: metaKey, errorMessage: e.message, errorStack: e.stack ? e.stack.substring(0, 500) : ''});
     throw e;
   }
-}
-
-function getOrCreateFolder(name) {
-  const f = DriveApp.getFoldersByName(name);
-  return f.hasNext() ? f.next() : DriveApp.createFolder(name);
 }
 
 function getMetaValue(key) {

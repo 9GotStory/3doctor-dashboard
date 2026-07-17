@@ -1,11 +1,10 @@
 // ============================================================
-//  ClientApi.gs — Phase 2 step 2.7 (extracted from code.gs)
-//  Client-facing JSON endpoints (called from index.html via google.script.run)
+//  ClientApi.gs — client-facing JSON endpoints
+//  Called from index.html via google.script.run
 //  - getNcdsJson / getCarbJson / getElderlyJson: dashboard data
 //  - getElderlyScreened: paginated screened records (cache 5 min)
 //  - buildResponse: shared sheet→records serializer
 //  - formatBirthYear: CE↔BE conversion (pure)
-//  - maskName: PII masking for names (⚠️ dead code — Phase 3 candidate)
 // ============================================================
 
 // ─────────────────────────────────────────────
@@ -148,20 +147,6 @@ function formatBirthYear(v) {
     return (y < 2400 ? y + 543 : y).toString();
   }
   return s;
-}
-
-// Mask ชื่อ-นามสกุล: แสดงตัวแรก + *** + ตัวสุดท้าย
-// เช่น "พัชนี ศรีนาราง" → "พ***ี ศ*****ง"
-// ⚠️ DEAD CODE — Phase 3 removal candidate (0 callers found in pre-flight)
-function maskName(fullName) {
-  if (!fullName) return '';
-  return fullName.split(' ').map(function(part) {
-    if (!part) return '';
-    var chars = Array.from(part); // รองรับ UTF-16 surrogate pairs
-    if (chars.length <= 1) return part;
-    if (chars.length === 2) return chars[0] + '*';
-    return chars[0] + '*'.repeat(chars.length - 2) + chars[chars.length - 1];
-  }).join(' ');
 }
 
 function getElderlyScreened(page, tambon, resultFilter) {
