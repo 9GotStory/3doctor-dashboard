@@ -10,10 +10,24 @@
 // ─────────────────────────────────────────────
 //  Client API — เรียกผ่าน google.script.run
 // ─────────────────────────────────────────────
+
+/**
+ * Returns NCDs (Non-Communicable Diseases) data for the dashboard.
+ * Calls buildResponse with NCDS sheet + META key.
+ *
+ * @return {{updatedAt: string, lastStatus: string, total: number, records: Array.<Object>|{error: string}}}
+ */
 function getNcdsJson() {
   try { return buildResponse(CONFIG.NCDS_SHEET_NAME, CONFIG.NCDS_META_KEY); }
   catch(e) { return { error: e.message }; }
 }
+
+/**
+ * Returns CARB (ชวนนับคาร์บ) data for the dashboard.
+ * Calls buildResponse with CARB sheet + META key.
+ *
+ * @return {{updatedAt: string, lastStatus: string, total: number, records: Array.<Object>|{error: string}}}
+ */
 function getCarbJson() {
   try { return buildResponse(CONFIG.CARB_SHEET_NAME, CONFIG.CARB_META_KEY); }
   catch(e) { return { error: e.message }; }
@@ -125,8 +139,13 @@ function getElderlyJson() {
  * getElderlyScreened(page, tambon, result) — paginated screened records
  * page: 1-based, PAGE_SIZE=50
  */
-// แปลงวันเกิด → ปี พ.ศ. เท่านั้น
-// รองรับ: Date object, "2492-11-30T00:00:00.000Z", "30-11-2492", "30/11/2492"
+/**
+ * Converts a birthdate value to Buddhist Era (พ.ศ.) year string.
+ * Auto-detects CE (ค.ศ.) and adds 543 if year < 2400.
+ *
+ * @param {Date|string|number} v - Date object, ISO string, dd-mm-yyyy, dd/mm/yyyy, or numeric
+ * @return {string} 4-digit year as พ.ศ. (e.g. "2492")
+ */
 function formatBirthYear(v) {
   if (!v) return '';
   let y;
@@ -151,6 +170,15 @@ function formatBirthYear(v) {
   return s;
 }
 
+/**
+ * Returns paginated screened records for elderly dashboard table.
+ * Cache 5 min per (page, tambon, resultFilter) combo.
+ *
+ * @param {number} page - 1-based page number (PAGE_SIZE=50)
+ * @param {string} [tambon] - Optional tambon filter (empty = all)
+ * @param {string} [resultFilter] - Optional result filter ('ปกติ' | 'เสี่ยง' | empty = all)
+ * @return {string} JSON string: {records: Array.<{prefix,name,birth,tambon,screener}>, total, page, pages}
+ */
 function getElderlyScreened(page, tambon, resultFilter) {
   try {
     const PAGE_SIZE = 50;
@@ -245,6 +273,14 @@ function getElderlyScreened(page, tambon, resultFilter) {
   }
 }
 
+/**
+ * Builds a JSON response object from a sheet + META timestamps.
+ * Reads header row + data rows, merges into record objects, attaches META info.
+ *
+ * @param {string} sheetName - Name of the data sheet (e.g. "NCDS_DATA")
+ * @param {string} metaKey   - META key prefix (e.g. "NCDS" — reads NCDS_updatedAt, NCDS_lastStatus)
+ * @return {{updatedAt: string, lastStatus: string, total: number, records: Array.<Object>}}
+ */
 function buildResponse(sheetName, metaKey) {
   const ss   = SpreadsheetApp.getActiveSpreadsheet();
   const ds   = ss.getSheetByName(sheetName);

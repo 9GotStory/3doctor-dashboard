@@ -10,11 +10,12 @@
 // ─────────────────────────────────────────────
 
 /**
- * setCredentials()
- * บันทึก PID + Password ลง Script Properties (เข้ารหัสโดย Google)
- * รันครั้งเดียว — ไม่มีวันหมดอายุ ไม่ต้องทำซ้ำ
+ * Prompts user for PID + Password and stores them in Script Properties.
+ * Encrypted by Google at rest. Run once — values persist indefinitely.
  *
- * ✅ ใช้ UI prompt รับ input ไม่ใส่ใน code → ป้องกัน leak ถ้า push git
+ * Security: uses UI.prompt (not hardcoded) → no leak if code is pushed to git.
+ *
+ * @return {void}
  */
 function setCredentials() {
   const ui = SpreadsheetApp.getUi();
@@ -54,8 +55,11 @@ function setCredentials() {
 }
 
 /**
- * setupTrigger()
- * ตั้ง Time-driven Trigger ทุก 6 ชั่วโมง — รันแค่ครั้งเดียว
+ * Installs a time-driven trigger to run fetchAll every 6 hours.
+ * Cleans up old triggers (fetchAndStore/fetchAll/retryFetch) before creating.
+ * Resets RETRY_COUNT property. Run once — trigger persists.
+ *
+ * @return {void}
  */
 function setupTrigger() {
   ScriptApp.getProjectTriggers()

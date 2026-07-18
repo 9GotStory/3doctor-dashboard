@@ -9,6 +9,17 @@
 // ─────────────────────────────────────────────
 //  Sheet / Meta Helpers
 // ─────────────────────────────────────────────
+
+/**
+ * Writes header + data rows to a sheet (creates if missing).
+ * Clears existing contents, applies bold/white-on-blue styling to header row.
+ *
+ * @param {GoogleAppsScript.Spreadsheet.Spreadsheet} ss - Target spreadsheet
+ * @param {string} sheetName - Sheet name (created via insertSheet if missing)
+ * @param {Array.<string>} header - Header row values
+ * @param {Array.<Array.<*>>} dataRows - 2D array of data values
+ * @throws {Error} Re-throws any error after logging — caller should handle
+ */
 function writeToSheet(ss, sheetName, header, dataRows) {
   try {
     const sheet = ss.getSheetByName(sheetName) || ss.insertSheet(sheetName);
@@ -27,6 +38,15 @@ function writeToSheet(ss, sheetName, header, dataRows) {
   }
 }
 
+/**
+ * Updates META sheet with status, lastRun, and optional updatedAt.
+ * Creates META sheet if missing. Idempotent — overwrites existing rows by key.
+ *
+ * @param {string} metaKey - Key prefix (e.g. "NCDS" — writes NCDS_lastStatus, NCDS_lastRun, NCDS_updatedAt)
+ * @param {Date|null} timestamp - Timestamp for _updatedAt (null = skip _updatedAt update)
+ * @param {string} statusText - Status text (e.g. "✅ สำเร็จ — 100 แถว")
+ * @throws {Error} Re-throws after logging — caller knows META wasn't updated
+ */
 function updateMetaStatus(metaKey, timestamp, statusText) {
   try {
   const ss   = SpreadsheetApp.getActiveSpreadsheet();
@@ -61,6 +81,12 @@ function updateMetaStatus(metaKey, timestamp, statusText) {
   }
 }
 
+/**
+ * Reads a single value from the META sheet by key.
+ *
+ * @param {string} key - Row key to look up (e.g. "NCDS_updatedAt")
+ * @return {string} Value string, or "-" if META sheet / key not found
+ */
 function getMetaValue(key) {
   const ss   = SpreadsheetApp.getActiveSpreadsheet();
   const meta = ss.getSheetByName(CONFIG.META_SHEET);
@@ -72,7 +98,12 @@ function getMetaValue(key) {
   return "-";
 }
 
-// อ่าน updatedAt เก่าจาก META
+/**
+ * Reads the _updatedAt timestamp for a module from META.
+ *
+ * @param {string} metaKey - Module key prefix (e.g. "NCDS")
+ * @return {string} Timestamp string, or "-" if not found
+ */
 function getLastUpdated(metaKey) {
   const ss   = SpreadsheetApp.getActiveSpreadsheet();
   const meta = ss.getSheetByName(CONFIG.META_SHEET);

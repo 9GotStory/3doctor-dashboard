@@ -8,6 +8,17 @@
 // ─────────────────────────────────────────────
 //  Step 2: Fetch Excel (2-step: POST→JSON → GET file)
 // ─────────────────────────────────────────────
+
+/**
+ * Fetches an Excel file via the 3doctor export API.
+ * 2-step process: POST → JSON {filePath, fileName}, then GET binary blob.
+ *
+ * @param {Object} session        - Session object from doLogin() {ciSession, csrfCookie, allCookies}
+ * @param {string} exportUrl      - Export API endpoint URL
+ * @param {string} exportPayload  - URL-encoded form payload for POST
+ * @param {string} refererPath    - Referer path component (e.g. "rp-export-osm-ncds")
+ * @return {GoogleAppsScript.Base.Blob|null} Excel blob, or null if any step fails
+ */
 function fetchExcel(session, exportUrl, exportPayload, refererPath) {
   const cookieHeader = buildCookieHeader(session.allCookies);
   const commonHeaders = {
@@ -100,17 +111,18 @@ function fetchExcel(session, exportUrl, exportPayload, refererPath) {
   return fileRes.getBlob();
 }
 
-// ─────────────────────────────────────────────
-//  Step 3: Parse Excel → เขียนลง Sheet
-//  headerRows: optional — ถ้าไม่ส่ง จะ infer จาก sheetName (backward compat)
-//              1 = row3 only, 2 = merge row3+row4 (e.g. ผลคัดกรอง 9 ด้าน)
-//
-// @param {Blob} blob — Excel binary จาก fetchExcel
-// @param {string} sheetName — sheet ปลายทาง
-// @param {number=} headerRows — optional จำนวน row ของ header
-// @return {number} จำนวนแถวข้อมูลที่เขียน
-// @throws {Error} ถ้า upload หรือ parse fail — caller ต้อง catch + log
-// ─────────────────────────────────────────────
+/**
+ * Parses an Excel blob and writes its contents to a Google Sheet.
+ *
+ * Process: upload blob to Drive as Sheets (multipart) → read values →
+ * infer header (1 or 2 rows) → writeToSheet → cleanup temp file.
+ *
+ * @param {GoogleAppsScript.Base.Blob} blob - Excel binary from fetchExcel
+ * @param {string} [sheetName] - Target sheet name (defaults to NCDS_DATA)
+ * @param {number} [headerRows] - 1 = row3 only, 2 = merge row3+row4 (defaults: infer from sheetName)
+ * @return {number} Count of data rows written
+ * @throws {Error} If upload or parse fails — caller must catch + log
+ */
 function parseAndStore(blob, sheetName, headerRows) {
   sheetName = sheetName || CONFIG.NCDS_SHEET_NAME;
   if (headerRows === undefined) {

@@ -9,6 +9,18 @@
 // ─────────────────────────────────────────────
 //  Step 1: Auto-Login (GET csrf → POST login)
 // ─────────────────────────────────────────────
+
+/**
+ * Authenticates against 3doctor.hss.moph.go.th and returns a session.
+ *
+ * Process: GET login page → extract csrf_token + cookies → POST checkLogin →
+ * return session object with ci_session + all cookies.
+ *
+ * @param {string} pid - User PID (13-digit national ID)
+ * @param {string} password - User password
+ * @return {{ciSession: string, csrfCookie: string, allCookies: Object}|null}
+ *         Session object, or null if any step fails (logged via console.error)
+ */
 function doLogin(pid, password) {
   // 1a: GET หน้า login → รับ csrf_token จาก HTML + cookie เริ่มต้น
   console.log("→ GET หน้า login...");
@@ -96,6 +108,13 @@ function doLogin(pid, password) {
 // ─────────────────────────────────────────────
 //  Cookie Helpers
 // ─────────────────────────────────────────────
+
+/**
+ * Extracts cookies from a UrlFetchApp response's Set-Cookie headers.
+ *
+ * @param {GoogleAppsScript.URL_Fetch.HTTPResponse} response - Response object
+ * @return {Object.<string, string>} Cookie name → value map
+ */
 function extractCookies(response) {
   const cookies = {};
   const headers = response.getAllHeaders();
@@ -112,6 +131,12 @@ function extractCookies(response) {
   return cookies;
 }
 
+/**
+ * Serializes a cookie object into an HTTP Cookie header string.
+ *
+ * @param {Object.<string, string>} obj - Cookie name → value map
+ * @return {string} Header value like "k1=v1; k2=v2"
+ */
 function buildCookieHeader(obj) {
   return Object.entries(obj).map(([k, v]) => k + "=" + v).join("; ");
 }
