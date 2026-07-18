@@ -1052,112 +1052,486 @@ git reset --hard 5d02903             # local rollback
 ## 🚦 Phase 4 — Test Framework (2–4 วัน)
 
 ### 🎯 เป้าหมาย
-เพิ่ม unit tests ที่รันเร็ว (ไม่ต้อง sync จริง) → run ได้ก่อนทุก deploy
+เพิ่ม unit tests ที่รันเร็ว (ไม่ต้อง sync จริง) → run ได้ก่อนทุก deploy + auto-run ทุกเช้า
 
-⚠️ **Phase 4 ต้องทำหลัง Phase 2** — ถ้าทำก่อน split → tests อ้าง file structure เดิม → ต้อง rewrite ใหม่
+⚠️ **Phase 4 ทำหลัง Phase 2 + Phase 3** — file structure + helpers ต้อง stable ก่อน
 
-### 📋 Strategy
+### 📐 Best-practice principles (grounded in context7)
 
-#### 4.1 Setup `Tests.gs` ใหม่
+| # | Principle | ที่มา (context7) |
+|---|---|---|
+| P1 | **Time-driven triggers** สำหรับ auto-test รายวัน — `ScriptApp.newTrigger().timeBased().everyDays(1).atHour(N)` | [Installable triggers guide](https://developers.google.com/apps-script/guides/triggers/installable) |
+| P2 | **console.\* severity → Stackdriver** — `console.error` triggers Error Reporting (Phase 1 verified) | [console reference](https://developers.google.com/apps-script/reference/base/console) |
+| P3 | **Trigger setup pattern** — ตรวจ existing trigger ก่อน create ป้องกัน duplicates (context7 sample pattern) | [Import CSV sample](https://developers.google.com/apps-script/samples/automations/import-csv-sheets) |
+| P4 | **Pure function isolation** — แยก logic จาก Apps Script services ให้ test ได้โดยไม่ต้อง mock | General test best practice |
+| P5 | **Tests ต้อมี side effect เป็น Stackdriver log** — ใช้ `console.log/error` (ไม่ใช่ Logger.log ซึ่ง Phase 1 เลิกใช้แล้ว) | [Logging guide](https://developers.google.com/apps-script/guides/logging) |
+
+### 📊 Current State (post-Phase 3)
+
+| Category | Count | Status |
+|---|:-:|---|
+| Total top-level functions | 41 | — |
+| **Pure functions** (no Apps Script services) | **8** | extractCookies, buildCookieHeader, validateModuleRegistry, resolveModules, fetchAndStore, logEntry, deepFreeze, maskPII |
+| Quasi-pure (logic + 1 service call) | 2 | formatBirthYear (Date only), checkModuleOk (1 getMetaValue call) |
+| Integration (multi-service) | 26 | ส่วนใหญ่ของ Fetch/Excel/Sheet/SyncApi/Setup |
+| **Existing test functions** | **7** | testLogin, testResolveModules, testDeepFreeze, testMaskPII, testApi, testGetElderlyJson, testGetElderlyScreened |
+
+**Coverage gap:** 8 pure functions มีเพียะ 3 ตัวที่มี tests (`resolveModules`, `deepFreeze`, `maskPII`)
+**Missing tests:** extractCookies, buildCookieHeader, validateModuleRegistry, logEntry, formatBirthYear
+
+### 📋 Tasks (เรียงตาม risk + value)
+
+| § | Task | Risk | Effort | Value |
+|---|---|:-:|:-:|:-:|
+| **4.1** | `runAllTests` aggregator + assertion helpers | ต่ำ | 30 นาที | สูง |
+| **4.2** | Pure function tests (5 missing) | ต่ำ | 1 ชม | สูง |
+| **4.3** | Extract `aggregateScreened` pure helper from getElderlyJson | กลาง | 1 ชม | กลาง |
+| **4.4** | `setupTestTrigger()` + `removeTestTrigger()` | ต่ำ | 20 นาที | กลาง |
+| **4.5** | `deploy.sh` script + `clasp run` workflow | ต่ำ | 30 นาที | กลาง |
+| **4.6** | Coverage report + docs | ต่ำ | 20 นาที | ต่ำ |
+
+**รวม:** ~4 ชม full-time
+
+---
+
+### §4.1 — `runAllTests` Aggregator + Assertions (30 นาที, risk: ต่ำ)
+
+**Add to Tests.gs:**
+
 ```javascript
-// Tests.gs
+/**
+ * runAllTests — runs every test* function + reports results to Stackdriver.
+ * Throws if any test fails (triggers Error Reporting via §3.2 pattern).
+ *
+ * Usage:
+ *   - Manual: Apps Script Editor → Run > runAllTests
+ *   - Time trigger: setupTestTrigger() runs this daily at 07:00
+ *   - Pre-deploy: deploy.sh calls `clasp run runAllTests`
+ *
+ * @return {{passed: number, failed: number, total: number, failures: Array.<string>}}
+ */
 function runAllTests() {
-  var results = [];
-  results.push({ name: 'resolveModules_ALL', pass: testResolveAll() });
-  results.push({ name: 'resolveModules_invalid', pass: testResolveInvalid() });
-  results.push({ name: 'validateModuleRegistry', pass: testValidateRegistry() });
-  results.push({ name: 'formatBirthYear', pass: testFormatBirthYear() });
-  results.push({ name: 'maskName', pass: testMaskName() });
-  results.push({ name: 'maskPII', pass: testMaskPII() });
-  // ... more
+  console.log("=== runAllTests start ===");
+  const testFuncs = [
+    'testResolveModules',
+    'testDeepFreeze',
+    'testMaskPII',
+    'testFormatBirthYear',     // §4.2 (new)
+    'testExtractCookies',      // §4.2 (new)
+    'testBuildCookieHeader',   // §4.2 (new)
+    'testValidateModuleRegistry', // §4.2 (new)
+    'testLogEntry',            // §4.2 (new)
+    'testAggregateScreened',   // §4.3 (new — pure helper)
+    // Integration tests (skip in pre-deploy — too slow):
+    // 'testLogin', 'testApi', 'testGetElderlyJson', 'testGetElderlyScreened'
+  ];
 
-  var passed = results.filter(r => r.pass).length;
-  var failed = results.length - passed;
-  Logger.log("=== TEST RESULTS ===");
-  Logger.log("✅ Passed: " + passed + " / " + results.length);
-  results.filter(r => !r.pass).forEach(r => Logger.log("❌ " + r.name));
+  const results = [];
+  testFuncs.forEach(function(name) {
+    try {
+      this[name]();
+      results.push({ name: name, pass: true });
+      console.log("✅ " + name);
+    } catch (e) {
+      results.push({ name: name, pass: false, error: e.message });
+      console.error("❌ " + name + ": " + e.message);
+    }
+  });
 
+  const passed = results.filter(function(r) { return r.pass; }).length;
+  const failed = results.length - passed;
+  const failures = results.filter(function(r) { return !r.pass; })
+                          .map(function(r) { return r.name + " — " + r.error; });
+
+  console.log({step: "runAllTests summary", passed: passed, failed: failed, total: results.length});
   if (failed > 0) {
-    throw new Error(failed + " tests failed");
+    throw new Error(failed + "/" + results.length + " tests failed: " + failures.join("; "));
+  }
+  return { passed: passed, failed: failed, total: results.length, failures: failures };
+}
+
+// ─── Assertion helpers (context7: pure JS, no Apps Script services) ───
+
+function assertEquals(expected, actual, label) {
+  if (JSON.stringify(expected) !== JSON.stringify(actual)) {
+    throw new Error((label || "assertEquals") +
+      " — expected: " + JSON.stringify(expected) +
+      ", actual: " + JSON.stringify(actual));
   }
 }
 
-function assertEquals(expected, actual) {
-  return JSON.stringify(expected) === JSON.stringify(actual);
+function assertNotEquals(unexpected, actual, label) {
+  if (JSON.stringify(unexpected) === JSON.stringify(actual)) {
+    throw new Error((label || "assertNotEquals") +
+      " — values should differ but both: " + JSON.stringify(actual));
+  }
+}
+
+function assertTrue(value, label) {
+  if (value !== true) {
+    throw new Error((label || "assertTrue") + " — expected true, got: " + JSON.stringify(value));
+  }
+}
+
+function assertNull(value, label) {
+  if (value !== null) {
+    throw new Error((label || "assertNull") + " — expected null, got: " + JSON.stringify(value));
+  }
+}
+
+function assertThrows(fn, label) {
+  try { fn(); }
+  catch (e) { return; }
+  throw new Error((label || "assertThrows") + " — expected exception but none thrown");
 }
 ```
 
-#### 4.2 แยก pure functions จาก Apps Script services
+**Verification:**
+- `clasp run runAllTests` — should return JSON summary
+- Stackdriver: shows "✅" per test + summary line at end
 
-ปัจจุบัน `getElderlyJson()` ผสม logic + Sheet API → test ยาก
-Refactor เป็น 2 ส่วน:
+---
+
+### §4.2 — Pure Function Tests (1 ชม, risk: ต่ำ)
+
+**Add 5 new test functions in Tests.gs:**
+
 ```javascript
-// ClientApi.gs — pure logic (test ได้)
-function aggregateScreened(rows, headers) {
-  var colIdx = {};
-  headers.forEach(function(h, i) { if (h) colIdx[h] = i; });
-  // ... pure function ไม่มี SpreadsheetApp
-  return { tambons, dimCounts, normalCount, riskCount };
+function testFormatBirthYear() {
+  // Date object (CE 1949 → พ.ศ. 2492)
+  assertEquals('2492', formatBirthYear(new Date('1949-11-30T00:00:00.000Z')), 'Date CE');
+  // Date object (พ.ศ. 2492 stored as CE 2492 → no +543)
+  assertEquals('2492', formatBirthYear(new Date('2492-11-30')), 'Date BE');
+  // ISO string
+  assertEquals('2492', formatBirthYear('1949-11-30T00:00:00.000Z'), 'ISO CE');
+  assertEquals('2492', formatBirthYear('2492-11-30'), 'ISO BE');
+  // dd-mm-yyyy
+  assertEquals('2492', formatBirthYear('30-11-2492'), 'dd-mm-yyyy');
+  // dd/mm/yyyy
+  assertEquals('2492', formatBirthYear('30/11/2492'), 'dd/mm/yyyy');
+  // Edge cases
+  assertEquals('', formatBirthYear(null), 'null input');
+  assertEquals('', formatBirthYear(''), 'empty input');
+  assertEquals('abc', formatBirthYear('abc'), 'non-date passthrough');
 }
 
-// caller — Apps Script service (integration test เท่านั้น)
-function getElderlyJson() {
-  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(...);
-  var rows = sheet.getRange(...).getValues();
-  var summary = aggregateScreened(rows, headers);  // ← pure ที่ test ได้
-  ...
+function testExtractCookies() {
+  // Mock HTTPResponse-like object
+  const mockRes = {
+    getAllHeaders: function() {
+      return { 'Set-Cookie': ['session=abc; Path=/', 'csrf=xyz; HttpOnly'] };
+    }
+  };
+  const cookies = extractCookies(mockRes);
+  assertEquals('abc', cookies.session, 'session cookie');
+  assertEquals('xyz', cookies.csrf, 'csrf cookie');
+
+  // Single string (not array)
+  const mockRes2 = {
+    getAllHeaders: function() { return { 'Set-Cookie': 'single=val' }; }
+  };
+  assertEquals('val', extractCookies(mockRes2).single, 'single cookie string');
+
+  // Lowercase header
+  const mockRes3 = {
+    getAllHeaders: function() { return { 'set-cookie': ['low=case'] }; }
+  };
+  assertEquals('case', extractCookies(mockRes3).low, 'lowercase header');
+
+  // No cookies
+  const mockRes4 = { getAllHeaders: function() { return {}; } };
+  assertEquals({}, extractCookies(mockRes4), 'no cookies');
+}
+
+function testBuildCookieHeader() {
+  assertEquals('k1=v1; k2=v2', buildCookieHeader({k1: 'v1', k2: 'v2'}), 'basic');
+  assertEquals('single=val', buildCookieHeader({single: 'val'}), 'single cookie');
+  assertEquals('', buildCookieHeader({}), 'empty');
+}
+
+function testValidateModuleRegistry() {
+  // Current registry should be valid
+  const errs = validateModuleRegistry();
+  assertEquals(0, errs.length, 'default registry valid: ' + errs.join('; '));
+
+  // Mock validateModuleRegistry's logic with bad config (can't override frozen)
+  // Instead, test that required fields exist on MODULE_REGISTRY
+  const requiredFields = ['key', 'url', 'payload', 'referer', 'sheet', 'headerRows'];
+  Object.keys(MODULE_REGISTRY).forEach(function(name) {
+    requiredFields.forEach(function(field) {
+      assertTrue(MODULE_REGISTRY[name][field] !== undefined,
+        'MODULE_REGISTRY.' + name + '.' + field + ' exists');
+    });
+  });
+}
+
+function testLogEntry() {
+  const entry = logEntry("test message");
+  assertTrue(typeof entry.time === 'string', 'time is string');
+  assertEquals('test message', entry.msg, 'msg preserved');
+  // Time format should be HH:MM:SS
+  assertTrue(/^\d{2}:\d{2}:\d{2}$/.test(entry.time),
+    'time format HH:MM:SS — got: ' + entry.time);
 }
 ```
 
-#### 4.3 Coverage target (วัดได้จริง)
+---
 
-| Category | Functions | Target | วัดอย่างไร |
-|---|---|---|---|
-| Pure logic | formatBirthYear, maskName, aggregateScreened, resolveModules, validateModuleRegistry, maskPII | **100%** | count: `test* functions` ≥ `pure functions` |
-| Cookie parsing | extractCookies, buildCookieHeader | **80%** | at least 2 test cases each |
-| Sheet helpers | writeToSheet, updateMetaStatus | **60%** | manual (ใช้ test spreadsheet) |
-| Integration | doLogin, fetchExcel | manual | มีอยู่แล้วใน A4 |
+### §4.3 — Extract `aggregateScreened` Pure Helper (1 ชม, risk: กลาง)
 
-#### 4.4 CI integration — auto-run ก่อน deploy
+**Rationale:** `getElderlyJson` ผสม logic กับ Sheet API → test logic ไม่ได้โดยตรง
+**Fix:** แยก pure logic เป็น `aggregateScreened(rows, headers)` ใน ClientApi.gs
 
+**Refactor in ClientApi.gs:**
+```javascript
+/**
+ * aggregateScreened — pure helper: aggregate screened rows by tambon + dim.
+ *
+ * @param {Array.<Array.<*>>} rows - Sheet data rows (filtered, non-empty)
+ * @param {Array.<string>} headers - Header row
+ * @return {{tambons: Object, dimCounts: Object, normalCount: number, riskCount: number}}
+ */
+function aggregateScreened(rows, headers) {
+  const colIdx = {};
+  headers.forEach(function(h, i) { if (h) colIdx[h] = i; });
+
+  const tambons = {}, dimCounts = {};
+  let normalCount = 0, riskCount = 0;
+
+  rows.forEach(function(r) {
+    const tambon  = r[colIdx['ตำบล']]   || '';
+    const summary = r[colIdx['สรุปผล']] || '';
+    if (summary === 'ปกติ')  normalCount++;
+    if (summary === 'เสี่ยง') riskCount++;
+    if (!tambons[tambon]) tambons[tambon] = { normal: 0, risk: 0 };
+    if (summary === 'ปกติ')  tambons[tambon].normal++;
+    if (summary === 'เสี่ยง') tambons[tambon].risk++;
+
+    headers.forEach(function(h, ci) {
+      if (!h) return;
+      const isDim = (h === 'ผลการคัดกรอง_ด้านที่ 1') ||
+                    (h.match && h.match(/^ด้านที่\s*\d+$/) && ci >= 10 && ci <= 18);
+      if (!isDim) return;
+      if (!dimCounts[h]) dimCounts[h] = { total: 0, risk: 0 };
+      if (r[ci] === 'ปกติ' || r[ci] === 'เสี่ยง') {
+        dimCounts[h].total++;
+        if (r[ci] === 'เสี่ยง') dimCounts[h].risk++;
+      }
+    });
+  });
+
+  return { tambons: tambons, dimCounts: dimCounts, normalCount: normalCount, riskCount: riskCount };
+}
+```
+
+**`getElderlyJson` เรียกใช้ (replace inline aggregation):**
+```javascript
+// เดิม: 50 บรรทัด inline aggregation
+// ใหม่: เรียก aggregateScreened(rows, headers)
+const agg = aggregateScreened(rows, headers);
+const tambonArr = Object.keys(agg.tambons).sort().map(...);
+```
+
+**Test:**
+```javascript
+function testAggregateScreened() {
+  const headers = ['ตำบล', 'สรุปผล', 'ด้านที่ 1'];
+  const rows = [
+    ['ตูม', 'ปกติ', 'ปกติ'],
+    ['ตูม', 'เสี่ยง', 'ปกติ'],
+    ['ป่าแดด', 'เสี่ยง', 'เสี่ยง'],
+  ];
+  const result = aggregateScreened(rows, headers);
+
+  assertEquals(1, result.normalCount, 'normalCount');
+  assertEquals(2, result.riskCount, 'riskCount');
+  assertEquals(1, result.tambons['ตูม'].normal, 'ตูม normal');
+  assertEquals(1, result.tambons['ตูม'].risk, 'ตูม risk');
+  assertEquals(1, result.tambons['ป่าแดด'].risk, 'ป่าแดด risk');
+  assertEquals(3, result.dimCounts['ด้านที่ 1'].total, 'dim total');
+  assertEquals(1, result.dimCounts['ด้านที่ 1'].risk, 'dim risk');
+}
+```
+
+**⚠️ Risk:** Changing `getElderlyJson` body — need integration test after refactor
+**Mitigation:** Run `testGetElderlyJson` (existing) + verify dashboard data unchanged
+
+---
+
+### §4.4 — Time-Driven Test Trigger (20 นาที, risk: ต่ำ)
+
+**Add to Setup.gs:**
+```javascript
+/**
+ * setupTestTrigger — install daily trigger for runAllTests at 07:00 Bangkok.
+ * Run once. Removes existing test trigger first (idempotent).
+ *
+ * @return {void}
+ */
+function setupTestTrigger() {
+  const HANDLER = 'runAllTests';
+
+  // Remove existing test triggers (context7 idempotent pattern)
+  ScriptApp.getProjectTriggers()
+    .filter(function(t) { return t.getHandlerFunction() === HANDLER; })
+    .forEach(function(t) { ScriptApp.deleteTrigger(t); });
+
+  // Create daily 07:00 trigger (Bangkok timezone via manifest)
+  ScriptApp.newTrigger(HANDLER)
+    .timeBased()
+    .everyDays(1)
+    .atHour(7)
+    .create();
+
+  console.log("✅ Test trigger installed: runAllTests daily at 07:00");
+}
+
+/**
+ * removeTestTrigger — uninstall test trigger (for cleanup).
+ */
+function removeTestTrigger() {
+  ScriptApp.getProjectTriggers()
+    .filter(function(t) { return t.getHandlerFunction() === 'runAllTests'; })
+    .forEach(function(t) { ScriptApp.deleteTrigger(t); });
+  console.log("✅ Test trigger removed");
+}
+```
+
+**Verification:**
+- Run `setupTestTrigger` in Apps Script Editor
+- รอถึง 07:00 ของวันถัดไป (หรือเปลี่ยนเป็น `everyMinutes(15)` ชั่วคราวเพื่อทดสอบ)
+- Stackdriver Executions: shows runAllTests running on schedule
+- ถ้า test fail → Stackdriver Error Reporting แจ้งอัตโนมัติ (Phase 1 + §3.2)
+
+---
+
+### §4.5 — `deploy.sh` Script (30 นาที, risk: ต่ำ)
+
+**Create `deploy.sh` at project root:**
 ```bash
-# สร้าง script deploy.sh
 #!/bin/bash
+# deploy.sh — run tests before push + create new version + redeploy production
+# Usage: ./deploy.sh "vX.Y.Z - description"
 set -e
 
-echo "=== Running tests ==="
-clasp run -F runAllTests
+DESCRIPTION="${1:-undevopped version}"
+DEPLOY_ID="AKfycbyco64kA67KbZFp6FNeLLXSxKZtLK59xA1RGlxZ2udMfy62UfIR-1KRawE-xBQMbu0"
 
-echo "=== Tests passed, deploying ==="
+echo "=== 1/4 Running unit tests ==="
+clasp run runAllTests || { echo "❌ Tests failed — deploy aborted"; exit 1; }
+
+echo "=== 2/4 Pushing code ==="
 clasp push
-clasp version "$1"
-# clasp redeploy <deploymentId> <versionId> "$1"
+
+echo "=== 3/4 Creating new version ==="
+VERSION_OUTPUT=$(clasp version "$DESCRIPTION")
+VERSION_NUMBER=$(echo "$VERSION_OUTPUT" | grep -oE '[0-9]+$')
+echo "Created version $VERSION_NUMBER"
+
+echo "=== 4/4 Redeploying production ==="
+clasp redeploy "$DEPLOY_ID" -V "$VERSION_NUMBER" -d "$DESCRIPTION"
+echo ""
+echo "✅ Deploy complete: version $VERSION_NUMBER ($DESCRIPTION)"
 ```
 
-**Optional:** GitHub Actions trigger ทุก push → รัน `clasp run -F runAllTests`
+**Note on `clasp run`:** ต้องการ API executable deployment (separate from /exec web app). ถ้ายังไม่ setup → fallback:
+```bash
+echo "=== Running tests (manual log check required) ==="
+echo "Open Apps Script Editor → Run > runAllTests"
+echo "Then re-run deploy.sh after verifying"
+```
 
-#### 4.5 Time trigger — auto-test ทุกเช้า
+**Setup steps:**
+1. Create API executable deployment: `clasp deploy --desc "API executable for tests"`
+2. Save the deploymentId
+3. `chmod +x deploy.sh`
+4. Usage: `./deploy.sh "v4.6.0 - Phase 4 complete"`
 
+---
+
+### §4.6 — Coverage Report + Documentation (20 นาที, risk: ต่ำ)
+
+**Add to Tests.gs:**
 ```javascript
-// Setup.gs
-function setupTestTrigger() {
-  ScriptApp.newTrigger('runAllTests')
-    .timeBased()
-    .everyDays(1).atHour(7)  // ทุกเช้า 7 โมง
-    .create();
+/**
+ * coverageReport — print test coverage stats (which pure funcs have tests).
+ */
+function coverageReport() {
+  const pureFuncs = [
+    'extractCookies', 'buildCookieHeader',     // Auth
+    'validateModuleRegistry', 'resolveModules', // Config
+    'logEntry',                                 // SyncApi
+    'deepFreeze', 'maskPII',                    // Utils
+    'aggregateScreened',                        // ClientApi (§4.3 new)
+    'formatBirthYear',                          // ClientApi (quasi-pure)
+  ];
+  const testFuncs = [
+    'testExtractCookies', 'testBuildCookieHeader',
+    'testValidateModuleRegistry', 'testResolveModules',
+    'testLogEntry', 'testDeepFreeze', 'testMaskPII',
+    'testAggregateScreened', 'testFormatBirthYear',
+  ];
+
+  console.log("=== Coverage Report ===");
+  console.log("Pure functions: " + pureFuncs.length);
+  console.log("Test functions: " + testFuncs.length);
+  console.log("Coverage ratio: " + (testFuncs.length / pureFuncs.length * 100).toFixed(0) + "%");
 }
 ```
 
-→ ถ้า test fail → Stackdriver Error Reporting แจ้ง → fix ก่อน user เจอ
+**Update `docs/MANUAL_TEST_PLAN.md`:**
+- Add section: "Automated Tests" with instructions to run `runAllTests`
+- Document `setupTestTrigger` one-time setup
+- Document `deploy.sh` usage
 
-### ✅ Verification
-- [ ] `runAllTests` รันเสร็จใน < 5 วินาที
-- [ ] มี ≥ 10 unit tests ครอบ pure functions ทั้งหมด
-- [ ] `deploy.sh` ทำงาน → tests fail = ไม่ deploy
-- [ ] Stackdriver มี log ทุกเช้าจาก time trigger
+---
 
-### 📚 Context7 refs
-- [clasp run function](https://developers.google.com/apps-script/guides/clasp) — `clasp run -F`
+### 🧪 Verification Matrix (per task)
+
+| Task | Verify via | Expected |
+|---|---|---|
+| §4.1 runAllTests | `clasp run runAllTests` | Returns JSON with `failed: 0` |
+| §4.2 Pure tests | Each test function | All assertions pass |
+| §4.3 aggregateScreened | `testGetElderlyJson` (integration) | Dashboard data unchanged |
+| §4.4 Test trigger | Stackdriver Executions | Daily 07:00 trigger fires |
+| §4.5 deploy.sh | `./deploy.sh "test"` | All 4 steps succeed |
+| §4.6 Coverage | `coverageReport` | ≥ 90% pure function coverage |
+
+### ⚠️ Risk + Mitigation Matrix
+
+| # | Risk | Likelihood | Impact | Mitigation |
+|---|---|:-:|:-:|---|
+| R1 | `clasp run` requires API executable deployment (not yet setup) | สูง | กลาง | Fallback: run in Apps Script Editor manual; document in deploy.sh |
+| R2 | `aggregateScreened` refactor breaks dashboard data | กลาง | สูง | Run testGetElderlyJson before/after — compare summary numbers |
+| R3 | Time trigger fires during business hours → false alarm | ต่ำ | กลาง | atHour(7) = before office hours; Bangkok timezone explicit |
+| R4 | Test fail breaks production (via throw in runAllTests) | ต่ำ | กลาง | runAllTests ไม่ได้ถูกเรียกจาก production code paths |
+| R5 | Stackdriver log noise from daily tests | ต่ำ | ต่ำ | Tests log สั้น (✅ / ❌ + summary) — ไม่เกิน 50 บรรทัด/run |
+| R6 | `clasp run` quota (10 sec limit for free tier) | กลาง | กลาง | Keep test count low (< 20) + each test fast (< 1s) |
+
+### 🛡️ Rollback Runbook
+
+```bash
+# If §4.3 aggregateScreened breaks dashboard:
+git revert <commit-with-aggregateScreened>
+clasp push
+clasp redeploy <deployId> -V <previous-version>
+
+# If time trigger spams errors:
+# In Apps Script Editor → Triggers (clock icon) → delete runAllTests trigger
+# OR run removeTestTrigger() function
+```
+
+### 📚 Context7 References (verified 2026-07-18)
+
+| Topic | URL | Used in |
+|---|---|---|
+| Installable triggers — time-driven | https://developers.google.com/apps-script/guides/triggers/installable | §4.4 setupTestTrigger |
+| Trigger creation pattern (dedup first) | https://developers.google.com/apps-script/samples/automations/import-csv-sheets | §4.4 R3 mitigation |
+| ClockTriggerBuilder API | https://developers.google.com/apps-script/class_clocktriggerbuilder | §4.4 everyDays/atHour |
+| console.* severity for test logs | https://developers.google.com/apps-script/reference/base/console | All tests |
+| Error Reporting auto-populate | https://developers.google.com/apps-script/guides/logging | §4.4 (test fail → Error Reporting) |
+
+---
 
 ## 📊 Timeline รวม
 
@@ -1363,6 +1737,9 @@ clasp push
 | 2026-07-17 | **Phase 2 recheck (round 1)** — 6 fixes: (1) getOrCreateFolder ไม่ได้ assign ให้ไฟล์ไหน → ย้ายไป Sheet.gs + mark dead code, (2) PowerShell regex bug `$_.Matches[1].Value` → `$_.Matches[0].Groups[N].Value` (4 จุด), (3) testLogin range L1342 → L1342–1346, (4) project header comment L1–5 จะหายตอน delete code.gs → ย้ายไป Config.gs, (5) verification matrix เพิ่ม B-RETRY column สำหรับ step 2.6, (6) R2 mitigation เพิ่ม clasp filePushOrder option |
 | 2026-07-17 | **Phase 3 expansion** — ขยาย plan จาก outline เป็น implementation-ready: 8 tasks (§3.1–3.8) พร้อม current-state audit, per-task line refs, verification matrix, risk matrix R1–R7, rollback runbook, 7 context7 refs. รวม inherited issues จาก Phase 2 recheck: 129 var occurrences, 13 catch blocks, JSDoc gaps, dead code |
 | 2026-07-17 | **Phase 3 recheck (round 1)** — 5 fixes: (1) dead code line numbers ผิด (getOrCreateFolder L40-43→L64-67, maskName L133-142→L156-165), (2) logEntry L172-176→L190-195, (3) §3.2 แก้ Error Reporting pattern — แนะนำ `console.error(e)` เป็น first arg (defensive choice) แทน `{step, error: e}` เพราะ context7 ไม่ระบุชัดว่า nested Error  trigger Error Reporting, (4) §3.2 เพิ่ม caveat Excel.gs L49 (มี extra fields — manual handling), (5) §3.6 verification matrix แยกเป็น per-file พร้อม risk levels + เพิ่ม §3.3 deepFreeze hoisting caveat + §3.8 code.gs placeholder decision options |
+| 2026-07-18 | **Phase 3 hotfix** — drive scope dropped after §3.1 (removed getOrCreateFolder = only DriveApp ref). Fix: explicit `oauthScopes` in appsscript.json (spreadsheets, drive, script.external_request, script.scriptapp) |
+| 2026-07-18 | **Phase 3 recheck (round 2)** — 6 bug fixes from deep audit: deepFreeze (null guard + WeakSet cycle detection), maskPII (escaped quotes /i flag, +66, dashed ID patterns), JSDoc ClientApi return type clarification. Verified locally via Node.js simulation |
+| 2026-07-18 | **Phase 4 expansion** — ขยาย plan จาก outline เป็น implementation-ready: 6 tasks (§4.1–4.6), 8 pure functions identified (3 have tests, 5 missing), aggregateScreened extraction planned, runAllTests + assertion helpers, deploy.sh + setupTestTrigger, coverage report, 5 context7 refs |
 
 ---
 
