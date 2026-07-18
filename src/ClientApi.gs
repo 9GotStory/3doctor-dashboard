@@ -12,6 +12,47 @@
 // ─────────────────────────────────────────────
 
 /**
+ * aggregateScreened — pure helper: aggregate screened rows by tambon + dim.
+ * Extracted from getElderlyJson (§4.3) for testability.
+ *
+ * @param {Array.<Array.<*>>} rows - Sheet data rows (already filtered, non-empty)
+ * @param {Array.<string>} headers - Header row (used to build colIdx + scan dim columns)
+ * @return {{tambons: Object.<string, {normal: number, risk: number}>,
+ *           dimCounts: Object.<string, {total: number, risk: number}>,
+ *           normalCount: number, riskCount: number}}
+ */
+function aggregateScreened(rows, headers) {
+  const colIdx = {};
+  headers.forEach(function(h, i) { if (h) colIdx[h] = i; });
+
+  const tambons = {}, dimCounts = {};
+  let normalCount = 0, riskCount = 0;
+
+  rows.forEach(function(r) {
+    const tambon  = r[colIdx['ตำบล']]   || '';
+    const summary = r[colIdx['สรุปผล']] || '';
+    if (summary === 'ปกติ')  normalCount++;
+    if (summary === 'เสี่ยง') riskCount++;
+    if (!tambons[tambon]) tambons[tambon] = { normal: 0, risk: 0 };
+    if (summary === 'ปกติ')  tambons[tambon].normal++;
+    if (summary === 'เสี่ยง') tambons[tambon].risk++;
+
+    headers.forEach(function(h, ci) {
+      if (!h) return;
+      const isDim = (h === 'ผลการคัดกรอง_ด้านที่ 1') || (h.match && h.match(/^ด้านที่\s*\d+$/) && ci >= 10 && ci <= 18);
+      if (!isDim) return;
+      if (!dimCounts[h]) dimCounts[h] = { total: 0, risk: 0 };
+      if (r[ci] === 'ปกติ' || r[ci] === 'เสี่ยง') {
+        dimCounts[h].total++;
+        if (r[ci] === 'เสี่ยง') dimCounts[h].risk++;
+      }
+    });
+  });
+
+  return { tambons: tambons, dimCounts: dimCounts, normalCount: normalCount, riskCount: riskCount };
+}
+
+/**
  * Returns NCDs (Non-Communicable Diseases) data for the dashboard.
  * Calls buildResponse with NCDS sheet + META key.
  *
@@ -84,42 +125,17 @@ function getElderlyJson() {
       const data    = screenSheet.getRange(2, 1, lastRow - 1, screenSheet.getLastColumn()).getValues();
       const rows    = data.filter(function(r) { return r[0] !== "" && r[0] !== null; });
 
-      const colIdx = {};
-      headers.forEach(function(h, i) { if (h) colIdx[h] = i; });
-
-      const tambons = {}, dimCounts = {};
-      let normalCount = 0, riskCount = 0;
-
-      rows.forEach(function(r) {
-        const tambon  = r[colIdx['ตำบล']]   || '';
-        const summary = r[colIdx['สรุปผล']] || '';
-        if (summary === 'ปกติ')  normalCount++;
-        if (summary === 'เสี่ยง') riskCount++;
-        if (!tambons[tambon]) tambons[tambon] = { normal: 0, risk: 0 };
-        if (summary === 'ปกติ')  tambons[tambon].normal++;
-        if (summary === 'เสี่ยง') tambons[tambon].risk++;
-
-        headers.forEach(function(h, ci) {
-          if (!h) return;
-          const isDim = (h === 'ผลการคัดกรอง_ด้านที่ 1') || (h.match && h.match(/^ด้านที่\s*\d+$/) && ci >= 10 && ci <= 18);
-          if (!isDim) return;
-          if (!dimCounts[h]) dimCounts[h] = { total: 0, risk: 0 };
-          if (r[ci] === 'ปกติ' || r[ci] === 'เสี่ยง') {
-            dimCounts[h].total++;
-            if (r[ci] === 'เสี่ยง') dimCounts[h].risk++;
-          }
-        });
-      });
-
-      const tambonArr = Object.keys(tambons).sort().map(function(t) {
-        return { name: t, normal: tambons[t].normal, risk: tambons[t].risk };
+      // Pure aggregation logic extracted to aggregateScreened (§4.3) — testable
+      const agg = aggregateScreened(rows, headers);
+      const tambonArr = Object.keys(agg.tambons).sort().map(function(t) {
+        return { name: t, normal: agg.tambons[t].normal, risk: agg.tambons[t].risk };
       });
 
       screenedResult = {
         total:      rows.length,
         updatedAt:  getMetaTs(CONFIG.ELDERLY_OK_KEY),
         lastStatus: getMetaStatus(CONFIG.ELDERLY_OK_KEY),
-        summary: { normal: normalCount, risk: riskCount, tambons: tambonArr, dimCounts: dimCounts },
+        summary: { normal: agg.normalCount, risk: agg.riskCount, tambons: tambonArr, dimCounts: agg.dimCounts },
       };
     }
 

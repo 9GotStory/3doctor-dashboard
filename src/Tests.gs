@@ -1,13 +1,116 @@
 // ============================================================
-//  Tests.gs — Manual test functions (run from Apps Script Editor "Run" panel)
-//  - testLogin: verify doLogin() returns ci_session
-//  - testGetElderlyScreened: paginated cache + filter sanity
-//  - testGetElderlyJson: full elderly payload + summary only (PDPA-safe log)
-//  - testApi: NCDs + CARB JSON shape
-//  - testResolveModules: MODULE_REGISTRY + MODULE_GROUPS consistency
-//  - testDeepFreeze: verify deep immutability of CONFIG / MODULE_GROUPS
-//  - testMaskPII: verify PII redaction patterns
+//  Tests.gs — unit + integration tests
+//  Manual: Apps Script Editor → Run > any test* function
+//  Auto:   setupTestTrigger() runs runAllTests daily at 07:00 Bangkok
+//  Pre-deploy: deploy.ps1 / deploy.sh runs `clasp run runAllTests`
+//
+//  Test functions (manual integration):
+//  - testLogin, testGetElderlyScreened, testGetElderlyJson, testApi
+//
+//  Test functions (pure — included in runAllTests):
+//  - testResolveModules, testDeepFreeze, testMaskPII
+//  - testFormatBirthYear, testExtractCookies, testBuildCookieHeader
+//  - testValidateModuleRegistry, testLogEntry, testAggregateScreened
 // ============================================================
+
+// ─────────────────────────────────────────────
+//  Test aggregator + assertion helpers (§4.1)
+// ─────────────────────────────────────────────
+
+/**
+ * runAllTests — runs every pure test function + reports results.
+ * Throws on first failure AFTER running all tests (so you see all failures).
+ *
+ * Usage:
+ *   - Manual: Apps Script Editor → Run > runAllTests
+ *   - Time trigger: setupTestTrigger() runs this daily at 07:00 Bangkok
+ *   - Pre-deploy: deploy.ps1 / deploy.sh calls `clasp run runAllTests`
+ *
+ * @return {{passed: number, failed: number, total: number, failures: Array.<string>}}
+ */
+function runAllTests() {
+  console.log("=== runAllTests start ===");
+
+  // Use direct function refs (NOT this[name]()) — strict mode breaks this lookup.
+  const tests = [
+    { name: 'testResolveModules',         fn: testResolveModules },
+    { name: 'testDeepFreeze',             fn: testDeepFreeze },
+    { name: 'testMaskPII',                fn: testMaskPII },
+    { name: 'testFormatBirthYear',        fn: testFormatBirthYear },
+    { name: 'testExtractCookies',         fn: testExtractCookies },
+    { name: 'testBuildCookieHeader',      fn: testBuildCookieHeader },
+    { name: 'testValidateModuleRegistry', fn: testValidateModuleRegistry },
+    { name: 'testLogEntry',               fn: testLogEntry },
+    { name: 'testAggregateScreened',      fn: testAggregateScreened },
+  ];
+
+  const results = [];
+  tests.forEach(function(t) {
+    try {
+      t.fn();
+      results.push({ name: t.name, pass: true });
+      console.log("✅ " + t.name);
+    } catch (e) {
+      results.push({ name: t.name, pass: false, error: e.message });
+      console.error("❌ " + t.name + ": " + e.message);
+    }
+  });
+
+  const passed = results.filter(function(r) { return r.pass; }).length;
+  const failed = results.length - passed;
+  const failures = results.filter(function(r) { return !r.pass; })
+                          .map(function(r) { return r.name + " — " + r.error; });
+
+  console.log({step: "runAllTests summary", passed: passed, failed: failed, total: results.length});
+  if (failed > 0) {
+    throw new Error(failed + "/" + results.length + " tests failed: " + failures.join("; "));
+  }
+  return { passed: passed, failed: failed, total: results.length, failures: failures };
+}
+
+// ─── Assertion helpers (pure JS, no Apps Script services) ───
+
+/** Throws if expected !== actual (deep equality via JSON.stringify). */
+function assertEquals(expected, actual, label) {
+  if (JSON.stringify(expected) !== JSON.stringify(actual)) {
+    throw new Error((label || "assertEquals") +
+      " — expected: " + JSON.stringify(expected) +
+      ", actual: " + JSON.stringify(actual));
+  }
+}
+
+/** Throws if unexpected === actual (deep equality). */
+function assertNotEquals(unexpected, actual, label) {
+  if (JSON.stringify(unexpected) === JSON.stringify(actual)) {
+    throw new Error((label || "assertNotEquals") +
+      " — values should differ but both: " + JSON.stringify(actual));
+  }
+}
+
+/** Throws if value !== true. */
+function assertTrue(value, label) {
+  if (value !== true) {
+    throw new Error((label || "assertTrue") + " — expected true, got: " + JSON.stringify(value));
+  }
+}
+
+/** Throws if value !== null. */
+function assertNull(value, label) {
+  if (value !== null) {
+    throw new Error((label || "assertNull") + " — expected null, got: " + JSON.stringify(value));
+  }
+}
+
+/** Throws if fn() does not throw. */
+function assertThrows(fn, label) {
+  try { fn(); }
+  catch (e) { return; }
+  throw new Error((label || "assertThrows") + " — expected exception but none thrown");
+}
+
+// ─────────────────────────────────────────────
+//  Test functions (manual integration)
+// ─────────────────────────────────────────────
 
 /** testLogin() — ทดสอบ login อย่างเดียว */
 function testLogin() {
@@ -163,4 +266,142 @@ function testMaskPII() {
   if (/\+668\d{8}/.test(maskedDashed))                         { console.log("❌ +66 country code leaked"); pass = false; }
   try { JSON.parse(maskedEsc); } catch (e)                     { console.log("❌ escaped-quotes output invalid JSON: " + e.message); pass = false; }
   if (pass) console.log("✅ All PII patterns redacted (including edge cases)");
+}
+
+// ─────────────────────────────────────────────
+//  Pure function tests (§4.2 — included in runAllTests)
+// ─────────────────────────────────────────────
+
+/**
+ * testFormatBirthYear — verify CE↔BE conversion + format handling.
+ * Note: Bangkok TZ (UTC+7) — getFullYear returns Bangkok year.
+ */
+function testFormatBirthYear() {
+  // Date object (CE 1949 → พ.ศ. 2492)
+  assertEquals('2492', formatBirthYear(new Date('1949-11-30T00:00:00.000Z')), 'Date CE');
+  // Date object (พ.ศ. 2492 stored as CE 2492 → no +543)
+  assertEquals('2492', formatBirthYear(new Date('2492-11-30')), 'Date BE');
+  // ISO string
+  assertEquals('2492', formatBirthYear('1949-11-30T00:00:00.000Z'), 'ISO CE');
+  assertEquals('2492', formatBirthYear('2492-11-30'), 'ISO BE');
+  // dd-mm-yyyy
+  assertEquals('2492', formatBirthYear('30-11-2492'), 'dd-mm-yyyy');
+  // dd/mm/yyyy
+  assertEquals('2492', formatBirthYear('30/11/2492'), 'dd/mm/yyyy');
+  // Edge cases
+  assertEquals('', formatBirthYear(null), 'null input');
+  assertEquals('', formatBirthYear(''), 'empty input');
+  assertEquals('abc', formatBirthYear('abc'), 'non-date passthrough');
+}
+
+/**
+ * testExtractCookies — verify cookie parsing from HTTPResponse-like objects.
+ */
+function testExtractCookies() {
+  // Multiple Set-Cookie headers (array)
+  const mockMulti = {
+    getAllHeaders: function() {
+      return { 'Set-Cookie': ['session=abc; Path=/', 'csrf=xyz; HttpOnly'] };
+    }
+  };
+  const cookies1 = extractCookies(mockMulti);
+  assertEquals('abc', cookies1.session, 'session cookie');
+  assertEquals('xyz', cookies1.csrf, 'csrf cookie');
+
+  // Single string (not array)
+  const mockSingle = {
+    getAllHeaders: function() { return { 'Set-Cookie': 'single=val' }; }
+  };
+  assertEquals('val', extractCookies(mockSingle).single, 'single cookie string');
+
+  // Lowercase header
+  const mockLower = {
+    getAllHeaders: function() { return { 'set-cookie': ['low=case'] }; }
+  };
+  assertEquals('case', extractCookies(mockLower).low, 'lowercase header');
+
+  // No cookies
+  const mockNone = { getAllHeaders: function() { return {}; } };
+  assertEquals({}, extractCookies(mockNone), 'no cookies — empty obj');
+}
+
+/**
+ * testBuildCookieHeader — verify serialization of cookie object → header string.
+ */
+function testBuildCookieHeader() {
+  assertEquals('k1=v1; k2=v2', buildCookieHeader({k1: 'v1', k2: 'v2'}), 'basic 2 cookies');
+  assertEquals('single=val', buildCookieHeader({single: 'val'}), 'single cookie');
+  assertEquals('', buildCookieHeader({}), 'empty obj');
+  // Special chars in value (should pass through)
+  assertEquals('tok=abc%3Ddef', buildCookieHeader({tok: 'abc%3Ddef'}), 'encoded value');
+}
+
+/**
+ * testValidateModuleRegistry — verify required fields exist on every module.
+ */
+function testValidateModuleRegistry() {
+  // validateModuleRegistry() reads global MODULE_REGISTRY — should return [] (no errors)
+  const errs = validateModuleRegistry();
+  assertEquals(0, errs.length, 'default registry valid: ' + errs.join('; '));
+
+  // Verify required fields exist on every module
+  const requiredFields = ['key', 'url', 'payload', 'referer', 'sheet', 'headerRows'];
+  Object.keys(MODULE_REGISTRY).forEach(function(name) {
+    requiredFields.forEach(function(field) {
+      assertTrue(MODULE_REGISTRY[name][field] !== undefined,
+        'MODULE_REGISTRY.' + name + '.' + field + ' exists');
+    });
+  });
+}
+
+/**
+ * testLogEntry — verify logEntry returns properly formatted timestamp.
+ */
+function testLogEntry() {
+  const entry = logEntry("test message");
+  assertTrue(typeof entry.time === 'string', 'time is string');
+  assertEquals('test message', entry.msg, 'msg preserved');
+  // Time format should be HH:MM:SS
+  assertTrue(/^\d{2}:\d{2}:\d{2}$/.test(entry.time),
+    'time format HH:MM:SS — got: ' + entry.time);
+}
+
+/**
+ * testAggregateScreened — verify aggregation logic extracted from getElderlyJson (§4.3).
+ */
+function testAggregateScreened() {
+  // Test 1: Basic aggregation (tambon + summary)
+  const headers1 = ['ตำบล', 'สรุปผล'];
+  const rows1 = [
+    ['ตูม', 'ปกติ'],
+    ['ตูม', 'เสี่ยง'],
+    ['ป่าแดด', 'เสี่ยง'],
+    ['', 'ไม่สนใจ'],  // empty tambon falls into '' bucket
+  ];
+  const result1 = aggregateScreened(rows1, headers1);
+  assertEquals(1, result1.normalCount, 'normalCount');
+  assertEquals(2, result1.riskCount, 'riskCount');  // '' + 'ไม่สนใจ' not counted as risk
+  assertEquals(1, result1.tambons['ตูม'].normal, 'ตูม normal');
+  assertEquals(1, result1.tambons['ตูม'].risk, 'ตูม risk');
+  assertEquals(1, result1.tambons['ป่าแดด'].risk, 'ป่าแดด risk');
+
+  // Test 2: Dim columns (column index 10-18 + /ด้านที่ N/ header pattern)
+  const headers2 = [];
+  for (let i = 0; i < 15; i++) headers2.push('col' + i);
+  headers2[10] = 'ด้านที่ 1';  // dim column at index 10
+  headers2[0] = 'ตำบล';
+  headers2[1] = 'สรุปผล';
+  const rows2 = [
+    ['ตูม', 'เสี่ยง', '', '', '', '', '', '', '', '', 'เสี่ยง', '', '', '', ''],  // row[10]='เสี่ยง'
+    ['ตูม', 'ปกติ',   '', '', '', '', '', '', '', '', 'ปกติ',   '', '', '', ''],  // row[10]='ปกติ'
+  ];
+  const result2 = aggregateScreened(rows2, headers2);
+  assertEquals(2, result2.dimCounts['ด้านที่ 1'].total, 'dim total');
+  assertEquals(1, result2.dimCounts['ด้านที่ 1'].risk, 'dim risk');
+
+  // Test 3: Empty rows input
+  const result3 = aggregateScreened([], ['ตำบล', 'สรุปผล']);
+  assertEquals(0, result3.normalCount, 'empty normalCount');
+  assertEquals(0, result3.riskCount, 'empty riskCount');
+  assertEquals({}, result3.tambons, 'empty tambons');
 }
