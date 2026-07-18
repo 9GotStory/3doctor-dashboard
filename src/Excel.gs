@@ -175,13 +175,13 @@ function parseAndStore(blob, sheetName, headerRows) {
                       .getValues();
 
   // headerRows: 1 = row3 only, 2 = merge row3+row4 (e.g. ผลการคัดกรอง 9 ด้าน)
-  var header;
-  var dataStart;
+  let header;
+  let dataStart;
   if (headerRows === 2) {
-    var h3 = allValues[2]; // row 3
-    var h4 = allValues[3]; // row 4 (sub-header)
+    const h3 = allValues[2]; // row 3
+    const h4 = allValues[3]; // row 4 (sub-header)
     header = h3.map(function(v, i) {
-      var sub = h4[i];
+      const sub = h4[i];
       if (sub && sub !== v) return (v || "") + (v ? "_" : "") + sub;
       return v || "";
     });

@@ -18,7 +18,7 @@ const SYNC_PIN = "9999";
  */
 function getSyncStatus(pin) {
   if (pin !== SYNC_PIN) return { error: "PIN ไม่ถูกต้อง" };
-  var result = {};
+  const result = {};
   [CONFIG.NCDS_META_KEY, CONFIG.CARB_META_KEY,
    CONFIG.ELDERLY_WAIT_KEY, CONFIG.ELDERLY_OK_KEY].forEach(function(key) {
     result[key] = {

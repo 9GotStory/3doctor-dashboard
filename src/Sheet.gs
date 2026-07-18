@@ -11,7 +11,7 @@
 // ─────────────────────────────────────────────
 function writeToSheet(ss, sheetName, header, dataRows) {
   try {
-    var sheet = ss.getSheetByName(sheetName) || ss.insertSheet(sheetName);
+    const sheet = ss.getSheetByName(sheetName) || ss.insertSheet(sheetName);
     sheet.clearContents();
     if (header && header.length > 0) {
       sheet.getRange(1, 1, 1, header.length).setValues([header])
@@ -62,11 +62,11 @@ function updateMetaStatus(metaKey, timestamp, statusText) {
 }
 
 function getMetaValue(key) {
-  var ss   = SpreadsheetApp.getActiveSpreadsheet();
-  var meta = ss.getSheetByName(CONFIG.META_SHEET);
+  const ss   = SpreadsheetApp.getActiveSpreadsheet();
+  const meta = ss.getSheetByName(CONFIG.META_SHEET);
   if (!meta) return "-";
-  var data = meta.getDataRange().getDisplayValues();
-  for (var i = 0; i < data.length; i++) {
+  const data = meta.getDataRange().getDisplayValues();
+  for (let i = 0; i < data.length; i++) {
     if (data[i][0] === key) return (data[i][1] || "-").trim();
   }
   return "-";
@@ -74,11 +74,11 @@ function getMetaValue(key) {
 
 // อ่าน updatedAt เก่าจาก META
 function getLastUpdated(metaKey) {
-  var ss   = SpreadsheetApp.getActiveSpreadsheet();
-  var meta = ss.getSheetByName(CONFIG.META_SHEET);
+  const ss   = SpreadsheetApp.getActiveSpreadsheet();
+  const meta = ss.getSheetByName(CONFIG.META_SHEET);
   if (!meta) return "-";
-  var data = meta.getDataRange().getDisplayValues();
-  for (var i = 0; i < data.length; i++) {
+  const data = meta.getDataRange().getDisplayValues();
+  for (let i = 0; i < data.length; i++) {
     if (data[i][0] === metaKey + "_updatedAt") return (data[i][1] || "-");
   }
   return "-";

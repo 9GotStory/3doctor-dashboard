@@ -1,6 +1,5 @@
 // ============================================================
-//  Retry.gs — Phase 2 step 2.6 (extracted from code.gs)
-//  Auto-retry + cache invalidation
+//  Retry.gs — auto-retry + cache invalidation
 //  - invalidateElderlyCache: clear elderlyJson cache after fetch
 //  - checkModuleOk: check if module's lastStatus starts with "✅"
 //  - scheduleRetry: create one-time trigger for retryFetch (10 min delay)
@@ -9,7 +8,7 @@
 
 function invalidateElderlyCache() {
   try {
-    var cache = CacheService.getScriptCache();
+    const cache = CacheService.getScriptCache();
     cache.remove('elderlyJson');
     // ล้าง screened pages (สูงสุด 218 หน้า × filter combos — ล้างทั้งหมดไม่ได้ แต่ expire เองใน 5 นาที)
     console.log("Cache invalidated: elderlyJson");
@@ -24,7 +23,7 @@ function invalidateElderlyCache() {
 
 /** checkModuleOk — ตรวจว่า module นี้ status สำเร็จ */
 function checkModuleOk(metaKey) {
-  var status = getMetaValue(metaKey + "_lastStatus");
+  const status = getMetaValue(metaKey + "_lastStatus");
   return status.startsWith("✅");
 }
 
@@ -35,8 +34,8 @@ function checkModuleOk(metaKey) {
  * จะไม่ตั้งถ้า retry count เกิน MAX แล้ว
  */
 function scheduleRetry() {
-  var props      = PropertiesService.getScriptProperties();
-  var retryCount = parseInt(props.getProperty(CONFIG.RETRY_COUNT_KEY) || "0", 10);
+  const props      = PropertiesService.getScriptProperties();
+  const retryCount = parseInt(props.getProperty(CONFIG.RETRY_COUNT_KEY) || "0", 10);
 
   if (retryCount >= CONFIG.RETRY_MAX) {
     console.error({step: "scheduleRetry", msg: "Max retries reached — system failing",
@@ -48,7 +47,7 @@ function scheduleRetry() {
 
   cancelRetry(); // ลบ trigger เก่าก่อน
 
-  var trigger = ScriptApp.newTrigger("retryFetch")
+  const trigger = ScriptApp.newTrigger("retryFetch")
     .timeBased()
     .after(CONFIG.RETRY_DELAY_MIN * 60 * 1000)
     .create();
@@ -61,8 +60,8 @@ function scheduleRetry() {
 
 /** cancelRetry — ลบ retry trigger ถ้ามี */
 function cancelRetry() {
-  var props     = PropertiesService.getScriptProperties();
-  var triggerId = props.getProperty(CONFIG.RETRY_TRIGGER_KEY);
+  const props     = PropertiesService.getScriptProperties();
+  const triggerId = props.getProperty(CONFIG.RETRY_TRIGGER_KEY);
   if (!triggerId) return;
 
   ScriptApp.getProjectTriggers().forEach(function(t) {
