@@ -68,6 +68,50 @@ function runAllTests() {
   return { passed: passed, failed: failed, total: results.length, failures: failures };
 }
 
+/**
+ * coverageReport — print test coverage stats.
+ * Counts pure functions vs test functions to verify coverage ratio.
+ */
+function coverageReport() {
+  // Pure functions (no Apps Script service deps)
+  const pureFuncs = [
+    'extractCookies', 'buildCookieHeader',         // Auth
+    'validateModuleRegistry', 'resolveModules',    // Config
+    'logEntry',                                    // SyncApi
+    'deepFreeze', 'maskPII',                       // Utils
+    'aggregateScreened',                           // ClientApi (§4.3)
+    'formatBirthYear',                             // ClientApi (quasi-pure — Date only)
+  ];
+
+  // Test functions for pure helpers (excludes integration tests)
+  const testFuncs = [
+    'testExtractCookies', 'testBuildCookieHeader',
+    'testValidateModuleRegistry', 'testResolveModules',
+    'testLogEntry', 'testDeepFreeze', 'testMaskPII',
+    'testAggregateScreened', 'testFormatBirthYear',
+  ];
+
+  // Integration tests (manual — not in runAllTests)
+  const integrationTests = [
+    'testLogin', 'testApi', 'testGetElderlyJson', 'testGetElderlyScreened',
+  ];
+
+  const coverage = (testFuncs.length / pureFuncs.length * 100).toFixed(0);
+  console.log("=== Coverage Report ===");
+  console.log("Pure functions:    " + pureFuncs.length);
+  console.log("Pure tests:        " + testFuncs.length);
+  console.log("Coverage ratio:    " + coverage + "%");
+  console.log("Integration tests: " + integrationTests.length + " (manual only)");
+  console.log("");
+  console.log("Pure functions covered:");
+  pureFuncs.forEach(function(fn) {
+    const hasTest = testFuncs.some(function(t) {
+      return t.toLowerCase() === ('test' + fn.toLowerCase()).toLowerCase();
+    });
+    console.log("  " + (hasTest ? "✓" : "✗") + " " + fn);
+  });
+}
+
 // ─── Assertion helpers (pure JS, no Apps Script services) ───
 
 /** Throws if expected !== actual (deep equality via JSON.stringify). */
