@@ -15,7 +15,8 @@
  * Returns NCDs (Non-Communicable Diseases) data for the dashboard.
  * Calls buildResponse with NCDS sheet + META key.
  *
- * @return {{updatedAt: string, lastStatus: string, total: number, records: Array.<Object>|{error: string}}}
+ * @return {{updatedAt: string, lastStatus: string, total: number, records: Array.<Object>}|{error: string}}
+ *         Either a success object (with records array) or {error: message} on failure
  */
 function getNcdsJson() {
   try { return buildResponse(CONFIG.NCDS_SHEET_NAME, CONFIG.NCDS_META_KEY); }
@@ -26,7 +27,8 @@ function getNcdsJson() {
  * Returns CARB (ชวนนับคาร์บ) data for the dashboard.
  * Calls buildResponse with CARB sheet + META key.
  *
- * @return {{updatedAt: string, lastStatus: string, total: number, records: Array.<Object>|{error: string}}}
+ * @return {{updatedAt: string, lastStatus: string, total: number, records: Array.<Object>}|{error: string}}
+ *         Either a success object (with records array) or {error: message} on failure
  */
 function getCarbJson() {
   try { return buildResponse(CONFIG.CARB_SHEET_NAME, CONFIG.CARB_META_KEY); }

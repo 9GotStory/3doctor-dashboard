@@ -125,6 +125,8 @@ function testDeepFreeze() {
 
 /**
  * testMaskPII — verify maskPII redacts all PII patterns.
+ * Covers: 13-digit IDs, dashed ID format, Thai mobile, +66 country code,
+ *         JSON fields (mixed-case keys), escaped quotes in JSON values.
  */
 function testMaskPII() {
   console.log("=== testMaskPII ===");
@@ -142,9 +144,23 @@ function testMaskPII() {
   const masked = maskPII(sample);
   console.log("Original: " + sample);
   console.log("Masked:   " + masked);
+
+  // Edge case: escaped quotes in JSON
+  const escaped = '{"name":"hello \\"world\\""}';
+  const maskedEsc = maskPII(escaped);
+  console.log("Escaped test: " + maskedEsc);
+
+  // Edge case: dashed ID + country code
+  const dashed = "เลข 1-2345-67890-12-3 เบอร์ +66812345678";
+  const maskedDashed = maskPII(dashed);
+  console.log("Dashed/+66 test: " + maskedDashed);
+
   let pass = true;
   if (/\d{13}/.test(masked))                                  { console.log("❌ 13-digit ID leaked"); pass = false; }
   if (!/\[REDACTED\]/.test(masked))                            { console.log("❌ name/idCard not redacted"); pass = false; }
   if (/0812345678|0612345678/.test(masked))                    { console.log("❌ phone/mobile leaked"); pass = false; }
-  if (pass) console.log("✅ All PII patterns redacted");
+  if (/\d-\d{4}-\d{5}-\d{2}-\d/.test(maskedDashed))            { console.log("❌ dashed ID format leaked"); pass = false; }
+  if (/\+668\d{8}/.test(maskedDashed))                         { console.log("❌ +66 country code leaked"); pass = false; }
+  try { JSON.parse(maskedEsc); } catch (e)                     { console.log("❌ escaped-quotes output invalid JSON: " + e.message); pass = false; }
+  if (pass) console.log("✅ All PII patterns redacted (including edge cases)");
 }
