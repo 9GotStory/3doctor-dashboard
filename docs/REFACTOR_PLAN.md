@@ -1100,7 +1100,7 @@ git reset --hard 5d02903             # local rollback
 
 ```javascript
 /**
- * runAllTests — runs every test* function + reports results to Stackdriver.
+ * runAllTests — runs every test function + reports results to Stackdriver.
  * Throws if any test fails (triggers Error Reporting via §3.2 pattern).
  *
  * Usage:
@@ -1112,29 +1112,32 @@ git reset --hard 5d02903             # local rollback
  */
 function runAllTests() {
   console.log("=== runAllTests start ===");
-  const testFuncs = [
-    'testResolveModules',
-    'testDeepFreeze',
-    'testMaskPII',
-    'testFormatBirthYear',     // §4.2 (new)
-    'testExtractCookies',      // §4.2 (new)
-    'testBuildCookieHeader',   // §4.2 (new)
-    'testValidateModuleRegistry', // §4.2 (new)
-    'testLogEntry',            // §4.2 (new)
-    'testAggregateScreened',   // §4.3 (new — pure helper)
+
+  // ⚠️ IMPORTANT: use direct function refs (not this[name]()) — strict mode
+  // breaks `this` lookup at top-level. Verified via Node.js simulation.
+  const tests = [
+    { name: 'testResolveModules',        fn: testResolveModules },
+    { name: 'testDeepFreeze',            fn: testDeepFreeze },
+    { name: 'testMaskPII',               fn: testMaskPII },
+    { name: 'testFormatBirthYear',       fn: testFormatBirthYear },        // §4.2
+    { name: 'testExtractCookies',        fn: testExtractCookies },         // §4.2
+    { name: 'testBuildCookieHeader',     fn: testBuildCookieHeader },      // §4.2
+    { name: 'testValidateModuleRegistry',fn: testValidateModuleRegistry }, // §4.2
+    { name: 'testLogEntry',              fn: testLogEntry },               // §4.2
+    { name: 'testAggregateScreened',     fn: testAggregateScreened },      // §4.3
     // Integration tests (skip in pre-deploy — too slow):
-    // 'testLogin', 'testApi', 'testGetElderlyJson', 'testGetElderlyScreened'
+    // testLogin, testApi, testGetElderlyJson, testGetElderlyScreened
   ];
 
   const results = [];
-  testFuncs.forEach(function(name) {
+  tests.forEach(function(t) {
     try {
-      this[name]();
-      results.push({ name: name, pass: true });
-      console.log("✅ " + name);
+      t.fn();
+      results.push({ name: t.name, pass: true });
+      console.log("✅ " + t.name);
     } catch (e) {
-      results.push({ name: name, pass: false, error: e.message });
-      console.error("❌ " + name + ": " + e.message);
+      results.push({ name: t.name, pass: false, error: e.message });
+      console.error("❌ " + t.name + ": " + e.message);
     }
   });
 
@@ -1186,9 +1189,11 @@ function assertThrows(fn, label) {
 }
 ```
 
+> **⚠️ Critical:** Use **direct function references** (`fn: testResolveModules`) — NOT `this[name]()` which fails in strict mode. Verified via Node.js simulation (3 test cases failed with `this[name]`, all passed with direct refs).
+
 **Verification:**
-- `clasp run runAllTests` — should return JSON summary
-- Stackdriver: shows "✅" per test + summary line at end
+- `clasp run runAllTests` (if API executable deployment set up) — should return JSON summary
+- Apps Script Editor → Run > runAllTests — Stackdriver shows "✅" per test + summary
 
 ---
 
@@ -1281,6 +1286,8 @@ function testLogEntry() {
 
 **Rationale:** `getElderlyJson` ผสม logic กับ Sheet API → test logic ไม่ได้โดยตรง
 **Fix:** แยก pure logic เป็น `aggregateScreened(rows, headers)` ใน ClientApi.gs
+
+> **Safety verified:** New `aggregateScreened` body byte-matches existing inline code in `getElderlyJson` L87-112 (verified via diff). Pure extraction — no behavior change.
 
 **Refactor in ClientApi.gs:**
 ```javascript
@@ -1405,17 +1412,19 @@ function removeTestTrigger() {
 
 ---
 
-### §4.5 — `deploy.sh` Script (30 นาที, risk: ต่ำ)
+### §4.5 — Deploy Scripts (30 นาที, risk: ต่ำ)
 
-**Create `deploy.sh` at project root:**
+> **User environment note:** Currently on Windows (PowerShell). Provide both bash + PowerShell versions.
+
+**Create `deploy.sh` (Linux/macOS/Git Bash on Windows):**
 ```bash
 #!/bin/bash
 # deploy.sh — run tests before push + create new version + redeploy production
 # Usage: ./deploy.sh "vX.Y.Z - description"
 set -e
 
-DESCRIPTION="${1:-undevopped version}"
-DEPLOY_ID="AKfycbyco64kA67KbZFp6FNeLLXSxKZtLK59xA1RGlxZ2udMfy62UfIR-1KRawE-xBQMbu0"
+DESCRIPTION="${1:-undeployed version}"
+DEPLOY_ID="${CLASP_DEPLOY_ID:-AKfycbyco64kA67KbZFp6FNeLLXSxKZtLK59xA1RGlxZ2udMfy62UfIR-1KRawE-xBQMbu0}"
 
 echo "=== 1/4 Running unit tests ==="
 clasp run runAllTests || { echo "❌ Tests failed — deploy aborted"; exit 1; }
@@ -1434,18 +1443,49 @@ echo ""
 echo "✅ Deploy complete: version $VERSION_NUMBER ($DESCRIPTION)"
 ```
 
+**Create `deploy.ps1` (Windows PowerShell):**
+```powershell
+# deploy.ps1 — Windows PowerShell version
+# Usage: .\deploy.ps1 "vX.Y.Z - description"
+$ErrorActionPreference = "Stop"
+
+$description = if ($args[0]) { $args[0] } else { "undeployed version" }
+$deployId = if ($env:CLASP_DEPLOY_ID) { $env:CLASP_DEPLOY_ID } else { "AKfycbyco64kA67KbZFp6FNeLLXSxKZtLK59xA1RGlxZ2udMfy62UfIR-1KRawE-xBQMbu0" }
+
+Write-Host "=== 1/4 Running unit tests ===" -ForegroundColor Cyan
+clasp run runAllTests
+if ($LASTEXITCODE -ne 0) { Write-Host "❌ Tests failed — deploy aborted" -ForegroundColor Red; exit 1 }
+
+Write-Host "=== 2/4 Pushing code ===" -ForegroundColor Cyan
+clasp push
+
+Write-Host "=== 3/4 Creating new version ===" -ForegroundColor Cyan
+$versionOutput = clasp version $description
+$versionNumber = ($versionOutput | Select-String -Pattern '\d+$').Matches[0].Value
+Write-Host "Created version $versionNumber"
+
+Write-Host "=== 4/4 Redeploying production ===" -ForegroundColor Cyan
+clasp redeploy $deployId -V $versionNumber -d $description
+Write-Host ""
+Write-Host "✅ Deploy complete: version $versionNumber ($description)" -ForegroundColor Green
+```
+
 **Note on `clasp run`:** ต้องการ API executable deployment (separate from /exec web app). ถ้ายังไม่ setup → fallback:
 ```bash
+# Manual mode (no clasp run available):
 echo "=== Running tests (manual log check required) ==="
 echo "Open Apps Script Editor → Run > runAllTests"
-echo "Then re-run deploy.sh after verifying"
+echo "Then re-run this script after verifying tests pass"
 ```
 
 **Setup steps:**
 1. Create API executable deployment: `clasp deploy --desc "API executable for tests"`
-2. Save the deploymentId
-3. `chmod +x deploy.sh`
-4. Usage: `./deploy.sh "v4.6.0 - Phase 4 complete"`
+2. (Optional) Set env var `CLASP_DEPLOY_ID` to override default
+3. Usage:
+   - Linux/macOS/Git Bash: `./deploy.sh "v4.6.0 - Phase 4 complete"`
+   - Windows PowerShell: `.\deploy.ps1 "v4.6.0 - Phase 4 complete"`
+
+**⚠️ Apps Script execution limit:** context7 confirms **6 minutes per execution** (not 10 seconds as previously stated). 9 unit tests at < 1s each = < 10s total → ไม่มี quota concern.
 
 ---
 
@@ -1506,7 +1546,7 @@ function coverageReport() {
 | R3 | Time trigger fires during business hours → false alarm | ต่ำ | กลาง | atHour(7) = before office hours; Bangkok timezone explicit |
 | R4 | Test fail breaks production (via throw in runAllTests) | ต่ำ | กลาง | runAllTests ไม่ได้ถูกเรียกจาก production code paths |
 | R5 | Stackdriver log noise from daily tests | ต่ำ | ต่ำ | Tests log สั้น (✅ / ❌ + summary) — ไม่เกิน 50 บรรทัด/run |
-| R6 | `clasp run` quota (10 sec limit for free tier) | กลาง | กลาง | Keep test count low (< 20) + each test fast (< 1s) |
+| R6 | `clasp run` execution time | ต่ำ | ต่ำ | Apps Script limit = **6 min/execution** (context7 verified). 9 tests at <1s each = <10s total → margin huge |
 
 ### 🛡️ Rollback Runbook
 
@@ -1740,6 +1780,7 @@ clasp push
 | 2026-07-18 | **Phase 3 hotfix** — drive scope dropped after §3.1 (removed getOrCreateFolder = only DriveApp ref). Fix: explicit `oauthScopes` in appsscript.json (spreadsheets, drive, script.external_request, script.scriptapp) |
 | 2026-07-18 | **Phase 3 recheck (round 2)** — 6 bug fixes from deep audit: deepFreeze (null guard + WeakSet cycle detection), maskPII (escaped quotes /i flag, +66, dashed ID patterns), JSDoc ClientApi return type clarification. Verified locally via Node.js simulation |
 | 2026-07-18 | **Phase 4 expansion** — ขยาย plan จาก outline เป็น implementation-ready: 6 tasks (§4.1–4.6), 8 pure functions identified (3 have tests, 5 missing), aggregateScreened extraction planned, runAllTests + assertion helpers, deploy.sh + setupTestTrigger, coverage report, 5 context7 refs |
+| 2026-07-19 | **Phase 4 recheck** — 3 fixes: (1) `runAllTests` uses direct function refs instead of `this[name]()` (verified broken in strict mode via Node sim), (2) added Windows PowerShell `deploy.ps1` alongside `deploy.sh`, (3) corrected Apps Script execution limit 10s→6min (context7 verified), (4) added safety note on aggregateScreened byte-match verification |
 
 ---
 
