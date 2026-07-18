@@ -1,8 +1,9 @@
 // ============================================================
-//  Setup.gs — Phase 2 step 2.10 (extracted from code.gs)
-//  One-time setup functions (run from Apps Script Editor)
+//  Setup.gs — one-time setup functions (run from Apps Script Editor)
 //  - setCredentials: UI prompt → store PID/Password in ScriptProperties
 //  - setupTrigger: install time-driven trigger (every 6h) for fetchAll
+//  - setupTestTrigger: install daily test trigger (07:00 Bangkok) for runAllTests
+//  - removeTestTrigger: uninstall test trigger
 // ============================================================
 
 // ─────────────────────────────────────────────
@@ -68,4 +69,44 @@ function setupTrigger() {
   ScriptApp.newTrigger("fetchAll").timeBased().everyHours(6).create();
   PropertiesService.getScriptProperties().deleteProperty(CONFIG.RETRY_COUNT_KEY);
   console.log("✅ ตั้ง Trigger ทุก 6 ชั่วโมงแล้ว + reset retry count");
+}
+
+/**
+ * setupTestTrigger — install daily trigger for runAllTests at 07:00 Bangkok.
+ * Removes existing test trigger first (idempotent — safe to call multiple times).
+ *
+ * Once installed: tests run automatically every day → if test fails,
+ * Stackdriver Error Reporting auto-notifies (§3.2 pattern).
+ *
+ * @return {void}
+ */
+function setupTestTrigger() {
+  const HANDLER = 'runAllTests';
+
+  // Dedup: remove existing test trigger (context7 import-csv pattern)
+  ScriptApp.getProjectTriggers()
+    .filter(function(t) { return t.getHandlerFunction() === HANDLER; })
+    .forEach(function(t) { ScriptApp.deleteTrigger(t); });
+
+  // Create daily 07:00 trigger (Bangkok timezone via manifest)
+  ScriptApp.newTrigger(HANDLER)
+    .timeBased()
+    .everyDays(1)
+    .atHour(7)
+    .create();
+
+  console.log("✅ Test trigger installed: runAllTests daily at 07:00 Bangkok");
+}
+
+/**
+ * removeTestTrigger — uninstall test trigger (cleanup).
+ * Useful when disabling auto-test or before re-installing with different schedule.
+ *
+ * @return {void}
+ */
+function removeTestTrigger() {
+  ScriptApp.getProjectTriggers()
+    .filter(function(t) { return t.getHandlerFunction() === 'runAllTests'; })
+    .forEach(function(t) { ScriptApp.deleteTrigger(t); });
+  console.log("✅ Test trigger removed");
 }
