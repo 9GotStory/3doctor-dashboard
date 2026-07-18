@@ -1,46 +1,56 @@
 # 3Doctor Dashboard — สสอ.สอง
 
-Google Apps Script Web App สำหรับดึงข้อมูล อสม. และผู้สูงอายุจาก 3doctor.hss.moph.go.th
+Google Apps Script Web App สำหรับดึงข้อมูล อสม. และผู้สูงอายุจาก 3doctor.hss.moph.go.th ไปยัง Google Sheets แสดงผลบน dashboard + sync console
 
 ## 🌐 URLs
 
 | Environment | URL | Version |
 |---|---|---|
-| **Production** (`/exec`) | https://script.google.com/macros/s/AKfycbyco64kA67KbZFp6FNeLLXSxKZtLK59xA1RGlxZ2udMfy62UfIR-1KRawE-xBQMbu0/exec | v68 (v4.1.0) |
+| **Production** (`/exec`) | https://script.google.com/macros/s/AKfycbyco64kA67KbZFp6FNeLLXSxKZtLK59xA1RGlxZ2udMfy62UfIR-1KRawE-xBQMbu0/exec | @v98 (v4.6.2) |
 | **Development** (`/dev`) | https://script.google.com/macros/s/AKfycbzqm67A6OOVDfYOQm8FmEe6NpyHz4dq4kwosrbI8Nk/dev | HEAD |
 
-- `?page=sync` ต่อท้าย URL → Sync Console (PIN protected)
-- default → Dashboard สาธารณะ
+- `?page=sync` ต่อท้าย URL → Sync Console (PIN `9999` protected)
+- default → Dashboard สาธารณะ (PDPA — public access)
 
 ## 🚀 Deploy workflow
 
+### Automated (แนะนำ)
+
+```powershell
+# Windows PowerShell
+.\deploy.ps1 "vX.Y.Z - description"
+```
+
 ```bash
-# 1. Push code changes
+# Linux / macOS / Git Bash
+./deploy.sh "vX.Y.Z - description"
+```
+
+Scripts ทำงาน:
+1. `clasp run runAllTests` (skip ถ้าไม่มี API executable deployment — แจ้งเตือน manual)
+2. `clasp push`
+3. `clasp version " vX.Y.Z - description"`
+4. `clasp redeploy <prod-deploy-id> -V <new-version> -d "..."`
+
+### Manual (ถ้า deploy scripts ไม่ available)
+
+```bash
 clasp push
-
-# 2. Create new version snapshot
 clasp version "vX.Y.Z - description"
-
-# 3. Redeploy production to new version (URL ไม่เปลี่ยน)
-clasp redeploy "AKfycbyco64kA67KbZFp6FNeLLXSxKZtLK59xA1RGlxZ2udMfy62UfIR-1KRawE-xBQMbu0" \
-  --versionNumber <NEW_VERSION> \
-  --description "vX.Y.Z"
+clasp redeploy "AKfycbyco64kA67KbZFp6FNeLLXSxKZtLK59xA1RGlxZ2udMfy62UfIR-1KRawE-xBQMbu0" -V <NEW_VERSION> -d "vX.Y.Z"
 ```
 
 ## 🔄 Rollback
 
-กลับไป version ก่อนหน้า:
 ```bash
-clasp versions                    # ดู version ทั้งหมด
-clasp redeploy "<production-deployment-id>" \
-  --versionNumber <LAST_WORKING_VERSION> \
-  --description "rollback: bug in vX.Y.Z"
+clasp versions                                  # ดู version ทั้งหมด
+clasp redeploy "<prod-deploy-id>" -V <PREV_VER> -d "rollback: bug in vX.Y.Z"
 ```
 
-Git rollback:
+Git rollback (ระดับไฟล์):
 ```bash
-git log --oneline --decorate
-git checkout v4.1.0 -- code.gs
+git log --oneline
+git checkout <tag-or-hash> -- src/Foo.gs
 clasp push
 ```
 
@@ -50,35 +60,87 @@ clasp push
 3Doctor/
 ├── .clasp.json              ← clasp config (sensitive — ใน .gitignore)
 ├── .gitignore
-├── appsscript.json          ← Apps Script manifest
-├── code.gs                  ← main backend (1,420 บรรทัด — จะ split ใน refactor)
+├── appsscript.json          ← Apps Script manifest (explicit oauthScopes)
+├── deploy.sh                ← bash deploy script (test-first)
+├── deploy.ps1               ← PowerShell deploy script
 ├── index.html               ← public dashboard
 ├── sync.html                ← sync console (PIN protected)
 ├── docs/
 │   ├── SYSTEM_REVIEW.md
 │   ├── BUG_ALL_FIX_PLAN.md
-│   └── REFACTOR_PLAN.md
+│   ├── PHASE_1_PLAN.md
+│   ├── REFACTOR_PLAN.md     ← refactor 5 phases (Phase 0-4 complete)
+│   └── MANUAL_TEST_PLAN.md  ← automated + manual test procedures
+├── src/                     ← modular backend (Phase 2 split)
+│   ├── Config.gs            ← CONFIG + MODULE_REGISTRY + resolveModules + deepFreeze consumer
+│   ├── Entry.gs             ← doGet (web app entry)
+│   ├── Auth.gs              ← doLogin + cookie helpers
+│   ├── Sheet.gs             ← SpreadsheetApp + META helpers
+│   ├── Excel.gs             ← fetchExcel + parseAndStore (Drive API multipart)
+│   ├── Retry.gs             ← auto-retry triggers + cache invalidation
+│   ├── ClientApi.gs         ← dashboard JSON endpoints + aggregateScreened pure helper
+│   ├── Fetch.gs             ← fetchAll + retryFetch + fetchModuleWithRetry
+│   ├── SyncApi.gs           ← sync.html endpoints (PIN-protected)
+│   ├── Setup.gs             ← setCredentials + setupTrigger + setupTestTrigger
+│   ├── Tests.gs             ← runAllTests + 13 test functions + assertions
+│   └── Utils.gs             ← deepFreeze + maskPII helpers
 └── README.md                ← (ไฟล์นี้)
 ```
 
-## 🔐 Secrets (เก็บใน ScriptProperties — ไม่ใน code)
+## 🔐 Secrets (เก็บใน ScriptProperties — encrypted at rest)
 
 ```bash
-# รันผ่าน Apps Script Editor → setCredentials()
-# หรือถ้ามี LINE Notify token → setLINEtoken()
+# Apps Script Editor → Run > setCredentials()
+# → UI.prompt → ใส่ PID + Password → save to ScriptProperties
 ```
+
+## 🧪 Tests
+
+### Automated (run daily 07:00 Bangkok via trigger)
+
+```bash
+# Manual run (Apps Script Editor → Run > runAllTests)
+# OR via clasp (ถ้ามี API executable deployment)
+clasp run runAllTests
+```
+
+**9 pure tests** (Phase 4 §4.1-4.3):
+- testResolveModules, testDeepFreeze, testMaskPII
+- testFormatBirthYear, testExtractCookies, testBuildCookieHeader
+- testValidateModuleRegistry, testLogEntry, testAggregateScreened
+
+**4 integration tests** (manual only):
+- testLogin, testApi, testGetElderlyJson, testGetElderlyScreened
+
+**Coverage:** 100% pure functions (9/9) — รันเสร็จ < 1 วินาที
+
+### Auto-test setup
+
+```bash
+# ติดตั้ง daily trigger (run once — idempotent):
+# Apps Script Editor → Run > setupTestTrigger
+# (remove with removeTestTrigger)
+```
+
+ถ้า test fail → Stackdriver Error Reporting แจ้งอัตโนมัติ (Phase 1 + §3.2 pattern)
 
 ## 📚 เอกสาร
 
-- `docs/SYSTEM_REVIEW.md` — review ทั้งระบบ 8 ด้าน
-- `docs/BUG_ALL_FIX_PLAN.md` — bug ALL fix plan + log 4 รอบ recheck
-- `docs/REFACTOR_PLAN.md` — refactor 5 phases (Phase 0 ทำเสร็จแล้ว)
+- `docs/SYSTEM_REVIEW.md` — review ทั้งระบบ 8 ด้าน (Phase 0)
+- `docs/BUG_ALL_FIX_PLAN.md` — bug ALL fix plan + 4 recheck rounds
+- `docs/PHASE_1_PLAN.md` — Logger → console.* migration
+- `docs/REFACTOR_PLAN.md` — refactor 5 phases detailed plan (Phase 0-4 complete)
+- `docs/MANUAL_TEST_PLAN.md` — automated + manual test procedures
 
 ## 🏷️ Current version
 
-**v4.1.0** (16 Jul 2026)
-- Bug ALL fix: Sync All ดึง 4 modules ครบ
-- LockService: ป้องกัน concurrent writes
-- Cache invalidation: dashboard update ทันทีหลัง sync UI
-- Object.freeze + validateModuleRegistry + UI prompt for credentials
-- Manual test: A1-A6, B1, B6, B7, C1 — ผ่านทั้งหมด
+**v4.6.2** (19 Jul 2026) — Phase 4 complete
+
+- ✅ **Phase 0** (Tooling): git + clasp + backup
+- ✅ **Phase 1** (Logger): Logger.log → console.* (Stackdriver + Error Reporting)
+- ✅ **Phase 2** (File Split): 1,425-line monolith → 12 modular src/*.gs files
+- ✅ **Phase 3** (Cleanup): dead code removal + deepFreeze + maskPII + var→let/const + JSDoc
+- ✅ **Phase 4** (Tests): runAllTests + 9 pure tests (100% coverage) + daily auto-trigger
+- ⏳ **Phase 5** (Hardening): optional — LINE notify + health check endpoint
+
+Manual tests: A1-A6, B1, B6, B7, C1 — ผ่านทั้งหมด
