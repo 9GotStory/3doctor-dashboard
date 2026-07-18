@@ -784,14 +784,18 @@
           if (this.value.length === 4) submitPin();
         });
 
+      var _pinSubmitting = false;
       function submitPin() {
+        if (_pinSubmitting) return;  // guard against double-submit (keydown + input events)
         var val = document.getElementById("pin-input").value.trim();
         if (!val) return;
+        _pinSubmitting = true;
         PIN = val;
         // Validate via server
         setStatus("กำลังตรวจสอบ PIN...");
         google.script.run
           .withSuccessHandler(function (res) {
+            _pinSubmitting = false;
             if (res.error) {
               document.getElementById("pin-err").style.display = "block";
               document.getElementById("pin-input").value = "";
@@ -802,6 +806,7 @@
             }
           })
           .withFailureHandler(function (err) {
+            _pinSubmitting = false;
             document.getElementById("pin-err").textContent =
               typeof err === "string" ? err : "เกิดข้อผิดพลาด";
             document.getElementById("pin-err").style.display = "block";
