@@ -1,0 +1,101 @@
+/**
+ * API client — wraps fetch() to Apps Script backend.
+ *
+ * Apps Script CORS constraints:
+ *   - GET with query params: no preflight (works cross-origin)
+ *   - POST with `Content-Type: text/plain`: no preflight
+ *   - POST with `application/json`: triggers preflight, Apps Script doesn't handle OPTIONS
+ *
+ * Strategy: use GET for all read operations. Use POST with text/plain for sync (which
+ * needs to send larger payloads + is less cacheable).
+ */
+
+import type {
+  CarbResponse,
+  ElderlyJsonResponse,
+  ElderlyScreenedListResponse,
+  NcdsResponse,
+  RunFetchResponse,
+  SyncStatusResponse,
+  User,
+  VerifyTokenResponse,
+} from '@/types/api'
+
+const API_URL = import.meta.env.VITE_API_URL ?? ''
+const SESSION_KEY = '3doctor_session'
+
+export function getSessionToken(): string {
+  try {
+    return sessionStorage.getItem(SESSION_KEY) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+export function setSessionToken(token: string): void {
+  try {
+    sessionStorage.setItem(SESSION_KEY, token)
+  } catch {
+    /* ignore */
+  }
+}
+
+export function clearSessionToken(): void {
+  try {
+    sessionStorage.removeItem(SESSION_KEY)
+  } catch {
+    /* ignore */
+  }
+}
+
+async function apiGet<T>(action: string, extraParams?: Record<string, string>): Promise<T> {
+  const token = getSessionToken()
+  const params = new URLSearchParams({ action, ...(token ? { token } : {}), ...(extraParams ?? {}) })
+  const url = `${API_URL}?${params.toString()}`
+  const res = await fetch(url, { method: 'GET' })
+  if (!res.ok) {
+    throw new Error(`API ${action} HTTP ${res.status}`)
+  }
+  return res.json() as Promise<T>
+}
+
+async function apiPost<T>(action: string, body: Record<string, unknown>): Promise<T> {
+  const token = getSessionToken()
+  const payload = JSON.stringify({ action, token, ...body })
+  const res = await fetch(API_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: payload,
+  })
+  if (!res.ok) {
+    throw new Error(`API ${action} HTTP ${res.status}`)
+  }
+  return res.json() as Promise<T>
+}
+
+/**
+ * Public API surface. Each function maps to an Apps Script action.
+ */
+export const api = {
+  // Auth
+  verifyGoogleToken: (idToken: string) =>
+    apiPost<VerifyTokenResponse>('verifyGoogleToken', { idToken }),
+  getMe: () => apiGet<User>('getMe'),
+  logout: () => apiPost<{ ok: true }>('logout', {}),
+
+  // Dashboard data
+  getNcdsJson: () => apiGet<NcdsResponse>('getNcdsJson'),
+  getCarbJson: () => apiGet<CarbResponse>('getCarbJson'),
+  getElderlyJson: () => apiGet<ElderlyJsonResponse>('getElderlyJson'),
+  getElderlyScreened: (page = 1, tambon = '', resultFilter = '') =>
+    apiGet<ElderlyScreenedListResponse>('getElderlyScreened', {
+      page: String(page),
+      tambon,
+      resultFilter,
+    }),
+
+  // Sync console
+  getSyncStatus: () => apiGet<SyncStatusResponse>('getSyncStatus'),
+  runFetch: (moduleKey: string) => apiPost<RunFetchResponse>('runFetch', { moduleKey }),
+}
+
