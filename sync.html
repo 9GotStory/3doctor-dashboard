@@ -469,8 +469,20 @@
     </style>
   </head>
   <body>
-    <!-- ── PIN Screen ── -->
-    <div id="pin-screen">
+    <!-- ── Boot Loading Overlay (shown during session validation) ── -->
+    <div id="boot-loading" style="position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;z-index:100;">
+      <div style="width:48px;height:48px;border:3px solid var(--bg3);border-top-color:var(--cyan);border-radius:50%;animation:spin 0.8s linear infinite;"></div>
+      <div style="color:var(--white);font-family:var(--font-thai);font-size:15px;text-align:center;">
+        กำลังตรวจสอบสิทธิ์การเข้าถึง...
+      </div>
+      <div style="color:var(--muted);font-family:var(--font-mono);font-size:11px;">
+        Sync Console • สสอ.สอง
+      </div>
+    </div>
+    <style>@keyframes spin { to { transform: rotate(360deg); } }</style>
+
+    <!-- ── Sign-in Screen (replaces old PIN screen — Phase 2 Option C) ── -->
+    <div id="pin-screen" style="display:none;">
       <div class="pin-logo">
         <div class="icon">
           <svg
@@ -489,40 +501,22 @@
         <p>สสอ.สอง · 3doctor.hss.moph.go.th</p>
       </div>
       <div class="pin-box">
-        <div class="pin-label">กรอก PIN เพื่อเข้าใช้งาน</div>
-        <div class="pin-input-wrap">
-          <input
-            type="password"
-            id="pin-input"
-            class="pin-input"
-            placeholder="● ● ● ●"
-            maxlength="4"
-            autocomplete="off"
-          />
-          <button
-            class="pin-eye"
-            onclick="togglePin()"
-            tabindex="-1"
-            id="pin-eye-btn"
-          >
-            <svg
-              id="eye-icon"
-              viewBox="0 0 24 24"
-              width="18"
-              height="18"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-              <circle cx="12" cy="12" r="3" />
+        <div class="pin-label">ลงชื่อเข้าใช้ด้วย Google (ต้องการสิทธิ์ SUPER_ADMIN)</div>
+        <div style="display:flex;justify-content:center;min-height:40px;margin:16px 0;">
+          <button id="signin-btn" onclick="signInWithGoogle()" style="background:#fff;border:1px solid var(--border);color:var(--white);padding:10px 16px;border-radius:6px;cursor:pointer;font-family:var(--font-thai);font-size:14px;display:flex;align-items:center;gap:8px;">
+            <svg viewBox="0 0 24 24" width="18" height="18">
+              <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+              <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+              <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+              <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
             </svg>
+            ลงชื่อเข้าใช้ด้วย Google
           </button>
         </div>
-        <button class="pin-btn" onclick="submitPin()">เข้าสู่ระบบ</button>
-        <p id="pin-err" class="pin-err">PIN ไม่ถูกต้อง กรุณาลองใหม่</p>
+        <p id="pin-err" class="pin-err" style="display:none;"></p>
+        <p style="font-size:11px;color:var(--muted);text-align:center;margin-top:8px;">
+          Sync Console สำหรับเจ้าหน้าที่ สสอ. เท่านั้น — กรุณาติดต่อ สสอ. ถ้าต้องการสิทธิ์
+        </p>
       </div>
     </div>
 
@@ -763,66 +757,147 @@
     </div>
 
     <script>
-      var PIN = "";
+      // ── Injected from server (Entry.gs template) ──
+      var OAUTH_CLIENT_ID = '<?!= oauthClientId ?>';
+      var APP_BASE_URL    = '<?!= appBaseUrl ?>';
+      // Initial URL params — server-injected because iframe's window.location
+      // cannot see parent /exec URL params.
+      var INITIAL_TOKEN       = '<?!= initialToken ?>';
+      var INITIAL_OAUTH_ERROR = '<?!= initialOAuthError ?>';
+
+      // ── Session management (server-side OAuth callback flow) ──
+      //  Storage: sessionStorage (primary) — clears on tab close (smaller XSS window).
+      //  Migration: if old localStorage token exists, move it to sessionStorage once.
+      function getSessionToken() {
+        if (INITIAL_TOKEN) {
+          try { sessionStorage.setItem('3doctor_session', INITIAL_TOKEN); } catch (e) {}
+          // Clear ?token= from address bar — token already extracted to sessionStorage.
+          // params = {} clears all query params (null would leave them unchanged).
+          try {
+            if (window.google && google.script && google.script.history) {
+              google.script.history.replace({}, {}, '');
+            }
+          } catch (e) { /* best-effort */ }
+          return INITIAL_TOKEN;
+        }
+        if (INITIAL_OAUTH_ERROR) {
+          window._oauthError = decodeURIComponent(INITIAL_OAUTH_ERROR);
+          try {
+            if (window.google && google.script && google.script.history) {
+              google.script.history.replace({}, {}, '');
+            }
+          } catch (e) {}
+        }
+        try {
+          var ss = sessionStorage.getItem('3doctor_session');
+          if (ss) return ss;
+        } catch (e) {}
+        try {
+          var ls = localStorage.getItem('3doctor_session');
+          if (ls) {
+            sessionStorage.setItem('3doctor_session', ls);
+            localStorage.removeItem('3doctor_session');
+            return ls;
+          }
+        } catch (e) {}
+        return '';
+      }
+      function setSessionToken(token) {
+        try { sessionStorage.setItem('3doctor_session', token); } catch (e) {}
+      }
+      function clearSession() {
+        try { sessionStorage.removeItem('3doctor_session'); } catch (e) {}
+        try { localStorage.removeItem('3doctor_session'); } catch (e) {}
+      }
 
       function goToDashboard() {
-        var base = window.location.href.split("?")[0];
-        window.location.href = base;
+        // Navigate TOP window (escape iframe) — server-injected URL because
+        // iframe's window.location is googleusercontent.com (cannot derive /exec).
+        if (window.APP_BASE_URL) {
+          window.top.location.href = APP_BASE_URL;
+        } else {
+          // Fallback (older behavior — may not escape iframe properly)
+          window.top.location.href = window.location.href.split("?")[0];
+        }
       }
       var isFetching = false;
 
-      // ─── PIN ───
-      document
-        .getElementById("pin-input")
-        .addEventListener("keydown", function (e) {
-          if (e.key === "Enter") submitPin();
-        });
-      document
-        .getElementById("pin-input")
-        .addEventListener("input", function () {
-          document.getElementById("pin-err").style.display = "none";
-          if (this.value.length === 4) submitPin();
-        });
+      // ─── OAuth sign-in flow ───
+      // On page load: check existing session. If valid, enter app. Else show sign-in.
+      (function bootSync() {
+        var token = getSessionToken();
+        var oauthError = window._oauthError;
 
-      var _pinSubmitting = false;
-      function submitPin() {
-        if (_pinSubmitting) return;  // guard against double-submit (keydown + input events)
-        var val = document.getElementById("pin-input").value.trim();
-        if (!val) return;
-        _pinSubmitting = true;
-        PIN = val;
-        // Validate via server
-        setStatus("กำลังตรวจสอบ PIN...");
+        function hideBootLoading() {
+          var bl = document.getElementById('boot-loading');
+          if (bl) bl.style.display = 'none';
+        }
+        function showPinScreen(msg) {
+          hideBootLoading();
+          document.getElementById('pin-screen').style.display = 'flex';
+          if (msg) showSigninError(msg);
+        }
+
+        if (oauthError) {
+          showPinScreen('OAuth error: ' + oauthError);
+          return;
+        }
+        if (!token) {
+          showPinScreen();  // No session — show plain sign-in screen
+          return;
+        }
+        // Validate session via getSyncStatus — loading overlay stays visible
         google.script.run
-          .withSuccessHandler(function (res) {
-            _pinSubmitting = false;
-            if (res.error) {
-              document.getElementById("pin-err").style.display = "block";
-              document.getElementById("pin-input").value = "";
-              PIN = "";
-              setStatus("ready");
+          .withSuccessHandler(function(res) {
+            if (res && res.error === 'unauthorized') {
+              clearSession();
+              showPinScreen('Session หมดอายุ — กรุณาลงชื่อเข้าใช้ใหม่');
+            } else if (res && res.error) {
+              // Other error (e.g. not SUPER_ADMIN role)
+              clearSession();
+              showPinScreen('ต้องการสิทธิ์ SUPER_ADMIN — บัญชีนี้ไม่มีสิทธิ์');
             } else {
+              hideBootLoading();
               enterApp(res);
             }
           })
-          .withFailureHandler(function (err) {
-            _pinSubmitting = false;
-            document.getElementById("pin-err").textContent =
-              typeof err === "string" ? err : "เกิดข้อผิดพลาด";
-            document.getElementById("pin-err").style.display = "block";
-            PIN = "";
-            setStatus("ready");
+          .withFailureHandler(function() {
+            clearSession();
+            showPinScreen('ไม่สามารถตรวจสอบ session ได้ — กรุณาลงชื่อเข้าใช้ใหม่');
           })
-          .getSyncStatus(PIN);
+          .getSyncStatus(token);
+      })();
+
+      function showSigninError(msg) {
+        var el = document.getElementById('pin-err');
+        el.textContent = msg;
+        el.style.display = 'block';
       }
 
-      function togglePin() {
-        var input = document.getElementById("pin-input");
-        var isHidden = input.type === "password";
-        input.type = isHidden ? "text" : "password";
-        document.getElementById("eye-icon").innerHTML = isHidden
-          ? '<line x1="1" y1="1" x2="23" y2="23"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 11 7 11 7a13.16 13.16 0 0 1-1.67 2.68M6.61 6.61A13.526 13.526 0 0 0 1 12s4 8 11 8a9.74 9.74 0 0 0 5.39-1.61"/>'
-          : '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>';
+      /**
+       * signInWithGoogle — called from button.
+       * Calls startOAuth() server-side → navigates window.top to Google OAuth URL.
+       * After user grants, Google redirects to /exec?code=... → server exchanges
+       * code, creates session → redirects back to /exec?token=... → reload.
+       */
+      function signInWithGoogle() {
+        showSigninError('กำลังเปลี่ยนเส้นทางไปยัง Google...');
+        var btn = document.getElementById('signin-btn');
+        if (btn) btn.disabled = true;
+        google.script.run
+          .withSuccessHandler(function(url) {
+            if (url) {
+              window.top.location.href = url;  // escape iframe
+            } else {
+              showSigninError('ไม่สามารถเริ่ม OAuth flow ได้');
+              if (btn) btn.disabled = false;
+            }
+          })
+          .withFailureHandler(function(err) {
+            showSigninError('เกิดข้อผิดพลาด: ' + (typeof err === 'string' ? err : JSON.stringify(err)));
+            if (btn) btn.disabled = false;
+          })
+          .startOAuth();
       }
 
       function enterApp(statusData) {
@@ -852,11 +927,21 @@
       }
 
       function logout() {
-        PIN = "";
-        document.getElementById("pin-input").value = "";
-        document.getElementById("pin-err").style.display = "none";
-        document.getElementById("pin-screen").style.display = "flex";
-        document.getElementById("app").style.display = "none";
+        var token = getSessionToken();
+        google.script.run
+          .withSuccessHandler(function() {
+            clearSession();
+            document.getElementById("pin-screen").style.display = "flex";
+            document.getElementById("app").style.display = "none";
+            var btn = document.getElementById('signin-btn');
+            if (btn) btn.disabled = false;
+          })
+          .withFailureHandler(function() {
+            clearSession();
+            document.getElementById("pin-screen").style.display = "flex";
+            document.getElementById("app").style.display = "none";
+          })
+          .logout(token);
       }
 
       // ─── Status cards ───
@@ -949,7 +1034,7 @@
               google.script.run
                 .withSuccessHandler(updateStatusCards)
                 .withFailureHandler(function () {})
-                .getSyncStatus(PIN);
+                .getSyncStatus(getSessionToken());
             });
           })
           .withFailureHandler(function (err) {
@@ -962,7 +1047,7 @@
             );
             setStatus("error");
           })
-          .runFetch(PIN, moduleKey);
+          .runFetch(getSessionToken(), moduleKey);
       }
 
       // ─── Animate logs ───

@@ -80,3 +80,31 @@ function maskPII(text) {
     // 3c. JSON ID fields (case-insensitive, handles escaped quotes)
     .replace(/"(เลขบัตรประชาชน|idCard|pid)"\s*:\s*"(?:[^"\\]|\\.)*"/gi, '"$1":"[REDACTED]"');
 }
+
+/**
+ * injectUnit — pure: replace `report_hosp=<value>` substring in a 3doctor export
+ * payload with `report_hosp=<unitCode>`. Used by fetchModuleWithRetry (Phase 5)
+ * to loop-fetch per รพ.สต. using the same MODULE_REGISTRY payload template.
+ *
+ * Idempotent — calling on a payload that already has `report_hosp=OLD` overwrites
+ * with the new code. If `report_hosp=` is absent or `unitCode` is falsy, the
+ * payload is returned unchanged.
+ *
+ * Examples:
+ *   injectUnit('report_pv=54-x&report_hosp=&report_tb=', '10954')
+ *     → 'report_pv=54-x&report_hosp=10954&report_tb='
+ *   injectUnit('report_pv=54-x&report_hosp=OLD&report_tb=', '10954')
+ *     → 'report_pv=54-x&report_hosp=10954&report_tb='
+ *   injectUnit('no_hosp_here', '10954') → 'no_hosp_here' (no match)
+ *   injectUnit('...report_hosp=&...', '') → '...report_hosp=&...' (no code)
+ *
+ * @param {string} payload - 3doctor export payload (URL-encoded form data)
+ * @param {string} unitCode - รพ.สต. code to inject (e.g. '10954')
+ * @return {string} Payload with report_hosp=<unitCode>
+ */
+function injectUnit(payload, unitCode) {
+  if (!payload || typeof payload !== 'string') return payload;
+  if (!unitCode) return payload;
+  // Match 'report_hosp=' followed by anything-up-to-next-& or end-of-string
+  return payload.replace(/(report_hosp=)[^&]*/, '$1' + unitCode);
+}

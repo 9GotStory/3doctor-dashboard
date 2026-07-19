@@ -37,6 +37,40 @@
 </head>
 <body class="min-h-screen bg-gray-100 text-gray-900 overflow-x-hidden">
 
+<!-- ══ Sign-in Overlay (shown if no valid session token) ══ -->
+<div id="signin-overlay" class="fixed inset-0 bg-gray-100 z-[60] hidden items-center justify-center">
+  <div class="bg-white rounded-2xl shadow-xl border border-gray-200 p-8 max-w-md w-full mx-4 fade-up">
+    <div class="flex items-center gap-3 mb-2">
+      <div class="w-10 h-10 rounded-xl bg-[#0d5c63] flex items-center justify-center text-white">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" class="w-5 h-5">
+          <path d="M12 2L2 7l10 5 10-5-10-5z"/>
+          <path d="M2 17l10 5 10-5"/>
+          <path d="M2 12l10 5 10-5"/>
+        </svg>
+      </div>
+      <div>
+        <h2 class="text-xl font-bold text-gray-800">3Doctor Dashboard</h2>
+        <p class="text-xs text-gray-500">สสอ.สอง · อำเภอสอง จังหวัดแพร่</p>
+      </div>
+    </div>
+    <p class="text-sm text-gray-600 mt-4 mb-6">กรุณาลงชื่อเข้าใช้ด้วย Google Account เพื่อเข้าถึงข้อมูล</p>
+    <div class="flex justify-center">
+      <button id="signin-btn" onclick="signInWithGoogle()" class="flex items-center gap-3 px-6 py-3 bg-white border-2 border-gray-200 rounded-lg hover:border-gray-300 hover:bg-gray-50 transition shadow-sm">
+        <svg viewBox="0 0 24 24" class="w-5 h-5">
+          <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+          <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+          <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+          <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+        </svg>
+        <span class="text-gray-700 font-medium">ลงชื่อเข้าใช้ด้วย Google</span>
+      </button>
+    </div>
+    <p id="signin-error" class="text-sm text-red-600 mt-4 text-center hidden"></p>
+    <p id="signin-info" class="text-sm text-blue-600 mt-4 text-center hidden"></p>
+    <p class="text-xs text-gray-400 mt-4 text-center">ถ้าไม่สามารถเข้าใช้ได้ กรุณาติดต่อ สสอ. เพื่อขอสิทธิ์การเข้าถึง</p>
+  </div>
+</div>
+
 <!-- ══ Initial Loading ══ -->
 <div id="loading" class="fixed inset-0 bg-gray-100 z-50 overflow-auto">
   <div class="max-w-screen-xl mx-auto px-4 py-6">
@@ -191,6 +225,12 @@
       <i data-lucide="clock" id="ts-icon" class="w-4 h-4 text-[#0d5c63]"></i>
       <span id="updated-at" class="font-semibold text-gray-700">—</span>
     </div>
+    <a id="admin-sync-btn" href="#" onclick="goToSyncConsole(); return false;"
+       class="hidden items-center gap-2 bg-[#0d5c63] hover:bg-[#093f44] text-white font-semibold text-sm rounded-xl px-4 py-2.5 transition shadow-sm flex-shrink-0 mt-1"
+       title="เปิด Sync Console (สำหรับเจ้าหน้าที่ สสอ.)">
+      <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+      <span class="hidden sm:inline">Sync Console</span>
+    </a>
   </header>
 
   <!-- Module Tabs -->
@@ -371,6 +411,133 @@
 
 
 <script>
+// ── Injected From server (Entry.gs template) ──
+const OAUTH_CLIENT_ID = '<?!= oauthClientId ?>';
+const APP_BASE_URL    = '<?!= appBaseUrl ?>';
+// Initial URL params — server-injected because iframe's window.location
+// cannot see parent /exec URL params.
+const INITIAL_TOKEN       = '<?!= initialToken ?>';
+const INITIAL_OAUTH_ERROR = '<?!= initialOAuthError ?>';
+
+// ═══════════════════════════════════════
+//  Session management (server-side OAuth callback flow)
+//
+//  Storage: sessionStorage (primary) — clears on tab close (smaller XSS window).
+//  Migration: if old localStorage token exists, move it to sessionStorage once.
+// ═══════════════════════════════════════
+function getSessionToken() {
+  // Check server-injected initial values first (just landed from OAuth redirect)
+  if (INITIAL_TOKEN) {
+    try { sessionStorage.setItem('3doctor_session', INITIAL_TOKEN); } catch (e) {}
+    // Clear ?token= from address bar — token already extracted to sessionStorage,
+    // no need to expose it in URL (screenshots, history, sharing hygiene).
+    // google.script.history.replace(stateObject, params, hash):
+    //   - params = {}  → CLEARS all query params (this is what we want)
+    //   - params = null → does NOT update params (token would stay in URL)
+    try {
+      if (window.google && google.script && google.script.history) {
+        google.script.history.replace({}, {}, '');
+      }
+    } catch (e) { /* best-effort — not critical */ }
+    return INITIAL_TOKEN;
+  }
+  if (INITIAL_OAUTH_ERROR) {
+    window._oauthError = decodeURIComponent(INITIAL_OAUTH_ERROR);
+    // Also clear ?oauth_error= from address bar
+    try {
+      if (window.google && google.script && google.script.history) {
+        google.script.history.replace({}, {}, '');
+      }
+    } catch (e) {}
+  }
+  // Primary: sessionStorage (best practice — clears on tab close)
+  try {
+    const ss = sessionStorage.getItem('3doctor_session');
+    if (ss) return ss;
+  } catch (e) {}
+  // Migration: move from localStorage (older versions stored there)
+  try {
+    const ls = localStorage.getItem('3doctor_session');
+    if (ls) {
+      sessionStorage.setItem('3doctor_session', ls);
+      localStorage.removeItem('3doctor_session');
+      return ls;
+    }
+  } catch (e) {}
+  return '';
+}
+function setSessionToken(token) {
+  try { sessionStorage.setItem('3doctor_session', token); } catch (e) {}
+}
+function clearSession() {
+  try { sessionStorage.removeItem('3doctor_session'); } catch (e) {}
+  try { localStorage.removeItem('3doctor_session'); } catch (e) {}
+}
+
+/**
+ * signInWithGoogle — called from "Sign in with Google" button.
+ *
+ * Calls startOAuth() server-side (which generates a state param + caches it
+ * for CSRF verification), then navigates the top-level window to Google's
+ * OAuth URL. This escapes the Apps Script iframe sandbox.
+ *
+ * After user grants, Google redirects to /exec?code=... → server exchanges
+ * code for token, creates session, redirects to /exec?token=... → we land
+ * back here, getSessionToken() detects ?token=, stores in localStorage.
+ */
+function signInWithGoogle() {
+  const err = document.getElementById('signin-error');
+  const info = document.getElementById('signin-info');
+  if (err) err.classList.add('hidden');
+  if (info) {
+    info.textContent = 'กำลังเปลี่ยนเส้นทางไปยัง Google...';
+    info.classList.remove('hidden');
+  }
+  const btn = document.getElementById('signin-btn');
+  if (btn) btn.disabled = true;
+
+  google.script.run
+    .withSuccessHandler(function(url) {
+      if (url) {
+        // Navigate the TOP window (escape Apps Script iframe sandbox)
+        window.top.location.href = url;
+      } else {
+        if (info) info.classList.add('hidden');
+        if (err) {
+          err.textContent = 'ไม่สามารถเริ่ม OAuth flow ได้ — กรุณาลองใหม่';
+          err.classList.remove('hidden');
+        }
+        if (btn) btn.disabled = false;
+      }
+    })
+    .withFailureHandler(function(e) {
+      if (info) info.classList.add('hidden');
+      if (err) {
+        err.textContent = 'เกิดข้อผิดพลาด: ' + (typeof e === 'string' ? e : JSON.stringify(e));
+        err.classList.remove('hidden');
+      }
+      if (btn) btn.disabled = false;
+    })
+    .startOAuth();
+}
+
+function showSignInOverlay(msg) {
+  const overlay = document.getElementById('signin-overlay');
+  const loading = document.getElementById('loading');
+  if (loading) loading.style.display = 'none';
+  overlay.classList.remove('hidden');
+  overlay.classList.add('flex');
+  const err = document.getElementById('signin-error');
+  if (msg) { err.textContent = msg; err.classList.remove('hidden'); }
+  else { err.classList.add('hidden'); }
+}
+
+// Detect 401/unauthorized from any API call → clear session + show sign-in
+function handleUnauthorized() {
+  clearSession();
+  showSignInOverlay('Session หมดอายุ — กรุณาลงชื่อเข้าใช้ใหม่');
+}
+
 // ── Performance: debounced lucide + search ──
 let _iconTimer = null;
 function queueIcons() {
@@ -456,12 +623,90 @@ let allRecords    = [], filtered = [], currentPage = 1;
 const PAGE_SIZE   = 25;
 
 // ═══════════════════════════════════════
-//  Boot — โหลด NCDs ทันที
+//  Boot — check session, then load NCDs
 // ═══════════════════════════════════════
-google.script.run
-  .withSuccessHandler(json => onModuleData('ncds', json))
-  .withFailureHandler(err  => onModuleError('ncds', err))
-  .getNcdsJson();
+(function boot() {
+  const token = getSessionToken();
+  if (!token) {
+    showSignInOverlay(window._oauthError || null);
+    return;
+  }
+  // Validate session via getMe — if invalid, overlay shows
+  google.script.run
+    .withSuccessHandler(function(me) {
+      if (me && me.authorized) {
+        renderSignedInBadge(me);
+        loadInitialData();
+      } else {
+        clearSession();
+        showSignInOverlay('Session ไม่ถูกต้อง — กรุณาลงชื่อเข้าใช้ใหม่');
+      }
+    })
+    .withFailureHandler(function() {
+      clearSession();
+      showSignInOverlay('ไม่สามารถตรวจสอบ session ได้');
+    })
+    .getMe(token);
+})();
+
+function loadInitialData() {
+  google.script.run
+    .withSuccessHandler(json => {
+      if (json && json.error === 'unauthorized') return handleUnauthorized();
+      onModuleData('ncds', json);
+    })
+    .withFailureHandler(err  => onModuleError('ncds', err))
+    .getNcdsJson(getSessionToken());
+}
+
+function renderSignedInBadge(me) {
+  window._currentUser = me;
+  // Show "Sync Console" button only for SUPER_ADMIN (sync requires SUPER_ADMIN role)
+  if (me && me.role === 'SUPER_ADMIN') {
+    const btn = document.getElementById('admin-sync-btn');
+    if (btn) {
+      btn.classList.remove('hidden');
+      btn.classList.add('flex');
+    }
+  }
+}
+
+/**
+ * goToSyncConsole — navigate top window to /exec?page=sync (escapes iframe).
+ * Requires user click (sandbox allows top-nav with user gesture).
+ * Shows loading state on button + escapes iframe. sync.html will show its
+ * own boot-loading overlay while checking auth.
+ */
+function goToSyncConsole() {
+  if (!APP_BASE_URL) {
+    alert('Navigation error: APP_BASE_URL not configured');
+    return;
+  }
+  var btn = document.getElementById('admin-sync-btn');
+  if (btn) {
+    btn.classList.add('opacity-60', 'pointer-events-none');
+    var original = btn.innerHTML;
+    btn.innerHTML = '<svg class="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" stroke-opacity="0.3"/><path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg><span class="hidden sm:inline">กำลังโหลด...</span>';
+  }
+  // Brief delay so user sees the spinner before navigation kicks in
+  setTimeout(function() {
+    window.top.location.href = APP_BASE_URL + '?page=sync';
+  }, 100);
+}
+
+function doLogout() {
+  const token = getSessionToken();
+  google.script.run
+    .withSuccessHandler(function() {
+      clearSession();
+      location.reload();
+    })
+    .withFailureHandler(function() {
+      clearSession();
+      location.reload();
+    })
+    .logout(token);
+}
 
 function onModuleData(mod, json) {
   // guard: null response
@@ -718,13 +963,14 @@ function switchModule(mod) {
   google.script.run
     .withSuccessHandler(json => {
       document.getElementById('dashboard').style.opacity = '1';
+      if (json && json.error === 'unauthorized') return handleUnauthorized();
       onModuleData(mod, json);
     })
     .withFailureHandler(err => {
       document.getElementById('dashboard').style.opacity = '1';
       onModuleError(mod, err);
     })
-    [MODULES[mod].apiFn]();
+    [MODULES[mod].apiFn](getSessionToken());
 }
 
 // ═══════════════════════════════════════
@@ -1357,6 +1603,7 @@ function loadElderlyScreened(page, tambon, resultFilter, searchQ) {
       let res;
       try { res = typeof raw === 'string' ? JSON.parse(raw) : raw; }
       catch(e) { res = null; }
+      if (res && res.error === 'unauthorized') return handleUnauthorized();
       renderElderlyOkPage(res);
     })
     .withFailureHandler(err => {
@@ -1365,7 +1612,7 @@ function loadElderlyScreened(page, tambon, resultFilter, searchQ) {
       console.error('getElderlyScreened error:', msg);
       if (tbody2) tbody2.innerHTML = `<tr><td colspan="5" class="text-center p-5 text-gray-400">โหลดไม่สำเร็จ: ${msg}</td></tr>`;
     })
-    .getElderlyScreened(page || 1, tambon || '', resultFilter || '');
+    .getElderlyScreened(getSessionToken(), page || 1, tambon || '', resultFilter || '');
 }
 
 function renderElderlyOkPage(res) {

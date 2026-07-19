@@ -42,6 +42,14 @@ function runAllTests() {
     { name: 'testValidateModuleRegistry', fn: testValidateModuleRegistry },
     { name: 'testLogEntry',               fn: testLogEntry },
     { name: 'testAggregateScreened',      fn: testAggregateScreened },
+    { name: 'testNormalizeEmail',         fn: testNormalizeEmail },
+    { name: 'testInjectUnit',             fn: testInjectUnit },
+    { name: 'testHasRole',                fn: testHasRole },
+    { name: 'testFilterByUnits',          fn: testFilterByUnits },
+    { name: 'testComputeUserScope',       fn: testComputeUserScope },
+    { name: 'testBase64UrlEncodeBytes',   fn: testBase64UrlEncodeBytes },
+    { name: 'testGenerateCodeVerifier',   fn: testGenerateCodeVerifier },
+    { name: 'testComputeCodeChallenge',   fn: testComputeCodeChallenge },
   ];
 
   const results = [];
@@ -78,9 +86,13 @@ function coverageReport() {
     'extractCookies', 'buildCookieHeader',         // Auth
     'validateModuleRegistry', 'resolveModules',    // Config
     'logEntry',                                    // SyncApi
-    'deepFreeze', 'maskPII',                       // Utils
+    'deepFreeze', 'maskPII', 'injectUnit',         // Utils
     'aggregateScreened',                           // ClientApi (§4.3)
     'formatBirthYear',                             // ClientApi (quasi-pure — Date only)
+    'normalizeEmail', 'hasRole', 'filterByUnits',  // UserAuth (Phase 1)
+    'computeUserScope',                            // UserAuth (Phase 1)
+    'base64UrlEncodeBytes', 'generateCodeVerifier',// UserAuth PKCE (Phase 2+)
+    'computeCodeChallenge',                        // UserAuth PKCE
   ];
 
   // Test functions for pure helpers (excludes integration tests)
@@ -89,6 +101,9 @@ function coverageReport() {
     'testValidateModuleRegistry', 'testResolveModules',
     'testLogEntry', 'testDeepFreeze', 'testMaskPII',
     'testAggregateScreened', 'testFormatBirthYear',
+    'testNormalizeEmail', 'testInjectUnit',
+    'testHasRole', 'testFilterByUnits', 'testComputeUserScope',
+    'testBase64UrlEncodeBytes', 'testGenerateCodeVerifier', 'testComputeCodeChallenge',
   ];
 
   // Integration tests (manual — not in runAllTests)
@@ -448,4 +463,230 @@ function testAggregateScreened() {
   assertEquals(0, result3.normalCount, 'empty normalCount');
   assertEquals(0, result3.riskCount, 'empty riskCount');
   assertEquals({}, result3.tambons, 'empty tambons');
+}
+
+// ─────────────────────────────────────────────
+//  Phase 1 tests — UserAuth + Utils.injectUnit (pure, no Apps Script services)
+// ─────────────────────────────────────────────
+
+/**
+ * testNormalizeEmail — verify Gmail alias normalization.
+ * Covers: lowercase, trim, +tag stripping, @googlemail.com → @gmail.com,
+ * non-Gmail passthrough, empty/null input.
+ */
+function testNormalizeEmail() {
+  // Basic lowercase + trim
+  assertEquals('user@example.com', normalizeEmail('  User@Example.com  '), 'lowercase + trim');
+  // Gmail +tag stripping
+  assertEquals('user@gmail.com', normalizeEmail('user+vip@gmail.com'), 'gmail +tag stripped');
+  assertEquals('user@gmail.com', normalizeEmail('User+Tag@Gmail.com'), 'mixed-case +tag');
+  // googlemail.com → gmail.com
+  assertEquals('user@gmail.com', normalizeEmail('user@googlemail.com'), 'googlemail normalized');
+  assertEquals('user@gmail.com', normalizeEmail('user+news@googlemail.com'), 'googlemail +tag');
+  // Non-Gmail: no alias stripping
+  assertEquals('user+vip@yahoo.com', normalizeEmail('user+vip@yahoo.com'), 'yahoo +tag preserved');
+  assertEquals('user@hss.moph.go.th', normalizeEmail('User@HSS.moph.go.th'), 'moph domain lowercase');
+  // Edge cases
+  assertEquals('', normalizeEmail(''), 'empty string');
+  assertEquals('', normalizeEmail(null), 'null');
+  assertEquals('', normalizeEmail(undefined), 'undefined');
+  assertEquals('not-an-email', normalizeEmail('not-an-email'), 'non-email passthrough');
+}
+
+/**
+ * testInjectUnit — verify report_hosp= injection into 3doctor payload.
+ */
+function testInjectUnit() {
+  // Inject into empty value
+  assertEquals(
+    'report_pv=54-x&report_hosp=10954&report_tb=',
+    injectUnit('report_pv=54-x&report_hosp=&report_tb=', '10954'),
+    'inject into empty'
+  );
+  // Overwrite existing value
+  assertEquals(
+    'report_pv=54-x&report_hosp=10954&report_tb=',
+    injectUnit('report_pv=54-x&report_hosp=OLD&report_tb=', '10954'),
+    'overwrite existing'
+  );
+  // Idempotent: applying twice with same code yields same result
+  const once = injectUnit('a=1&report_hosp=&b=2', '10954');
+  const twice = injectUnit(once, '10954');
+  assertEquals(once, twice, 'idempotent');
+  // No report_hosp param → unchanged
+  assertEquals('no_hosp_here', injectUnit('no_hosp_here', '10954'), 'no match');
+  // Empty unitCode → unchanged (no-op)
+  assertEquals('report_hosp=&x=1', injectUnit('report_hosp=&x=1', ''), 'empty code no-op');
+  assertEquals('report_hosp=&x=1', injectUnit('report_hosp=&x=1', null), 'null code no-op');
+  // report_hosp at end of string (no trailing &)
+  assertEquals('report_hosp=10954', injectUnit('report_hosp=', '10954'), 'end of string');
+  // Edge: null/undefined payload
+  assertEquals(null, injectUnit(null, '10954'), 'null payload');
+}
+
+/**
+ * testHasRole — verify role rank comparisons.
+ */
+function testHasRole() {
+  const superAdmin = { role: ROLES.SUPER_ADMIN };
+  const unitAdmin = { role: ROLES.UNIT_ADMIN };
+  const staff     = { role: ROLES.STAFF };
+
+  // Equal role passes
+  assertTrue(hasRole(staff, ROLES.STAFF), 'STAFF passes STAFF');
+  assertTrue(hasRole(unitAdmin, ROLES.UNIT_ADMIN), 'UNIT_ADMIN passes UNIT_ADMIN');
+  assertTrue(hasRole(superAdmin, ROLES.SUPER_ADMIN), 'SUPER_ADMIN passes SUPER_ADMIN');
+
+  // Higher role passes lower requirement
+  assertTrue(hasRole(unitAdmin, ROLES.STAFF), 'UNIT_ADMIN passes STAFF');
+  assertTrue(hasRole(superAdmin, ROLES.STAFF), 'SUPER_ADMIN passes STAFF');
+  assertTrue(hasRole(superAdmin, ROLES.UNIT_ADMIN), 'SUPER_ADMIN passes UNIT_ADMIN');
+
+  // Lower role fails higher requirement
+  assertTrue(!hasRole(staff, ROLES.UNIT_ADMIN), 'STAFF fails UNIT_ADMIN');
+  assertTrue(!hasRole(staff, ROLES.SUPER_ADMIN), 'STAFF fails SUPER_ADMIN');
+  assertTrue(!hasRole(unitAdmin, ROLES.SUPER_ADMIN), 'UNIT_ADMIN fails SUPER_ADMIN');
+
+  // Edge cases
+  assertTrue(!hasRole(null, ROLES.STAFF), 'null user fails');
+  assertTrue(!hasRole({}, ROLES.STAFF), 'missing role field fails');
+  assertTrue(!hasRole({role: 'UNKNOWN'}, ROLES.STAFF), 'unknown role fails');
+  assertTrue(!hasRole({role: ROLES.STAFF}, 'UNKNOWN_ROLE'), 'unknown minRole fails');
+}
+
+/**
+ * testFilterByUnits — verify row filtering by visible unit codes.
+ */
+function testFilterByUnits() {
+  const headers = ['unit_code', 'name', 'value'];
+  const rows = [
+    ['10954', 'Alice', 10],
+    ['10955', 'Bob',   20],
+    ['10954', 'Carol', 30],
+    ['10956', 'Dave',  40],
+  ];
+
+  // Single unit scope
+  const r1 = filterByUnits(rows, headers, ['10954']);
+  assertEquals(2, r1.length, 'single-unit filter keeps 2 rows');
+  assertEquals('Alice', r1[0][1], 'first match');
+  assertEquals('Carol', r1[1][1], 'second match');
+
+  // Multi-unit scope
+  const r2 = filterByUnits(rows, headers, ['10954', '10955']);
+  assertEquals(3, r2.length, 'multi-unit filter keeps 3 rows');
+
+  // Empty scope (SUPER_ADMIN) → no filter applied
+  const r3 = filterByUnits(rows, headers, []);
+  assertEquals(4, r3.length, 'empty scope returns all rows');
+  const r4 = filterByUnits(rows, headers, null);
+  assertEquals(4, r4.length, 'null scope returns all rows');
+
+  // Backward compat: no unit_code column → return unchanged
+  const noUnitHeaders = ['name', 'value'];
+  const r5 = filterByUnits(rows, noUnitHeaders, ['10954']);
+  assertEquals(4, r5.length, 'no unit_code col → unfiltered');
+
+  // Scope matches no rows
+  const r6 = filterByUnits(rows, headers, ['99999']);
+  assertEquals(0, r6.length, 'no matching unit → empty');
+}
+
+/**
+ * testComputeUserScope — verify pure scope resolver (no Sheet deps).
+ */
+function testComputeUserScope() {
+  const allUnits = [
+    { code: '10954', name: 'รพ.สต.ป่าแดด' },
+    { code: '10955', name: 'รพ.สต.ตูม' },
+    { code: '10956', name: 'รพ.สต.บ้านน้ำ' },
+  ];
+
+  // SUPER_ADMIN → all unit codes
+  const sa = computeUserScope({ role: ROLES.SUPER_ADMIN, unit_code: '' }, allUnits);
+  assertEquals(['10954', '10955', '10956'], sa, 'SUPER_ADMIN sees all');
+
+  // UNIT_ADMIN → own unit only
+  const ua = computeUserScope({ role: ROLES.UNIT_ADMIN, unit_code: '10954' }, allUnits);
+  assertEquals(['10954'], ua, 'UNIT_ADMIN sees own');
+
+  // STAFF → own unit only (same as UNIT_ADMIN per decision #3)
+  const st = computeUserScope({ role: ROLES.STAFF, unit_code: '10955' }, allUnits);
+  assertEquals(['10955'], st, 'STAFF sees own');
+
+  // Null user → empty
+  assertEquals([], computeUserScope(null, allUnits), 'null user → empty');
+
+  // Empty allUnits + SUPER_ADMIN → empty
+  assertEquals([], computeUserScope({ role: ROLES.SUPER_ADMIN, unit_code: '' }, []), 'no units → empty');
+
+  // User with empty unit_code + non-admin role → empty
+  assertEquals([], computeUserScope({ role: ROLES.STAFF, unit_code: '' }, allUnits), 'no unit assigned → empty');
+}
+
+// ─────────────────────────────────────────────
+//  Phase 2+ PKCE tests — OAuth defense in depth
+// ─────────────────────────────────────────────
+
+/**
+ * testBase64UrlEncodeBytes — verify RFC 4648 §5 base64url encoding.
+ * Known vectors from RFC 4648 (modified for URL-safe alphabet + no padding).
+ */
+function testBase64UrlEncodeBytes() {
+  // Empty bytes → empty string
+  assertEquals('', base64UrlEncodeBytes([]), 'empty bytes');
+
+  // Single byte 0x66 ('f') → "Zg" (standard base64 "Zg==" → strip padding)
+  assertEquals('Zg', base64UrlEncodeBytes([0x66]), 'single byte f');
+
+  // 3 bytes "foo" → "Zm9v" (no special chars)
+  assertEquals('Zm9v', base64UrlEncodeBytes([0x66, 0x6f, 0x6f]), 'foo');
+
+  // Bytes that produce + and / in standard base64 → must become - and _
+  // 0xFB, 0xFF → standard base64 "+/8=" → base64url "_-8" (no padding)
+  // Verify no + or / appears in any output
+  const allBytes = [];
+  for (let i = 0; i < 256; i++) allBytes.push(i);
+  const encoded = base64UrlEncodeBytes(allBytes);
+  assertTrue(encoded.indexOf('+') === -1, 'no + in URL-safe encoding');
+  assertTrue(encoded.indexOf('/') === -1, 'no / in URL-safe encoding');
+  assertTrue(encoded.indexOf('=') === -1, 'no padding =');
+}
+
+/**
+ * testGenerateCodeVerifier — RFC 7636: 43-128 chars from [A-Z][a-z][0-9]-._~
+ */
+function testGenerateCodeVerifier() {
+  const v = generateCodeVerifier();
+  assertTrue(typeof v === 'string', 'verifier is string');
+  assertTrue(v.length >= 43 && v.length <= 128, 'verifier length 43-128 (got ' + v.length + ')');
+  // Allowed charset only
+  assertTrue(/^[A-Za-z0-9\-._~]+$/.test(v), 'verifier uses only unreserved chars');
+  // Two calls should produce different values (random)
+  const v2 = generateCodeVerifier();
+  assertNotEquals(v, v2, 'two verifiers differ');
+}
+
+/**
+ * testComputeCodeChallenge — S256 method: deterministic for given verifier.
+ * Uses known vector: verifier "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+ * → challenge "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM" (RFC 7636 Appendix B)
+ */
+function testComputeCodeChallenge() {
+  const verifier = 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk';
+  const expected = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
+  const actual = computeCodeChallenge(verifier);
+  assertEquals(expected, actual, 'RFC 7636 Appendix B test vector');
+
+  // Deterministic — same input, same output
+  assertEquals(actual, computeCodeChallenge(verifier), 'deterministic');
+
+  // Different input → different output
+  const other = computeCodeChallenge('different-verifier-string-1234567890');
+  assertNotEquals(actual, other, 'different verifiers → different challenges');
+
+  // Output is base64url (no +, /, =)
+  assertTrue(actual.indexOf('+') === -1, 'no + in challenge');
+  assertTrue(actual.indexOf('/') === -1, 'no / in challenge');
+  assertTrue(actual.indexOf('=') === -1, 'no padding in challenge');
 }

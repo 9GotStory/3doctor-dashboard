@@ -2,15 +2,34 @@
 
 Google Apps Script Web App สำหรับดึงข้อมูล อสม. และผู้สูงอายุจาก 3doctor.hss.moph.go.th ไปยัง Google Sheets แสดงผลบน dashboard + sync console
 
+## 📚 คู่มือ
+
+- **[docs/USER_GUIDE.md](docs/USER_GUIDE.md)** — คู่มือสำหรับเจ้าหน้าที่ทุกคน (login, troubleshooting)
+- **[docs/ADMIN_GUIDE.md](docs/ADMIN_GUIDE.md)** — คู่มือสำหรับ SUPER_ADMIN (จัดการ users, sync, audit)
+- [docs/SYSTEM_REVIEW.md](docs/SYSTEM_REVIEW.md) — review ทั้งระบบ 8 ด้าน
+- [docs/REFACTOR_PLAN.md](docs/REFACTOR_PLAN.md) — refactor 5 phases detailed plan
+- [docs/MANUAL_TEST_PLAN.md](docs/MANUAL_TEST_PLAN.md) — automated + manual test procedures
+
 ## 🌐 URLs
 
 | Environment | URL | Version |
 |---|---|---|
-| **Production** (`/exec`) | https://script.google.com/macros/s/AKfycbyco64kA67KbZFp6FNeLLXSxKZtLK59xA1RGlxZ2udMfy62UfIR-1KRawE-xBQMbu0/exec | @v98 (v4.6.2) |
+| **Production** (`/exec`) | https://script.google.com/macros/s/AKfycbyco64kA67KbZFp6FNeLLXSxKZtLK59xA1RGlxZ2udMfy62UfIR-1KRawE-xBQMbu0/exec | @v112 (v5.1.6) |
+| **Multi-account workaround** | https://script.google.com/macros/s/AKfycbyco64kA67KbZFp6FNeLLXSxKZtLK59xA1RGlxZ2udMfy62UfIR-1KRawE-xBQMbu0/u/0/exec | สำหรับ user ที่มีหลาย Gmail accounts |
 | **Development** (`/dev`) | https://script.google.com/macros/s/AKfycbzqm67A6OOVDfYOQm8FmEe6NpyHz4dq4kwosrbI8Nk/dev | HEAD |
 
-- `?page=sync` ต่อท้าย URL → Sync Console (PIN `9999` protected)
-- default → Dashboard สาธารณะ (PDPA — public access)
+- `?page=sync` ต่อท้าย URL → Sync Console (ต้องมี role SUPER_ADMIN)
+- default → Dashboard (ต้อง login ด้วย Google Account)
+
+## 🔐 Authentication (v5.x)
+
+ระบบใช้ Google OAuth 2.0 + PKCE สำหรับ login:
+- User login ด้วย Gmail ที่ admin เพิ่มใน USERS sheet
+- Role-based access: SUPER_ADMIN / UNIT_ADMIN / STAFF
+- Session 1 ชม. + rolling refresh (active users ไม่ต้อง login ใหม่)
+- Data scoping: UNIT_ADMIN/STAFF เห็นเฉพาะข้อมูล รพ.สต. ตัวเอง
+
+ดูรายละเอียดเพิ่มเติมที่ [docs/USER_GUIDE.md](docs/USER_GUIDE.md) และ [docs/ADMIN_GUIDE.md](docs/ADMIN_GUIDE.md)
 
 ## 🚀 Deploy workflow
 

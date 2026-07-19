@@ -56,6 +56,58 @@ function setCredentials() {
 }
 
 /**
+ * setOAuthClientSecret — store Google OAuth Client Secret in ScriptProperties.
+ *
+ * Required for server-side OAuth code exchange. Get the secret from
+ * Google Cloud Console → Credentials → OAuth Client ID (the secret shows
+ * once at creation, or via "Client secret" field).
+ *
+ * Two modes:
+ *   - With arg: `setOAuthClientSecret('GOCSPX-xxx')` — works from any context
+ *   - Without arg: prompts via UI (Sheets-bound editor only)
+ *
+ * @param {string} [secretArg] - OAuth client secret (GOCSPX-...)
+ * @return {{set: boolean, error?: string}}
+ */
+function setOAuthClientSecret(secretArg) {
+  if (secretArg) {
+    PropertiesService.getScriptProperties().setProperty(OAUTH_CLIENT_SECRET_PROP, secretArg);
+    console.log('✅ OAUTH_CLIENT_SECRET stored in ScriptProperties');
+    return { set: true };
+  }
+  let ui;
+  try {
+    ui = SpreadsheetApp.getUi();
+  } catch (e) {
+    const msg =
+      '❌ setOAuthClientSecret requires secret argument.\n\n' +
+      'Option A — Apps Script Editor wrapper:\n' +
+      '  function _setSecret() {\n' +
+      '    setOAuthClientSecret("GOCSPX-your-secret-here");\n' +
+      '  }\n\n' +
+      'Option B — Edit ScriptProperties directly via Apps Script Editor →\n' +
+      '  Project Settings → Script properties → Add key OAUTH_CLIENT_SECRET';
+    console.error(msg);
+    return { set: false, error: 'secret argument required' };
+  }
+  const res = ui.prompt(
+    'OAuth Client Secret',
+    'วาง Client Secret (เริ่มต้นด้วย GOCSPX-):',
+    ui.ButtonSet.OK_CANCEL
+  );
+  if (res.getSelectedButton() !== ui.Button.OK) return { set: false, error: 'cancelled' };
+  const secret = (res.getResponseText() || '').trim();
+  if (!secret) {
+    ui.alert('❌ Secret ว่าง — ไม่บันทึก');
+    return { set: false, error: 'empty' };
+  }
+  PropertiesService.getScriptProperties().setProperty(OAUTH_CLIENT_SECRET_PROP, secret);
+  ui.alert('✅ บันทึก OAuth Client Secret แล้ว');
+  console.log('✅ OAUTH_CLIENT_SECRET stored');
+  return { set: true };
+}
+
+/**
  * Installs a time-driven trigger to run fetchAll every 6 hours.
  * Cleans up old triggers (fetchAndStore/fetchAll/retryFetch) before creating.
  * Resets RETRY_COUNT property. Run once — trigger persists.
@@ -109,4 +161,282 @@ function removeTestTrigger() {
     .filter(function(t) { return t.getHandlerFunction() === 'runAllTests'; })
     .forEach(function(t) { ScriptApp.deleteTrigger(t); });
   console.log("✅ Test trigger removed");
+}
+
+// ─────────────────────────────────────────────
+//  Phase 1 — Sheet schema + admin utilities (run once after deploy)
+//  See plan jiggly-leaping-pinwheel.md
+// ─────────────────────────────────────────────
+
+/**
+ * withRetry — wrap an Apps Script operation with timeout-aware retry.
+ *
+ * The Spreadsheet service occasionally throws transient timeouts under load
+ * (typically on heavy operations like insertColumns or large batch writes).
+ * This helper retries up to `maxAttempts` times with exponential backoff.
+ *
+ * @param {function} fn - Operation to attempt (no args)
+ * @param {string} label - Description for logging
+ * @param {number} [maxAttempts=3] - Max retry attempts
+ * @return {*} Result of fn() on success
+ * @throws {Error} Last error after all attempts fail
+ */
+function withRetry(fn, label, maxAttempts) {
+  const attempts = maxAttempts || 3;
+  let lastErr;
+  for (let i = 1; i <= attempts; i++) {
+    try {
+      return fn();
+    } catch (e) {
+      lastErr = e;
+      const isTimeout = /timed?\s*out/i.test(e.message || '');
+      if (i === attempts || !isTimeout) throw e;
+      const backoffMs = 2000 * i;  // 2s, 4s, 6s
+      console.warn({step: 'withRetry', label: label, attempt: i + '/' + attempts,
+                    error: e.message, retryInMs: backoffMs});
+      Utilities.sleep(backoffMs);
+    }
+  }
+  throw lastErr;
+}
+
+/**
+ * setupSheetsV2 — idempotent schema migration:
+ *   1. Create USERS, UNITS, AUDIT_LOG sheets (if missing) with header row
+ *   2. Add 'unit_code' leading column to all 4 data sheets (shifts existing
+ *      columns right) + tag existing rows as 'LEGACY'
+ *
+ * Safe to run multiple times — each step checks current state before mutating.
+ * Each operation is wrapped in `withRetry` to survive transient Spreadsheet
+ * service timeouts. Partial success is reported (does not abort remaining
+ * sheets on one failure).
+ *
+ * Works from any context (clasp run OR Sheets-bound Apps Script Editor) —
+ * no UI calls, all output via console.log.
+ *
+ * @return {{created: Array.<string>, columnsAdded: Array.<string>, failed: Array.<string>}}
+ */
+function setupSheetsV2() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const result = { created: [], columnsAdded: [], failed: [] };
+
+  // 1. Create directory sheets
+  const sheetsToCreate = [
+    { name: USER_SHEET,  header: ['email', 'unit_code', 'role', 'active', 'added_at', 'notes'] },
+    { name: UNIT_SHEET,  header: ['code', 'name', 'tambon', 'active'] },
+    { name: AUDIT_SHEET, header: ['timestamp', 'email', 'unit_code', 'action', 'details'] },
+  ];
+  sheetsToCreate.forEach(function(spec, idx) {
+    if (idx > 0) Utilities.sleep(800);  // gentle pacing between sheet ops
+    try {
+      let sheet = ss.getSheetByName(spec.name);
+      if (sheet) {
+        console.log('⚠️ Sheet already exists: ' + spec.name);
+        return;
+      }
+      withRetry(function() {
+        sheet = ss.insertSheet(spec.name);
+        sheet.appendRow(spec.header);
+        sheet.getRange(1, 1, 1, spec.header.length)
+             .setFontWeight('bold').setBackground('#1a5276').setFontColor('#ffffff');
+      }, 'create sheet ' + spec.name);
+      console.log('✅ Created sheet: ' + spec.name);
+      result.created.push(spec.name);
+    } catch (e) {
+      console.error({step: 'setupSheetsV2', op: 'create', sheet: spec.name, error: e.message});
+      result.failed.push(spec.name);
+    }
+  });
+
+  // 2. Add 'unit_code' leading column to data sheets (shift existing right)
+  //    This is the heaviest operation — insertColumns on sheets with 1000+ rows
+  //    can timeout under load. Retry logic + pacing mitigates this.
+  const dataSheets = [
+    CONFIG.NCDS_SHEET_NAME,
+    CONFIG.CARB_SHEET_NAME,
+    CONFIG.ELDERLY_WAIT_SHEET,
+    CONFIG.ELDERLY_OK_SHEET,
+  ];
+  dataSheets.forEach(function(name, idx) {
+    if (idx > 0) Utilities.sleep(1500);  // heavier pacing — insertColumns is expensive
+    try {
+      const sheet = ss.getSheetByName(name);
+      if (!sheet) {
+        console.log('⚠️ Data sheet not found, skip: ' + name);
+        return;
+      }
+      const a1 = sheet.getRange(1, 1).getValue();
+      if (a1 === UNIT_CODE_COL) {
+        console.log('⚠️ unit_code col already exists: ' + name);
+        return;
+      }
+      withRetry(function() {
+        sheet.insertColumns(1);  // shifts existing columns right (Apps Script API)
+        sheet.getRange(1, 1).setValue(UNIT_CODE_COL).setFontWeight('bold');
+        const lastRow = sheet.getLastRow();
+        if (lastRow > 1) {
+          sheet.getRange(2, 1, lastRow - 1, 1).setValue('LEGACY');
+        }
+      }, 'add unit_code to ' + name);
+      const tagged = Math.max(0, sheet.getLastRow() - 1);
+      console.log('✅ unit_code column added to: ' + name + ' (' + tagged + ' rows tagged LEGACY)');
+      result.columnsAdded.push(name);
+    } catch (e) {
+      console.error({step: 'setupSheetsV2', op: 'addColumn', sheet: name, error: e.message});
+      result.failed.push(name);
+    }
+  });
+
+  console.log('✅ setupSheetsV2 done: ' + result.created.length + ' sheets created, ' +
+              result.columnsAdded.length + ' columns added, ' +
+              result.failed.length + ' failed');
+  if (result.failed.length > 0) {
+    console.warn('⚠️ Failed operations — re-run setupSheetsV2() to retry (idempotent): ' +
+                 result.failed.join(', '));
+  }
+  return result;
+}
+
+/**
+ * setupFirstAdmin — bootstrap first SUPER_ADMIN in USERS sheet.
+ *
+ * ⚠ Requires email as argument — UI prompt removed (flaky across editor contexts).
+ *
+ * Usage:
+ *   - **Apps Script Editor**: create a temporary wrapper, then Run it:
+ *       function _setupMyAdmin() { setupFirstAdmin('your.email@gmail.com'); }
+ *   - **clasp run** (requires API executable deployment):
+ *       clasp run setupFirstAdmin '"your.email@gmail.com"'
+ *   - **Edit USERS sheet directly** (no code):
+ *       email | (blank unit_code) | SUPER_ADMIN | true | 2026-07-19 | manual
+ *
+ * @param {string} emailArg - Gmail address to add as SUPER_ADMIN
+ * @return {{added: boolean, email?: string, error?: string}}
+ */
+function setupFirstAdmin(emailArg) {
+  if (!emailArg || typeof emailArg !== 'string') {
+    const msg =
+      '❌ setupFirstAdmin requires email argument.\n\n' +
+      'Option A — In Apps Script Editor, add this temp function then Run:\n' +
+      '  function _setupMyAdmin() {\n' +
+      '    setupFirstAdmin("your.email@gmail.com");\n' +
+      '  }\n\n' +
+      'Option B — Via clasp:\n' +
+      '  clasp run setupFirstAdmin \'"your.email@gmail.com"\'\n\n' +
+      'Option C — Edit USERS sheet directly (no code):\n' +
+      '  email              | unit_code | role         | active | added_at  | notes\n' +
+      '  your.email@gmail.com | (blank) | SUPER_ADMIN  | true   | 2026-07-19 | manual';
+    console.error(msg);
+    return { added: false, error: 'email argument required' };
+  }
+
+  const email = normalizeEmail(emailArg);
+  if (!email || !/^[^@]+@[^.]+\./.test(email)) {
+    return { added: false, error: 'invalid email: ' + emailArg };
+  }
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(USER_SHEET);
+  if (!sheet) {
+    return { added: false, error: 'USERS sheet missing — run setupSheetsV2() first' };
+  }
+  sheet.appendRow([
+    email,
+    '',                  // unit_code blank for SUPER_ADMIN (district-wide)
+    ROLES.SUPER_ADMIN,
+    true,
+    new Date(),
+    'Bootstrapped via setupFirstAdmin()',
+  ]);
+  console.log('✅ SUPER_ADMIN added: ' + email);
+  return { added: true, email: email };
+}
+
+/**
+ * seedUnits — bulk-add รพ.สต. list to UNITS sheet.
+ *
+ * ⚠ Requires text argument — UI prompt removed (flaky across editor contexts).
+ *
+ * Usage:
+ *   - **Apps Script Editor**: add temp wrapper, then Run:
+ *       function _seedMyUnits() {
+ *         seedUnits('10954|รพ.สต.ป่าแดด|ป่าแดด\\n10955|รพ.สต.ตูม|ตูม');
+ *       }
+ *   - **Edit UNITS sheet directly**: code | name | tambon | active
+ *
+ * @param {string} textArg - Multi-line string, one unit per line, format `code|name|tambon`
+ * @return {{added: number, skipped: number, error?: string}}
+ */
+function seedUnits(textArg) {
+  if (textArg === undefined || textArg === null) {
+    const msg =
+      '❌ seedUnits requires text argument.\n\n' +
+      'Format: one unit per line, pipe-separated: code|name|tambon\n\n' +
+      'Option A — Apps Script Editor wrapper:\n' +
+      '  function _seedMyUnits() {\n' +
+      '    seedUnits("10954|รพ.สต.ป่าแดด|ป่าแดด\\n10955|รพ.สต.ตูม|ตูม");\n' +
+      '  }\n\n' +
+      'Option B — Edit UNITS sheet directly: code | name | tambon | active';
+    console.error(msg);
+    return { added: 0, skipped: 0, error: 'text argument required' };
+  }
+
+  const text = String(textArg);
+  const lines = text.split(/\r?\n/).map(function(s) { return s.trim(); })
+                    .filter(function(s) { return s.length > 0; });
+  if (lines.length === 0) {
+    return { added: 0, skipped: 0, error: 'empty input' };
+  }
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(UNIT_SHEET);
+  if (!sheet) {
+    return { added: 0, skipped: 0, error: 'UNITS sheet missing — run setupSheetsV2() first' };
+  }
+  let added = 0, skipped = 0;
+  lines.forEach(function(line) {
+    const parts = line.split('|').map(function(s) { return s.trim(); });
+    if (parts.length < 2) { skipped++; return; }
+    sheet.appendRow([parts[0], parts[1], parts[2] || '', true]);
+    added++;
+  });
+  console.log('✅ seedUnits: added=' + added + ', skipped=' + skipped);
+  return { added: added, skipped: skipped };
+}
+
+/**
+ * migrateLegacyData — backfill 'unit_code' = 'LEGACY' for data rows with empty
+ * unit_code (e.g., rows added by legacy fetch before Phase 5).
+ *
+ * Works from any context — no UI calls.
+ *
+ * @return {{totalFilled: number, perSheet: Object}}
+ */
+function migrateLegacyData() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const dataSheets = [
+    CONFIG.NCDS_SHEET_NAME,
+    CONFIG.CARB_SHEET_NAME,
+    CONFIG.ELDERLY_WAIT_SHEET,
+    CONFIG.ELDERLY_OK_SHEET,
+  ];
+  let totalFilled = 0;
+  const perSheet = {};
+  dataSheets.forEach(function(name) {
+    const sheet = ss.getSheetByName(name);
+    if (!sheet) { perSheet[name] = -1; return; }
+    const lastRow = sheet.getLastRow();
+    if (lastRow < 2) { perSheet[name] = 0; return; }
+    const colA = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+    let filled = 0;
+    for (let i = 0; i < colA.length; i++) {
+      if (!colA[i][0]) { colA[i][0] = 'LEGACY'; filled++; }
+    }
+    if (filled > 0) {
+      sheet.getRange(2, 1, lastRow - 1, 1).setValues(colA);
+    }
+    totalFilled += filled;
+    perSheet[name] = filled;
+    console.log('  ' + name + ': ' + filled + ' rows backfilled');
+  });
+  console.log('✅ migrateLegacyData done — backfilled ' + totalFilled + ' row(s)');
+  return { totalFilled: totalFilled, perSheet: perSheet };
 }

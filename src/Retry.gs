@@ -1,19 +1,65 @@
 // ============================================================
 //  Retry.gs — auto-retry + cache invalidation
-//  - invalidateElderlyCache: clear elderlyJson cache after fetch
+//  - invalidateElderlyCache: bump CACHE_VER → orphans all scope-hashed keys
+//  - getCacheVer / bumpCacheVer: ScriptProperty-backed version counter
 //  - checkModuleOk: check if module's lastStatus starts with "✅"
 //  - scheduleRetry: create one-time trigger for retryFetch (10 min delay)
 //  - cancelRetry: delete retry trigger if exists
+//
+//  Phase 3 §3.5 — cache invalidation strategy: CacheService has no wildcard
+//  removal, so we version all cache keys with `_v<N>`. Bumping N orphans all
+//  old keys, which auto-expire via TTL (5-10 min).
 // ============================================================
 
+/**
+ * CACHE_VER_KEY — ScriptProperty key storing the current cache version.
+ * Increment to invalidate all versioned cache entries.
+ */
+const CACHE_VER_KEY = 'CACHE_VER';
+
+/**
+ * getCacheVer — read current cache version (default '1').
+ * Used as prefix in cache keys (e.g., 'elderlyJson_v1_<scopeHash>').
+ *
+ * @return {string} Current version string
+ */
+function getCacheVer() {
+  try {
+    return PropertiesService.getScriptProperties().getProperty(CACHE_VER_KEY) || '1';
+  } catch (e) {
+    return '1';
+  }
+}
+
+/**
+ * bumpCacheVer — increment cache version → orphans all old versioned keys.
+ * Old keys auto-expire via their TTL (5-10 min). New fetches populate new keys.
+ *
+ * @return {string} New version string
+ */
+function bumpCacheVer() {
+  const props = PropertiesService.getScriptProperties();
+  const cur   = parseInt(getCacheVer(), 10) || 1;
+  const next  = String(cur + 1);
+  props.setProperty(CACHE_VER_KEY, next);
+  return next;
+}
+
+/**
+ * invalidateElderlyCache — bump cache version to orphan all scope-hashed keys.
+ *
+ * Phase 3 §3.5: Previous behavior was `cache.remove('elderlyJson')` which only
+ * worked when cache keys were static. With scope-hashed keys (one per user
+ * scope), removal-by-name is impossible — CacheService has no wildcard support.
+ * Versioning is the documented best practice.
+ */
 function invalidateElderlyCache() {
   try {
-    const cache = CacheService.getScriptCache();
-    cache.remove('elderlyJson');
-    // ล้าง screened pages (สูงสุด 218 หน้า × filter combos — ล้างทั้งหมดไม่ได้ แต่ expire เองใน 5 นาที)
-    console.log("Cache invalidated: elderlyJson");
+    const newVer = bumpCacheVer();
+    console.log({step: "invalidateElderlyCache", newVer: newVer,
+                 msg: "Cache version bumped — old keys orphaned, will expire via TTL"});
   } catch(e) {
-    console.warn({step: "invalidateElderlyCache", warning: "Failed to invalidate cache", error: e.message});
+    console.warn({step: "invalidateElderlyCache", warning: "Failed to bump cache ver", error: e.message});
   }
 }
 

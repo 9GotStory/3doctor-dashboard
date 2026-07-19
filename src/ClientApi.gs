@@ -54,41 +54,57 @@ function aggregateScreened(rows, headers) {
 
 /**
  * Returns NCDs (Non-Communicable Diseases) data for the dashboard.
- * Calls buildResponse with NCDS sheet + META key.
+ * Phase 3: requires STAFF role + filters rows by user's unit scope.
  *
+ * @param {string} sessionToken - Token from frontend
  * @return {{updatedAt: string, lastStatus: string, total: number, records: Array.<Object>}|{error: string}}
- *         Either a success object (with records array) or {error: message} on failure
  */
-function getNcdsJson() {
-  try { return buildResponse(CONFIG.NCDS_SHEET_NAME, CONFIG.NCDS_META_KEY); }
+function getNcdsJson(sessionToken) {
+  const user = requireAuth(sessionToken, ROLES.STAFF);
+  if (!user) return { error: 'unauthorized' };
+  const scope = getUserScope(user);
+  try { return buildResponse(CONFIG.NCDS_SHEET_NAME, CONFIG.NCDS_META_KEY, scope); }
   catch(e) { return { error: e.message }; }
 }
 
 /**
  * Returns CARB (ชวนนับคาร์บ) data for the dashboard.
- * Calls buildResponse with CARB sheet + META key.
+ * Phase 3: requires STAFF role + filters rows by user's unit scope.
  *
+ * @param {string} sessionToken - Token from frontend
  * @return {{updatedAt: string, lastStatus: string, total: number, records: Array.<Object>}|{error: string}}
- *         Either a success object (with records array) or {error: message} on failure
  */
-function getCarbJson() {
-  try { return buildResponse(CONFIG.CARB_SHEET_NAME, CONFIG.CARB_META_KEY); }
+function getCarbJson(sessionToken) {
+  const user = requireAuth(sessionToken, ROLES.STAFF);
+  if (!user) return { error: 'unauthorized' };
+  const scope = getUserScope(user);
+  try { return buildResponse(CONFIG.CARB_SHEET_NAME, CONFIG.CARB_META_KEY, scope); }
   catch(e) { return { error: e.message }; }
 }
 /**
- * getElderlyJson() — โหลด KPI + charts summary + wait records
+ * getElderlyJson(sessionToken) — โหลด KPI + charts summary + wait records
  * (ไม่รวม screened records เพื่อลดขนาด payload)
+ * Phase 3: requires STAFF role + filters by user's unit scope.
+ *
+ * @param {string} sessionToken - Token from frontend
  */
-function getElderlyJson() {
+function getElderlyJson(sessionToken) {
+  const user = requireAuth(sessionToken, ROLES.STAFF);
+  if (!user) return { error: 'unauthorized' };
+  const scope = getUserScope(user);
+  const scopeHash = hashScope(scope);
+
   try {
-    // ตรวจ CacheService ก่อน (~6 วินาที แทนที่ 8+ วินาที)
+    // ตรวจ CacheService ก่อน — key รวม scopeHash + cache version (Phase 3 §3.5)
+    // version ช่วยให้ invalidateElderlyCache ทำงานได้แม้มี scope-hashed keys หลายตัว
     const cache = CacheService.getScriptCache();
-    const cached = cache.get('elderlyJson');
+    const cacheKey = 'elderlyJson_v' + getCacheVer() + '_' + scopeHash;
+    const cached = cache.get(cacheKey);
     if (cached) {
-      console.log({step: "getElderlyJson", status: "cache HIT"});
+      console.log({step: "getElderlyJson", status: "cache HIT", key: cacheKey});
       return JSON.parse(cached);
     }
-    console.log({step: "getElderlyJson", status: "cache MISS — reading Sheet"});
+    console.log({step: "getElderlyJson", status: "cache MISS — reading Sheet", key: cacheKey});
 
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const meta = ss.getSheetByName(CONFIG.META_SHEET);
@@ -111,10 +127,10 @@ function getElderlyJson() {
       return "unknown";
     }
 
-    // ── Wait records (1,473 rows × 11 fields ≈ 700 KB) ──
-    const waitResult = buildResponse(CONFIG.ELDERLY_WAIT_SHEET, CONFIG.ELDERLY_WAIT_KEY);
+    // ── Wait records — filtered by unit scope ──
+    const waitResult = buildResponse(CONFIG.ELDERLY_WAIT_SHEET, CONFIG.ELDERLY_WAIT_KEY, scope);
 
-    // ── Screened: aggregate only — ไม่ส่ง records ──
+    // ── Screened: aggregate only (filtered by scope before aggregation) ──
     const screenSheet = ss.getSheetByName(CONFIG.ELDERLY_OK_SHEET);
     let screenedResult;
     if (!screenSheet || screenSheet.getLastRow() < 2) {
@@ -123,7 +139,9 @@ function getElderlyJson() {
       const lastRow = screenSheet.getLastRow();
       const headers = screenSheet.getRange(1, 1, 1, screenSheet.getLastColumn()).getValues()[0];
       const data    = screenSheet.getRange(2, 1, lastRow - 1, screenSheet.getLastColumn()).getValues();
-      const rows    = data.filter(function(r) { return r[0] !== "" && r[0] !== null; });
+      let rows      = data.filter(function(r) { return r[0] !== "" && r[0] !== null; });
+      // Phase 3: filter by user's unit scope before aggregation
+      rows = filterByUnits(rows, headers, scope);
 
       // Pure aggregation logic extracted to aggregateScreened (§4.3) — testable
       const agg = aggregateScreened(rows, headers);
@@ -143,14 +161,30 @@ function getElderlyJson() {
       wait:     waitResult || { error: "ไม่มีข้อมูลรอคัดกรอง", records: [], total: 0, updatedAt: "-" },
       screened: screenedResult,
     };
-    // cache 10 นาที (CacheService สูงสุด 6 ชม. แต่ข้อมูลเปลี่ยนบ่อย)
-    try { cache.put('elderlyJson', JSON.stringify(result), 600); } catch(ce) {}
+    // cache 10 นาที — key รวม scopeHash (Phase 3 §3.5: prevent cross-user leak)
+    try { cache.put(cacheKey, JSON.stringify(result), 600); } catch(ce) {}
     return result;
   } catch(e) {
     console.error(e);
     console.error({step: "getElderlyJson"});
     return { error: e.message };
   }
+}
+
+/**
+ * hashScope — pure: deterministic short hash of a unit-code scope array.
+ * Used in cache keys to namespace per-user data (Phase 3 §3.5).
+ *
+ * @param {Array.<string>} scope - Unit codes visible to user
+ * @return {string} 8-char hex hash (or 'all' for empty/SUPER_ADMIN scope)
+ */
+function hashScope(scope) {
+  if (!scope || scope.length === 0) return 'all';
+  const sorted = scope.slice().sort().join(',');
+  const digest = Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, sorted);
+  return digest.slice(0, 4).map(function(b) {
+    return ('0' + ((b + 256) % 256).toString(16)).slice(-2);
+  }).join('');
 }
 
 /**
@@ -190,18 +224,26 @@ function formatBirthYear(v) {
 
 /**
  * Returns paginated screened records for elderly dashboard table.
- * Cache 5 min per (page, tambon, resultFilter) combo.
+ * Phase 3: requires STAFF role + filters by user's unit scope.
+ * Cache 5 min per (sessionToken, page, tambon, resultFilter) combo.
  *
+ * @param {string} sessionToken - Token from frontend (FIRST arg — Phase 3)
  * @param {number} page - 1-based page number (PAGE_SIZE=50)
  * @param {string} [tambon] - Optional tambon filter (empty = all)
  * @param {string} [resultFilter] - Optional result filter ('ปกติ' | 'เสี่ยง' | empty = all)
  * @return {string} JSON string: {records: Array.<{prefix,name,birth,tambon,screener}>, total, page, pages}
  */
-function getElderlyScreened(page, tambon, resultFilter) {
+function getElderlyScreened(sessionToken, page, tambon, resultFilter) {
+  const user = requireAuth(sessionToken, ROLES.STAFF);
+  if (!user) return JSON.stringify({ error: 'unauthorized', records: [], total: 0, page: 1, pages: 0 });
+
   try {
     const PAGE_SIZE = 50;
-    // Cache key รวม filter params — expire 5 นาที
-    const cacheKey = 'eScr_' + (page||1) + '_' + (tambon||'') + '_' + (resultFilter||'');
+    const scope     = getUserScope(user);
+    const scopeHash = hashScope(scope);
+    // Cache key รวม cache version + scopeHash + filter params (Phase 3 §3.5)
+    // version ช่วยให้ invalidateElderlyCache ทำงานได้แม้มี scope-hashed keys หลายตัว
+    const cacheKey = 'eScr_v' + getCacheVer() + '_' + scopeHash + '_' + (page||1) + '_' + (tambon||'') + '_' + (resultFilter||'');
     const sCache   = CacheService.getScriptCache();
     const hit      = sCache.get(cacheKey);
     if (hit) { console.log({step: "getElderlyScreened cache HIT", key: cacheKey}); return hit; }
@@ -209,7 +251,7 @@ function getElderlyScreened(page, tambon, resultFilter) {
     const ss    = SpreadsheetApp.getActiveSpreadsheet();
     const sheet = ss.getSheetByName(CONFIG.ELDERLY_OK_SHEET);
     if (!sheet || sheet.getLastRow() < 2)
-      return { records: [], total: 0, page: 1, pages: 0 };
+      return JSON.stringify({ records: [], total: 0, page: 1, pages: 0 });
 
     // อ่าน header row เพื่อ map ชื่อ → index
     const lastCol = sheet.getLastColumn();
@@ -223,10 +265,12 @@ function getElderlyScreened(page, tambon, resultFilter) {
     if (missing.length > 0) {
       console.error({step: "getElderlyScreened", msg: "Missing columns",
                      missing: missing, available: Object.keys(colIdx)});
-      return { error: "ไม่พบ column: " + missing.join(', '), records: [], total: 0, page: 1, pages: 0 };
+      return JSON.stringify({ error: "ไม่พบ column: " + missing.join(', '), records: [], total: 0, page: 1, pages: 0 });
     }
 
     // หา index จริง (0-based) แล้วอ่าน 1 ครั้ง spanning ช่วง col ที่ต้องการ
+    // Phase 3: ต้องรวม col 'unit_code' ในการอ่านด้วย เพื่อ filter
+    const iUnit    = colIdx[UNIT_CODE_COL];  // may be -1 if Phase 1 schema not yet applied
     const iPrefix  = colIdx['คำนำหน้า'];
     const iFull    = colIdx['ชื่อ-นามสกุล'];
     const iBirth   = colIdx['วัน/เดือน/ปี(เกิด)'];
@@ -234,14 +278,15 @@ function getElderlyScreened(page, tambon, resultFilter) {
     const iResult  = colIdx['สรุปผล'];
     const iScreener= colIdx['ผู้คัดกรอง'];
 
+    const allNeeded  = [iPrefix, iFull, iBirth, iTambon, iResult, iScreener];
+    if (iUnit !== undefined) allNeeded.push(iUnit);
     const lastRow    = sheet.getLastRow();
     const numRows    = lastRow - 1;
-    const neededCols = [iPrefix, iFull, iBirth, iTambon, iResult, iScreener];
-    const startCol   = Math.min.apply(null, neededCols); // 0-based
-    const endCol     = Math.max.apply(null, neededCols); // 0-based
+    const startCol   = Math.min.apply(null, allNeeded); // 0-based
+    const endCol     = Math.max.apply(null, allNeeded); // 0-based
     const spanCols   = endCol - startCol + 1;
 
-    // อ่าน Sheet 1 ครั้งเดียว — ลด API calls จาก 6 → 1
+    // อ่าน Sheet 1 ครั้งเดียว — ลด API calls
     const raw = sheet.getRange(2, startCol + 1, numRows, spanCols).getValues();
     const iP = iPrefix   - startCol;
     const iF = iFull     - startCol;
@@ -249,6 +294,7 @@ function getElderlyScreened(page, tambon, resultFilter) {
     const iT = iTambon   - startCol;
     const iR = iResult   - startCol;
     const iS = iScreener - startCol;
+    const iU = (iUnit !== undefined) ? (iUnit - startCol) : -1;
 
     const names     = raw.map(function(r){ return r[iF]; });
     const prefixes  = raw.map(function(r){ return r[iP]; });
@@ -256,13 +302,18 @@ function getElderlyScreened(page, tambon, resultFilter) {
     const tambons   = raw.map(function(r){ return r[iT]; });
     const results   = raw.map(function(r){ return r[iR]; });
     const screeners = raw.map(function(r){ return r[iS]; });
+    const unitCodes = iU >= 0 ? raw.map(function(r){ return r[iU]; }) : [];
 
-    // filter
+    // filter — tambon + result + unit scope
     const indices = [];
     for (let i = 0; i < names.length; i++) {
       if (!names[i] && names[i] !== 0) continue;
       if (tambon       && tambons[i] !== tambon)       continue;
       if (resultFilter && results[i] !== resultFilter) continue;
+      // Phase 3: filter by unit scope (skip if scope is empty = SUPER_ADMIN sees all)
+      if (scope && scope.length > 0 && iU >= 0) {
+        if (scope.indexOf(String(unitCodes[i])) === -1) continue;
+      }
       indices.push(i);
     }
 
@@ -293,13 +344,14 @@ function getElderlyScreened(page, tambon, resultFilter) {
 
 /**
  * Builds a JSON response object from a sheet + META timestamps.
- * Reads header row + data rows, merges into record objects, attaches META info.
+ * Phase 3: filters rows by user's unit scope (via filterByUnits pure helper).
  *
  * @param {string} sheetName - Name of the data sheet (e.g. "NCDS_DATA")
  * @param {string} metaKey   - META key prefix (e.g. "NCDS" — reads NCDS_updatedAt, NCDS_lastStatus)
+ * @param {Array.<string>} [visibleUnits] - Optional unit codes filter (Phase 3)
  * @return {{updatedAt: string, lastStatus: string, total: number, records: Array.<Object>}}
  */
-function buildResponse(sheetName, metaKey) {
+function buildResponse(sheetName, metaKey, visibleUnits) {
   const ss   = SpreadsheetApp.getActiveSpreadsheet();
   const ds   = ss.getSheetByName(sheetName);
   const meta = ss.getSheetByName(CONFIG.META_SHEET);
@@ -309,10 +361,16 @@ function buildResponse(sheetName, metaKey) {
   if (lastRow < 2) return { error: "ข้อมูลในชีทว่างเปล่า" };
 
   const headers = ds.getRange(1, 1, 1, ds.getLastColumn()).getValues()[0];
-  const rows    = ds.getRange(2, 1, lastRow - 1, ds.getLastColumn()).getValues();
-  const records = rows
-    .filter(r => r[0] !== "" && r[0] !== null)
-    .map(r => { const o = {}; headers.forEach((h, i) => { o[h] = r[i]; }); return o; });
+  let   rows    = ds.getRange(2, 1, lastRow - 1, ds.getLastColumn()).getValues();
+  rows = rows.filter(r => r[0] !== "" && r[0] !== null);
+  // Phase 3: filter by unit scope (no-op if visibleUnits is empty/null = SUPER_ADMIN)
+  rows = filterByUnits(rows, headers, visibleUnits);
+
+  const records = rows.map(r => {
+    const o = {};
+    headers.forEach((h, i) => { o[h] = r[i]; });
+    return o;
+  });
 
   let updatedAt = "-", lastStatus = "unknown";
   if (meta) {

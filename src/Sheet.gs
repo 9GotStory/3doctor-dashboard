@@ -114,3 +114,111 @@ function getLastUpdated(metaKey) {
   }
   return "-";
 }
+
+// ─────────────────────────────────────────────
+//  User / Unit / Audit helpers (Phase 1 — Foundation)
+//  Backs UserAuth.gs. Not wired to endpoints yet.
+// ─────────────────────────────────────────────
+
+/**
+ * readUsers — read all rows from USERS sheet.
+ *
+ * Expected columns: email | unit_code | role | active | added_at | notes
+ * Returns empty array if sheet doesn't exist or has no data.
+ *
+ * @return {Array.<{email: string, unit_code: string, role: string, active: boolean}>}
+ */
+function readUsers() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(USER_SHEET);
+  if (!sheet || sheet.getLastRow() < 2) return [];
+  const data = sheet.getDataRange().getValues();
+  const rows = data.slice(1).filter(function(r) { return r[0]; });
+  return rows.map(function(r) {
+    return {
+      email:     normalizeEmail(String(r[0] || '')),
+      unit_code: String(r[1] || '').trim(),
+      role:      String(r[2] || '').trim(),
+      active:    parseBool(r[3], true),
+    };
+  });
+}
+
+/**
+ * readUnits — read all active rows from UNITS sheet.
+ *
+ * Expected columns: code | name | tambon | active
+ * Filters out inactive rows (active=false). Returns empty array if sheet
+ * doesn't exist or has no data.
+ *
+ * @return {Array.<{code: string, name: string, tambon: string}>}
+ */
+function readUnits() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(UNIT_SHEET);
+  if (!sheet || sheet.getLastRow() < 2) return [];
+  const data = sheet.getDataRange().getValues();
+  const rows = data.slice(1).filter(function(r) {
+    return r[0] && parseBool(r[3], true);
+  });
+  return rows.map(function(r) {
+    return {
+      code:   String(r[0]).trim(),
+      name:   String(r[1] || '').trim(),
+      tambon: String(r[2] || '').trim(),
+    };
+  });
+}
+
+/**
+ * appendAudit — append a row to AUDIT_LOG sheet (creates sheet if missing).
+ *
+ * Failure-tolerant: logs error to Stackdriver but never throws — audit failure
+ * must not break the calling flow.
+ *
+ * @param {string} email - Acting user's email
+ * @param {string} unit_code - Acting user's unit (or 'ALL' for SUPER_ADMIN)
+ * @param {string} action - One of: RUN_FETCH | VIEW_DASHBOARD | LOGIN_DENIED | USER_EDIT
+ * @param {string} details - Free text (moduleKey, count, error msg, etc.)
+ */
+function appendAudit(email, unit_code, action, details) {
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    let sheet = ss.getSheetByName(AUDIT_SHEET);
+    if (!sheet) {
+      sheet = ss.insertSheet(AUDIT_SHEET);
+      sheet.appendRow(['timestamp', 'email', 'unit_code', 'action', 'details']);
+      sheet.getRange(1, 1, 1, 5)
+           .setFontWeight('bold').setBackground('#1a5276').setFontColor('#ffffff');
+    }
+    sheet.appendRow([
+      Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd HH:mm:ss'),
+      email || '',
+      unit_code || '',
+      action || '',
+      details || '',
+    ]);
+  } catch (e) {
+    console.error({step: 'appendAudit', error: e.message});
+  }
+}
+
+/**
+ * parseBool — robust boolean parsing for Sheet cell values.
+ *
+ * Sheets stores TRUE/FALSE as native booleans, but admin-typed values may be
+ * strings ('true', 'false', 'yes', 'no', '1', '0'). Empty/undefined returns
+ * the default (so blank `active` cells default to true for backward compat).
+ *
+ * @param {*} v - Cell value (boolean | string | number | null)
+ * @param {boolean} defaultVal - Default when v is empty/undefined/unrecognized
+ * @return {boolean}
+ */
+function parseBool(v, defaultVal) {
+  if (v === undefined || v === null || v === '') return !!defaultVal;
+  if (typeof v === 'boolean') return v;
+  const s = String(v).trim().toLowerCase();
+  if (s === 'true'  || s === '1' || s === 'yes' || s === 'y') return true;
+  if (s === 'false' || s === '0' || s === 'no'  || s === 'n') return false;
+  return !!defaultVal;
+}

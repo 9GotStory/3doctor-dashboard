@@ -1,23 +1,28 @@
 // ============================================================
-//  SyncApi.gs — Phase 2 step 2.9 (extracted from code.gs)
-//  Sync console endpoints (called from sync.html via google.script.run)
-//  - SYNC_PIN: hardcoded PIN for sync console access
-//  - getSyncStatus: read META status for all 4 modules
-//  - runFetch: UI-triggered fetch with log callback + LockService
-//  - runFetchModule: per-module fetch with retry + UI log
+//  SyncApi.gs — Sync console endpoints (called from sync.html via google.script.run)
+//  Phase 2/4 (Option C): replaced PIN-based auth with session token + requireAuth.
+//  - getSyncStatus(sessionToken): read META status for all 4 modules
+//  - runFetch(sessionToken, moduleKey): UI-triggered fetch + LockService
+//  - runFetchModule(session, moduleCfg, log): per-module fetch with retry
 //  - logEntry: timestamp + msg formatter for UI log panel
 // ============================================================
 
 // ─────────────────────────────────────────────
 //  Sync Page API  — เรียกจาก sync.html
 // ─────────────────────────────────────────────
-const SYNC_PIN = "9999";
 
 /**
- * getSyncStatus(pin) — ดูสถานะปัจจุบันของทั้ง 2 module
+ * getSyncStatus(sessionToken) — ดูสถานะปัจจุบันของทั้ง 4 module
+ *
+ * Phase 2/4: replaces old `getSyncStatus(pin)`. Requires SUPER_ADMIN role.
+ *
+ * @param {string} sessionToken - Token from frontend localStorage
+ * @return {Object} Module status map, or {error: 'unauthorized'}
  */
-function getSyncStatus(pin) {
-  if (pin !== SYNC_PIN) return { error: "PIN ไม่ถูกต้อง" };
+function getSyncStatus(sessionToken) {
+  const user = requireAuth(sessionToken, ROLES.SUPER_ADMIN);
+  if (!user) return { error: "unauthorized" };
+
   const result = {};
   [CONFIG.NCDS_META_KEY, CONFIG.CARB_META_KEY,
    CONFIG.ELDERLY_WAIT_KEY, CONFIG.ELDERLY_OK_KEY].forEach(function(key) {
@@ -27,22 +32,26 @@ function getSyncStatus(pin) {
       lastRun:    getMetaValue(key + "_lastRun"),
     };
   });
+  appendAudit(user.email, user.unit_code || 'ALL', 'VIEW_SYNC_STATUS', '');
   return result;
 }
 
 /**
- * runFetch(pin, moduleKey) — รัน fetch พร้อมเก็บ logs แล้วคืนค่า
+ * runFetch(sessionToken, moduleKey) — รัน fetch พร้อมเก็บ logs แล้วคืนค่า
+ *
+ * Phase 2/4: replaces old `runFetch(pin, moduleKey)`. Requires SUPER_ADMIN role.
  *
  * ใช้ LockService เพื่อป้องกัน race condition กับ fetchAll/retryFetch ที่อาจทำงานพร้อมกัน
  * Top-level try/catch เพื่อ ensure return type consistent (ไม่ throw ออกไป sync.html)
  *
- * @param {string} pin — PIN สำหรับเข้าใช้ sync
+ * @param {string} sessionToken - Token from frontend localStorage
  * @param {string} moduleKey — NCDS | CARB | ELDERLY_WAIT | ELDERLY_OK | ELDERLY | ALL
  * @return {{success: boolean, logs: Array.<{time: string, msg: string}>}}
  */
-function runFetch(pin, moduleKey) {
-  if (pin !== SYNC_PIN) {
-    return { success: false, logs: [logEntry("❌ PIN ไม่ถูกต้อง")] };
+function runFetch(sessionToken, moduleKey) {
+  const user = requireAuth(sessionToken, ROLES.SUPER_ADMIN);
+  if (!user) {
+    return { success: false, logs: [logEntry("❌ unauthorized — ต้องการสิทธิ์ SUPER_ADMIN")] };
   }
 
   const logs = [];
@@ -81,6 +90,9 @@ function runFetch(pin, moduleKey) {
         + Utilities.formatDate(new Date(), "Asia/Bangkok", "dd/MM/yyyy HH:mm:ss"));
     log("════════════════════════════════");
     log("   modules: " + modules.map(function(m){ return m.key; }).join(", "));
+    log("   โดย: " + user.email);
+
+    appendAudit(user.email, user.unit_code || 'ALL', 'RUN_FETCH', moduleKey);
 
     // LockService — ป้องกัน concurrent writes กับ fetchAll/retryFetch
     const lock = LockService.getScriptLock();

@@ -67,6 +67,113 @@ const CONFIG = deepFreeze({
 });
 
 // ─────────────────────────────────────────────
+//  Roles + Access Control (Phase 1 — added for Gmail login + รพ.สต. scoping)
+//  See plan: jiggly-leaping-pinwheel.md
+// ─────────────────────────────────────────────
+
+/**
+ * ROLES — three-tier role enum for user authorization.
+ *   SUPER_ADMIN — สสอ. staff; sees all units + can run sync
+ *   UNIT_ADMIN  — หัวหน้า รพ.สต.; sees own unit
+ *   STAFF       — พนักงาน; same scope as UNIT_ADMIN (own unit) — role label
+ *                 reserved for future audit/permission refinement
+ */
+const ROLES = deepFreeze({
+  SUPER_ADMIN: 'SUPER_ADMIN',
+  UNIT_ADMIN:  'UNIT_ADMIN',
+  STAFF:       'STAFF',
+});
+
+/** ROLE_RANK — higher rank = more permissions. Used by hasRole() comparisons. */
+const ROLE_RANK = deepFreeze({
+  STAFF:       1,
+  UNIT_ADMIN:  2,
+  SUPER_ADMIN: 3,
+});
+
+/** Sheet name constants for user directory + unit registry + audit log. */
+const USER_SHEET  = 'USERS';
+const UNIT_SHEET  = 'UNITS';
+const AUDIT_SHEET = 'AUDIT_LOG';
+
+/** Schema constant — column name injected into all 4 data sheets during Phase 1 migration. */
+const UNIT_CODE_COL = 'unit_code';
+
+/** Cache TTLs — match existing elderlyJson TTL pattern. */
+const USER_CACHE_TTL_SEC  = 300;  // 5 min
+const SCOPE_CACHE_TTL_SEC = 300;
+
+/**
+ * OAUTH_CLIENT_ID — read from ScriptProperties at script load.
+ *
+ * Stored in ScriptProperties (NOT hardcoded) so it doesn't leak to git.
+ * Set via Apps Script Editor → Project Settings → Script properties →
+ * add key `OAUTH_CLIENT_ID` with the Client ID value
+ * (format: `xxxxxxxx.apps.googleusercontent.com`).
+ *
+ * The IIFE below caches the value at script-load so subsequent reads during
+ * a single execution are free (PropertiesService calls are ~50-100ms each).
+ */
+const OAUTH_CLIENT_ID = (function() {
+  try {
+    return PropertiesService.getScriptProperties().getProperty('OAUTH_CLIENT_ID') || '';
+  } catch (e) {
+    console.warn({step: 'Config.OAUTH_CLIENT_ID', error: e.message});
+    return '';
+  }
+})();
+
+/**
+ * OAUTH_CLIENT_SECRET_PROP — ScriptProperties KEY NAME for OAuth client secret.
+ *
+ * Value lives in ScriptProperties under this key. Set via Apps Script Editor →
+ * Project Settings → Script properties → add key `OAUTH_CLIENT_SECRET` with
+ * the secret value (format: `GOCSPX-xxxx`).
+ *
+ * Used in `exchangeCodeForToken()` via:
+ *   PropertiesService.getScriptProperties().getProperty(OAUTH_CLIENT_SECRET_PROP)
+ */
+const OAUTH_CLIENT_SECRET_PROP = 'OAUTH_CLIENT_SECRET';
+
+/**
+ * OAUTH_REDIRECT_URI — Apps Script /exec URL. MUST match exactly the
+ * "Authorized redirect URIs" entry in Google Cloud Console OAuth Client ID.
+ *
+ * Reads from ScriptProperties first (admin-configurable without redeploy),
+ * falls back to hardcoded production URL.
+ *
+ * Pattern `/u/0/exec` forces account index 0 — avoids Apps Script multi-account
+ * routing bug on `/accounts?authuser=N`.
+ *
+ * ⚠ This MUST match an entry in Authorized redirect URIs (Google Cloud Console
+ *   → Credentials → OAuth Client ID).
+ */
+const OAUTH_REDIRECT_URI = (function() {
+  try {
+    const fromProps = PropertiesService.getScriptProperties().getProperty('OAUTH_REDIRECT_URI');
+    if (fromProps) return fromProps;
+  } catch (e) {
+    console.warn({step: 'Config.OAUTH_REDIRECT_URI', error: e.message});
+  }
+  // Fallback — production URL with /u/0/ for multi-account safety
+  return 'https://script.google.com/macros/s/AKfycbyco64kA67KbZFp6FNeLLXSxKZtLK59xA1RGlxZ2udMfy62UfIR-1KRawE-xBQMbu0/u/0/exec';
+})();
+
+/** Google OAuth endpoints. */
+const OAUTH_AUTH_URL    = 'https://accounts.google.com/o/oauth2/v2/auth';
+const OAUTH_TOKEN_URL   = 'https://oauth2.googleapis.com/token';
+const OAUTH_USERINFO_URL = 'https://www.googleapis.com/oauth2/v2/userinfo';
+
+/** OAuth scopes — minimal: just email. User sees "App wants to see your email". */
+const OAUTH_SCOPES = 'openid email';
+
+/** Session token TTL — how long an OAuth-verified session stays valid. */
+const SESSION_TTL_SEC = 3600;  // 1 hour
+
+/** OAuth state parameter TTL — for CSRF protection during OAuth dance. */
+const OAUTH_STATE_TTL_SEC = 300;  // 5 min
+
+// ─────────────────────────────────────────────
 //  Module Registry — single source of truth
 // ─────────────────────────────────────────────
 const MODULE_REGISTRY = deepFreeze({
