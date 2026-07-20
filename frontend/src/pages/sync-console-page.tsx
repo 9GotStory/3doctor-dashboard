@@ -30,9 +30,12 @@ export function SyncConsolePage() {
 
   const fetchMutation = useMutation({
     mutationFn: (moduleKey: string) => api.runFetch(moduleKey),
-    onSuccess: (res) => {
+    onSuccess: async (res) => {
       setLogs(res.logs.map((l: LogEntry) => `[${l.time}] ${l.msg}`))
-      qc.invalidateQueries({ queryKey: syncStatusQueryOptions.queryKey })
+      // Await invalidation so mutation stays pending until refetch completes
+      // (prevents UI showing "done" with stale data briefly).
+      // Ref: https://tanstack.com/query/latest/docs/framework/vue/guides/invalidations-from-mutations
+      await qc.invalidateQueries({ queryKey: syncStatusQueryOptions.queryKey })
     },
   })
 

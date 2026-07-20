@@ -27,16 +27,27 @@ function doPost(e) {
 /**
  * handleRequest — central dispatcher.
  *
- * Routes based on query params:
- *   1. ?action=...     → API mode (JSON response)
- *   2. ?code=...       → legacy OAuth callback (HTML redirect page)
- *   3. default         → API info page (no auth required)
+ * Routes based on request shape:
+ *   1. GET ?action=...              → API mode (action in query params)
+ *   2. POST with JSON body          → API mode (action in body — frontend pattern)
+ *   3. GET ?code=...                → legacy OAuth callback (HTML redirect page)
+ *   4. default                      → API info page (no auth required)
+ *
+ * IMPORTANT: Apps Script's `e.parameter` only contains QUERY params for POST
+ * requests — JSON body params are NOT auto-parsed into `e.parameter`. They
+ * live in `e.postData.contents` as a raw JSON string. So we must check
+ * `e.postData` separately to detect POST-based API calls.
  */
 function handleRequest(e) {
   const p = (e && e.parameter) || {};
 
-  // API mode — JSON endpoints for frontend
+  // GET with ?action=... → API mode
   if (p.action) {
+    return handleApiRequest(e);
+  }
+
+  // POST with body → API mode (handleApiRequest will parse JSON body)
+  if (e && e.postData && e.postData.contents) {
     return handleApiRequest(e);
   }
 

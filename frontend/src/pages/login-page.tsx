@@ -28,22 +28,17 @@ export function LoginPage() {
       try {
         await initGis({
           onCredential: async (idToken) => {
-            console.log('[login] GIS callback fired, idToken length:', idToken.length)
             try {
               const result = await api.verifyGoogleToken(idToken)
-              console.log('[login] verifyGoogleToken response:', result)
               if (cancelled) return
               if (result.authorized && result.sessionToken) {
                 setSessionToken(result.sessionToken)
-                console.log('[login] session stored, navigating to /')
                 navigate('/')
               } else {
-                console.warn('[login] not authorized, reason:', result.error)
                 setErrorMessage(result.error ?? 'ไม่สามารถเข้าสู่ระบบได้')
                 setStatus('error')
               }
             } catch (e) {
-              console.error('[login] verifyGoogleToken threw:', e)
               if (cancelled) return
               setErrorMessage(e instanceof Error ? e.message : 'เกิดข้อผิดพลาด')
               setStatus('error')
