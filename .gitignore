@@ -1,5 +1,7 @@
+# ─────────────────────────────────────────────
 # Apps Script / clasp
-.clasp.json          # มี scriptId — sensitive
+# ─────────────────────────────────────────────
+.clasp.json          # sensitive (scriptId)
 .clasprc             # clasp global config (auth)
 
 # clasp pull artifacts — clasp v3.x saves as .js (server stores SERVER_JS type)
@@ -7,25 +9,53 @@
 code.js
 src/*.js
 
+# ─────────────────────────────────────────────
 # Backup files
+# ─────────────────────────────────────────────
 *.bak
 *.backup
 *.backup-pre-refactor
 
+# ─────────────────────────────────────────────
 # Node / npm
+# ─────────────────────────────────────────────
 node_modules/
-package-lock.json
 *.log
 npm-debug.log*
+# Note: package-lock.json IS tracked for frontend/ (best practice for reproducible builds)
+# Only ignore root-level lockfile if any (Apps Script doesn't use npm)
 
+# TypeScript build cache
+*.tsbuildinfo
+
+# ─────────────────────────────────────────────
+# Frontend (Vite + React)
+# ─────────────────────────────────────────────
+frontend/dist/
+frontend/dist-ssr/
+
+# ─────────────────────────────────────────────
+# Secrets / Env files
+# ─────────────────────────────────────────────
+.env
+.env.local
+.env.*.local
+*.secret
+# Allow example files (templates) to be tracked
+!.env.example
+
+# ─────────────────────────────────────────────
+# Dev tools / caches
+# ─────────────────────────────────────────────
+.playwright-mcp/
+.claude/
+
+# ─────────────────────────────────────────────
 # OS / Editor
+# ─────────────────────────────────────────────
 .DS_Store
 Thumbs.db
 .vscode/
 .idea/
 *.swp
-
-# Secrets
-.env
-.env.local
-*.secret
+*.swo

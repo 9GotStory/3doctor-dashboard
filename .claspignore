@@ -1,0 +1,29 @@
+# Frontend (separate React project — deployed to Cloudflare Pages, NOT Apps Script)
+frontend/**
+**/node_modules/**
+
+# Dev / cache
+.playwright-mcp/**
+.claude/**
+
+# Backup files
+**/*.bak
+**/*.backup
+**/*.backup-pre-refactor
+
+# OS / Editor
+**/.DS_Store
+**/Thumbs.db
+**/.vscode/**
+**/.idea/**
+**/*.swp
+
+# Docs (not used by Apps Script)
+docs/**
+
+# Deploy scripts (not used by Apps Script runtime)
+deploy.sh
+deploy.ps1
+
+# README (not used by Apps Script)
+README.md

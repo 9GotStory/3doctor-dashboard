@@ -1,14 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
-import { api } from '@/lib/api'
+import { elderlyQueryOptions } from '@/features/elderly/queries'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/card-skeleton'
 
 export function ElderlyDashboard() {
-  const { data, isLoading } = useQuery({
-    queryKey: ['elderly'],
-    queryFn: () => api.getElderlyJson(),
-    staleTime: 5 * 60 * 1000,
-  })
+  const { data, isLoading } = useQuery(elderlyQueryOptions)
 
   if (isLoading) {
     return (
@@ -20,12 +16,16 @@ export function ElderlyDashboard() {
     )
   }
 
+  const waitTotal =
+    data?.wait && 'total' in data.wait ? (data.wait as { total: number }).total : null
+
   return (
     <div className="space-y-4">
       <h2 className="text-xl font-bold">ผู้สูงอายุ</h2>
       <Card>
         <CardContent className="py-8 text-muted-foreground">
-          Module นี้จะ implement ต่อ — รอคัดกรอง: {data?.wait && 'total' in data.wait ? data.wait.total : '—'} | คัดกรองแล้ว: {data?.screened?.total ?? '—'}
+          Module นี้จะ implement ต่อ — รอคัดกรอง: {waitTotal ?? '—'} | คัดกรองแล้ว:{' '}
+          {data?.screened?.total ?? '—'}
         </CardContent>
       </Card>
     </div>

@@ -1,11 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools'
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import {
+  createBrowserRouter,
+  redirect,
+  RouterProvider,
+  type LoaderFunctionArgs,
+} from 'react-router-dom'
 import { Toaster } from 'sonner'
-import { LoginPage } from '@/pages/login-page'
-import { DashboardPage } from '@/pages/dashboard-page'
-import { SyncConsolePage } from '@/pages/sync-console-page'
-import { NotFoundPage } from '@/pages/not-found-page'
 import { getSessionToken } from '@/lib/api'
 
 const queryClient = new QueryClient({
@@ -17,37 +18,54 @@ const queryClient = new QueryClient({
   },
 })
 
-function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const token = getSessionToken()
-  if (!token) return <Navigate to="/login" replace />
-  return <>{children}</>
+/**
+ * authLoader — gates any route behind a session token.
+ *
+ * Synchronous check (token presence) — actual session validity is verified
+ * by useAuth() inside the component. If invalid, the component shows login
+ * overlay or redirects.
+ *
+ * Throwing `redirect()` from a loader tells React Router to navigate
+ * before the route component renders.
+ */
+function authLoader(_args: LoaderFunctionArgs) {
+  if (!getSessionToken()) throw redirect('/login')
+  return null
 }
+
+/**
+ * Router — `createBrowserRouter` enables:
+ *   - Code splitting via `lazy` (each route in its own chunk)
+ *   - Loader-based data fetching + auth gates (preferred over wrapper components)
+ *   - Better TypeScript inference for route definitions
+ */
+const router = createBrowserRouter([
+  {
+    path: '/login',
+    lazy: () => import('@/pages/login-page').then((m) => ({ Component: m.LoginPage })),
+  },
+  {
+    path: '/',
+    loader: authLoader,
+    lazy: () =>
+      import('@/pages/dashboard-page').then((m) => ({ Component: m.DashboardPage })),
+  },
+  {
+    path: '/sync',
+    loader: authLoader,
+    lazy: () =>
+      import('@/pages/sync-console-page').then((m) => ({ Component: m.SyncConsolePage })),
+  },
+  {
+    path: '*',
+    lazy: () => import('@/pages/not-found-page').then((m) => ({ Component: m.NotFoundPage })),
+  },
+])
 
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <Routes>
-          <Route path="/login" element={<LoginPage />} />
-          <Route
-            path="/"
-            element={
-              <ProtectedRoute>
-                <DashboardPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/sync"
-            element={
-              <ProtectedRoute>
-                <SyncConsolePage />
-              </ProtectedRoute>
-            }
-          />
-          <Route path="*" element={<NotFoundPage />} />
-        </Routes>
-      </BrowserRouter>
+      <RouterProvider router={router} />
       <Toaster position="top-right" richColors />
       <ReactQueryDevtools initialIsOpen={false} />
     </QueryClientProvider>

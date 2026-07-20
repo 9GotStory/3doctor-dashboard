@@ -1,14 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
-import { api } from '@/lib/api'
+import { carbQueryOptions } from '@/features/carb/queries'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/card-skeleton'
 
 export function CarbDashboard() {
-  const { data, isLoading } = useQuery({
-    queryKey: ['carb'],
-    queryFn: () => api.getCarbJson(),
-    staleTime: 5 * 60 * 1000,
-  })
+  const { data, isLoading } = useQuery(carbQueryOptions)
 
   if (isLoading) {
     return (

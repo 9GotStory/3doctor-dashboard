@@ -4,7 +4,9 @@ import { Button } from '@/components/ui/button'
 import { Activity, Salad, HeartPulse, Layers, Terminal } from 'lucide-react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/lib/api'
+import { syncStatusQueryOptions } from '@/features/sync/queries'
 import { useState } from 'react'
+import type { LogEntry } from '@/types/api'
 
 interface ModuleButton {
   key: 'NCDS' | 'CARB' | 'ELDERLY' | 'ALL'
@@ -24,17 +26,13 @@ export function SyncConsolePage() {
   const qc = useQueryClient()
   const [logs, setLogs] = useState<string[]>([])
 
-  const { data: status, isLoading } = useQuery({
-    queryKey: ['syncStatus'],
-    queryFn: () => api.getSyncStatus(),
-    refetchInterval: 30_000,
-  })
+  const { data: status, isLoading } = useQuery(syncStatusQueryOptions)
 
   const fetchMutation = useMutation({
     mutationFn: (moduleKey: string) => api.runFetch(moduleKey),
     onSuccess: (res) => {
-      setLogs(res.logs.map((l: { time: string; msg: string }) => `[${l.time}] ${l.msg}`))
-      qc.invalidateQueries({ queryKey: ['syncStatus'] })
+      setLogs(res.logs.map((l: LogEntry) => `[${l.time}] ${l.msg}`))
+      qc.invalidateQueries({ queryKey: syncStatusQueryOptions.queryKey })
     },
   })
 

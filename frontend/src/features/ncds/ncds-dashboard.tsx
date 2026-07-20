@@ -1,14 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
-import { api } from '@/lib/api'
+import { ncdsQueryOptions } from '@/features/ncds/queries'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/card-skeleton'
 
 export function NcdsDashboard() {
-  const { data, isLoading, error } = useQuery({
-    queryKey: ['ncds'],
-    queryFn: () => api.getNcdsJson(),
-    staleTime: 5 * 60 * 1000,
-  })
+  const { data, isLoading, error } = useQuery(ncdsQueryOptions)
 
   if (isLoading) {
     return (

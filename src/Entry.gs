@@ -1,19 +1,46 @@
 // ============================================================
-//  Entry.gs — Web app entry point: serves HTML dashboard or sync console
-//  Phase 2 (Option D — server-side OAuth callback): doGet also handles the
-//  OAuth redirect-back from Google (?code=...&state=...) by exchanging the
-//  code server-side and redirecting to /exec?token=SESSION_TOKEN.
+//  Entry.gs — Apps Script web app entry + API dispatch (v5.2.0+)
+//
+//  Architecture (since v5.2.0):
+//    - Frontend hosted on Cloudflare Pages (https://3doctor-dashboard.pages.dev)
+//    - Apps Script serves as JSON API backend (this file)
+//    - GIS auth runs on Cloudflare domain (no iframe issue)
+//    - This doGet/doPost dispatch ?action=... requests to handlers
+//
+//  Legacy OAuth callback (?code=...) retained for backward compat.
 // ============================================================
 
 // ─────────────────────────────────────────────
-//  doGet — serve HTML Dashboard, or handle OAuth callback
+//  Request dispatch
 // ─────────────────────────────────────────────
+
+/** doGet — handle GET requests (read operations). */
 function doGet(e) {
+  return handleRequest(e);
+}
+
+/** doPost — handle POST requests (writes + actions with body payloads). */
+function doPost(e) {
+  return handleRequest(e);
+}
+
+/**
+ * handleRequest — central dispatcher.
+ *
+ * Routes based on query params:
+ *   1. ?action=...     → API mode (JSON response)
+ *   2. ?code=...       → legacy OAuth callback (HTML redirect page)
+ *   3. default         → API info page (no auth required)
+ */
+function handleRequest(e) {
   const p = (e && e.parameter) || {};
 
-  // ── OAuth callback from Google ──
-  // Google redirects here after user grants permission. URL contains
-  // ?code=AUTH_CODE&state=CSRF_STATE (or ?error=... if user denied).
+  // API mode — JSON endpoints for frontend
+  if (p.action) {
+    return handleApiRequest(e);
+  }
+
+  // Legacy OAuth callback (?code=...&state=...)
   if (p.code) {
     return handleOAuthRedirectBack(p.code, p.state);
   }
@@ -21,36 +48,119 @@ function doGet(e) {
     return redirectToApp('?oauth_error=' + encodeURIComponent(p.error));
   }
 
-  // ── Normal page serve ──
-  const page  = (p.page === 'sync') ? 'sync' : 'index';
-  const title = (page === 'sync') ? 'Sync Console — สสอ.สอง' : 'Dashboard อสม. — สสอ.สอง';
-  const tpl = HtmlService.createTemplateFromFile(page);
-  tpl.oauthClientId    = OAUTH_CLIENT_ID;
-  // Inject URL params from /exec?token=... or /exec?oauth_error=... into the
-  // template — iframe's `window.location.search` does NOT see parent URL, so
-  // frontend JS cannot read these via URLSearchParams. Server-side injection
-  // is the only reliable way (or async google.script.url.getLocation).
-  tpl.initialToken     = p.token || '';
-  tpl.initialOAuthError = p.oauth_error || '';
-  // Inject app base URL for client-side navigation between pages (e.g., to
-  // ?page=sync). iframe's window.location is googleusercontent.com, so we
-  // cannot derive /exec URL client-side.
-  tpl.appBaseUrl       = OAUTH_REDIRECT_URI;
-  return tpl.evaluate()
-    .setTitle(title)
-    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
+  // Default — API info (safe to expose, no secrets)
+  return jsonOut({
+    name:      '3Doctor API',
+    version:   '5.2.0',
+    endpoints: [
+      'verifyGoogleToken', 'getMe', 'logout',
+      'getNcdsJson', 'getCarbJson', 'getElderlyJson', 'getElderlyScreened',
+      'getSyncStatus', 'runFetch',
+    ],
+    usage: 'GET ?action=NAME&token=TOKEN  OR  POST with JSON body {action, token, ...}',
+  });
 }
 
 /**
- * handleOAuthRedirectBack — exchange code, create session, redirect to app.
+ * handleApiRequest — parse request, dispatch to handler, return JSON.
  *
- * Wraps `handleOAuthCallback` in defensive try/catch — even if inner functions
- * throw unexpectedly (transient UrlFetchApp errors, etc.), the user sees a
- * graceful error page instead of a 500 from doGet.
+ * Accepts either:
+ *   - GET with query params (?action=X&token=Y&...)
+ *   - POST with JSON body { action: X, token: Y, ... }
  *
- * @param {string} code - OAuth authorization code
- * @param {string} state - CSRF state token
- * @return {HtmlOutput} HTML page with clickable redirect link
+ * GET is preferred for read operations (no preflight). POST with
+ * Content-Type: text/plain avoids CORS preflight for writes.
+ */
+function handleApiRequest(e) {
+  try {
+    const isPost = !!(e.postData && e.postData.contents);
+    let action, token, body;
+
+    if (isPost) {
+      try {
+        body = JSON.parse(e.postData.contents);
+      } catch (parseErr) {
+        return jsonOut({ error: 'invalid JSON body: ' + parseErr.message });
+      }
+      action = body.action;
+      token = body.token;
+    } else {
+      action = e.parameter.action;
+      token = e.parameter.token;
+      body = e.parameter;
+    }
+
+    if (!action) {
+      return jsonOut({ error: 'missing action parameter' });
+    }
+
+    let result;
+    switch (action) {
+      // ── Auth endpoints ──
+      case 'verifyGoogleToken':
+        result = verifyGoogleToken(body.idToken);
+        break;
+      case 'getMe':
+        result = getMe(token);
+        break;
+      case 'logout':
+        destroySession(token);
+        result = { ok: true };
+        break;
+
+      // ── Dashboard data endpoints ──
+      case 'getNcdsJson':
+        result = getNcdsJson(token);
+        break;
+      case 'getCarbJson':
+        result = getCarbJson(token);
+        break;
+      case 'getElderlyJson':
+        result = getElderlyJson(token);
+        break;
+      case 'getElderlyScreened':
+        result = getElderlyScreened(
+          token,
+          parseInt(body.page || '1', 10),
+          body.tambon || '',
+          body.resultFilter || ''
+        );
+        break;
+
+      // ── Sync console endpoints ──
+      case 'getSyncStatus':
+        result = getSyncStatus(token);
+        break;
+      case 'runFetch':
+        result = runFetch(token, body.moduleKey);
+        break;
+
+      default:
+        result = { error: 'unknown action: ' + action };
+    }
+    return jsonOut(result);
+  } catch (err) {
+    console.error({ step: 'handleApiRequest', error: err.message, stack: err.stack });
+    return jsonOut({ error: err.message });
+  }
+}
+
+/**
+ * jsonOut — wrap object as ContentService JSON response.
+ * Apps Script auto-adds `Access-Control-Allow-Origin: *` for cross-origin reads.
+ */
+function jsonOut(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+// ─────────────────────────────────────────────
+//  OAuth callback handlers (legacy, kept for backward compat)
+// ─────────────────────────────────────────────
+
+/**
+ * handleOAuthRedirectBack — legacy OAuth callback (server-side flow).
+ * Retained for backward compat if anyone uses /exec?code=... directly.
  */
 function handleOAuthRedirectBack(code, state) {
   let result;
@@ -68,35 +178,21 @@ function handleOAuthRedirectBack(code, state) {
 }
 
 /**
- * redirectToApp — return a minimal HTML page with a clickable link.
- *
- * Apps Script HTML Service runs in a sandboxed iframe that:
- *   1. Allows top-navigation ONLY with user gesture (click) — auto-redirect
- *      via `window.top.location.href` or `<meta refresh>` is blocked.
- *   2. The iframe itself is at `googleusercontent.com` — cannot load
- *      `/exec` pages because they have `X-Frame-Options: sameorigin`.
- *
- * Solution: render a prominent "Continue" link with `target="_top"`. The
- * user's click IS a user gesture, so sandbox allows top navigation, and
- * `target="_top"` escapes the iframe entirely.
- *
- * @param {string} query - Query string starting with ? (e.g., '?token=abc')
- * @return {HtmlOutput}
+ * redirectToApp — return minimal HTML page with clickable link.
+ * Used by legacy OAuth flow only — API mode returns JSON directly.
  */
 function redirectToApp(query) {
   const url = OAUTH_REDIRECT_URI + (query || '');
   const isError = query && query.indexOf('oauth_error=') !== -1;
   const title = isError ? '⚠️ เข้าสู่ระบบไม่สำเร็จ' : '✅ การยืนยันตัวตนเสร็จสมบูรณ์';
   const subtitle = isError
-    ? 'เกิดข้อผิดพลาดระหว่าง OAuth flow — คลิกปุ่มด้านล่างเพื่อกลับไปที่หน้าลงชื่อเข้าใช้'
+    ? 'เกิดข้อผิดพลาดระหว่าง OAuth flow'
     : 'คลิกปุ่มด้านล่างเพื่อเข้าสู่ Dashboard';
   const btnText = isError ? '← กลับไปลงชื่อเข้าใช้' : 'เข้าสู่ Dashboard →';
   const html = '<!DOCTYPE html><html><head>' +
     '<meta name="viewport" content="width=device-width, initial-scale=1.0">' +
     '<style>' +
-    '*{box-sizing:border-box;margin:0;padding:0}' +
-    'body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;' +
-    'padding:40px 20px;text-align:center;color:#333;background:#f5f5f5;min-height:100vh;display:flex;align-items:center;justify-content:center}' +
+    'body{font-family:sans-serif;padding:40px 20px;text-align:center;color:#333;background:#f5f5f5;min-height:100vh;display:flex;align-items:center;justify-content:center}' +
     '.box{max-width:480px;width:100%;background:white;padding:48px 32px;border-radius:16px;box-shadow:0 8px 24px rgba(0,0,0,0.08)}' +
     'h2{margin:0 0 14px;color:' + (isError ? '#dc2626' : '#0d5c63') + ';font-size:22px;line-height:1.3}' +
     'p.lead{color:#555;margin:0 0 32px;line-height:1.6;font-size:15px}' +
@@ -104,29 +200,19 @@ function redirectToApp(query) {
     ';color:white;text-decoration:none;border-radius:10px;font-size:16px;font-weight:600;transition:transform .15s,background .2s;' +
     'box-shadow:0 4px 12px rgba(13,92,99,0.25);cursor:pointer;border:none}' +
     'a.btn:hover{background:' + (isError ? '#4b5563' : '#093f44') + ';transform:translateY(-1px)}' +
-    'a.btn:active{transform:translateY(0)}' +
-    '.hint{margin-top:22px;font-size:12px;color:#999;line-height:1.5}' +
     '</style></head><body>' +
     '<div class="box">' +
     '<h2>' + title + '</h2>' +
     '<p class="lead">' + subtitle + '</p>' +
     '<a href="' + url + '" target="_top" rel="noopener" class="btn">' + btnText + '</a>' +
-    '<p class="hint">⚠️ ต้องคลิกปุ่มด้านบนด้วยตัวเอง — Apps Script iframe sandbox บล็อกการเปลี่ยนเส้นทางอัตโนมัติ</p>' +
     '</div>' +
     '</body></html>';
   return HtmlService.createHtmlOutput(html).setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
 
-/**
- * startOAuth — frontend calls this via google.script.run to get the Google
- * OAuth URL, then navigates window.top to it. Server-side generation ensures
- * the state param is cached for CSRF verification on callback.
- *
- * @return {string} Google OAuth URL
- */
-function startOAuth() {
-  return getOAuthUrl();
-}
+// ─────────────────────────────────────────────
+//  Auth helpers (used by API endpoints)
+// ─────────────────────────────────────────────
 
 /**
  * getMe — returns current session user info given a session token.
@@ -146,12 +232,20 @@ function getMe(sessionToken) {
 }
 
 /**
- * logout — server-side session invalidation. Frontend should also clear
- * localStorage. Idempotent — safe to call with empty/invalid token.
+ * logout — server-side session invalidation.
+ * Idempotent — safe to call with empty/invalid token.
  *
  * @param {string} sessionToken
  */
 function logout(sessionToken) {
   destroySession(sessionToken);
   return { ok: true };
+}
+
+/**
+ * startOAuth — legacy entry point for server-side OAuth (kept for backward compat).
+ * Frontend on Cloudflare uses GIS instead — no need to call this.
+ */
+function startOAuth() {
+  return getOAuthUrl();
 }

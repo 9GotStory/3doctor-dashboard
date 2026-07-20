@@ -8,6 +8,12 @@
  * On /exec iframe this failed because iframe origin = googleusercontent.com
  * (forbidden as authorized origin). On Cloudflare-hosted frontend it works
  * normally because we control the domain.
+ *
+ * Implementation notes:
+ *   - `initialize()` is idempotent via `gisInitialized` flag (avoids
+ *     "called multiple times" warning under React StrictMode).
+ *   - The callback is dispatched via a mutable `currentCallback` ref so
+ *     consumers can update their handler without re-initializing GIS.
  */
 
 const GIS_SCRIPT_URL = 'https://accounts.google.com/gsi/client'
@@ -15,6 +21,10 @@ const OAUTH_CLIENT_ID = import.meta.env.VITE_OAUTH_CLIENT_ID ?? ''
 
 let gisLoaded = false
 let gisLoadPromise: Promise<void> | null = null
+let gisInitialized = false
+
+/** Latest credential callback — updated by each initGis() call. */
+let currentCallback: ((idToken: string) => void) | null = null
 
 /** Load GIS script (idempotent — only loads once). */
 export function loadGis(): Promise<void> {
@@ -44,34 +54,54 @@ export interface GisConfig {
   autoPrompt?: boolean
 }
 
-/** Initialize GIS with our client ID + callback. */
+/**
+ * Initialize GIS with our client ID + callback.
+ *
+ * Idempotent — only calls `google.accounts.id.initialize()` once per page
+ * load. Subsequent calls just update the callback dispatcher. This avoids
+ * the "called multiple times" warning under React StrictMode.
+ */
 export async function initGis(config: GisConfig): Promise<void> {
   const clientId = config.clientId ?? OAUTH_CLIENT_ID
   if (!clientId) {
     throw new Error('VITE_OAUTH_CLIENT_ID not configured')
   }
+  currentCallback = config.onCredential
   await loadGis()
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const google = (window as any).google
   if (!google?.accounts?.id) {
     throw new Error('GIS not available after script load')
   }
-  google.accounts.id.initialize({
-    client_id: clientId,
-    callback: (response: { credential?: string }) => {
-      if (response.credential) {
-        config.onCredential(response.credential)
-      }
-    },
-    auto_select: false,
-    cancel_on_tap_outside: false,
-  })
+  if (!gisInitialized) {
+    google.accounts.id.initialize({
+      client_id: clientId,
+      callback: (response: { credential?: string }) => {
+        if (response.credential && currentCallback) {
+          currentCallback(response.credential)
+        }
+      },
+      auto_select: false,
+      cancel_on_tap_outside: false,
+    })
+    gisInitialized = true
+  }
   if (config.autoPrompt) {
     google.accounts.id.prompt()
   }
 }
 
-/** Render standard Google button into a container element. */
+/**
+ * Render Google button into a container element.
+ *
+ * IMPORTANT: `container` should be a DOM element NOT managed by React,
+ * otherwise React's unmount logic conflicts with GIS-managed children
+ * (causes "Failed to execute 'removeChild'" errors).
+ *
+ * Pattern: create the container via `document.createElement()` in a
+ * `useEffect`, append to a React ref'd parent, then call this function.
+ * Cleanup: `.remove()` the child div — React never knows about it.
+ */
 export function renderGisButton(
   container: HTMLElement,
   options?: {
@@ -93,4 +123,24 @@ export function renderGisButton(
     shape: 'rectangular',
     width: options?.width ?? 280,
   })
+}
+
+/** Disable auto-select (used during sign-out to force account picker next time). */
+export function disableGisAutoSelect() {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    ;(window as any).google?.accounts?.id?.disableAutoSelect?.()
+  } catch {
+    /* best-effort */
+  }
+}
+
+/** Cancel One Tap prompt (removes from DOM). */
+export function cancelGisPrompt() {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    ;(window as any).google?.accounts?.id?.cancel?.()
+  } catch {
+    /* best-effort */
+  }
 }

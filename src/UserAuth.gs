@@ -138,6 +138,80 @@ function consumePkceVerifier(state) {
 }
 
 /**
+ * verifyGoogleToken — verify a GIS-issued ID token + create session.
+ *
+ * Used by Cloudflare-hosted frontend after GIS sign-in. Frontend sends the
+ * ID token via POST to Apps Script API; this function:
+ *   1. Verifies token signature via Google's tokeninfo endpoint
+ *   2. Checks audience matches OAUTH_CLIENT_ID
+ *   3. Checks issuer + expiry
+ *   4. Looks up user in USERS sheet
+ *   5. Creates session token, returns it
+ *
+ * On Apps Script iframe this approach failed (forbidden origin), but on
+ * Cloudflare-hosted frontend GIS works normally — this function just
+ * receives the resulting ID token.
+ *
+ * @param {string} idToken - JWT ID token from GIS credential response
+ * @return {{authorized: boolean, sessionToken?: string, email?: string,
+ *           role?: string, unit_code?: string, error?: string}}
+ */
+function verifyGoogleToken(idToken) {
+  if (!idToken || typeof idToken !== 'string') {
+    return { authorized: false, error: 'missing id token' };
+  }
+  try {
+    const url = TOKENINFO_URL + '?id_token=' + encodeURIComponent(idToken);
+    const response = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
+    if (response.getResponseCode() !== 200) {
+      return { authorized: false, error: 'tokeninfo HTTP ' + response.getResponseCode() };
+    }
+    const payload = JSON.parse(response.getContentText());
+
+    if (payload.aud !== OAUTH_CLIENT_ID) {
+      console.warn({step: 'verifyGoogleToken', msg: 'aud mismatch', aud: payload.aud});
+      return { authorized: false, error: 'invalid audience' };
+    }
+    if (payload.iss !== 'accounts.google.com' &&
+        payload.iss !== 'https://accounts.google.com') {
+      return { authorized: false, error: 'invalid issuer' };
+    }
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (typeof payload.exp !== 'number' || payload.exp < nowSec) {
+      return { authorized: false, error: 'token expired' };
+    }
+    const email = normalizeEmail(payload.email);
+    if (!email) {
+      return { authorized: false, error: 'no email in token' };
+    }
+
+    const user = lookupUserByEmail(email);
+    if (!user) {
+      appendAudit(email, '', 'LOGIN_DENIED', 'email not in USERS sheet');
+      return { authorized: false, error: 'user not authorized' };
+    }
+    if (!user.active) {
+      appendAudit(email, user.unit_code, 'LOGIN_DENIED', 'inactive');
+      return { authorized: false, error: 'user inactive' };
+    }
+
+    const sessionToken = createSessionToken(user);
+    appendAudit(email, user.unit_code, 'LOGIN_SUCCESS', 'role=' + user.role);
+
+    return {
+      authorized:   true,
+      sessionToken: sessionToken,
+      email:        user.email,
+      role:         user.role,
+      unit_code:    user.unit_code,
+    };
+  } catch (e) {
+    console.error({step: 'verifyGoogleToken', error: e.message});
+    return { authorized: false, error: e.message };
+  }
+}
+
+/**
  * getOAuthUrl — build Google OAuth URL with PKCE for the user to navigate to.
  *
  * Frontend uses this URL as `window.top.location.href` to escape the iframe

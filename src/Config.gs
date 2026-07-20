@@ -163,6 +163,7 @@ const OAUTH_REDIRECT_URI = (function() {
 const OAUTH_AUTH_URL    = 'https://accounts.google.com/o/oauth2/v2/auth';
 const OAUTH_TOKEN_URL   = 'https://oauth2.googleapis.com/token';
 const OAUTH_USERINFO_URL = 'https://www.googleapis.com/oauth2/v2/userinfo';
+const TOKENINFO_URL     = 'https://oauth2.googleapis.com/tokeninfo';
 
 /** OAuth scopes — minimal: just email. User sees "App wants to see your email". */
 const OAUTH_SCOPES = 'openid email';
