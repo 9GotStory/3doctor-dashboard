@@ -31,12 +31,51 @@ export function LoginPage() {
 
   useEffect(() => {
     let cancelled = false
+    /** Track refresh attempts to prevent infinite loop. */
+    let refreshAttempts = 0
+    const MAX_REFRESH_ATTEMPTS = 2
+
+    /**
+     * Refresh GIS state when we detect a stale (cached) credential.
+     * - Revoke consent → clears Google's server-side cache for this email
+     * - Disable auto-select → forces account picker instead of returning cached token
+     * - Trigger prompt() → One Tap shows up at top-right (auto)
+     *
+     * Returns true if refresh was triggered, false if max attempts reached.
+     */
+    async function refreshGisForEmail(email: string): Promise<boolean> {
+      if (refreshAttempts >= MAX_REFRESH_ATTEMPTS) return false
+      refreshAttempts++
+      setStatus('refreshing')
+      await revokeGisConsent(email)
+      disableGisAutoSelect()
+      promptGisOneTap((notification) => {
+        if (cancelled) return
+        if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
+          setStatus('ready')
+        }
+      })
+      return true
+    }
 
     async function setup() {
       try {
         await initGis({
           onCredential: async (idToken) => {
             try {
+              // ─── CLIENT-SIDE PRE-CHECK ───
+              // Decode JWT and check exp ourselves. If already expired,
+              // refresh GIS state BEFORE sending to server (saves round-trip
+              // and avoids confusing "token expired" responses in network tab).
+              const payload = decodeJwtPayload(idToken)
+              const nowSec = Math.floor(Date.now() / 1000)
+              if (payload?.exp && payload.exp < nowSec && payload.email) {
+                const refreshed = await refreshGisForEmail(payload.email)
+                if (refreshed) return // GIS callback will fire again with fresh token
+                // If refresh maxed out, fall through to server call (it will
+                // also reject, but at least user sees the error).
+              }
+
               const result = await api.verifyGoogleToken(idToken)
               if (cancelled) return
               if (result.authorized && result.sessionToken) {
@@ -45,36 +84,17 @@ export function LoginPage() {
                 return
               }
               if (result.error === 'token expired') {
-                /**
-                 * GIS returned a cached credential that's now expired.
-                 * Instead of showing an error + asking user to retry,
-                 * we transparently refresh:
-                 *
-                 * 1. Decode JWT to extract email
-                 * 2. Revoke consent for that email at Google → clears cached token
-                 * 3. Disable auto-select → forces account picker next time
-                 * 4. Trigger prompt() → One Tap shows up at top-right
-                 *
-                 * User just sees the account picker appear — no error, no extra
-                 * click on the main button. They pick account → fresh token →
-                 * callback fires again → login completes.
-                 *
-                 * Per https://developers.google.com/identity/gsi/web/guides/revoke
-                 */
-                setStatus('refreshing')
+                // Server-side check also caught it — try refresh (if not maxed)
                 const payload = decodeJwtPayload(idToken)
                 if (payload?.email) {
-                  await revokeGisConsent(payload.email)
+                  const refreshed = await refreshGisForEmail(payload.email)
+                  if (refreshed) return
                 }
-                disableGisAutoSelect()
-                promptGisOneTap((notification) => {
-                  // If One Tap couldn't be shown (blocked, dismissed, etc.),
-                  // fall back to showing the regular button again.
-                  if (cancelled) return
-                  if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
-                    setStatus('ready')
-                  }
-                })
+                // Refresh maxed out — show genuine error
+                setErrorMessage(
+                  'ไม่สามารถรีเฟรช session ได้ — กรุณาปิดและเปิด browser ใหม่ หรือล้าง cache ของ Google'
+                )
+                setStatus('error')
                 return
               }
               // Genuine auth failure (user not in USERS sheet, inactive, etc.)
