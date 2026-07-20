@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom'
 import { Building2 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/card-skeleton'
-import { cancelGisPrompt, initGis, renderGisButton } from '@/lib/auth'
+import { Button } from '@/components/ui/button'
+import { cancelGisPrompt, disableGisAutoSelect, initGis, renderGisButton } from '@/lib/auth'
 import { api, setSessionToken } from '@/lib/api'
 
 type Status = 'loading' | 'ready' | 'error'
@@ -20,6 +21,15 @@ export function LoginPage() {
   const gisContainerRef = useRef<HTMLDivElement | null>(null)
   const [status, setStatus] = useState<Status>('loading')
   const [errorMessage, setErrorMessage] = useState<string>('')
+  const [isExpired, setIsExpired] = useState(false)
+
+  /**
+   * Setup GIS button in an uncontrolled container.
+   * Re-runs when `setupKey` changes — used to force fresh GIS state after
+   * clearing cached auto-select credentials.
+   */
+  const setupGisButton = useRef(async () => {}).current
+  const [setupKey, setSetupKey] = useState(0)
 
   useEffect(() => {
     let cancelled = false
@@ -34,6 +44,13 @@ export function LoginPage() {
               if (result.authorized && result.sessionToken) {
                 setSessionToken(result.sessionToken)
                 navigate('/')
+              } else if (result.error === 'token expired') {
+                // GIS returned a cached credential that's now expired.
+                // Force-disable auto-select so next click issues a fresh token.
+                disableGisAutoSelect()
+                setIsExpired(true)
+                setErrorMessage('Session หมดอายุ — กรุณาลงชื่อเข้าใช้ใหม่อีกครั้ง')
+                setStatus('error')
               } else {
                 setErrorMessage(result.error ?? 'ไม่สามารถเข้าสู่ระบบได้')
                 setStatus('error')
@@ -48,13 +65,22 @@ export function LoginPage() {
 
         if (cancelled || !wrapperRef.current) return
 
+        // Clear any previous GIS container (for retry case)
+        if (gisContainerRef.current) {
+          gisContainerRef.current.remove()
+          gisContainerRef.current = null
+        }
+
         // Create uncontrolled inner container for GIS button
         const gisContainer = document.createElement('div')
         wrapperRef.current.appendChild(gisContainer)
         gisContainerRef.current = gisContainer
 
         renderGisButton(gisContainer)
-        if (!cancelled) setStatus('ready')
+        if (!cancelled) {
+          setStatus('ready')
+          setIsExpired(false)
+        }
       } catch (e) {
         if (cancelled) return
         setErrorMessage(e instanceof Error ? e.message : 'GIS load failed')
@@ -65,13 +91,24 @@ export function LoginPage() {
 
     return () => {
       cancelled = true
-      // Remove the GIS-managed container before React unmounts the wrapper.
-      // Safe because React never knew about its children.
       gisContainerRef.current?.remove()
       gisContainerRef.current = null
       cancelGisPrompt()
     }
-  }, [navigate])
+  }, [navigate, setupKey, setupGisButton])
+
+  /**
+   * Retry handler — bumps setupKey to re-trigger useEffect (fresh GIS init +
+   * button render). Auto-select has been disabled, so GIS will prompt user
+   * for account picker instead of returning cached credential.
+   */
+  function handleRetry() {
+    setStatus('loading')
+    setErrorMessage('')
+    setIsExpired(false)
+    disableGisAutoSelect()
+    setSetupKey((k) => k + 1)
+  }
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-muted/30 p-4">
@@ -93,7 +130,16 @@ export function LoginPage() {
             )}
           </div>
           {status === 'error' && (
-            <p className="text-sm text-destructive text-center">{errorMessage}</p>
+            <div className="space-y-3">
+              <p className="text-sm text-destructive text-center">{errorMessage}</p>
+              {isExpired && (
+                <div className="flex justify-center">
+                  <Button onClick={handleRetry} variant="outline">
+                    ลองใหม่
+                  </Button>
+                </div>
+              )}
+            </div>
           )}
           <p className="text-xs text-muted-foreground text-center">
             ถ้าไม่สามารถเข้าใช้ได้ กรุณาติดต่อ สสอ. เพื่อขอสิทธิ์การเข้าถึง
