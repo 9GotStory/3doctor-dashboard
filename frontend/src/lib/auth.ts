@@ -135,6 +135,63 @@ export function disableGisAutoSelect() {
   }
 }
 
+/**
+ * Revoke ID token consent for a specific user email.
+ *
+ * Per https://developers.google.com/identity/gsi/web/guides/revoke — this is
+ * the proper way to clear cached GIS credentials. Unlike `disableAutoSelect()`
+ * which only stops auto-select behavior, `revoke()` actually revokes the
+ * user's consent server-side at Google, forcing a fresh consent flow next
+ * time they sign in.
+ *
+ * Used when server returns "token expired" — GIS returned a stale cached
+ * credential, and we want a truly fresh token next click.
+ *
+ * @param email User email to revoke consent for
+ * @returns Promise that resolves when revoke completes
+ */
+export function revokeGisConsent(email: string): Promise<void> {
+  return new Promise((resolve) => {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const gis = (window as any).google?.accounts?.id
+      if (!gis?.revoke) {
+        resolve()
+        return
+      }
+      gis.revoke(email, () => resolve())
+    } catch {
+      resolve()
+    }
+  })
+}
+
+/**
+ * Decode JWT payload (no signature verification — for client-side use only).
+ *
+ * Used to extract email from a GIS-issued ID token before revoking consent.
+ * Signature verification happens server-side in `verifyGoogleToken`.
+ *
+ * @param jwt ID token from GIS
+ * @returns Decoded payload or null if malformed
+ */
+export function decodeJwtPayload(jwt: string): { email?: string; exp?: number } | null {
+  try {
+    const parts = jwt.split('.')
+    if (parts.length !== 3) return null
+    // JWT payload is base64url encoded — pad to base64 then decode
+    const payload = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+    const padded = payload + '='.repeat((4 - (payload.length % 4)) % 4)
+    // atob returns a binary string; decode as UTF-8 for Thai characters in names
+    const binary = atob(padded)
+    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0))
+    const json = new TextDecoder('utf-8').decode(bytes)
+    return JSON.parse(json)
+  } catch {
+    return null
+  }
+}
+
 /** Cancel One Tap prompt (removes from DOM). */
 export function cancelGisPrompt() {
   try {

@@ -4,7 +4,14 @@ import { Building2 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/card-skeleton'
 import { Button } from '@/components/ui/button'
-import { cancelGisPrompt, disableGisAutoSelect, initGis, renderGisButton } from '@/lib/auth'
+import {
+  cancelGisPrompt,
+  decodeJwtPayload,
+  disableGisAutoSelect,
+  initGis,
+  renderGisButton,
+  revokeGisConsent,
+} from '@/lib/auth'
 import { api, setSessionToken } from '@/lib/api'
 
 type Status = 'loading' | 'ready' | 'error'
@@ -46,7 +53,13 @@ export function LoginPage() {
                 navigate('/')
               } else if (result.error === 'token expired') {
                 // GIS returned a cached credential that's now expired.
-                // Force-disable auto-select so next click issues a fresh token.
+                // Per https://developers.google.com/identity/gsi/web/guides/revoke
+                // we revoke consent for this email to force a fresh consent flow
+                // next time (more thorough than disableAutoSelect alone).
+                const payload = decodeJwtPayload(idToken)
+                if (payload?.email) {
+                  await revokeGisConsent(payload.email)
+                }
                 disableGisAutoSelect()
                 setIsExpired(true)
                 setErrorMessage('Session หมดอายุ — กรุณาลงชื่อเข้าใช้ใหม่อีกครั้ง')
@@ -107,6 +120,8 @@ export function LoginPage() {
     setErrorMessage('')
     setIsExpired(false)
     disableGisAutoSelect()
+    // Note: revokeGisConsent was already called in the callback when token
+    // expired was detected. Here we just re-trigger GIS init via setupKey.
     setSetupKey((k) => k + 1)
   }
 
