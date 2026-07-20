@@ -136,6 +136,31 @@ export function disableGisAutoSelect() {
 }
 
 /**
+ * Trigger One Tap prompt programmatically.
+ *
+ * Shows the account picker at top-right corner. Used to silently re-prompt
+ * the user after revoking a cached credential — they pick an account and
+ * the callback fires again with a fresh token.
+ *
+ * Returns the moment notification object (or null if GIS not available).
+ */
+export function promptGisOneTap(
+  notificationCallback?: (notification: {
+    isNotDisplayed: () => boolean
+    isSkippedMoment: () => boolean
+  }) => void
+) {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const gis = (window as any).google?.accounts?.id
+    if (!gis?.prompt) return
+    gis.prompt(notificationCallback)
+  } catch {
+    /* best-effort */
+  }
+}
+
+/**
  * Revoke ID token consent for a specific user email.
  *
  * Per https://developers.google.com/identity/gsi/web/guides/revoke — this is

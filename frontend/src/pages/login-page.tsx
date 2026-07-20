@@ -1,20 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Building2 } from 'lucide-react'
+import { Building2, Loader2 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/card-skeleton'
-import { Button } from '@/components/ui/button'
 import {
   cancelGisPrompt,
   decodeJwtPayload,
   disableGisAutoSelect,
   initGis,
+  promptGisOneTap,
   renderGisButton,
   revokeGisConsent,
 } from '@/lib/auth'
 import { api, setSessionToken } from '@/lib/api'
 
-type Status = 'loading' | 'ready' | 'error'
+type Status = 'loading' | 'ready' | 'refreshing' | 'error'
 
 export function LoginPage() {
   const navigate = useNavigate()
@@ -28,15 +28,6 @@ export function LoginPage() {
   const gisContainerRef = useRef<HTMLDivElement | null>(null)
   const [status, setStatus] = useState<Status>('loading')
   const [errorMessage, setErrorMessage] = useState<string>('')
-  const [isExpired, setIsExpired] = useState(false)
-
-  /**
-   * Setup GIS button in an uncontrolled container.
-   * Re-runs when `setupKey` changes — used to force fresh GIS state after
-   * clearing cached auto-select credentials.
-   */
-  const setupGisButton = useRef(async () => {}).current
-  const [setupKey, setSetupKey] = useState(0)
 
   useEffect(() => {
     let cancelled = false
@@ -51,23 +42,44 @@ export function LoginPage() {
               if (result.authorized && result.sessionToken) {
                 setSessionToken(result.sessionToken)
                 navigate('/')
-              } else if (result.error === 'token expired') {
-                // GIS returned a cached credential that's now expired.
-                // Per https://developers.google.com/identity/gsi/web/guides/revoke
-                // we revoke consent for this email to force a fresh consent flow
-                // next time (more thorough than disableAutoSelect alone).
+                return
+              }
+              if (result.error === 'token expired') {
+                /**
+                 * GIS returned a cached credential that's now expired.
+                 * Instead of showing an error + asking user to retry,
+                 * we transparently refresh:
+                 *
+                 * 1. Decode JWT to extract email
+                 * 2. Revoke consent for that email at Google → clears cached token
+                 * 3. Disable auto-select → forces account picker next time
+                 * 4. Trigger prompt() → One Tap shows up at top-right
+                 *
+                 * User just sees the account picker appear — no error, no extra
+                 * click on the main button. They pick account → fresh token →
+                 * callback fires again → login completes.
+                 *
+                 * Per https://developers.google.com/identity/gsi/web/guides/revoke
+                 */
+                setStatus('refreshing')
                 const payload = decodeJwtPayload(idToken)
                 if (payload?.email) {
                   await revokeGisConsent(payload.email)
                 }
                 disableGisAutoSelect()
-                setIsExpired(true)
-                setErrorMessage('Session หมดอายุ — กรุณาลงชื่อเข้าใช้ใหม่อีกครั้ง')
-                setStatus('error')
-              } else {
-                setErrorMessage(result.error ?? 'ไม่สามารถเข้าสู่ระบบได้')
-                setStatus('error')
+                promptGisOneTap((notification) => {
+                  // If One Tap couldn't be shown (blocked, dismissed, etc.),
+                  // fall back to showing the regular button again.
+                  if (cancelled) return
+                  if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
+                    setStatus('ready')
+                  }
+                })
+                return
               }
+              // Genuine auth failure (user not in USERS sheet, inactive, etc.)
+              setErrorMessage(result.error ?? 'ไม่สามารถเข้าสู่ระบบได้')
+              setStatus('error')
             } catch (e) {
               if (cancelled) return
               setErrorMessage(e instanceof Error ? e.message : 'เกิดข้อผิดพลาด')
@@ -90,10 +102,7 @@ export function LoginPage() {
         gisContainerRef.current = gisContainer
 
         renderGisButton(gisContainer)
-        if (!cancelled) {
-          setStatus('ready')
-          setIsExpired(false)
-        }
+        if (!cancelled) setStatus('ready')
       } catch (e) {
         if (cancelled) return
         setErrorMessage(e instanceof Error ? e.message : 'GIS load failed')
@@ -108,22 +117,7 @@ export function LoginPage() {
       gisContainerRef.current = null
       cancelGisPrompt()
     }
-  }, [navigate, setupKey, setupGisButton])
-
-  /**
-   * Retry handler — bumps setupKey to re-trigger useEffect (fresh GIS init +
-   * button render). Auto-select has been disabled, so GIS will prompt user
-   * for account picker instead of returning cached credential.
-   */
-  function handleRetry() {
-    setStatus('loading')
-    setErrorMessage('')
-    setIsExpired(false)
-    disableGisAutoSelect()
-    // Note: revokeGisConsent was already called in the callback when token
-    // expired was detected. Here we just re-trigger GIS init via setupKey.
-    setSetupKey((k) => k + 1)
-  }
+  }, [navigate])
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-muted/30 p-4">
@@ -144,17 +138,14 @@ export function LoginPage() {
               <Skeleton className="h-10 w-40 rounded-md" />
             )}
           </div>
-          {status === 'error' && (
-            <div className="space-y-3">
-              <p className="text-sm text-destructive text-center">{errorMessage}</p>
-              {isExpired && (
-                <div className="flex justify-center">
-                  <Button onClick={handleRetry} variant="outline">
-                    ลองใหม่
-                  </Button>
-                </div>
-              )}
+          {status === 'refreshing' && (
+            <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
+              <Loader2 className="size-4 animate-spin" />
+              กำลังรีเฟรช session...
             </div>
+          )}
+          {status === 'error' && (
+            <p className="text-sm text-destructive text-center">{errorMessage}</p>
           )}
           <p className="text-xs text-muted-foreground text-center">
             ถ้าไม่สามารถเข้าใช้ได้ กรุณาติดต่อ สสอ. เพื่อขอสิทธิ์การเข้าถึง
