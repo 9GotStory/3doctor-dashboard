@@ -23,7 +23,12 @@ export interface MetaInfo {
 }
 
 export interface NcdsRecord {
-  [key: string]: string | number | null
+  unit_code: string
+  'คำนำหน้า'?: string
+  'ชื่อ-นามสกุล': string
+  'ตำบล': string
+  'สังกัดหน่วยบริการ'?: string
+  [key: string]: string | number | null | undefined
 }
 
 export interface NcdsResponse {

@@ -1,21 +1,80 @@
+import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ncdsQueryOptions } from '@/features/ncds/queries'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Activity } from 'lucide-react'
+import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/card-skeleton'
+import { ncdsQueryOptions } from './queries'
+import { NCDS_PAGE_SIZE, type NcdsFilters, type NcdsSort, type NcdsRecord } from './types'
+import {
+  computeKpis,
+  computeChartData,
+  filterRecords,
+  sortRecords,
+  getUniqueTambons,
+} from './utils'
+import { KpiGrid } from './components/ncds-kpi-card'
+import { NcdsStatusChart } from './components/ncds-status-chart'
+import { NcdsFilters as NcdsFiltersBar } from './components/ncds-filters'
+import { NcdsTable } from './components/ncds-table'
+import { NcdsCsvExport } from './components/ncds-csv-export'
+import type { NcdsResponse } from '@/types/api'
+
+/** Select wrappers — extract .records from NcdsResponse before passing to pure functions. */
+const selectKpis = (data: NcdsResponse) => computeKpis(data.records as NcdsRecord[])
+const selectChartData = (data: NcdsResponse) => computeChartData(data.records as NcdsRecord[])
+const selectTambons = (data: NcdsResponse) => getUniqueTambons(data.records as NcdsRecord[])
 
 export function NcdsDashboard() {
+  // ─── Data: one underlying query, multiple derived views via select ───
   const { data, isLoading, error } = useQuery(ncdsQueryOptions)
+  const { data: kpis } = useQuery({ ...ncdsQueryOptions, select: selectKpis })
+  const { data: chartData } = useQuery({ ...ncdsQueryOptions, select: selectChartData })
+  const { data: tambons } = useQuery({ ...ncdsQueryOptions, select: selectTambons })
 
+  // ─── UI state ───
+  const [filters, setFilters] = useState<NcdsFilters>({
+    search: '',
+    tambon: '',
+    statusFilter: 'all',
+  })
+  const [sort, setSort] = useState<NcdsSort | null>(null)
+  const [page, setPage] = useState(1)
+
+  // Reset page to 1 when filters change
+  useEffect(() => {
+    setPage(1)
+  }, [filters.search, filters.tambon, filters.statusFilter])
+
+  // ─── Derived data (useMemo — depends on UI state, can't use select) ───
+  const records = (data?.records ?? []) as NcdsRecord[]
+  const filtered = useMemo(() => filterRecords(records, filters), [records, filters])
+  const sorted = useMemo(() => {
+    if (!sort) return filtered
+    return sortRecords(filtered, sort)
+  }, [filtered, sort])
+  const totalPages = Math.max(1, Math.ceil(sorted.length / NCDS_PAGE_SIZE))
+  const effectivePage = Math.min(page, totalPages)
+  const paginated = useMemo(
+    () => sorted.slice((effectivePage - 1) * NCDS_PAGE_SIZE, effectivePage * NCDS_PAGE_SIZE),
+    [sorted, effectivePage]
+  )
+
+  // ─── Loading state ───
   if (isLoading) {
     return (
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <Skeleton key={i} className="h-32 rounded-xl" />
-        ))}
+      <div className="space-y-4">
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <Skeleton key={i} className="h-24 rounded-xl" />
+          ))}
+        </div>
+        <Skeleton className="h-[300px] rounded-xl" />
+        <Skeleton className="h-96 rounded-xl" />
       </div>
     )
   }
 
+  // ─── Error state ───
   if (error || data?.error) {
     return (
       <Card>
@@ -26,32 +85,46 @@ export function NcdsDashboard() {
     )
   }
 
+  // ─── Success render ───
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-xl font-bold">ต่อสู้โรค NCDs</h2>
-          <p className="text-sm text-muted-foreground">
-            ข้อมูลทั้งหมด {data?.total ?? 0} รายการ
+          <h2 className="text-xl font-bold flex items-center gap-2">
+            <Activity className="size-5 text-[#0d9488]" />
+            ต่อสู้โรค NCDs
+          </h2>
+          <p className="text-sm text-muted-foreground mt-1">
+            อสม. ทั้งหมด {data?.total ?? 0} ราย · อัปเดต: {data?.updatedAt ?? '—'}
           </p>
         </div>
-        <div className="text-sm text-muted-foreground">
-          อัปเดต: {data?.updatedAt ?? '—'}
-        </div>
       </div>
-      <Card>
-        <CardHeader>
-          <CardTitle>Dashboard Module</CardTitle>
-          <CardDescription>
-            ส่วนนี้จะ implement ต่อในขั้นถัดไป — ประกอบด้วย KPI cards + charts + table
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <pre className="bg-muted/50 p-4 rounded-lg text-xs overflow-x-auto">
-            {JSON.stringify({ total: data?.total, updatedAt: data?.updatedAt }, null, 2)}
-          </pre>
-        </CardContent>
-      </Card>
+
+      {kpis && <KpiGrid kpis={kpis} />}
+
+      {chartData && <NcdsStatusChart data={chartData} />}
+
+      <NcdsFiltersBar
+        filters={filters}
+        onChange={setFilters}
+        tambons={tambons ?? []}
+        resultCount={filtered.length}
+      />
+
+      <div className="flex justify-end">
+        <NcdsCsvExport records={filtered} />
+      </div>
+
+      <NcdsTable
+        records={paginated}
+        sort={sort}
+        onSortChange={setSort}
+        page={effectivePage}
+        totalPages={totalPages}
+        onPageChange={setPage}
+        total={sorted.length}
+        pageSize={NCDS_PAGE_SIZE}
+      />
     </div>
   )
 }
