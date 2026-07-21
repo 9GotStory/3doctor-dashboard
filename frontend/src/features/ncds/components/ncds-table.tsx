@@ -38,15 +38,29 @@ function StatusChip({ value }: { value: unknown }) {
   if (value == null || value === '') {
     return <span className="text-muted-foreground/30 text-sm">—</span>
   }
+
+  const text = String(value)
+
   if (isStatusDone(value)) {
+    // Extract count from "(N คน)" pattern — e.g. "ดำเนินการสำเร็จ (3 คน)"
+    const countMatch = text.match(/\((\d+)\s*คน\)/)
+    if (countMatch) {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-xs font-medium whitespace-nowrap">
+          <span className="font-bold">✓</span>
+          {countMatch[1]} คน
+        </span>
+      )
+    }
+    // Plain "ดำเนินการสำเร็จ" without count
     return (
       <span className="inline-flex items-center justify-center size-5 rounded-full bg-emerald-100 text-emerald-600 text-xs font-bold">
         ✓
       </span>
     )
   }
-  // Non-done value: show as amber badge with text (truncated if long)
-  const text = String(value)
+
+  // Non-done value: amber badge with text (truncated if long)
   return (
     <Badge variant="secondary" className="bg-amber-50 text-amber-700 hover:bg-amber-50 text-[10px] max-w-[80px] truncate" title={text}>
       {text}
