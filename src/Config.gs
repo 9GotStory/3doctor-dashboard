@@ -136,17 +136,17 @@ const OAUTH_CLIENT_ID = (function() {
 const OAUTH_CLIENT_SECRET_PROP = 'OAUTH_CLIENT_SECRET';
 
 /**
- * OAUTH_REDIRECT_URI — Apps Script /exec URL. MUST match exactly the
- * "Authorized redirect URIs" entry in Google Cloud Console OAuth Client ID.
+ * OAUTH_REDIRECT_URI — Apps Script /exec URL. MUST match exactly an
+ * entry in "Authorized redirect URIs" in Google Cloud Console OAuth Client ID.
  *
  * Reads from ScriptProperties first (admin-configurable without redeploy),
  * falls back to hardcoded production URL.
  *
- * Pattern `/u/0/exec` forces account index 0 — avoids Apps Script multi-account
- * routing bug on `/accounts?authuser=N`.
+ * ⚠ Authorized redirect URIs in Google Cloud Console MUST contain this exact
+ *   URL. Otherwise OAuth flow fails with redirect_uri_mismatch.
  *
- * ⚠ This MUST match an entry in Authorized redirect URIs (Google Cloud Console
- *   → Credentials → OAuth Client ID).
+ * ⚠ If you change this, also update Google Cloud Console → Credentials →
+ *   OAuth Client ID → Authorized redirect URIs.
  */
 const OAUTH_REDIRECT_URI = (function() {
   try {
@@ -155,8 +155,9 @@ const OAUTH_REDIRECT_URI = (function() {
   } catch (e) {
     console.warn({step: 'Config.OAUTH_REDIRECT_URI', error: e.message});
   }
-  // Fallback — production URL with /u/0/ for multi-account safety
-  return 'https://script.google.com/macros/s/AKfycbyco64kA67KbZFp6FNeLLXSxKZtLK59xA1RGlxZ2udMfy62UfIR-1KRawE-xBQMbu0/u/0/exec';
+  // Fallback — production URL (plain /exec, no /u/0/ — simpler + works in
+  // Cloudflare-frontend context where multi-account issue doesn't apply)
+  return 'https://script.google.com/macros/s/AKfycbyco64kA67KbZFp6FNeLLXSxKZtLK59xA1RGlxZ2udMfy62UfIR-1KRawE-xBQMbu0/exec';
 })();
 
 /**
