@@ -115,7 +115,7 @@ export function NcdsTable({
               </TableRow>
             ) : (
               records.map((record, i) => (
-                <TableRow key={i}>
+                <TableRow key={`${record['ชื่อ-นามสกุล']}-${record['ตำบล']}-${i}`}>
                   <TableCell className="text-center text-muted-foreground text-xs">
                     {startIndex + i + 1}
                   </TableCell>
