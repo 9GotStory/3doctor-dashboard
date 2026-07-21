@@ -162,11 +162,15 @@ const OAUTH_REDIRECT_URI = (function() {
 
 /**
  * FRONTEND_URL — Cloudflare Pages URL where the React frontend is hosted.
- * After OAuth callback completes server-side, Apps Script redirects the
- * user's browser here with ?token=SESSION_TOKEN so the frontend can store
- * the session and navigate to the dashboard.
+ *
+ * Used as the OAuth redirect URI for the post-auth callback. After Google
+ * redirects back here with ?code=..., the Cloudflare frontend reads the code
+ * and calls Apps Script's exchangeCode endpoint to complete the flow.
  *
  * Reads from ScriptProperties (admin-configurable), falls back to production.
+ *
+ * ⚠ `${FRONTEND_URL}/auth/callback` MUST be in Google Cloud Console →
+ *   Credentials → OAuth Client ID → Authorized redirect URIs.
  */
 const FRONTEND_URL = (function() {
   try {
@@ -175,6 +179,12 @@ const FRONTEND_URL = (function() {
   } catch (e) { /* fall through */ }
   return 'https://3doctor-dashboard.pages.dev';
 })();
+
+/**
+ * OAUTH_FRONTEND_REDIRECT_URI — full URL for Google OAuth to redirect back to.
+ * Composed from FRONTEND_URL + '/auth/callback' route.
+ */
+const OAUTH_FRONTEND_REDIRECT_URI = FRONTEND_URL + '/auth/callback';
 
 /** Google OAuth endpoints. */
 const OAUTH_AUTH_URL    = 'https://accounts.google.com/o/oauth2/v2/auth';

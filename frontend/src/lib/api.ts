@@ -21,6 +21,14 @@ import type {
   VerifyTokenResponse,
 } from '@/types/api'
 
+/**
+ * Exchange OAuth code for session token.
+ * Called by /auth/callback page after Google redirects back with ?code=...
+ */
+export async function exchangeOAuthCode(code: string, state: string): Promise<VerifyTokenResponse> {
+  return apiPost<VerifyTokenResponse>('exchangeCode', { code, state })
+}
+
 const API_URL = import.meta.env.VITE_API_URL ?? ''
 const SESSION_KEY = '3doctor_session'
 
@@ -108,6 +116,7 @@ export const api = {
   // Auth
   verifyGoogleToken: (idToken: string) =>
     apiPost<VerifyTokenResponse>('verifyGoogleToken', { idToken }),
+  exchangeCode: (code: string, state: string) => exchangeOAuthCode(code, state),
   getMe: () => apiGet<User>('getMe'),
   logout: () => apiPost<{ ok: true }>('logout', {}),
 

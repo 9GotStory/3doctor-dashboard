@@ -114,6 +114,10 @@ function handleApiRequest(e) {
       case 'startOAuth':
         result = { url: getOAuthUrl() };
         break;
+      case 'exchangeCode':
+        // Cloudflare frontend calls this after OAuth redirect-back
+        result = exchangeOAuthCode(body.code, body.state);
+        break;
       case 'getMe':
         result = getMe(token);
         break;

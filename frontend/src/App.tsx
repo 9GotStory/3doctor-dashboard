@@ -45,6 +45,12 @@ const router = createBrowserRouter([
     lazy: () => import('@/pages/login-page').then((m) => ({ Component: m.LoginPage })),
   },
   {
+    // OAuth callback from Google — public route (no auth gate)
+    path: '/auth/callback',
+    lazy: () =>
+      import('@/pages/auth-callback-page').then((m) => ({ Component: m.AuthCallbackPage })),
+  },
+  {
     path: '/',
     loader: authLoader,
     lazy: () =>

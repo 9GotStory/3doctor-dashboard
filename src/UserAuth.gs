@@ -212,10 +212,11 @@ function verifyGoogleToken(idToken) {
 }
 
 /**
- * getOAuthUrl — build Google OAuth URL with PKCE for the user to navigate to.
+ * getOAuthUrl — build Google OAuth URL with PKCE.
  *
- * Frontend uses this URL as `window.top.location.href` to escape the iframe
- * and load Google's OAuth page directly.
+ * Cloudflare frontend navigates here, user consents, Google redirects back
+ * to OAUTH_FRONTEND_REDIRECT_URI (Cloudflare /auth/callback). Cloudflare
+ * then calls exchangeOAuthCode(code, state) to complete the flow.
  *
  * PKCE flow:
  *   1. Generate code_verifier (random) + cache keyed by state
@@ -226,14 +227,14 @@ function verifyGoogleToken(idToken) {
  * @return {string} Fully-formed Google OAuth URL
  */
 function getOAuthUrl() {
-  const state         = createOAuthState();
-  const verifier      = generateCodeVerifier();
-  const challenge     = computeCodeChallenge(verifier);
+  const state     = createOAuthState();
+  const verifier  = generateCodeVerifier();
+  const challenge = computeCodeChallenge(verifier);
   cachePkceVerifier(state, verifier);
 
   const params = {
     client_id:             OAUTH_CLIENT_ID,
-    redirect_uri:          OAUTH_REDIRECT_URI,
+    redirect_uri:          OAUTH_FRONTEND_REDIRECT_URI,  // Cloudflare URL
     response_type:         'code',
     scope:                 OAUTH_SCOPES,
     state:                 state,
@@ -249,6 +250,63 @@ function getOAuthUrl() {
 }
 
 /**
+ * exchangeOAuthCode — exchange OAuth code for session token.
+ *
+ * Called by Cloudflare frontend after Google redirects back with ?code=...
+ * This is a pure JSON API (no HTML redirect) — much cleaner than the old
+ * Apps Script HTML redirect flow which got stuck in iframe sandbox.
+ *
+ * @param {string} code - OAuth authorization code from URL
+ * @param {string} state - State from URL (must match what we cached)
+ * @return {{authorized: boolean, sessionToken?: string, email?: string,
+ *           role?: string, unit_code?: string, error?: string}}
+ */
+function exchangeOAuthCode(code, state) {
+  // Step 1: CSRF check
+  if (!verifyOAuthState(state)) {
+    console.warn({step: 'exchangeOAuthCode', error: 'state mismatch (CSRF?)'});
+    return { authorized: false, error: 'invalid state' };
+  }
+  // Step 2: Retrieve PKCE verifier (one-shot)
+  const verifier = consumePkceVerifier(state);
+  if (!verifier) {
+    console.warn({step: 'exchangeOAuthCode', error: 'PKCE verifier missing/expired'});
+    return { authorized: false, error: 'PKCE verifier expired (retry sign-in)' };
+  }
+  // Step 3: Exchange code + verifier for tokens (uses OAUTH_FRONTEND_REDIRECT_URI
+  // to match what was sent in getOAuthUrl — Google validates this matches)
+  const tokens = exchangeCodeForToken(code, verifier, OAUTH_FRONTEND_REDIRECT_URI);
+  if (!tokens || tokens.error || !tokens.access_token) {
+    return { authorized: false, error: (tokens && tokens.error) || 'code exchange failed' };
+  }
+  // Step 4: Get email
+  const email = getEmailFromAccessToken(tokens.access_token);
+  if (!email) {
+    return { authorized: false, error: 'no email in userinfo' };
+  }
+  // Step 5: User lookup
+  const user = lookupUserByEmail(email);
+  if (!user) {
+    appendAudit(email, '', 'LOGIN_DENIED', 'email not in USERS sheet');
+    return { authorized: false, error: 'user not authorized' };
+  }
+  if (!user.active) {
+    appendAudit(email, user.unit_code, 'LOGIN_DENIED', 'inactive');
+    return { authorized: false, error: 'user inactive' };
+  }
+  // Step 6: Create session
+  const sessionToken = createSessionToken(user);
+  appendAudit(email, user.unit_code, 'LOGIN_SUCCESS', 'role=' + user.role);
+  return {
+    authorized:   true,
+    sessionToken: sessionToken,
+    email:        user.email,
+    role:         user.role,
+    unit_code:    user.unit_code,
+  };
+}
+
+/**
  * exchangeCodeForToken — POST auth code + PKCE verifier to Google token endpoint.
  *
  * Requires:
@@ -260,9 +318,12 @@ function getOAuthUrl() {
  *
  * @param {string} code - Authorization code from OAuth redirect
  * @param {string} [codeVerifier] - PKCE code_verifier (required for PKCE flow)
+ * @param {string} [redirectUri] - Override redirect_uri (must match what was
+ *   sent in the original OAuth URL). Defaults to OAUTH_REDIRECT_URI for
+ *   backward compat with legacy server-side flow.
  * @return {{access_token: string, id_token?: string, expires_in: number}|{error: string}}
  */
-function exchangeCodeForToken(code, codeVerifier) {
+function exchangeCodeForToken(code, codeVerifier, redirectUri) {
   const secret = PropertiesService.getScriptProperties().getProperty(OAUTH_CLIENT_SECRET_PROP);
   if (!secret) {
     const msg = 'OAUTH_CLIENT_SECRET missing in ScriptProperties (key=' + OAUTH_CLIENT_SECRET_PROP + ')';
@@ -279,7 +340,7 @@ function exchangeCodeForToken(code, codeVerifier) {
       code:          code,
       client_id:     OAUTH_CLIENT_ID,
       client_secret: secret,             // required: Web client = confidential
-      redirect_uri:  OAUTH_REDIRECT_URI,
+      redirect_uri:  redirectUri || OAUTH_REDIRECT_URI,
       grant_type:    'authorization_code',
     };
     if (codeVerifier) {
@@ -293,7 +354,6 @@ function exchangeCodeForToken(code, codeVerifier) {
     });
     const body = response.getContentText();
     if (response.getResponseCode() !== 200) {
-      // Parse Google's error response for surfacing to user
       let googleErr = 'HTTP ' + response.getResponseCode();
       try {
         const parsed = JSON.parse(body);
