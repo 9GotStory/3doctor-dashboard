@@ -27,7 +27,7 @@ function makeRecord(overrides: Partial<NcdsRecord> = {}): NcdsRecord {
 function makeCompleteRecord(): NcdsRecord {
   const r = makeRecord()
   NCDS_STATUSES.forEach((s) => {
-    r[s.key] = 'ผ่าน'
+    r[s.key] = 'ดำเนินการสำเร็จ'
   })
   return r
 }
@@ -35,7 +35,7 @@ function makeCompleteRecord(): NcdsRecord {
 function makeIncompleteRecord(): NcdsRecord {
   const r = makeRecord()
   NCDS_STATUSES.forEach((s, i) => {
-    r[s.key] = i === 0 ? 'ผ่าน' : 'ไม่ผ่าน'
+    r[s.key] = i === 0 ? 'ดำเนินการสำเร็จ' : 'ยังไม่ได้ดำเนินการ'
   })
   return r
 }
@@ -43,6 +43,12 @@ function makeIncompleteRecord(): NcdsRecord {
 // ─── isStatusDone ───
 
 describe('isStatusDone', () => {
+  it('returns true for "ดำเนินการสำเร็จ"', () => {
+    expect(isStatusDone('ดำเนินการสำเร็จ')).toBe(true)
+  })
+  it('returns true for "ดำเนินการสำเร็จ (3 คน)"', () => {
+    expect(isStatusDone('ดำเนินการสำเร็จ (3 คน)')).toBe(true)
+  })
   it('returns true for "ผ่าน"', () => {
     expect(isStatusDone('ผ่าน')).toBe(true)
   })
@@ -51,6 +57,9 @@ describe('isStatusDone', () => {
   })
   it('returns true for "true"', () => {
     expect(isStatusDone('true')).toBe(true)
+  })
+  it('returns false for "ยังไม่ได้ดำเนินการ"', () => {
+    expect(isStatusDone('ยังไม่ได้ดำเนินการ')).toBe(false)
   })
   it('returns false for "ไม่ผ่าน"', () => {
     expect(isStatusDone('ไม่ผ่าน')).toBe(false)
@@ -65,7 +74,7 @@ describe('isStatusDone', () => {
     expect(isStatusDone(undefined)).toBe(false)
   })
   it('trims whitespace before checking', () => {
-    expect(isStatusDone('  ผ่าน  ')).toBe(true)
+    expect(isStatusDone('  ดำเนินการสำเร็จ  ')).toBe(true)
   })
 })
 

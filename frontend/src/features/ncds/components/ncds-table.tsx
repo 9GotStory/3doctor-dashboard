@@ -36,18 +36,20 @@ function SortIcon({ column, sort }: { column: NcdsSortColumn; sort: NcdsSort | n
 
 function StatusChip({ value }: { value: unknown }) {
   if (value == null || value === '') {
-    return <span className="text-muted-foreground/40 text-xs">—</span>
+    return <span className="text-muted-foreground/30 text-sm">—</span>
   }
   if (isStatusDone(value)) {
     return (
-      <Badge className="bg-emerald-100 text-emerald-700 hover:bg-emerald-100 text-xs">
-        ผ่าน
-      </Badge>
+      <span className="inline-flex items-center justify-center size-5 rounded-full bg-emerald-100 text-emerald-600 text-xs font-bold">
+        ✓
+      </span>
     )
   }
+  // Non-done value: show as amber badge with text (truncated if long)
+  const text = String(value)
   return (
-    <Badge variant="secondary" className="bg-amber-100 text-amber-700 hover:bg-amber-100 text-xs">
-      {String(value)}
+    <Badge variant="secondary" className="bg-amber-50 text-amber-700 hover:bg-amber-50 text-[10px] max-w-[80px] truncate" title={text}>
+      {text}
     </Badge>
   )
 }

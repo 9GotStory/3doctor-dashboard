@@ -12,13 +12,23 @@ import { NCDS_STATUSES, type NcdsRecord, type NcdsKpi, type NcdsChartDatum, type
 /**
  * Check if a status value means "done / passed".
  *
- * Flexible — handles "ผ่าน" (Thai), "done", "true", "1".
- * Returns false for null, undefined, empty string, or any other value.
+ * Matches values used by 3doctor.hss.moph.go.th:
+ *   - "ดำเนินการสำเร็จ" (and variants like "ดำเนินการสำเร็จ (3 คน)")
+ *   - "ผ่าน" (legacy/fallback)
+ *   - "done", "true", "1" (English/numeric fallbacks)
+ *
+ * Uses startsWith for "ดำเนินการสำเร็จ" to handle extra text like "(3 คน)".
  */
 export function isStatusDone(value: unknown): boolean {
   if (value == null || value === '') return false
   const s = String(value).trim()
-  return s === 'ผ่าน' || s === 'done' || s === 'true' || s === '1'
+  return (
+    s.startsWith('ดำเนินการสำเร็จ') ||
+    s === 'ผ่าน' ||
+    s === 'done' ||
+    s === 'true' ||
+    s === '1'
+  )
 }
 
 /**
