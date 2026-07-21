@@ -1,143 +1,34 @@
-import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { Building2, Loader2 } from 'lucide-react'
+import { useState } from 'react'
+import { Building2 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Skeleton } from '@/components/ui/card-skeleton'
-import {
-  cancelGisPrompt,
-  decodeJwtPayload,
-  disableGisAutoSelect,
-  initGis,
-  promptGisOneTap,
-  renderGisButton,
-  revokeGisConsent,
-} from '@/lib/auth'
-import { api, setSessionToken } from '@/lib/api'
+import { Button } from '@/components/ui/button'
+import { getOAuthUrl } from '@/lib/auth'
 
-type Status = 'loading' | 'ready' | 'refreshing' | 'error'
+type Status = 'ready' | 'redirecting' | 'error'
 
 export function LoginPage() {
-  const navigate = useNavigate()
-  /**
-   * Stable ref to the React-managed wrapper. Inside this wrapper we append
-   * a separate `<div>` created via `document.createElement` — that inner div
-   * is where GIS renders the button. React never manages the inner div's
-   * children, so unmount cleanup is safe (just `.remove()` the inner div).
-   */
-  const wrapperRef = useRef<HTMLDivElement>(null)
-  const gisContainerRef = useRef<HTMLDivElement | null>(null)
-  const [status, setStatus] = useState<Status>('loading')
+  const [status, setStatus] = useState<Status>('ready')
   const [errorMessage, setErrorMessage] = useState<string>('')
 
-  useEffect(() => {
-    let cancelled = false
-    /** Track refresh attempts to prevent infinite loop. */
-    let refreshAttempts = 0
-    const MAX_REFRESH_ATTEMPTS = 2
+  // Check for OAuth error from URL (set by getSessionToken)
+  const oauthError = (window as unknown as { _oauthError?: string })._oauthError
+  if (oauthError && status !== 'error') {
+    setStatus('error')
+    setErrorMessage(oauthError)
+  }
 
-    /**
-     * Refresh GIS state when we detect a stale (cached) credential.
-     * - Revoke consent → clears Google's server-side cache for this email
-     * - Disable auto-select → forces account picker instead of returning cached token
-     * - Trigger prompt() → One Tap shows up at top-right (auto)
-     *
-     * Returns true if refresh was triggered, false if max attempts reached.
-     */
-    async function refreshGisForEmail(email: string): Promise<boolean> {
-      if (refreshAttempts >= MAX_REFRESH_ATTEMPTS) return false
-      refreshAttempts++
-      setStatus('refreshing')
-      await revokeGisConsent(email)
-      disableGisAutoSelect()
-      promptGisOneTap((notification) => {
-        if (cancelled) return
-        if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
-          setStatus('ready')
-        }
-      })
-      return true
+  async function handleSignIn() {
+    setStatus('redirecting')
+    setErrorMessage('')
+    try {
+      const url = await getOAuthUrl()
+      // Navigate to Google OAuth — top-level navigation, no iframe
+      window.location.href = url
+    } catch (e) {
+      setErrorMessage(e instanceof Error ? e.message : 'ไม่สามารถเริ่ม OAuth ได้')
+      setStatus('error')
     }
-
-    async function setup() {
-      try {
-        await initGis({
-          onCredential: async (idToken) => {
-            try {
-              // ─── CLIENT-SIDE PRE-CHECK ───
-              // Decode JWT and check exp ourselves. If already expired,
-              // refresh GIS state BEFORE sending to server (saves round-trip
-              // and avoids confusing "token expired" responses in network tab).
-              const payload = decodeJwtPayload(idToken)
-              const nowSec = Math.floor(Date.now() / 1000)
-              if (payload?.exp && payload.exp < nowSec && payload.email) {
-                const refreshed = await refreshGisForEmail(payload.email)
-                if (refreshed) return // GIS callback will fire again with fresh token
-                // If refresh maxed out, fall through to server call (it will
-                // also reject, but at least user sees the error).
-              }
-
-              const result = await api.verifyGoogleToken(idToken)
-              if (cancelled) return
-              if (result.authorized && result.sessionToken) {
-                setSessionToken(result.sessionToken)
-                navigate('/')
-                return
-              }
-              if (result.error === 'token expired') {
-                // Server-side check also caught it — try refresh (if not maxed)
-                const payload = decodeJwtPayload(idToken)
-                if (payload?.email) {
-                  const refreshed = await refreshGisForEmail(payload.email)
-                  if (refreshed) return
-                }
-                // Refresh maxed out — show genuine error
-                setErrorMessage(
-                  'ไม่สามารถรีเฟรช session ได้ — กรุณาปิดและเปิด browser ใหม่ หรือล้าง cache ของ Google'
-                )
-                setStatus('error')
-                return
-              }
-              // Genuine auth failure (user not in USERS sheet, inactive, etc.)
-              setErrorMessage(result.error ?? 'ไม่สามารถเข้าสู่ระบบได้')
-              setStatus('error')
-            } catch (e) {
-              if (cancelled) return
-              setErrorMessage(e instanceof Error ? e.message : 'เกิดข้อผิดพลาด')
-              setStatus('error')
-            }
-          },
-        })
-
-        if (cancelled || !wrapperRef.current) return
-
-        // Clear any previous GIS container (for retry case)
-        if (gisContainerRef.current) {
-          gisContainerRef.current.remove()
-          gisContainerRef.current = null
-        }
-
-        // Create uncontrolled inner container for GIS button
-        const gisContainer = document.createElement('div')
-        wrapperRef.current.appendChild(gisContainer)
-        gisContainerRef.current = gisContainer
-
-        renderGisButton(gisContainer)
-        if (!cancelled) setStatus('ready')
-      } catch (e) {
-        if (cancelled) return
-        setErrorMessage(e instanceof Error ? e.message : 'GIS load failed')
-        setStatus('error')
-      }
-    }
-    setup()
-
-    return () => {
-      cancelled = true
-      gisContainerRef.current?.remove()
-      gisContainerRef.current = null
-      cancelGisPrompt()
-    }
-  }, [navigate])
+  }
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-muted/30 p-4">
@@ -153,17 +44,32 @@ export function LoginPage() {
           <p className="text-sm text-muted-foreground text-center">
             กรุณาลงชื่อเข้าใช้ด้วย Google Account เพื่อเข้าถึงข้อมูล
           </p>
-          <div className="flex justify-center min-h-[40px]" ref={wrapperRef}>
-            {status === 'loading' && (
-              <Skeleton className="h-10 w-40 rounded-md" />
-            )}
+          <div className="flex justify-center">
+            <Button
+              onClick={handleSignIn}
+              disabled={status === 'redirecting'}
+              variant="outline"
+              size="lg"
+              className="gap-3"
+            >
+              {status === 'redirecting' ? (
+                <>
+                  <Building2 className="size-5 animate-pulse" />
+                  กำลังเปลี่ยนเส้นทาง...
+                </>
+              ) : (
+                <>
+                  <svg viewBox="0 0 24 24" className="size-5">
+                    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+                    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+                    <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+                    <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+                  </svg>
+                  ลงชื่อเข้าใช้ด้วย Google
+                </>
+              )}
+            </Button>
           </div>
-          {status === 'refreshing' && (
-            <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
-              <Loader2 className="size-4 animate-spin" />
-              กำลังรีเฟรช session...
-            </div>
-          )}
           {status === 'error' && (
             <p className="text-sm text-destructive text-center">{errorMessage}</p>
           )}

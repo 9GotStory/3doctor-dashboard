@@ -111,6 +111,9 @@ function handleApiRequest(e) {
       case 'verifyGoogleToken':
         result = verifyGoogleToken(body.idToken);
         break;
+      case 'startOAuth':
+        result = { url: getOAuthUrl() };
+        break;
       case 'getMe':
         result = getMe(token);
         break;
@@ -170,8 +173,15 @@ function jsonOut(obj) {
 // ─────────────────────────────────────────────
 
 /**
- * handleOAuthRedirectBack — legacy OAuth callback (server-side flow).
- * Retained for backward compat if anyone uses /exec?code=... directly.
+ * handleOAuthRedirectBack — OAuth callback (server-side flow).
+ *
+ * Cloudflare frontend navigates user to Google OAuth URL → user picks
+ * account → Google redirects here with ?code=...&state=... → we exchange
+ * code for token + email → create session → redirect user back to
+ * Cloudflare frontend with ?token=SESSION_TOKEN.
+ *
+ * The redirect to Cloudflare avoids GIS credential caching entirely —
+ * every OAuth flow issues a fresh token.
  */
 function handleOAuthRedirectBack(code, state) {
   let result;
@@ -182,42 +192,59 @@ function handleOAuthRedirectBack(code, state) {
     result = { success: false, error: 'server error: ' + e.message };
   }
   if (result.success) {
-    return redirectToApp('?token=' + encodeURIComponent(result.sessionToken));
+    return redirectToFrontend('?token=' + encodeURIComponent(result.sessionToken));
   }
   console.warn({step: 'handleOAuthRedirectBack', error: result.error});
-  return redirectToApp('?oauth_error=' + encodeURIComponent(result.error || 'unknown'));
+  return redirectToFrontend('?oauth_error=' + encodeURIComponent(result.error || 'unknown'));
 }
 
 /**
- * redirectToApp — return minimal HTML page with clickable link.
- * Used by legacy OAuth flow only — API mode returns JSON directly.
+ * redirectToFrontend — return minimal HTML page that auto-navigates to
+ * the Cloudflare-hosted frontend with the session token in URL.
+ *
+ * Uses BOTH meta-refresh (fallback) and window.location.href (preferred)
+ * for cross-browser compatibility. On Cloudflare (no iframe), this works
+ * cleanly without sandbox restrictions.
  */
-function redirectToApp(query) {
-  const url = OAUTH_REDIRECT_URI + (query || '');
+function redirectToFrontend(query) {
+  const url = FRONTEND_URL + (query || '');
   const isError = query && query.indexOf('oauth_error=') !== -1;
-  const title = isError ? '⚠️ เข้าสู่ระบบไม่สำเร็จ' : '✅ การยืนยันตัวตนเสร็จสมบูรณ์';
+  const title = isError ? '⚠️ เข้าสู่ระบบไม่สำเร็จ' : '✅ กำลังเข้าสู่ระบบ...';
   const subtitle = isError
     ? 'เกิดข้อผิดพลาดระหว่าง OAuth flow'
-    : 'คลิกปุ่มด้านล่างเพื่อเข้าสู่ Dashboard';
-  const btnText = isError ? '← กลับไปลงชื่อเข้าใช้' : 'เข้าสู่ Dashboard →';
+    : 'กรุณารอสักครู่ — กำลังเปลี่ยนเส้นทางไป Dashboard';
   const html = '<!DOCTYPE html><html><head>' +
+    '<meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width, initial-scale=1.0">' +
+    '<meta http-equiv="refresh" content="0;url=' + url + '">' +
+    '<title>' + title + '</title>' +
     '<style>' +
-    'body{font-family:sans-serif;padding:40px 20px;text-align:center;color:#333;background:#f5f5f5;min-height:100vh;display:flex;align-items:center;justify-content:center}' +
-    '.box{max-width:480px;width:100%;background:white;padding:48px 32px;border-radius:16px;box-shadow:0 8px 24px rgba(0,0,0,0.08)}' +
-    'h2{margin:0 0 14px;color:' + (isError ? '#dc2626' : '#0d5c63') + ';font-size:22px;line-height:1.3}' +
-    'p.lead{color:#555;margin:0 0 32px;line-height:1.6;font-size:15px}' +
-    'a.btn{display:inline-block;padding:18px 40px;background:' + (isError ? '#6b7280' : '#0d5c63') +
-    ';color:white;text-decoration:none;border-radius:10px;font-size:16px;font-weight:600;transition:transform .15s,background .2s;' +
-    'box-shadow:0 4px 12px rgba(13,92,99,0.25);cursor:pointer;border:none}' +
-    'a.btn:hover{background:' + (isError ? '#4b5563' : '#093f44') + ';transform:translateY(-1px)}' +
+    'body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;' +
+    'margin:0;padding:40px 20px;text-align:center;background:#f5f5f5;color:#333;min-height:100vh;display:flex;align-items:center;justify-content:center}' +
+    '.box{max-width:420px;background:white;padding:40px 32px;border-radius:16px;box-shadow:0 8px 24px rgba(0,0,0,0.08)}' +
+    'h2{margin:0 0 12px;color:' + (isError ? '#dc2626' : '#0d5c63') + ';font-size:20px}' +
+    'p{color:#666;margin:0;font-size:14px;line-height:1.5}' +
     '</style></head><body>' +
     '<div class="box">' +
     '<h2>' + title + '</h2>' +
-    '<p class="lead">' + subtitle + '</p>' +
-    '<a href="' + url + '" target="_top" rel="noopener" class="btn">' + btnText + '</a>' +
+    '<p>' + subtitle + '</p>' +
+    '<p style="margin-top:12px"><a href="' + url + '" style="color:#0d5c63">คลิกที่นี่ถ้าไม่ถูกเปลี่ยนเส้นทางอัตโนมัติ</a></p>' +
     '</div>' +
+    '<script>window.location.href = "' + url + '";</script>' +
     '</body></html>';
+  return HtmlService.createHtmlOutput(html).setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+/**
+ * redirectToApp — legacy redirect to Apps Script /exec (kept for backward compat).
+ * New OAuth flow uses redirectToFrontend instead.
+ */
+function redirectToApp(query) {
+  const url = OAUTH_REDIRECT_URI + (query || '');
+  const html = '<!DOCTYPE html><html><head>' +
+    '<meta http-equiv="refresh" content="0;url=' + url + '">' +
+    '<script>window.location.href = "' + url + '";</script>' +
+    '</head><body></body></html>';
   return HtmlService.createHtmlOutput(html).setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
 

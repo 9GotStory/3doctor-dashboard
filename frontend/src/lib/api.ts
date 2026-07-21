@@ -24,7 +24,35 @@ import type {
 const API_URL = import.meta.env.VITE_API_URL ?? ''
 const SESSION_KEY = '3doctor_session'
 
+/**
+ * Get session token — checks URL first (just landed from OAuth callback),
+ * then sessionStorage (returning user).
+ *
+ * If ?token= is in URL (from Apps Script OAuth redirect), extract it,
+ * store in sessionStorage, remove from URL via history.replaceState.
+ */
 export function getSessionToken(): string {
+  try {
+    const params = new URLSearchParams(window.location.search)
+    const urlToken = params.get('token')
+    if (urlToken) {
+      sessionStorage.setItem(SESSION_KEY, urlToken)
+      // Remove ?token= from URL bar — token already extracted
+      const cleanPath = window.location.pathname + window.location.hash
+      window.history.replaceState({}, '', cleanPath)
+      return urlToken
+    }
+    // OAuth error from server
+    const oauthError = params.get('oauth_error')
+    if (oauthError) {
+      const cleanPath = window.location.pathname + window.location.hash
+      window.history.replaceState({}, '', cleanPath)
+      // Surface as window global so login page can read it
+      ;(window as unknown as { _oauthError?: string })._oauthError = decodeURIComponent(oauthError)
+    }
+  } catch {
+    /* ignore */
+  }
   try {
     return sessionStorage.getItem(SESSION_KEY) ?? ''
   } catch {
