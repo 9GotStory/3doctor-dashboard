@@ -231,7 +231,7 @@ function formatBirthYear(v) {
  * @param {number} page - 1-based page number (PAGE_SIZE=50)
  * @param {string} [tambon] - Optional tambon filter (empty = all)
  * @param {string} [resultFilter] - Optional result filter ('ปกติ' | 'เสี่ยง' | empty = all)
- * @return {string} JSON string: {records: Array.<{prefix,name,birth,tambon,screener}>, total, page, pages}
+ * @return {{records: Array.<{prefix,name,birth,tambon,screener}>, total: number, page: number, pages: number, error?: string}}
  */
 function getElderlyScreened(sessionToken, page, tambon, resultFilter) {
   const user = requireAuth(sessionToken, ROLES.STAFF);
