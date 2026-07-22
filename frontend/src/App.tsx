@@ -1,13 +1,15 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { useEffect } from 'react'
+import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query'
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools'
 import {
   createBrowserRouter,
   redirect,
   RouterProvider,
+  useNavigate,
   type LoaderFunctionArgs,
 } from 'react-router-dom'
 import { Toaster } from 'sonner'
-import { getSessionToken } from '@/lib/api'
+import { getSessionToken, UNAUTHORIZED_EVENT } from '@/lib/api'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -71,9 +73,31 @@ const router = createBrowserRouter([
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
+      <UnauthorizedHandler />
       <RouterProvider router={router} />
       <Toaster position="top-right" richColors />
       <ReactQueryDevtools initialIsOpen={false} />
     </QueryClientProvider>
   )
+}
+
+/**
+ * Listens for UNAUTHORIZED_EVENT dispatched by checkUnauthorized() in api.ts.
+ * Uses React Router's useNavigate() for SPA navigation + clears TanStack Query
+ * cache to prevent stale data after session expiry.
+ */
+function UnauthorizedHandler() {
+  const navigate = useNavigate()
+  const qc = useQueryClient()
+
+  useEffect(() => {
+    function handleUnauthorized() {
+      qc.clear()
+      navigate('/login', { replace: true })
+    }
+    window.addEventListener(UNAUTHORIZED_EVENT, handleUnauthorized)
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, handleUnauthorized)
+  }, [navigate, qc])
+
+  return null
 }

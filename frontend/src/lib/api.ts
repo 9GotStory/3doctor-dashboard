@@ -84,13 +84,22 @@ export function clearSessionToken(): void {
   }
 }
 
+/** Event name for unauthorized session dispatch. */
+export const UNAUTHORIZED_EVENT = '3doctor:unauthorized'
+
 /**
  * Check API response for unauthorized/session-expired patterns.
- * If detected, clear token + redirect to /login.
+ * If detected, dispatch CustomEvent so React components can handle redirect
+ * via React Router's navigate() (SPA navigation, no full page reload).
  *
  * Patterns:
  *   { authorized: false }          — from getMe
  *   { error: "unauthorized" }      — from data endpoints (requireAuth failed)
+ *
+ * Why CustomEvent instead of window.location.href:
+ *   - SPA navigation (no full reload → preserves bundle cache)
+ *   - Allows React component to clear TanStack Query cache
+ *   - Decouples API layer from router (no circular imports)
  */
 function checkUnauthorized(data: unknown): void {
   if (
@@ -99,9 +108,8 @@ function checkUnauthorized(data: unknown): void {
      ('error' in data && data.error === 'unauthorized'))
   ) {
     clearSessionToken()
-    // Avoid redirect loop if already on /login
     if (window.location.pathname !== '/login') {
-      window.location.href = '/login'
+      window.dispatchEvent(new CustomEvent(UNAUTHORIZED_EVENT))
     }
   }
 }
