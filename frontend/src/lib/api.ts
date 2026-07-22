@@ -84,6 +84,28 @@ export function clearSessionToken(): void {
   }
 }
 
+/**
+ * Check API response for unauthorized/session-expired patterns.
+ * If detected, clear token + redirect to /login.
+ *
+ * Patterns:
+ *   { authorized: false }          — from getMe
+ *   { error: "unauthorized" }      — from data endpoints (requireAuth failed)
+ */
+function checkUnauthorized(data: unknown): void {
+  if (
+    typeof data === 'object' && data !== null &&
+    (('authorized' in data && data.authorized === false) ||
+     ('error' in data && data.error === 'unauthorized'))
+  ) {
+    clearSessionToken()
+    // Avoid redirect loop if already on /login
+    if (window.location.pathname !== '/login') {
+      window.location.href = '/login'
+    }
+  }
+}
+
 async function apiGet<T>(action: string, extraParams?: Record<string, string>): Promise<T> {
   const token = getSessionToken()
   const params = new URLSearchParams({ action, ...(token ? { token } : {}), ...(extraParams ?? {}) })
@@ -92,7 +114,9 @@ async function apiGet<T>(action: string, extraParams?: Record<string, string>): 
   if (!res.ok) {
     throw new Error(`API ${action} HTTP ${res.status}`)
   }
-  return res.json() as Promise<T>
+  const data = await res.json() as T
+  checkUnauthorized(data)
+  return data
 }
 
 async function apiPost<T>(action: string, body: Record<string, unknown>): Promise<T> {
@@ -106,7 +130,9 @@ async function apiPost<T>(action: string, body: Record<string, unknown>): Promis
   if (!res.ok) {
     throw new Error(`API ${action} HTTP ${res.status}`)
   }
-  return res.json() as Promise<T>
+  const data = await res.json() as T
+  checkUnauthorized(data)
+  return data
 }
 
 /**
