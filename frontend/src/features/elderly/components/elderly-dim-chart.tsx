@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BarChart, Bar, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
+import { BarChart, Bar, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LabelList } from 'recharts'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import type { DimChartDatum } from '../types'
@@ -9,6 +9,8 @@ export function ElderlyDimChart({ data }: { data: DimChartDatum[] }) {
 
   if (!data || data.length === 0) return null
 
+  // Sort descending by risk (highest first) — user immediately sees priorities
+  const sorted = [...data].sort((a, b) => b.risk - a.risk)
   const dataKey = mode === 'percent' ? 'percent' : 'risk'
 
   return (
@@ -37,21 +39,24 @@ export function ElderlyDimChart({ data }: { data: DimChartDatum[] }) {
         </div>
       </CardHeader>
       <CardContent>
-        <ResponsiveContainer width="100%" height={300}>
-          <BarChart data={data} margin={{ top: 8, right: 8, left: -16, bottom: 8 }}>
-            <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+        <ResponsiveContainer width="100%" height={350}>
+          <BarChart
+            data={sorted}
+            layout="vertical"
+            margin={{ top: 8, right: 48, left: 8, bottom: 8 }}
+          >
+            <CartesianGrid strokeDasharray="3 3" className="stroke-muted" horizontal={false} />
             <XAxis
-              dataKey="dim"
-              tick={{ fontSize: 10 }}
-              interval={0}
-              angle={-25}
-              textAnchor="end"
-              height={60}
-            />
-            <YAxis
+              type="number"
               domain={mode === 'percent' ? [0, 100] : [0, 'auto']}
               tick={{ fontSize: 11 }}
               unit={mode === 'percent' ? '%' : ''}
+            />
+            <YAxis
+              type="category"
+              dataKey="dim"
+              tick={{ fontSize: 12 }}
+              width={70}
             />
             <Tooltip
               formatter={(value) => [
@@ -60,10 +65,18 @@ export function ElderlyDimChart({ data }: { data: DimChartDatum[] }) {
               ]}
               cursor={{ fill: 'rgba(0,0,0,0.04)' }}
             />
-            <Bar dataKey={dataKey} radius={[4, 4, 0, 0]} maxBarSize={50}>
-              {data.map((_, i) => (
+            <Bar dataKey={dataKey} radius={[0, 4, 4, 0]} maxBarSize={28}>
+              {sorted.map((_, i) => (
                 <Cell key={i} fill="#7c3aed" />
               ))}
+              <LabelList
+                dataKey={dataKey}
+                position="right"
+                formatter={(value) =>
+                  mode === 'percent' ? `${value}%` : Number(value).toLocaleString()
+                }
+                style={{ fontSize: 11, fill: '#7c3aed', fontWeight: 600 }}
+              />
             </Bar>
           </BarChart>
         </ResponsiveContainer>
