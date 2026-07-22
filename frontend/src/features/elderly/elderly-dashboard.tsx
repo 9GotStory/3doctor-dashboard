@@ -1,33 +1,121 @@
+import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { elderlyQueryOptions } from '@/features/elderly/queries'
+import { HeartPulse } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/card-skeleton'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { elderlyQueryOptions } from './queries'
+import type { ElderlyWaitRecord, ElderlyScreenedSummary } from './types'
+import { computeDimChartData, computeTambonChartData, computeResultChartData } from './utils'
+import { ElderlyKpiCards } from './components/elderly-kpi-cards'
+import { ElderlyResultChart } from './components/elderly-result-chart'
+import { ElderlyDimChart } from './components/elderly-dim-chart'
+import { ElderlyTambonChart } from './components/elderly-tambon-chart'
+import { ElderlyWaitTable } from './components/elderly-wait-table'
+import { ElderlyScreenedTable } from './components/elderly-screened-table'
+import type { ElderlyJsonResponse } from '@/types/api'
 
 export function ElderlyDashboard() {
-  const { data, isLoading } = useQuery(elderlyQueryOptions)
+  const { data, isLoading, error } = useQuery(elderlyQueryOptions)
+  const [activeTab, setActiveTab] = useState('overview')
 
+  // ─── Extract data safely (handle partial errors) ───
+  const rawResponse = data as ElderlyJsonResponse | undefined
+  const waitData = rawResponse?.wait && 'records' in rawResponse.wait ? rawResponse.wait : null
+  const screenedData = rawResponse?.screened
+  const summary = screenedData?.summary as ElderlyScreenedSummary | null
+
+  const waitRecords = (waitData?.records ?? []) as unknown as ElderlyWaitRecord[]
+  const screenedTambons = summary?.tambons?.map((t) => t.name) ?? []
+
+  // ─── Chart data (useMemo — depends on summary) ───
+  const dimChartData = useMemo(() => (summary ? computeDimChartData(summary) : []), [summary])
+  const tambonChartData = useMemo(() => (summary ? computeTambonChartData(summary) : []), [summary])
+  const resultChartData = useMemo(() => (summary ? computeResultChartData(summary) : []), [summary])
+
+  // ─── Loading ───
   if (isLoading) {
     return (
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <Skeleton key={i} className="h-32 rounded-xl" />
-        ))}
+      <div className="space-y-4">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <Skeleton key={i} className="h-20 rounded-xl" />
+          ))}
+        </div>
+        <Skeleton className="h-[300px] rounded-xl" />
+        <Skeleton className="h-[300px] rounded-xl" />
       </div>
     )
   }
 
-  const waitTotal =
-    data?.wait && 'total' in data.wait ? (data.wait as { total: number }).total : null
-
-  return (
-    <div className="space-y-4">
-      <h2 className="text-xl font-bold">ผู้สูงอายุ</h2>
+  // ─── Error ───
+  if (error || (!waitData && !screenedData)) {
+    return (
       <Card>
-        <CardContent className="py-8 text-muted-foreground">
-          Module นี้จะ implement ต่อ — รอคัดกรอง: {waitTotal ?? '—'} | คัดกรองแล้ว:{' '}
-          {data?.screened?.total ?? '—'}
+        <CardContent className="py-8 text-center text-muted-foreground">
+          {error instanceof Error ? error.message : 'ไม่มีข้อมูลผู้สูงอายุ หรือยังไม่ได้ sync'}
         </CardContent>
       </Card>
+    )
+  }
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h2 className="text-xl font-bold flex items-center gap-2">
+          <HeartPulse className="size-5 text-violet-600" />
+          ผู้สูงอายุ
+        </h2>
+        <p className="text-sm text-muted-foreground mt-1">
+          {screenedData?.total ?? 0} คนคัดกรองแล้ว · {waitData?.total ?? 0} คนรอคัดกรอง · อัปเดต: {screenedData?.updatedAt ?? waitData?.updatedAt ?? '—'}
+        </p>
+      </div>
+
+      <Tabs value={activeTab} onValueChange={setActiveTab}>
+        <TabsList>
+          <TabsTrigger value="overview">ภาพรวม</TabsTrigger>
+          <TabsTrigger value="wait">รอคัดกรอง ({waitData?.total ?? 0})</TabsTrigger>
+          <TabsTrigger value="screened">คัดกรองแล้ว ({screenedData?.total ?? 0})</TabsTrigger>
+        </TabsList>
+
+        {/* ─── Tab: ภาพรวม ─── */}
+        <TabsContent value="overview" className="space-y-6 mt-4">
+          <ElderlyKpiCards
+            screened={screenedData?.total ?? 0}
+            wait={waitData?.total ?? 0}
+            normal={summary?.normal ?? 0}
+            risk={summary?.risk ?? 0}
+          />
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <ElderlyResultChart data={resultChartData} />
+            <ElderlyTambonChart data={tambonChartData} />
+          </div>
+
+          <ElderlyDimChart data={dimChartData} />
+        </TabsContent>
+
+        {/* ─── Tab: รอคัดกรอง ─── */}
+        <TabsContent value="wait" className="mt-4">
+          {waitData ? (
+            <ElderlyWaitTable records={waitRecords} />
+          ) : (
+            <Card>
+              <CardContent className="py-8 text-center text-muted-foreground">
+                ไม่มีข้อมูลรอคัดกรอง
+              </CardContent>
+            </Card>
+          )}
+        </TabsContent>
+
+        {/* ─── Tab: คัดกรองแล้ว ─── */}
+        <TabsContent value="screened" className="mt-4">
+          <ElderlyScreenedTable
+            tambons={screenedTambons}
+            active={activeTab === 'screened'}
+          />
+        </TabsContent>
+      </Tabs>
     </div>
   )
 }

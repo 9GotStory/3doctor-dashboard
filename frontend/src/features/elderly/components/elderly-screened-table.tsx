@@ -1,0 +1,164 @@
+import { Search, Download, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react'
+import { Card, CardContent } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Button } from '@/components/ui/button'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Skeleton } from '@/components/ui/card-skeleton'
+import { useQuery } from '@tanstack/react-query'
+import { elderlyScreenedQueryOptions } from '../queries'
+import { toCsvScreened, downloadCsv } from '../utils'
+import { useState } from 'react'
+import { api } from '@/lib/api'
+
+interface Props {
+  tambons: string[]
+  active: boolean
+}
+
+export function ElderlyScreenedTable({ tambons, active }: Props) {
+  const [tambon, setTambon] = useState('')
+  const [resultFilter, setResultFilter] = useState('')
+  const [searchInput, setSearchInput] = useState('')
+  const [page, setPage] = useState(1)
+  const [exporting, setExporting] = useState(false)
+
+  const { data, isLoading, isFetching, isPlaceholderData } = useQuery({
+    ...elderlyScreenedQueryOptions(page, tambon, resultFilter),
+    enabled: active,
+  })
+
+  // Client-side search within current page
+  const records = (data?.records ?? []).filter((r) => {
+    if (!searchInput.trim()) return true
+    const q = searchInput.trim().toLowerCase()
+    return Object.values(r).some((v) => v != null && String(v).toLowerCase().includes(q))
+  })
+
+  const totalPages = data?.pages ?? 1
+
+  function handleTambonChange(v: string) {
+    setTambon(v)
+    setPage(1)
+  }
+  function handleResultChange(v: string) {
+    setResultFilter(v)
+    setPage(1)
+  }
+
+  async function handleExport() {
+    setExporting(true)
+    try {
+      const allRecords = []
+      let p = 1
+      let tp = 1
+      while (p <= tp) {
+        const res = await api.getElderlyScreened(p, tambon, resultFilter)
+        allRecords.push(...res.records)
+        tp = res.pages
+        p++
+      }
+      const csv = toCsvScreened(allRecords)
+      downloadCsv(csv, `elderly_screened_${new Date().toISOString().slice(0, 10)}.csv`)
+    } finally {
+      setExporting(false)
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+          <Input
+            placeholder="ค้นหาในหน้านี้..."
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            className="pl-9"
+          />
+        </div>
+        <select
+          value={tambon}
+          onChange={(e) => handleTambonChange(e.target.value)}
+          className="h-9 rounded-md border border-input bg-background px-3 text-sm shadow-xs"
+        >
+          <option value="">ทุกตำบล</option>
+          {tambons.map((t) => <option key={t} value={t}>{t}</option>)}
+        </select>
+        <select
+          value={resultFilter}
+          onChange={(e) => handleResultChange(e.target.value)}
+          className="h-9 rounded-md border border-input bg-background px-3 text-sm shadow-xs"
+        >
+          <option value="">ทุกสถานะ</option>
+          <option value="ปกติ">ปกติ</option>
+          <option value="เสี่ยง">เสี่ยง</option>
+        </select>
+        <Button variant="outline" size="sm" onClick={handleExport} disabled={exporting} className="gap-2">
+          {exporting ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
+          {exporting ? 'กำลังส่งออก...' : 'CSV'}
+        </Button>
+        <span className="text-sm text-muted-foreground whitespace-nowrap">{data?.total ?? 0} ราย</span>
+      </div>
+
+      <Card>
+        <CardContent className="p-0">
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="w-12 text-center">#</TableHead>
+                <TableHead>ชื่อ-นามสกุล</TableHead>
+                <TableHead>ปีเกิด (พ.ศ.)</TableHead>
+                <TableHead>ตำบล</TableHead>
+                <TableHead>ผู้คัดกรอง</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {isLoading ? (
+                Array.from({ length: 5 }).map((_, i) => (
+                  <TableRow key={i}>
+                    <TableCell colSpan={5}><Skeleton className="h-8 w-full" /></TableCell>
+                  </TableRow>
+                ))
+              ) : records.length === 0 ? (
+                <TableRow><TableCell colSpan={5} className="text-center text-muted-foreground py-8">ไม่พบข้อมูล</TableCell></TableRow>
+              ) : records.map((r, i) => (
+                <TableRow key={`${r.name}-${r.tambon}-${(page - 1) * 50 + i}`}>
+                  <TableCell className="text-center text-muted-foreground text-xs">{(page - 1) * 50 + i + 1}</TableCell>
+                  <TableCell className="font-medium">{r.prefix} {r.name}</TableCell>
+                  <TableCell>{r.birth}</TableCell>
+                  <TableCell>{r.tambon}</TableCell>
+                  <TableCell className="text-sm">{r.screener}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+
+          {totalPages > 1 && (
+            <div className="flex items-center justify-between px-4 py-3 border-t">
+              <span className="text-sm text-muted-foreground">
+                หน้า {page} / {totalPages}
+                {isFetching && !isLoading && <Loader2 className="inline ml-2 size-3 animate-spin" />}
+              </span>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline" size="sm"
+                  onClick={() => setPage(Math.max(1, page - 1))}
+                  disabled={page <= 1}
+                >
+                  <ChevronLeft className="size-4" />
+                </Button>
+                <Button
+                  variant="outline" size="sm"
+                  onClick={() => setPage(page + 1)}
+                  disabled={isPlaceholderData || page >= totalPages}
+                >
+                  <ChevronRight className="size-4" />
+                </Button>
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  )
+}

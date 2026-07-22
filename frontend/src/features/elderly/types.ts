@@ -1,0 +1,81 @@
+/**
+ * Elderly module types — screening dimensions, wait records, chart data.
+ */
+
+/** 9 ด้าน (elderly screening dimensions) */
+export const ELDERLY_DIMS = [
+  'ด้านที่ 1', 'ด้านที่ 2', 'ด้านที่ 3',
+  'ด้านที่ 4', 'ด้านที่ 5', 'ด้านที่ 6',
+  'ด้านที่ 7', 'ด้านที่ 8', 'ด้านที่ 9',
+] as const
+
+/** One row of ELDERLY_WAIT sheet (ผู้สูงอายุที่รอคัดกรอง). */
+export interface ElderlyWaitRecord {
+  unit_code: string
+  'คำนำหน้า'?: string
+  'ชื่อ-นามสกุล': string
+  'ตำบล': string
+  'หมู่ที่'?: string
+  'อสม.รับผิดชอบ'?: string
+  'อายุ'?: string | number
+  'สังกัดหน่วยบริการ'?: string
+  [key: string]: string | number | null | undefined
+}
+
+/** One row of screened elderly (from getElderlyScreened API). */
+export interface ElderlyScreenedRecord {
+  prefix: string
+  name: string
+  birth: string
+  tambon: string
+  screener: string
+}
+
+/** Pre-aggregated screened summary from server (aggregateScreened). */
+export interface ElderlyScreenedSummary {
+  normal: number
+  risk: number
+  tambons: Array<{ name: string; normal: number; risk: number }>
+  dimCounts: Record<string, { total: number; risk: number }>
+}
+
+/** Filter state for wait table (client-side). */
+export interface ElderlyWaitFilters {
+  search: string
+  tambon: string
+}
+
+/** Filter state for screened table (server-side). */
+export interface ElderlyScreenedFilters {
+  tambon: string
+  resultFilter: string // '' | 'ปกติ' | 'เสี่ยง'
+}
+
+export type ElderlySortColumn = 'ชื่อ-นามสกุล' | 'ตำบล'
+export interface ElderlySort {
+  column: ElderlySortColumn
+  direction: 'asc' | 'desc'
+}
+
+// ─── Chart data types ───
+
+export interface DimChartDatum {
+  dim: string
+  percent: number
+  risk: number
+  total: number
+}
+
+export interface TambonChartDatum {
+  name: string
+  normal: number
+  risk: number
+}
+
+export interface ResultChartDatum {
+  name: string
+  value: number
+  color: string
+}
+
+export const ELDERLY_PAGE_SIZE = 50
