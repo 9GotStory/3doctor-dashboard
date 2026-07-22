@@ -12,13 +12,17 @@ export const ELDERLY_DIMS = [
 /** One row of ELDERLY_WAIT sheet (ผู้สูงอายุที่รอคัดกรอง). */
 export interface ElderlyWaitRecord {
   unit_code: string
+  'ลำดับ'?: number
+  'เลขบัตรประชาชน'?: string
   'คำนำหน้า'?: string
   'ชื่อ-นามสกุล': string
-  'ตำบล': string
+  'อายุ (ปี)'?: string | number
+  'บ้านเลขที่'?: string
   'หมู่ที่'?: string
+  'ตำบล': string
+  'อำเภอ'?: string
+  'จังหวัด'?: string
   'อสม.รับผิดชอบ'?: string
-  'อายุ'?: string | number
-  'สังกัดหน่วยบริการ'?: string
   [key: string]: string | number | null | undefined
 }
 

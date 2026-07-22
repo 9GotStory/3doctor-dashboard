@@ -19,7 +19,7 @@ function makeWaitRecord(overrides: Partial<ElderlyWaitRecord> = {}): ElderlyWait
     'ตำบล': 'ป่าแดด',
     'หมู่ที่': '5',
     'อสม.รับผิดชอบ': 'นาย A',
-    'อายุ': '70',
+    'อายุ (ปี)': 70,
     ...overrides,
   }
 }
@@ -32,7 +32,7 @@ const mockSummary: ElderlyScreenedSummary = {
     { name: 'ตูม', normal: 40, risk: 20 },
   ],
   dimCounts: {
-    'ด้านที่ 1': { total: 150, risk: 30 },
+    'ผลการคัดกรอง_ด้านที่ 1': { total: 150, risk: 30 },
     'ด้านที่ 2': { total: 150, risk: 50 },
     'ด้านที่ 3': { total: 150, risk: 0 },
   },

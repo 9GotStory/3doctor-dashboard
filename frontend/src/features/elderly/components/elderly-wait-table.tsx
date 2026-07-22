@@ -102,7 +102,7 @@ export function ElderlyWaitTable({ records }: Props) {
                 <TableRow key={`${r['ชื่อ-นามสกุล']}-${r['ตำบล']}-${startIndex + i}`}>
                   <TableCell className="text-center text-muted-foreground text-xs">{startIndex + i + 1}</TableCell>
                   <TableCell className="font-medium">{r['คำนำหน้า']} {r['ชื่อ-นามสกุล']}</TableCell>
-                  <TableCell>{r['อายุ'] ?? '—'}</TableCell>
+                  <TableCell>{r['อายุ (ปี)'] ?? '—'}</TableCell>
                   <TableCell>{r['ตำบล']}</TableCell>
                   <TableCell>{r['หมู่ที่'] ?? '—'}</TableCell>
                   <TableCell className="text-sm">{r['อสม.รับผิดชอบ'] ?? '—'}</TableCell>

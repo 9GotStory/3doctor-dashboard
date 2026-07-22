@@ -60,7 +60,8 @@ export function getUniqueWaitTambons(records: ElderlyWaitRecord[]): string[] {
 
 export function computeDimChartData(summary: ElderlyScreenedSummary): DimChartDatum[] {
   return ELDERLY_DIMS.map((dim) => {
-    const counts = summary.dimCounts[dim]
+    // 3doctor exports ด้านที่ 1 with prefix 'ผลการคัดกรอง_' — handle both keys
+    const counts = summary.dimCounts[dim] ?? summary.dimCounts['ผลการคัดกรอง_' + dim]
     const total = counts?.total ?? 0
     const risk = counts?.risk ?? 0
     return {
