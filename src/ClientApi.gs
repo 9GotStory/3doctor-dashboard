@@ -235,23 +235,21 @@ function formatBirthYear(v) {
  */
 function getElderlyScreened(sessionToken, page, tambon, resultFilter) {
   const user = requireAuth(sessionToken, ROLES.STAFF);
-  if (!user) return JSON.stringify({ error: 'unauthorized', records: [], total: 0, page: 1, pages: 0 });
+  if (!user) return { error: 'unauthorized', records: [], total: 0, page: 1, pages: 0 };
 
   try {
     const PAGE_SIZE = 50;
     const scope     = getUserScope(user);
     const scopeHash = hashScope(scope);
-    // Cache key รวม cache version + scopeHash + filter params (Phase 3 §3.5)
-    // version ช่วยให้ invalidateElderlyCache ทำงานได้แม้มี scope-hashed keys หลายตัว
     const cacheKey = 'eScr_v' + getCacheVer() + '_' + scopeHash + '_' + (page||1) + '_' + (tambon||'') + '_' + (resultFilter||'');
     const sCache   = CacheService.getScriptCache();
     const hit      = sCache.get(cacheKey);
-    if (hit) { console.log({step: "getElderlyScreened cache HIT", key: cacheKey}); return hit; }
+    if (hit) { console.log({step: "getElderlyScreened cache HIT", key: cacheKey}); return JSON.parse(hit); }
 
     const ss    = SpreadsheetApp.getActiveSpreadsheet();
     const sheet = ss.getSheetByName(CONFIG.ELDERLY_OK_SHEET);
     if (!sheet || sheet.getLastRow() < 2)
-      return JSON.stringify({ records: [], total: 0, page: 1, pages: 0 });
+      return { records: [], total: 0, page: 1, pages: 0 };
 
     // อ่าน header row เพื่อ map ชื่อ → index
     const lastCol = sheet.getLastColumn();
@@ -265,7 +263,7 @@ function getElderlyScreened(sessionToken, page, tambon, resultFilter) {
     if (missing.length > 0) {
       console.error({step: "getElderlyScreened", msg: "Missing columns",
                      missing: missing, available: Object.keys(colIdx)});
-      return JSON.stringify({ error: "ไม่พบ column: " + missing.join(', '), records: [], total: 0, page: 1, pages: 0 });
+      return { error: "ไม่พบ column: " + missing.join(', '), records: [], total: 0, page: 1, pages: 0 };
     }
 
     // หา index จริง (0-based) แล้วอ่าน 1 ครั้ง spanning ช่วง col ที่ต้องการ
@@ -332,13 +330,13 @@ function getElderlyScreened(sessionToken, page, tambon, resultFilter) {
       };
     });
 
-    const out = JSON.stringify({ records: records, total: total, page: p, pages: pages });
-    try { sCache.put(cacheKey, out, 300); } catch(ce) {} // 5 นาที
+    const out = { records: records, total: total, page: p, pages: pages };
+    try { sCache.put(cacheKey, JSON.stringify(out), 300); } catch(ce) {}
     return out;
   } catch(e) {
     console.error(e);
     console.error({step: "getElderlyScreened"});
-    return JSON.stringify({ error: e.message, records: [], total: 0, page: 1, pages: 0 });
+    return { error: e.message, records: [], total: 0, page: 1, pages: 0 };
   }
 }
 
