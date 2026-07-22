@@ -5,7 +5,6 @@ import {
   createBrowserRouter,
   redirect,
   RouterProvider,
-  useNavigate,
   type LoaderFunctionArgs,
 } from 'react-router-dom'
 import { Toaster } from 'sonner'
@@ -73,7 +72,7 @@ const router = createBrowserRouter([
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <UnauthorizedHandler />
+      <UnauthorizedHandler router={router} />
       <RouterProvider router={router} />
       <Toaster position="top-right" richColors />
       <ReactQueryDevtools initialIsOpen={false} />
@@ -83,21 +82,23 @@ export default function App() {
 
 /**
  * Listens for UNAUTHORIZED_EVENT dispatched by checkUnauthorized() in api.ts.
- * Uses React Router's useNavigate() for SPA navigation + clears TanStack Query
- * cache to prevent stale data after session expiry.
+ * Uses router.navigate() (not useNavigate hook) because this component renders
+ * OUTSIDE <RouterProvider> — hooks like useNavigate require router context.
+ *
+ * The router object from createBrowserRouter() has a .navigate() method that
+ * works without context — per React Router v7 data router API.
  */
-function UnauthorizedHandler() {
-  const navigate = useNavigate()
+function UnauthorizedHandler({ router }: { router: ReturnType<typeof createBrowserRouter> }) {
   const qc = useQueryClient()
 
   useEffect(() => {
     function handleUnauthorized() {
       qc.clear()
-      navigate('/login', { replace: true })
+      router.navigate('/login', { replace: true })
     }
     window.addEventListener(UNAUTHORIZED_EVENT, handleUnauthorized)
     return () => window.removeEventListener(UNAUTHORIZED_EVENT, handleUnauthorized)
-  }, [navigate, qc])
+  }, [qc, router])
 
   return null
 }
