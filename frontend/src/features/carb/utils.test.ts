@@ -56,7 +56,7 @@ describe('computeKpis', () => {
     expect(kpis[0].done).toBe(2)
     expect(kpis[1].done).toBe(1)
     expect(kpis[0].percent).toBe(100)
-    expect(kpis[1].percent).toBe(50)
+    expect(kpis[1].percent).toBe(50) // 1/2 = 50.0
   })
 })
 

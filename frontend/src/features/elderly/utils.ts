@@ -68,7 +68,7 @@ export function computeDimChartData(summary: ElderlyScreenedSummary): DimChartDa
       dim,
       total,
       risk,
-      percent: total > 0 ? Math.round((risk / total) * 100) : 0,
+      percent: total > 0 ? Math.round((risk / total) * 1000) / 10 : 0,
     }
   })
 }

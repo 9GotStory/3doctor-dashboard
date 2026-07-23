@@ -117,8 +117,8 @@ describe('computeDimChartData', () => {
   })
   it('computes percent correctly', () => {
     const data = computeDimChartData(mockSummary)
-    expect(data[0].percent).toBe(20) // 30/150
-    expect(data[1].percent).toBe(33) // 50/150
+    expect(data[0].percent).toBe(20) // 30/150 = 20.0
+    expect(data[1].percent).toBe(33.3) // 50/150 = 33.33... → 33.3
     expect(data[2].percent).toBe(0) // 0/150
   })
   it('handles missing dimCounts', () => {

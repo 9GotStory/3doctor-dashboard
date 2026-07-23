@@ -1,5 +1,6 @@
 import { Card, CardContent } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
+import { formatPercent } from '@/lib/utils'
 import type { CarbKpi } from '../types'
 
 export function CarbKpiCard({ kpi }: { kpi: CarbKpi }) {
@@ -8,7 +9,7 @@ export function CarbKpiCard({ kpi }: { kpi: CarbKpi }) {
       <CardContent className="p-4 space-y-2">
         <div className="flex items-center justify-between">
           <span className="text-sm font-semibold">{kpi.short}</span>
-          <span className="text-lg font-bold" style={{ color: kpi.color }}>{kpi.percent}%</span>
+          <span className="text-lg font-bold" style={{ color: kpi.color }}>{formatPercent(kpi.percent)}</span>
         </div>
         <Progress value={kpi.percent} className="h-2" />
         <div className="flex items-center justify-between text-xs text-muted-foreground">

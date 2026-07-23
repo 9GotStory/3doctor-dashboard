@@ -56,7 +56,7 @@ export function computeKpis(records: NcdsRecord[]): NcdsKpi[] {
       done,
       pending: total - done,
       total,
-      percent: total > 0 ? Math.round((done / total) * 100) : 0,
+      percent: total > 0 ? Math.round((done / total) * 1000) / 10 : 0,
     }
   })
 }

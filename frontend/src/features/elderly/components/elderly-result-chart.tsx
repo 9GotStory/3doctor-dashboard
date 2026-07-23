@@ -1,5 +1,6 @@
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, Legend } from 'recharts'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { formatPercent } from '@/lib/utils'
 import type { ResultChartDatum } from '../types'
 
 export function ElderlyResultChart({ data }: { data: ResultChartDatum[] }) {
@@ -29,7 +30,7 @@ export function ElderlyResultChart({ data }: { data: ResultChartDatum[] }) {
               ))}
             </Pie>
             <Tooltip
-              formatter={(value) => [`${value} คน (${total > 0 ? Math.round(Number(value) / total * 100) : 0}%)`, '']}
+              formatter={(value) => [`${value} คน (${total > 0 ? formatPercent(Math.round(Number(value) / total * 1000) / 10) : '0%'})`, '']}
             />
             <Legend verticalAlign="bottom" height={24} />
           </PieChart>

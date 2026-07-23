@@ -1,5 +1,6 @@
 import { Card, CardContent } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
+import { formatPercent } from '@/lib/utils'
 import type { NcdsKpi } from '../types'
 
 export function NcdsKpiCard({ kpi }: { kpi: NcdsKpi }) {
@@ -9,7 +10,7 @@ export function NcdsKpiCard({ kpi }: { kpi: NcdsKpi }) {
         <div className="flex items-center justify-between">
           <span className="text-sm font-semibold text-foreground">{kpi.short}</span>
           <span className="text-lg font-bold" style={{ color: kpi.color }}>
-            {kpi.percent}%
+            {formatPercent(kpi.percent)}
           </span>
         </div>
         <Progress

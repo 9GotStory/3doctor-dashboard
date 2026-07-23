@@ -113,7 +113,7 @@ describe('computeKpis', () => {
     const records = [makeCompleteRecord(), makeIncompleteRecord()]
     const kpis = computeKpis(records)
     expect(kpis[0].percent).toBe(100) // 2/2
-    expect(kpis[1].percent).toBe(50) // 1/2
+    expect(kpis[1].percent).toBe(50) // 1/2 = 50.0
   })
   it('handles empty records', () => {
     const kpis = computeKpis([])

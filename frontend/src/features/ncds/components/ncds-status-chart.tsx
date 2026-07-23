@@ -1,5 +1,6 @@
 import { BarChart, Bar, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { formatPercent } from '@/lib/utils'
 import type { NcdsChartDatum } from '../types'
 
 interface CustomTooltipPayload {
@@ -16,7 +17,7 @@ function ChartTooltip({ active, payload }: {
     <div className="bg-white border rounded-lg shadow-lg p-3 text-sm">
       <div className="font-semibold mb-1">{d.short}</div>
       <div className="text-muted-foreground">
-        ผ่าน {d.done}/{d.done + d.pending} ({d.percent}%)
+        ผ่าน {d.done}/{d.done + d.pending} ({formatPercent(d.percent)})
       </div>
     </div>
   )
