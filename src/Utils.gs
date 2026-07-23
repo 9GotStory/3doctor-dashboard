@@ -108,3 +108,15 @@ function injectUnit(payload, unitCode) {
   // Match 'report_hosp=' followed by anything-up-to-next-& or end-of-string
   return payload.replace(/(report_hosp=)[^&]*/, '$1' + unitCode);
 }
+
+/**
+ * normalizeName — pure: normalize Thai/English person names for reliable matching.
+ * Trims whitespace, collapses multiple spaces, strips trailing periods.
+ * Lowercase for case-insensitive matching (Thai has no case, but safe for English names).
+ *
+ * @param {string} name - Raw name from Sheet
+ * @return {string} Normalized name
+ */
+function normalizeName(name) {
+  return String(name || '').trim().replace(/\s+/g, ' ').replace(/\.+$/, '').toLowerCase();
+}

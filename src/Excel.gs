@@ -114,16 +114,22 @@ function fetchExcel(session, exportUrl, exportPayload, refererPath) {
 /**
  * Parses an Excel blob and writes its contents to a Google Sheet.
  *
- * Process: upload blob to Drive as Sheets (multipart) → read values →
- * infer header (1 or 2 rows) → writeToSheet → cleanup temp file.
+ * Phase 5: Injects `unit_code` column based on unitConfig:
+ *   - type='column': extract from data's own column (e.g. สังกัดหน่วยบริการ)
+ *   - type='map': lookup via screenerUnitMapRef (e.g. ผู้คัดกรอง → สังกัด)
+ *   - null/undefined: tag as 'LEGACY' (backward compat)
+ *
+ * For NCDS/CARB: also BUILDS screenerUnitMapRef as side effect
+ * (name → unit mapping for subsequent ELDERLY sheets).
  *
  * @param {GoogleAppsScript.Base.Blob} blob - Excel binary from fetchExcel
- * @param {string} [sheetName] - Target sheet name (defaults to NCDS_DATA)
- * @param {number} [headerRows] - 1 = row3 only, 2 = merge row3+row4 (defaults: infer from sheetName)
+ * @param {string} [sheetName] - Target sheet name
+ * @param {number} [headerRows] - 1 or 2 (merged header rows)
+ * @param {{type:string, column:string}|null} [unitConfig] - Phase 5 unit mapping config
+ * @param {{map: Object}|null} [screenerUnitMapRef] - Mutable map holder {map: {name→unit}}
  * @return {number} Count of data rows written
- * @throws {Error} If upload or parse fails — caller must catch + log
  */
-function parseAndStore(blob, sheetName, headerRows) {
+function parseAndStore(blob, sheetName, headerRows, unitConfig, screenerUnitMapRef) {
   sheetName = sheetName || CONFIG.NCDS_SHEET_NAME;
   if (headerRows === undefined) {
     headerRows = sheetName === CONFIG.ELDERLY_OK_SHEET ? 2 : 1;
@@ -206,6 +212,39 @@ function parseAndStore(blob, sheetName, headerRows) {
   }
   const dataRows = allValues.slice(dataStart).filter(r => r[0] !== "" && r[0] !== null);
   console.log("   rows: " + dataRows.length);
+
+  // ─── Phase 5: Inject unit_code column ───
+  if (!unitConfig) {
+    header = ['unit_code'].concat(header);
+    dataRows.forEach(r => r.unshift('LEGACY'));
+  } else if (unitConfig.type === 'column') {
+    var colIdx = header.indexOf(unitConfig.column);
+    // Build screenerUnitMap as side effect (NCDS/CARB → name→unit)
+    if (screenerUnitMapRef && (sheetName === CONFIG.NCDS_SHEET_NAME || sheetName === CONFIG.CARB_SHEET_NAME)) {
+      var nameIdx = header.indexOf('ชื่อ-นามสกุล');
+      dataRows.forEach(function(r) {
+        var name = normalizeName(r[nameIdx]);
+        if (name && colIdx >= 0 && r[colIdx]) screenerUnitMapRef.map[name] = r[colIdx];
+      });
+      console.log("   screenerUnitMap entries: " + Object.keys(screenerUnitMapRef.map).length);
+    }
+    header = ['unit_code'].concat(header);
+    dataRows.forEach(function(r) {
+      r.unshift((colIdx >= 0 ? r[colIdx] : '') || 'UNKNOWN');
+    });
+  } else if (unitConfig.type === 'map') {
+    var mapColIdx = header.indexOf(unitConfig.column);
+    var map = screenerUnitMapRef ? screenerUnitMapRef.map : {};
+    var unmapped = 0;
+    header = ['unit_code'].concat(header);
+    dataRows.forEach(function(r) {
+      var name = normalizeName(mapColIdx >= 0 ? r[mapColIdx] : '');
+      var unit = map[name] || 'UNKNOWN';
+      if (unit === 'UNKNOWN') unmapped++;
+      r.unshift(unit);
+    });
+    if (unmapped > 0) console.warn({step: 'parseAndStore', sheet: sheetName, unmapped: unmapped, total: dataRows.length});
+  }
 
   writeToSheet(SpreadsheetApp.getActiveSpreadsheet(), sheetName, header, dataRows);
 

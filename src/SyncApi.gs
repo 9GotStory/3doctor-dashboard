@@ -121,7 +121,7 @@ function runFetch(sessionToken, moduleKey) {
           Utilities.sleep(CONFIG.INTER_MODULE_DELAY_MS);
         }
         log("\n── [" + moduleCfg.key + "] เริ่มดึงข้อมูล ──");
-        const ok = runFetchModule(session, moduleCfg, log);
+        const ok = runFetchModule(session, moduleCfg, log, { map: {} });
         if (!ok) allSuccess = false;
       }
 
@@ -148,7 +148,7 @@ function runFetch(sessionToken, moduleKey) {
  * @param {function(string): void} log — log callback
  * @return {boolean} true ถ้าสำเร็จ
  */
-function runFetchModule(session, moduleCfg, log) {
+function runFetchModule(session, moduleCfg, log, screenerUnitMapRef) {
   const MAX_RETRY   = CONFIG.MODULE_MAX_RETRY;
   const RETRY_DELAY = CONFIG.MODULE_RETRY_DELAY_MS;
 
@@ -169,7 +169,7 @@ function runFetchModule(session, moduleCfg, log) {
     log("→ แปลงและเขียนลง Sheet [" + moduleCfg.sheet + "]...");
     let count;
     try {
-      count = parseAndStore(blob, moduleCfg.sheet, moduleCfg.headerRows);
+      count = parseAndStore(blob, moduleCfg.sheet, moduleCfg.headerRows, getUnitSource(moduleCfg.key), screenerUnitMapRef);
     } catch (e) {
       log("❌ Parse Excel ล้มเหลว (attempt " + attempt + "): " + e.message);
       if (attempt < MAX_RETRY) {

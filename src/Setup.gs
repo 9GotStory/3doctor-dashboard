@@ -440,3 +440,108 @@ function migrateLegacyData() {
   console.log('✅ migrateLegacyData done — backfilled ' + totalFilled + ' row(s)');
   return { totalFilled: totalFilled, perSheet: perSheet };
 }
+
+// ─────────────────────────────────────────────
+// Phase 5 — Data analysis + unit mapping helpers
+// ─────────────────────────────────────────────
+
+/**
+ * analyzeUnitData — Phase 5 Step 0: analyze existing Sheets to find unit identifiers.
+ *
+ * Reads NCDS_DATA, CARB_DATA (สังกัดหน่วยบริการ column) + ELDERLY_WAIT (อสม.รับผิดชอบ)
+ * + ELDERLY_OK (ผู้คัดกรอง) → reports:
+ *   - Unique unit names from NCDS/CARB
+ *   - Screener→unit mapping coverage (% of elderly records mappable)
+ *   - Unmappable names (พยาบาล/เจ้าหน้าที่ not in NCDS_DATA)
+ *
+ * Run BEFORE implementing Phase 5 cutover to assess data quality.
+ */
+function analyzeUnitData() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  console.log('=== Phase 5 Data Analysis ===\n');
+
+  // 1. Build screener→unit map from NCDS_DATA
+  var ncdsSheet = ss.getSheetByName(CONFIG.NCDS_SHEET_NAME);
+  var screenerMap = {};
+  var ncdsUnits = {};
+  if (ncdsSheet && ncdsSheet.getLastRow() > 1) {
+    var ncdsData = ncdsSheet.getDataRange().getValues();
+    var ncdsHeaders = ncdsData[0];
+    var nameIdx = ncdsHeaders.indexOf('ชื่อ-นามสกุล');
+    var unitIdx = ncdsHeaders.indexOf('สังกัดหน่วยบริการ');
+    console.log('NCDS_DATA: ' + (ncdsData.length - 1) + ' rows, name col=' + nameIdx + ', unit col=' + unitIdx);
+    if (nameIdx >= 0 && unitIdx >= 0) {
+      for (var i = 1; i < ncdsData.length; i++) {
+        var name = normalizeName(ncdsData[i][nameIdx]);
+        var unit = ncdsData[i][unitIdx];
+        if (name && unit) {
+          screenerMap[name] = unit;
+          ncdsUnits[unit] = (ncdsUnits[unit] || 0) + 1;
+        }
+      }
+    }
+  }
+  console.log('\n--- Unique units from NCDS_DATA ---');
+  Object.keys(ncdsUnits).sort().forEach(function(u) {
+    console.log('  ' + u + ': ' + ncdsUnits[u] + ' อสม.');
+  });
+
+  // 2. Check CARB_DATA
+  var carbSheet = ss.getSheetByName(CONFIG.CARB_SHEET_NAME);
+  if (carbSheet && carbSheet.getLastRow() > 1) {
+    var carbData = carbSheet.getDataRange().getValues();
+    var carbHeaders = carbData[0];
+    var carbUnitIdx = carbHeaders.indexOf('สังกัดหน่วยบริการ');
+    console.log('\nCARB_DATA: ' + (carbData.length - 1) + ' rows, unit col=' + carbUnitIdx);
+  }
+
+  // 3. Check ELDERLY_WAIT mapping coverage
+  var ewSheet = ss.getSheetByName(CONFIG.ELDERLY_WAIT_SHEET);
+  if (ewSheet && ewSheet.getLastRow() > 1) {
+    var ewData = ewSheet.getDataRange().getValues();
+    var ewHeaders = ewData[0];
+    var ewScreenerIdx = ewHeaders.indexOf('อสม.รับผิดชอบ');
+    var ewTotal = ewData.length - 1;
+    var ewMapped = 0;
+    var ewUnmapped = {};
+    if (ewScreenerIdx >= 0) {
+      for (var j = 1; j < ewData.length; j++) {
+        var ewName = normalizeName(ewData[j][ewScreenerIdx]);
+        if (ewName && screenerMap[ewName]) ewMapped++;
+        else if (ewName) ewUnmapped[ewData[j][ewScreenerIdx]] = (ewUnmapped[ewData[j][ewScreenerIdx]] || 0) + 1;
+      }
+    }
+    console.log('\n--- ELDERLY_WAIT mapping ---');
+    console.log('  Total: ' + ewTotal + ' | Mapped: ' + ewMapped + ' (' + Math.round(ewMapped/ewTotal*100) + '%)');
+    var unmappedKeys = Object.keys(ewUnmapped).sort(function(a,b){ return ewUnmapped[b] - ewUnmapped[a]; });
+    console.log('  Top 10 unmapped screeners:');
+    unmappedKeys.slice(0, 10).forEach(function(n) { console.log('    ' + n + ' (' + ewUnmapped[n] + ' rows)'); });
+  }
+
+  // 4. Check ELDERLY_OK mapping coverage
+  var eoSheet = ss.getSheetByName(CONFIG.ELDERLY_OK_SHEET);
+  if (eoSheet && eoSheet.getLastRow() > 1) {
+    var eoData = eoSheet.getDataRange().getValues();
+    var eoHeaders = eoData[0];
+    var eoScreenerIdx = eoHeaders.indexOf('ผู้คัดกรอง');
+    var eoTotal = eoData.length - 1;
+    var eoMapped = 0;
+    var eoUnmapped = {};
+    if (eoScreenerIdx >= 0) {
+      for (var k = 1; k < eoData.length; k++) {
+        var eoName = normalizeName(eoData[k][eoScreenerIdx]);
+        if (eoName && screenerMap[eoName]) eoMapped++;
+        else if (eoName) eoUnmapped[eoData[k][eoScreenerIdx]] = (eoUnmapped[eoData[k][eoScreenerIdx]] || 0) + 1;
+      }
+    }
+    console.log('\n--- ELDERLY_OK mapping ---');
+    console.log('  Total: ' + eoTotal + ' | Mapped: ' + eoMapped + ' (' + (eoTotal > 0 ? Math.round(eoMapped/eoTotal*100) : 0) + '%)');
+    var eoUnmappedKeys = Object.keys(eoUnmapped).sort(function(a,b){ return eoUnmapped[b] - eoUnmapped[a]; });
+    console.log('  Top 10 unmapped screeners:');
+    eoUnmappedKeys.slice(0, 10).forEach(function(n) { console.log('    ' + n + ' (' + eoUnmapped[n] + ' rows)'); });
+  }
+
+  console.log('\n=== Analysis complete ===');
+  console.log('Screener map size: ' + Object.keys(screenerMap).length);
+  console.log('Unique units: ' + Object.keys(ncdsUnits).length);
+}

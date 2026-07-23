@@ -278,6 +278,25 @@ function validateModuleRegistry() {
 })();
 
 /**
+ * getUnitSource(moduleKey) — Phase 5: returns unit_code mapping config per module.
+ *
+ * NCDS/CARB have direct `สังกัดหน่วยบริการ` column.
+ * ELDERLY sheets use screener name → lookup via screenerUnitMap.
+ *
+ * @param {string} moduleKey - NCDS | CARB | ELDERLY_WAIT | ELDERLY_OK
+ * @return {{type: 'column'|'map', column: string}|null}
+ */
+function getUnitSource(moduleKey) {
+  const map = {
+    NCDS:         { type: 'column', column: 'สังกัดหน่วยบริการ' },
+    CARB:         { type: 'column', column: 'สังกัดหน่วยบริการ' },
+    ELDERLY_WAIT: { type: 'map',    column: 'อสม.รับผิดชอบ' },
+    ELDERLY_OK:   { type: 'map',    column: 'ผู้คัดกรอง' },
+  };
+  return map[moduleKey] || null;
+}
+
+/**
  * resolveModules(moduleKey) — แปลง moduleKey → array of module config
  *
  * @param {string} moduleKey — key ใน MODULE_GROUPS (NCDS | CARB | ELDERLY_WAIT | ELDERLY_OK | ELDERLY | ALL)
