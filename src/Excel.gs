@@ -129,7 +129,7 @@ function fetchExcel(session, exportUrl, exportPayload, refererPath) {
  * @param {{map: Object}|null} [screenerUnitMapRef] - Mutable map holder {map: {name→unit}}
  * @return {number} Count of data rows written
  */
-function parseAndStore(blob, sheetName, headerRows, unitConfig, screenerUnitMapRef) {
+function parseAndStore(blob, sheetName, headerRows, unitConfig, screenerUnitMapRef, unitNameToCodeRef) {
   sheetName = sheetName || CONFIG.NCDS_SHEET_NAME;
   if (headerRows === undefined) {
     headerRows = sheetName === CONFIG.ELDERLY_OK_SHEET ? 2 : 1;
@@ -214,23 +214,30 @@ function parseAndStore(blob, sheetName, headerRows, unitConfig, screenerUnitMapR
   console.log("   rows: " + dataRows.length);
 
   // ─── Phase 5: Inject unit_code column ───
+  // Converts unit names to CODES via unitNameToCodeRef (e.g. "โรงพยาบาลส่งเสริมฯ" → "06413")
+  var nameToCode = unitNameToCodeRef ? unitNameToCodeRef.map : {};
+
   if (!unitConfig) {
     header = ['unit_code'].concat(header);
     dataRows.forEach(r => r.unshift('LEGACY'));
   } else if (unitConfig.type === 'column') {
     var colIdx = header.indexOf(unitConfig.column);
-    // Build screenerUnitMap as side effect (NCDS/CARB → name→unit)
+    // Build screenerUnitMap as side effect (NCDS/CARB → name→unit_code)
     if (screenerUnitMapRef && (sheetName === CONFIG.NCDS_SHEET_NAME || sheetName === CONFIG.CARB_SHEET_NAME)) {
       var nameIdx = header.indexOf('ชื่อ-นามสกุล');
       dataRows.forEach(function(r) {
-        var name = normalizeName(r[nameIdx]);
-        if (name && colIdx >= 0 && r[colIdx]) screenerUnitMapRef.map[name] = r[colIdx];
+        var vname = normalizeName(r[nameIdx]);
+        var unitName = (colIdx >= 0 ? r[colIdx] : '') || '';
+        var unitCode = nameToCode[unitName.trim()] || unitName || 'UNKNOWN';
+        if (vname && unitCode !== 'UNKNOWN') screenerUnitMapRef.map[vname] = unitCode;
       });
       console.log("   screenerUnitMap entries: " + Object.keys(screenerUnitMapRef.map).length);
     }
     header = ['unit_code'].concat(header);
     dataRows.forEach(function(r) {
-      r.unshift((colIdx >= 0 ? r[colIdx] : '') || 'UNKNOWN');
+      var unitName = (colIdx >= 0 ? r[colIdx] : '') || '';
+      var unitCode = nameToCode[unitName.trim()] || unitName || 'UNKNOWN';
+      r.unshift(unitCode);
     });
   } else if (unitConfig.type === 'map') {
     var mapColIdx = header.indexOf(unitConfig.column);
@@ -238,10 +245,10 @@ function parseAndStore(blob, sheetName, headerRows, unitConfig, screenerUnitMapR
     var unmapped = 0;
     header = ['unit_code'].concat(header);
     dataRows.forEach(function(r) {
-      var name = normalizeName(mapColIdx >= 0 ? r[mapColIdx] : '');
-      var unit = map[name] || 'UNKNOWN';
-      if (unit === 'UNKNOWN') unmapped++;
-      r.unshift(unit);
+      var vname = normalizeName(mapColIdx >= 0 ? r[mapColIdx] : '');
+      var unitCode = map[vname] || 'UNKNOWN';
+      if (unitCode === 'UNKNOWN') unmapped++;
+      r.unshift(unitCode);
     });
     if (unmapped > 0) console.warn({step: 'parseAndStore', sheet: sheetName, unmapped: unmapped, total: dataRows.length});
   }
