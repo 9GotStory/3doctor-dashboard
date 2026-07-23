@@ -1,23 +1,34 @@
-import { Building2, Clock, RefreshCw, LogOut } from 'lucide-react'
+import { Building2, Clock, RefreshCw, LogOut, LogIn } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { useAuth } from '@/hooks/use-auth'
 import { useNavigate } from 'react-router-dom'
-import { api } from '@/lib/api'
+import { api, clearSessionToken } from '@/lib/api'
+
+const ROLE_CONFIG: Record<string, { label: string; className: string }> = {
+  SUPER_ADMIN: { label: 'Admin', className: 'bg-violet-100 text-violet-700 hover:bg-violet-100' },
+  UNIT_ADMIN:  { label: 'หัวหน้า', className: 'bg-blue-100 text-blue-700 hover:bg-blue-100' },
+  STAFF:       { label: 'เจ้าหน้าที่', className: 'bg-emerald-100 text-emerald-700 hover:bg-emerald-100' },
+}
 
 export function Header({ updatedAt }: { updatedAt?: string }) {
   const { data: user } = useAuth()
   const navigate = useNavigate()
   const isSuperAdmin = user?.role === 'SUPER_ADMIN'
+  const roleConfig = user?.role ? ROLE_CONFIG[user.role] : null
 
   async function handleLogout() {
     try {
       await api.logout()
-    } finally {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      ;(window as any).google?.accounts?.id?.disableAutoSelect?.()
+    } catch {
+      // best-effort — clear local session regardless
     }
-    navigate('/login')
+    clearSessionToken()
+    navigate('/login', { replace: true })
+  }
+
+  function goToSync() {
+    navigate('/sync')
   }
 
   return (
@@ -36,29 +47,43 @@ export function Header({ updatedAt }: { updatedAt?: string }) {
           อำเภอสอง จังหวัดแพร่ • ปีงบประมาณ 2569
         </p>
       </div>
-      <div className="flex items-center gap-2 flex-shrink-0 mt-1">
+
+      <div className="flex items-center gap-2 flex-shrink-0 mt-1 flex-wrap justify-end">
         {updatedAt && (
-          <div className="flex items-center gap-2 bg-card border rounded-xl px-4 py-2.5 font-mono text-muted-foreground">
+          <div className="flex items-center gap-2 bg-card border rounded-xl px-3 py-2 font-mono text-sm text-muted-foreground">
             <Clock className="size-4 text-primary" />
             <span className="font-semibold text-foreground">{updatedAt}</span>
           </div>
         )}
-        {user && (
-          <Badge variant="secondary" className="hidden sm:inline-flex">
-            {user.email}
+
+        {user && roleConfig && (
+          <Badge className={roleConfig.className}>
+            {roleConfig.label}
           </Badge>
         )}
+
+        {user && (
+          <span className="text-xs text-muted-foreground hidden md:inline max-w-[180px] truncate" title={user.email}>
+            {user.email}
+          </span>
+        )}
+
         {isSuperAdmin && (
-          <Button asChild variant="default" size="sm">
-            <a href="/sync">
-              <RefreshCw className="size-4" />
-              <span className="hidden sm:inline">Sync Console</span>
-            </a>
+          <Button variant="default" size="sm" onClick={goToSync} className="gap-1.5">
+            <RefreshCw className="size-4" />
+            <span className="hidden sm:inline">Sync Console</span>
           </Button>
         )}
-        {user && (
-          <Button variant="outline" size="icon" onClick={handleLogout} title="Logout">
+
+        {user ? (
+          <Button variant="outline" size="sm" onClick={handleLogout} className="gap-1.5" title="ออกจากระบบ">
             <LogOut className="size-4" />
+            <span className="hidden sm:inline">ออกจากระบบ</span>
+          </Button>
+        ) : (
+          <Button variant="default" size="sm" onClick={() => navigate('/login')} className="gap-1.5">
+            <LogIn className="size-4" />
+            <span>ลงชื่อเข้าใช้</span>
           </Button>
         )}
       </div>
