@@ -545,3 +545,59 @@ function analyzeUnitData() {
   console.log('Screener map size: ' + Object.keys(screenerMap).length);
   console.log('Unique units: ' + Object.keys(ncdsUnits).length);
 }
+
+/**
+ * autoPopulateUnits — Phase 5 Step 2: read unique สังกัดหน่วยบริการ from
+ * NCDS_DATA + CARB_DATA → write to UNITS sheet automatically.
+ *
+ * Idempotent — checks for existing entries before adding.
+ * Run after analyzeUnitData() to verify coverage.
+ */
+function autoPopulateUnits() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ncdsSheet = ss.getSheetByName(CONFIG.NCDS_SHEET_NAME);
+  var unitSheet = ss.getSheetByName(UNIT_SHEET);
+  if (!ncdsSheet || !unitSheet) {
+    console.error('NCDS_DATA or UNITS sheet not found');
+    return;
+  }
+
+  // 1. Collect unique units from NCDS_DATA
+  var ncdsData = ncdsSheet.getDataRange().getValues();
+  var ncdsHeaders = ncdsData[0];
+  var unitIdx = ncdsHeaders.indexOf('สังกัดหน่วยบริการ');
+  if (unitIdx < 0) {
+    console.error('Column สังกัดหน่วยบริการ not found in NCDS_DATA');
+    return;
+  }
+
+  var unitCounts = {};
+  for (var i = 1; i < ncdsData.length; i++) {
+    var unit = ncdsData[i][unitIdx];
+    if (unit) unitCounts[unit] = (unitCounts[unit] || 0) + 1;
+  }
+
+  // 2. Read existing UNITS sheet entries
+  var existing = {};
+  var existingData = unitSheet.getDataRange().getValues();
+  for (var j = 1; j < existingData.length; j++) {
+    if (existingData[j][1]) existing[existingData[j][1]] = true;
+  }
+
+  // 3. Add new units
+  var added = 0;
+  var code = existingData.length;
+  Object.keys(unitCounts).sort().forEach(function(unitName) {
+    if (!existing[unitName]) {
+      code++;
+      unitSheet.appendRow([code, unitName, '', true]);
+      added++;
+      console.log('✅ Added: ' + unitName + ' (code=' + code + ', ' + unitCounts[unitName] + ' อสม.)');
+    } else {
+      console.log('⚠️ Already exists: ' + unitName);
+    }
+  });
+
+  console.log('=== autoPopulateUnits done: ' + added + ' new units added ===');
+  return { added: added, total: Object.keys(unitCounts).length };
+}
