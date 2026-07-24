@@ -1,4 +1,5 @@
 import { Building2, Clock, RefreshCw, LogOut, LogIn } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { useAuth } from '@/hooks/use-auth'
@@ -14,6 +15,7 @@ const ROLE_CONFIG: Record<string, { label: string; className: string }> = {
 export function Header({ updatedAt }: { updatedAt?: string }) {
   const { data: user } = useAuth()
   const navigate = useNavigate()
+  const qc = useQueryClient()
   const isSuperAdmin = user?.role === 'SUPER_ADMIN'
   const roleConfig = user?.role ? ROLE_CONFIG[user.role] : null
 
@@ -24,6 +26,7 @@ export function Header({ updatedAt }: { updatedAt?: string }) {
       // best-effort — clear local session regardless
     }
     clearSessionToken()
+    qc.clear()
     navigate('/login', { replace: true })
   }
 
