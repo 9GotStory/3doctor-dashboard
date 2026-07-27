@@ -1,7 +1,7 @@
 # 🧪 Manual + Automated Test Plan — 3Doctor Dashboard
 
-> **Last updated:** 2026-07-19 (post-Phase 4)
-> **Production:** @v98 (v4.6.2)
+> **Last updated:** 2026-07-27 (post-Phase 5 — per-unit data scoping)
+> **Production:** @133 (v5.3.6)
 
 ---
 
@@ -163,6 +163,63 @@ Expected triggers:
 
 ---
 
+## 🎯 Phase 5 Verification — Per-Unit Data Scoping
+
+> **Goal:** Confirm UNIT_ADMIN / STAFF see ONLY their unit's data, and SUPER_ADMIN sees everything.
+
+### Automated coverage (added 2026-07-27)
+
+| Test | Function tested | What it verifies |
+|---|---|---|
+| `testPadToFiveDigits` | `padToFiveDigits` (Utils.gs) | Zero-pads `6413` → `"06413"`, leaves `"UNKNOWN"` / Thai names unchanged |
+| `testGetUnitSource` | `getUnitSource` (Config.gs) | Returns `{type:'column', column:'สังกัดหน่วยบริการ'}` for NCDS/CARB, `{type:'map', column:'...'}` for ELDERLY modules, `null` for unknown |
+| `testFilterByUnits` (existing) | `filterByUnits` | SUPER_ADMIN sees all rows; UNIT_ADMIN/STAFF see only their unit_code |
+| `testComputeUserScope` (existing) | `computeUserScope` | Resolves user role + assigned unit → list of visible unit codes |
+
+**Total:** 19 pure tests in `runAllTests` (was 17 before Phase 5).
+
+### Manual verification — end-to-end scoping
+
+**Prerequisites:**
+- USERS sheet has at least one row with `role=UNIT_ADMIN` (e.g. `songdho@gmail.com`, `unit_code=06413`)
+- UNITS sheet has the matching `code=06413` row marked active
+- NCDS_DATA / CARB_DATA / ELDERLY_WAIT / ELDERLY_OK column A contains real `unit_code` values (not `LEGACY`)
+
+**Steps:**
+
+1. **Login as SUPER_ADMIN** (your admin Gmail)
+   - Open each dashboard (NCDs, ผู้สูงอายุ, CARB)
+   - Note the total row counts / KPI numbers
+   - Example baseline: NCDS_DATA ≈ 1572 rows, ELDERLY_OK ≈ 12009 rows
+
+2. **Logout, login as UNIT_ADMIN** (e.g. `songdho@gmail.com`)
+   - Header should show "หัวหน้า" badge (not "Admin")
+   - Each dashboard should show **fewer** rows than SUPER_ADMIN
+   - Sync Console button should NOT appear (UNIT_ADMIN cannot run fetch)
+   - AUDIT_LOG gets a new `LOGIN_SUCCESS` row with `unit_code=06413`
+
+3. **Verify column A in each data sheet** has correct padded codes:
+   ```
+   NCDS_DATA:   column A = "06413" (text, NOT 6413 number)
+   CARB_DATA:   column A = "06413"
+   ELDERLY_WAIT: column A = "06413"
+   ELDERLY_OK:  column A = "06413"
+   ```
+   If any cell shows `6413` (no leading zero), run `fixUnitCodeFormat()` from Apps Script Editor to repair.
+
+4. **Test cache invalidation:** While logged in as UNIT_ADMIN, ask SUPER_ADMIN to run `fetchAll()` from Sync Console. UNIT_ADMIN's next dashboard refresh should reflect the new data (cache version bump via `invalidateElderlyCache`).
+
+### Common failure modes
+
+| Symptom | Likely cause | Fix |
+|---|---|---|
+| UNIT_ADMIN sees 0 rows | unit_code mismatch (text "06413" vs number 6413) | Run `fixUnitCodeFormat()` |
+| UNIT_ADMIN sees all rows (same as SUPER_ADMIN) | `filterByUnits` not called in endpoint OR scope hash mismatch | Check `ClientApi.gs` — endpoint must pass `visibleUnits` to `buildResponse` |
+| AUDIT_LOG unit_code stripped to 6413 | `appendAudit` not deployed | Redeploy via `clasp deploy -i <deploymentId>` |
+| Dashboard shows "unauthorized" | Session token expired or role too low for endpoint | Re-login; check `requireAuth(sessionToken, ROLES.STAFF)` call |
+
+---
+
 ## 📚 Related docs
 
 - `docs/REFACTOR_PLAN.md` — Phase 4 detailed plan (§4.1-4.6)
@@ -175,4 +232,5 @@ Expected triggers:
 
 | Date | Change |
 |---|---|
+| 2026-07-27 | Added Phase 5 verification (per-unit scoping) + 2 new pure tests (`testPadToFiveDigits`, `testGetUnitSource`) |
 | 2026-07-19 | Initial creation — Phase 4 complete (9 pure tests + auto-trigger) |

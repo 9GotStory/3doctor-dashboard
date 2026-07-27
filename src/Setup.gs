@@ -476,11 +476,10 @@ function fixUnitCodeFormat() {
     const vals = range.getValues();
     let padded = 0;
     for (let i = 0; i < vals.length; i++) {
-      const str = String(vals[i][0] == null ? '' : vals[i][0]).trim();
-      // Match pure-digit strings shorter than CODE_LEN. String(6413) === '6413'
-      // so this handles both number and string-typed cells uniformly.
-      if (/^\d+$/.test(str) && str.length < CODE_LEN) {
-        vals[i][0] = str.padStart(CODE_LEN, '0');
+      const original = String(vals[i][0] == null ? '' : vals[i][0]).trim();
+      const padded_str = padToFiveDigits(vals[i][0]);
+      if (padded_str !== original) {
+        vals[i][0] = padded_str;
         padded++;
       }
     }

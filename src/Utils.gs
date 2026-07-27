@@ -120,3 +120,30 @@ function injectUnit(payload, unitCode) {
 function normalizeName(name) {
   return String(name || '').trim().replace(/\s+/g, ' ').replace(/\.+$/, '').toLowerCase();
 }
+
+/**
+ * padToFiveDigits — pure: zero-pad numeric strings to 5 chars (Thai รพ.สต. code length).
+ *
+ * Used by fixUnitCodeFormat() to repair unit_code values that Apps Script's
+ * setValues/appendRow auto-coerced from "06413" → 6413. The regex match
+ * ensures non-numeric values ('UNKNOWN', 'LEGACY', Thai names) are returned
+ * unchanged — only pure-digit strings shorter than 5 get padded.
+ *
+ * Examples:
+ *   padToFiveDigits('588')    → '00588'  (was coerced from "00588")
+ *   padToFiveDigits('06413')  → '06413'  (already correct — idempotent)
+ *   padToFiveDigits('UNKNOWN') → 'UNKNOWN' (non-numeric preserved)
+ *   padToFiveDigits('123456') → '123456' (already >= 5 digits, preserved)
+ *   padToFiveDigits('')       → ''        (empty preserved)
+ *   padToFiveDigits(null)     → ''        (null tolerated)
+ *
+ * @param {*} raw - Cell value (number | string | null)
+ * @return {string} Padded code (or input unchanged if not a short numeric string)
+ */
+function padToFiveDigits(raw) {
+  const str = String(raw == null ? '' : raw).trim();
+  if (/^\d+$/.test(str) && str.length < 5) {
+    return str.padStart(5, '0');
+  }
+  return str;
+}

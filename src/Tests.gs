@@ -47,6 +47,8 @@ function runAllTests() {
     { name: 'testHasRole',                fn: testHasRole },
     { name: 'testFilterByUnits',          fn: testFilterByUnits },
     { name: 'testComputeUserScope',       fn: testComputeUserScope },
+    { name: 'testPadToFiveDigits',        fn: testPadToFiveDigits },
+    { name: 'testGetUnitSource',          fn: testGetUnitSource },
     { name: 'testBase64UrlEncodeBytes',   fn: testBase64UrlEncodeBytes },
     { name: 'testGenerateCodeVerifier',   fn: testGenerateCodeVerifier },
     { name: 'testComputeCodeChallenge',   fn: testComputeCodeChallenge },
@@ -85,8 +87,10 @@ function coverageReport() {
   const pureFuncs = [
     'extractCookies', 'buildCookieHeader',         // Auth
     'validateModuleRegistry', 'resolveModules',    // Config
+    'getUnitSource',                               // Config (Phase 5)
     'logEntry',                                    // SyncApi
     'deepFreeze', 'maskPII', 'injectUnit',         // Utils
+    'padToFiveDigits',                             // Utils (Phase 5)
     'aggregateScreened',                           // ClientApi (§4.3)
     'formatBirthYear',                             // ClientApi (quasi-pure — Date only)
     'normalizeEmail', 'hasRole', 'filterByUnits',  // UserAuth (Phase 1)
@@ -103,6 +107,7 @@ function coverageReport() {
     'testAggregateScreened', 'testFormatBirthYear',
     'testNormalizeEmail', 'testInjectUnit',
     'testHasRole', 'testFilterByUnits', 'testComputeUserScope',
+    'testPadToFiveDigits', 'testGetUnitSource',     // Phase 5
     'testBase64UrlEncodeBytes', 'testGenerateCodeVerifier', 'testComputeCodeChallenge',
   ];
 
@@ -522,6 +527,83 @@ function testInjectUnit() {
   assertEquals('report_hosp=10954', injectUnit('report_hosp=', '10954'), 'end of string');
   // Edge: null/undefined payload
   assertEquals(null, injectUnit(null, '10954'), 'null payload');
+}
+
+/**
+ * testPadToFiveDigits — verify zero-padding for รพ.สต. codes.
+ * Backs fixUnitCodeFormat() repair logic. Critical for Phase 5 scoping:
+ * without padding, unit_code "06413" stored as number 6413 won't match
+ * lookup against UNITS sheet's text "06413", and UNIT_ADMIN sees no data.
+ */
+function testPadToFiveDigits() {
+  // Basic padding: 4-digit → 5-digit
+  assertEquals('06413', padToFiveDigits('6413'), 'pad 4-digit string');
+  assertEquals('00588', padToFiveDigits('588'), 'pad 3-digit string');
+
+  // Numeric input (what getValues returns for number-stored cells)
+  assertEquals('06413', padToFiveDigits(6413), 'pad number 6413');
+  assertEquals('00588', padToFiveDigits(588), 'pad number 588');
+
+  // Idempotent: already-padded codes unchanged
+  assertEquals('06413', padToFiveDigits('06413'), 'already 5 digits — idempotent');
+  assertEquals('00588', padToFiveDigits('00588'), 'leading zeros preserved');
+
+  // Longer codes unchanged (could be legit 6-digit codes)
+  assertEquals('123456', padToFiveDigits('123456'), '6 digits preserved');
+  assertEquals('123456', padToFiveDigits(123456), '6-digit number preserved');
+
+  // Non-numeric values returned as-is (the whole point — don't pad "UNKNOWN")
+  assertEquals('UNKNOWN', padToFiveDigits('UNKNOWN'), 'UNKNOWN preserved');
+  assertEquals('LEGACY', padToFiveDigits('LEGACY'), 'LEGACY preserved');
+  assertEquals('โรงพยาบาลสอง', padToFiveDigits('โรงพยาบาลสอง'), 'Thai name preserved');
+
+  // Empty / null tolerance
+  assertEquals('', padToFiveDigits(''), 'empty preserved');
+  assertEquals('', padToFiveDigits(null), 'null → empty');
+  assertEquals('', padToFiveDigits(undefined), 'undefined → empty');
+
+  // Whitespace handling: trimmed before evaluation
+  assertEquals('00588', padToFiveDigits('  588  '), 'whitespace trimmed + padded');
+  assertEquals('06413', padToFiveDigits('  06413  '), 'whitespace trimmed + idempotent on padded');
+
+  // Single digit "0" → padded (it's still a numeric string < 5 chars;
+  // unit_code column shouldn't have bare 0, but if it does, pad consistently)
+  assertEquals('00000', padToFiveDigits('0'), 'single digit 0 → padded to 00000');
+  assertEquals('00000', padToFiveDigits('  0  '), 'whitespace + single 0 → padded');
+
+  // Mixed digit/non-digit unchanged
+  assertEquals('6413A', padToFiveDigits('6413A'), 'alphanumeric preserved');
+  assertEquals('64-13', padToFiveDigits('64-13'), 'dashed preserved');
+}
+
+/**
+ * testGetUnitSource — verify Phase 5 unit_code source config per module.
+ * Drives parseAndStore's unit_code injection logic. Wrong column name = no
+ * unit_code = UNIT_ADMIN sees empty dashboard for that module.
+ */
+function testGetUnitSource() {
+  // NCDS + CARB use direct column extraction (faster, no map lookup)
+  const ncds = getUnitSource('NCDS');
+  assertEquals('column', ncds.type, 'NCDS type');
+  assertEquals('สังกัดหน่วยบริการ', ncds.column, 'NCDS column');
+
+  const carb = getUnitSource('CARB');
+  assertEquals('column', carb.type, 'CARB type');
+  assertEquals('สังกัดหน่วยบริการ', carb.column, 'CARB column');
+
+  // ELDERLY modules use screener-name → unit_code map lookup
+  const wait = getUnitSource('ELDERLY_WAIT');
+  assertEquals('map', wait.type, 'ELDERLY_WAIT type');
+  assertEquals('อสม.รับผิดชอบ', wait.column, 'ELDERLY_WAIT column');
+
+  const ok = getUnitSource('ELDERLY_OK');
+  assertEquals('map', ok.type, 'ELDERLY_OK type');
+  assertEquals('ผู้คัดกรอง', ok.column, 'ELDERLY_OK column');
+
+  // Unknown module → null (defensive)
+  assertNull(getUnitSource('UNKNOWN'), 'unknown module → null');
+  assertNull(getUnitSource(''), 'empty key → null');
+  assertNull(getUnitSource(null), 'null key → null');
 }
 
 /**
