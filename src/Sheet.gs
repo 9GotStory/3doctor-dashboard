@@ -28,8 +28,13 @@ function writeToSheet(ss, sheetName, header, dataRows) {
       sheet.getRange(1, 1, 1, header.length).setValues([header])
            .setFontWeight("bold").setBackground("#1a5276").setFontColor("#ffffff");
     }
-    if (dataRows && dataRows.length > 0)
+    if (dataRows && dataRows.length > 0) {
+      // Phase 5: Force column A (unit_code) to text BEFORE setValues to preserve leading zeros
+      // Without this, "00588" is auto-coerced to 588 by Apps Script's setValues parser.
+      // See: https://developers.google.com/apps-script/reference/spreadsheet/range
+      sheet.getRange(2, 1, dataRows.length, 1).setNumberFormat("@");
       sheet.getRange(2, 1, dataRows.length, header.length).setValues(dataRows);
+    }
     sheet.autoResizeColumns(1, header.length);
   } catch(e) {
     console.error(e);
@@ -132,7 +137,11 @@ function readUsers() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const sheet = ss.getSheetByName(USER_SHEET);
   if (!sheet || sheet.getLastRow() < 2) return [];
-  const data = sheet.getDataRange().getValues();
+  // Phase 5: getDisplayValues() preserves leading zeros in unit_code column
+  // (e.g. "06413"). getValues() would return 6413 as a bare number when USERS
+  // sheet column B has default number format, losing the leading zero before
+  // session creation + audit logging.
+  const data = sheet.getDataRange().getDisplayValues();
   const rows = data.slice(1).filter(function(r) { return r[0]; });
   return rows.map(function(r) {
     return {
@@ -157,13 +166,16 @@ function readUnits() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const sheet = ss.getSheetByName(UNIT_SHEET);
   if (!sheet || sheet.getLastRow() < 2) return [];
-  const data = sheet.getDataRange().getValues();
+  // Phase 5: getDisplayValues() preserves leading zeros (e.g. "00588") when UNITS
+  // sheet column A has a custom number format like "00000". getValues() would
+  // return 588 as a bare number, losing the leading zero before code mapping.
+  const data = sheet.getDataRange().getDisplayValues();
   const rows = data.slice(1).filter(function(r) {
     return r[0] && parseBool(r[3], true);
   });
   return rows.map(function(r) {
     return {
-      code:   String(r[0]).trim(),
+      code:   String(r[0] || '').trim(),
       name:   String(r[1] || '').trim(),
       tambon: String(r[2] || '').trim(),
     };
@@ -191,13 +203,21 @@ function appendAudit(email, unit_code, action, details) {
       sheet.getRange(1, 1, 1, 5)
            .setFontWeight('bold').setBackground('#1a5276').setFontColor('#ffffff');
     }
-    sheet.appendRow([
+    // Phase 5: Avoid appendRow() — it does NOT reliably respect column-level
+    // setNumberFormat('@') for newly-appended rows (confirmed via Apps Script
+    // community + SO 56588933). Instead: compute next row, set text format on
+    // the EXACT cell we're about to write, then setValues. This guarantees
+    // "06413" is stored as text, not coerced to 6413.
+    const nextRow = sheet.getLastRow() + 1;
+    const rowRange = sheet.getRange(nextRow, 1, 1, 5);
+    rowRange.setNumberFormat('@');
+    rowRange.setValues([[
       Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd HH:mm:ss'),
       email || '',
       unit_code || '',
       action || '',
       details || '',
-    ]);
+    ]]);
   } catch (e) {
     console.error({step: 'appendAudit', error: e.message});
   }

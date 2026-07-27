@@ -16,6 +16,10 @@ const CONFIG = deepFreeze({
   LOGIN_PAGE: "https://3doctor.hss.moph.go.th/main/login",
   LOGIN_URL:  "https://3doctor.hss.moph.go.th/main/checkLogin",
 
+  // Phase 5.x: fallback IP for DNS resolution issues (Google → Thailand routing)
+  // If normal fetch fails, try via IP directly with Host header
+  FALLBACK_IP: "96.30.64.152",
+
   // NCDs
   NCDS_EXPORT_URL:     "https://3doctor.hss.moph.go.th/main/export-osm-ncds",
   NCDS_EXPORT_PAYLOAD: "report_pv=54-%E0%B9%81%E0%B8%9E%E0%B8%A3%E0%B9%88" +

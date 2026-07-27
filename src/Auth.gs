@@ -23,36 +23,24 @@
  */
 function doLogin(pid, password) {
   // 1a: GET หน้า login → รับ csrf_token จาก HTML + cookie เริ่มต้น
-  // Retry 3 ครั้งเพื่อรองรับ Google → 3doctor network instability
-  const MAX_LOGIN_RETRY = 3;
-  const LOGIN_RETRY_DELAY = 5000;
-
+  // REVERTED to original working code — no retry, no deadline, original UA
+  console.log("→ GET หน้า login...");
   let loginPageRes;
-  for (let attempt = 1; attempt <= MAX_LOGIN_RETRY; attempt++) {
-    console.log("→ GET หน้า login... (attempt " + attempt + "/" + MAX_LOGIN_RETRY + ")");
-    try {
-      loginPageRes = UrlFetchApp.fetch(CONFIG.LOGIN_PAGE, {
-        method: "GET",
-        headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" },
-        muteHttpExceptions: true,
-        followRedirects: true,
-        deadline: 60,
-      });
-      break;
-    } catch (e) {
-      console.error({step: "doLogin GET login page", attempt: attempt, error: e.message, name: e.name});
-      if (attempt < MAX_LOGIN_RETRY) {
-        console.log("   ⏳ รอ " + (LOGIN_RETRY_DELAY / 1000) + "s แล้วลองใหม่...");
-        Utilities.sleep(LOGIN_RETRY_DELAY);
-      } else {
-        console.error("❌ GET login page ล้มเหลวหลัง " + MAX_LOGIN_RETRY + " ครั้ง");
-        return null;
-      }
-    }
+  try {
+    loginPageRes = UrlFetchApp.fetch(CONFIG.LOGIN_PAGE, {
+      method: "GET",
+      headers: { "User-Agent": "Mozilla/5.0" },
+      muteHttpExceptions: true,
+      followRedirects: true,
+    });
+  } catch (e) {
+    console.error(e);
+    console.error({step: "doLogin GET login page"});
+    return null;
   }
 
-  if (!loginPageRes || loginPageRes.getResponseCode() !== 200) {
-    console.error({step: "doLogin GET login page", status: loginPageRes ? loginPageRes.getResponseCode() : "null"});
+  if (loginPageRes.getResponseCode() !== 200) {
+    console.error({step: "doLogin GET login page", status: loginPageRes.getResponseCode()});
     return null;
   }
 
@@ -84,15 +72,14 @@ function doLogin(pid, password) {
       headers: {
         "Content-Type":    "application/x-www-form-urlencoded; charset=UTF-8",
         "Cookie":          buildCookieHeader(pageCookies),
-        "User-Agent":      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "User-Agent":      "Mozilla/5.0",
         "X-Requested-With":"XMLHttpRequest",
         "Referer":         CONFIG.LOGIN_PAGE,
         "Origin":          CONFIG.BASE_URL,
       },
       payload:          payload,
       muteHttpExceptions: true,
-      followRedirects:  false,
-      deadline:         60,
+      followRedirects:  false,  // อย่า follow เพื่อจับ Set-Cookie
     });
   } catch (e) {
     console.error(e);

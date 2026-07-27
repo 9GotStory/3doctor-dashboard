@@ -441,6 +441,196 @@ function migrateLegacyData() {
   return { totalFilled: totalFilled, perSheet: perSheet };
 }
 
+/**
+ * fixUnitCodeFormat — Phase 5 hotfix: repair unit_code column across all sheets
+ * where Apps Script's setValues/appendRow auto-coercion stripped leading zeros.
+ *
+ * Background: writeToSheet() + appendAudit() wrote values via setValues/appendRow
+ * without first setting text format, so "06413" was auto-coerced to 6413. Root
+ * cause fixed (setNumberFormat('@') before write), but existing rows need repair.
+ *
+ * What this does:
+ *   1. UNITS sheet column A (code) → format '@' + pad to 5 digits
+ *   2. USERS sheet column B (unit_code) → format '@' + pad to 5 digits
+ *   3. AUDIT_LOG column C (unit_code) → format '@' + pad to 5 digits
+ *   4. Each of 4 data sheets column A (unit_code) → format '@' + pad to 5 digits
+ *
+ * Idempotent — safe to run multiple times. Skips sheets that don't exist.
+ *
+ * @return {{summary: Object}}
+ */
+function fixUnitCodeFormat() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const CODE_LEN = 5;
+  const summary = {};
+
+  // padColumn(sheet, colIdx): set text format + zero-pad numeric codes to CODE_LEN.
+  // Returns count of values padded. Idempotent: codes already at CODE_LEN are skipped.
+  // setNumberFormat('@') MUST be called before getValues()/setValues() so Sheets
+  // doesn't re-coerce "06413" back to 6413 on write. See Sheet.gs writeToSheet.
+  function padColumn(sheet, colIdx) {
+    const lastRow = sheet.getLastRow();
+    if (lastRow < 2) return 0;
+    const range = sheet.getRange(2, colIdx, lastRow - 1, 1);
+    range.setNumberFormat('@');
+    const vals = range.getValues();
+    let padded = 0;
+    for (let i = 0; i < vals.length; i++) {
+      const str = String(vals[i][0] == null ? '' : vals[i][0]).trim();
+      // Match pure-digit strings shorter than CODE_LEN. String(6413) === '6413'
+      // so this handles both number and string-typed cells uniformly.
+      if (/^\d+$/.test(str) && str.length < CODE_LEN) {
+        vals[i][0] = str.padStart(CODE_LEN, '0');
+        padded++;
+      }
+    }
+    range.setValues(vals);
+    return padded;
+  }
+
+  const targets = [
+    { name: UNIT_SHEET,                 col: 1 },  // code
+    { name: USER_SHEET,                 col: 2 },  // unit_code
+    { name: AUDIT_SHEET,                col: 3 },  // unit_code
+    { name: CONFIG.NCDS_SHEET_NAME,     col: 1 },  // unit_code (Phase 5 injected)
+    { name: CONFIG.CARB_SHEET_NAME,     col: 1 },
+    { name: CONFIG.ELDERLY_WAIT_SHEET,  col: 1 },
+    { name: CONFIG.ELDERLY_OK_SHEET,    col: 1 },
+  ];
+
+  targets.forEach(function(t) {
+    const sheet = ss.getSheetByName(t.name);
+    if (!sheet) { summary[t.name] = 'missing'; return; }
+    const padded = padColumn(sheet, t.col);
+    summary[t.name] = padded + ' padded (col ' + t.col + ')';
+    console.log('  ' + t.name + ' col ' + t.col + ': ' + padded + ' codes padded');
+  });
+
+  console.log('✅ fixUnitCodeFormat done: ' + JSON.stringify(summary));
+  return { summary: summary };
+}
+
+/**
+ * debugUserUnitCode — inspect raw USERS sheet state for a given email.
+ *
+ * Prints 3 views of the unit_code cell:
+ *   - getValues()        → underlying typed value (number vs string)
+ *   - getDisplayValues() → formatted display string
+ *   - getNumberFormat()  → cell format (e.g. '@' text, '0' number, 'General')
+ *
+ * Use to diagnose why readUsers() returns "6413" instead of "06413":
+ *   - If raw value is Number 6413 → USERS sheet column B needs fixUnitCodeFormat()
+ *   - If raw value is String "06413" but getDisplayValues shows "6413" → format issue
+ *   - If both show "06413" → bug is elsewhere (readUsers, session cache, etc.)
+ *
+ * @param {string} email - Email to look up (case-insensitive)
+ * @return {{email: string, raw: *, display: string, format: string}}
+ */
+function debugUserUnitCode(email) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(USER_SHEET);
+  if (!sheet) {
+    console.error('USERS sheet not found');
+    return null;
+  }
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) {
+    console.error('USERS sheet empty');
+    return null;
+  }
+
+  // Read raw typed values + display values + cell format
+  const rawValues = sheet.getRange(2, 1, lastRow - 1, 4).getValues();
+  const dispValues = sheet.getRange(2, 1, lastRow - 1, 4).getDisplayValues();
+  const colBFormats = sheet.getRange(2, 2, lastRow - 1, 1).getNumberFormats();
+
+  const target = (email || '').toLowerCase().trim();
+  for (let i = 0; i < rawValues.length; i++) {
+    if (String(rawValues[i][0]).toLowerCase().trim() === target) {
+      const raw = rawValues[i][1];
+      const result = {
+        email:   rawValues[i][0],
+        raw_value: raw,
+        raw_type: typeof raw,
+        raw_asString: String(raw),
+        display_value: dispValues[i][1],
+        cell_format: colBFormats[i][0],
+        diagnosis: '',
+      };
+      if (typeof raw === 'number') {
+        result.diagnosis = '❌ USERS column B has NUMBER value — run fixUnitCodeFormat() to convert to padded text';
+      } else if (typeof raw === 'string' && /^\d+$/.test(raw) && raw.length < 5) {
+        result.diagnosis = '❌ USERS column B has SHORT string — run fixUnitCodeFormat() to pad to 5 digits';
+      } else if (typeof raw === 'string' && raw.length === 5 && /^0\d+$/.test(raw)) {
+        result.diagnosis = '✅ USERS column B is correct padded text — bug is elsewhere';
+      } else {
+        result.diagnosis = '⚠️ Unexpected value — inspect manually';
+      }
+      console.log('debugUserUnitCode result:', JSON.stringify(result, null, 2));
+      return result;
+    }
+  }
+  console.error('Email not found in USERS sheet:', email);
+  return null;
+}
+
+/**
+ * debugAllUsersUnitCode — no-arg diagnostic that dumps ALL USERS rows.
+ *
+ * Apps Script Editor doesn't let you pass args when clicking "Run", so this
+ * wrapper takes no parameters — just dumps every row's raw value + display
+ * value + cell format for unit_code (column B). Run from the editor, then
+ * read the console output.
+ *
+ * @return {Array.<Object>}
+ */
+function debugAllUsersUnitCode() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(USER_SHEET);
+  if (!sheet) {
+    console.error('USERS sheet not found');
+    return [];
+  }
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) {
+    console.error('USERS sheet empty');
+    return [];
+  }
+
+  const rawValues = sheet.getRange(2, 1, lastRow - 1, 4).getValues();
+  const dispValues = sheet.getRange(2, 1, lastRow - 1, 4).getDisplayValues();
+  const colBFormats = sheet.getRange(2, 2, lastRow - 1, 1).getNumberFormats();
+
+  const report = rawValues.map(function(row, i) {
+    const raw = row[1];
+    let diagnosis = '';
+    if (typeof raw === 'number') {
+      diagnosis = 'NUMBER (run fixUnitCodeFormat)';
+    } else if (typeof raw === 'string' && /^\d+$/.test(raw) && raw.length < 5) {
+      diagnosis = 'SHORT STRING (run fixUnitCodeFormat)';
+    } else if (typeof raw === 'string' && raw.length === 5 && /^0\d+$/.test(raw)) {
+      diagnosis = 'OK';
+    } else {
+      diagnosis = 'OTHER';
+    }
+    return {
+      email: row[0],
+      raw: raw,
+      type: typeof raw,
+      display: dispValues[i][1],
+      format: colBFormats[i][0] || '(default)',
+      status: diagnosis,
+    };
+  });
+
+  console.log('=== USERS column B diagnostic ===');
+  report.forEach(function(r) {
+    console.log(JSON.stringify(r));
+  });
+  console.log('=== Total: ' + report.length + ' users ===');
+  return report;
+}
+
 // ─────────────────────────────────────────────
 // Phase 5 — Data analysis + unit mapping helpers
 // ─────────────────────────────────────────────
