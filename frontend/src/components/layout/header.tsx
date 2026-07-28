@@ -1,6 +1,5 @@
 import { Building2, RefreshCw, LogOut, LogIn, ArrowLeft, Loader2 } from 'lucide-react'
-import { useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useQueryClient, useMutation } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { useAuth } from '@/hooks/use-auth'
@@ -19,7 +18,6 @@ export function Header() {
   const navigate = useNavigate()
   const location = useLocation()
   const qc = useQueryClient()
-  const [isLoggingOut, setIsLoggingOut] = useState(false)
   const isSuperAdmin = user?.role === 'SUPER_ADMIN'
   const roleConfig = user?.role ? ROLE_CONFIG[user.role] : null
 
@@ -28,18 +26,17 @@ export function Header() {
   const onDashboard = location.pathname === '/'
   const pageTitle = onSyncPage ? 'Sync Console' : 'Dashboard อสม.'
 
-  async function handleLogout() {
-    if (isLoggingOut) return // prevent double-click race
-    setIsLoggingOut(true)
-    try {
-      await api.logout()
-    } catch {
-      // best-effort — clear local session regardless
-    }
-    clearSessionToken()
-    qc.clear()
-    navigate('/login', { replace: true })
-  }
+  // useMutation gives us isPending + mutate + onSettled for free — no manual state.
+  // Pattern matches sync-console-page.tsx for consistency.
+  const logoutMutation = useMutation({
+    mutationFn: () => api.logout(),
+    onSettled: () => {
+      // best-effort — clear local session regardless of success/failure
+      clearSessionToken()
+      qc.clear()
+      navigate('/login', { replace: true })
+    },
+  })
 
   return (
     <>
@@ -101,17 +98,17 @@ export function Header() {
           <Button
             variant="outline"
             size="sm"
-            onClick={handleLogout}
-            disabled={isLoggingOut}
+            onClick={() => logoutMutation.mutate()}
+            disabled={logoutMutation.isPending}
             className="gap-1.5"
             title="ออกจากระบบ"
           >
-            {isLoggingOut ? (
+            {logoutMutation.isPending ? (
               <Loader2 className="size-4 animate-spin motion-reduce:animate-none" />
             ) : (
               <LogOut className="size-4" />
             )}
-            <span className="hidden sm:inline">{isLoggingOut ? 'กำลังออก...' : 'ออกจากระบบ'}</span>
+            <span className="hidden sm:inline">{logoutMutation.isPending ? 'กำลังออก...' : 'ออกจากระบบ'}</span>
           </Button>
         ) : (
           <Button variant="default" size="sm" asChild className="gap-1.5">
