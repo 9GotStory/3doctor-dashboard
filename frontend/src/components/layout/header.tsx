@@ -35,18 +35,18 @@ export function Header({ updatedAt }: { updatedAt?: string }) {
   }
 
   return (
-    <header className="flex items-start justify-between gap-3 mb-6 flex-wrap">
-      <div>
+    <header className="flex items-start justify-between gap-2 sm:gap-3 mb-4 sm:mb-6 flex-wrap">
+      <div className="min-w-0">
         <div className="flex items-center gap-2 mb-1.5">
           <Building2 className="size-4 text-primary flex-shrink-0" />
-          <span className="text-sm font-bold text-primary tracking-wider font-mono">
+          <span className="text-xs sm:text-sm font-bold text-primary tracking-wider font-mono truncate">
             สำนักงานสาธารณสุขอำเภอสอง
           </span>
         </div>
-        <h1 className="text-2xl sm:text-3xl font-extrabold leading-snug">
+        <h1 className="text-xl sm:text-3xl font-extrabold leading-snug">
           Dashboard อสม.
         </h1>
-        <p className="text-base text-muted-foreground mt-1">
+        <p className="hidden sm:block text-base text-muted-foreground mt-1">
           อำเภอสอง จังหวัดแพร่ • ปีงบประมาณ 2569
         </p>
       </div>

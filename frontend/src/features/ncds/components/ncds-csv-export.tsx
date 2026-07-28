@@ -25,7 +25,7 @@ export function NcdsCsvExport({ records }: { records: NcdsRecord[] }) {
       className="gap-2"
     >
       <Download className="size-4" />
-      Export CSV
+      <span className="hidden sm:inline">Export CSV</span>
     </Button>
   )
 }

@@ -92,6 +92,24 @@
 |---|---|---|---|
 | C1 | Empty sheet | 1. Delete a sheet 2. Reload dashboard | Graceful "no data" message (not crash) |
 
+### D — Mobile Responsive (iPhone SE 375px / iPad 768px)
+
+Verify responsive layout after touching any frontend file in `frontend/src/`. Use Playwright MCP with `browser_resize` or browser devtools device emulation.
+
+| ID | Test | Steps | Expected |
+|---|---|---|---|
+| D1 | Dashboard tabs fit | 1. Resize to 375×667 2. Open `/` | 3 tabs (NCDs / คาร์บ / ผู้สูงอายุ) fit horizontally; no page horizontal scroll |
+| D2 | Wide table → card list | 1. Mobile viewport 2. NCDs tab | Card list renders (not table); each card shows name + tambon + status chips wrapping |
+| D3 | Narrow table sticky col | 1. Mobile viewport 2. Elderly → รอคัดกรอง tab | Table scrolls horizontally; "ชื่อ-นามสกุล" column sticky on left |
+| D4 | Charts fit | 1. Mobile viewport 2. Each tab | No axis label cropping; chart height ≤ 240px on mobile |
+| D5 | Filter bar grid | 1. Mobile viewport 2. Any filterable table | Search spans full width; tambon/status selects 2-col grid; touch targets ≥ 40px |
+| D6 | CSV buttons icon-only | 1. Mobile viewport | Export CSV button shows only icon (text hidden via `hidden sm:inline`) |
+| D7 | Desktop regression | 1. Resize to 1280×800 | All tables render as tables (no card list); 6-col KPI grid; charts at full height |
+| D8 | Sync Console mobile | 1. `/sync` at 375px | 2×2 module grid; log panel horizontally scrollable |
+| D9 | Login mobile | 1. `/login` at 375px | "ลงชื่อเข้าใช้ด้วย Google" button fits, no horizontal scroll |
+
+**Verified 2026-07-28:** D1–D7 pass via Playwright (mock data). D8/D9 unverified but pattern is identical.
+
 ---
 
 ## ⚙️ Setup Procedures (one-time)

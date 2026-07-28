@@ -66,8 +66,8 @@ export function ElderlyScreenedTable({ tambons, active }: Props) {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
-        <div className="relative flex-1">
+      <div className="grid grid-cols-2 sm:flex gap-2 sm:gap-3 items-stretch sm:items-center">
+        <div className="relative col-span-2 sm:flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
           <Input
             placeholder="ค้นหาในหน้านี้..."
@@ -79,7 +79,7 @@ export function ElderlyScreenedTable({ tambons, active }: Props) {
         <select
           value={tambon}
           onChange={(e) => handleTambonChange(e.target.value)}
-          className="h-9 rounded-md border border-input bg-background px-3 text-sm shadow-xs"
+          className="h-10 sm:h-9 w-full sm:w-auto rounded-md border border-input bg-background px-3 text-base sm:text-sm shadow-xs"
         >
           <option value="">ทุกตำบล</option>
           {tambons.map((t) => <option key={t} value={t}>{t}</option>)}
@@ -87,7 +87,7 @@ export function ElderlyScreenedTable({ tambons, active }: Props) {
         <select
           value={resultFilter}
           onChange={(e) => handleResultChange(e.target.value)}
-          className="h-9 rounded-md border border-input bg-background px-3 text-sm shadow-xs"
+          className="h-10 sm:h-9 w-full sm:w-auto rounded-md border border-input bg-background px-3 text-base sm:text-sm shadow-xs"
         >
           <option value="">ทุกสถานะ</option>
           <option value="ปกติ">ปกติ</option>
@@ -95,18 +95,18 @@ export function ElderlyScreenedTable({ tambons, active }: Props) {
         </select>
         <Button variant="outline" size="sm" onClick={handleExport} disabled={exporting} className="gap-2">
           {exporting ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
-          {exporting ? 'กำลังส่งออก...' : 'CSV'}
+          <span className="hidden sm:inline">{exporting ? 'กำลังส่งออก...' : 'CSV'}</span>
         </Button>
-        <span className="text-sm text-muted-foreground whitespace-nowrap">{data?.total ?? 0} ราย</span>
+        <span className="col-span-2 sm:col-span-1 text-center sm:text-left text-xs sm:text-sm text-muted-foreground whitespace-nowrap">{data?.total ?? 0} ราย</span>
       </div>
 
       <Card>
         <CardContent className="p-0">
-          <Table>
+          <Table className="min-w-[640px]">
             <TableHeader>
               <TableRow className="hover:bg-transparent">
                 <TableHead className="w-12 text-center">#</TableHead>
-                <TableHead>ชื่อ-นามสกุล</TableHead>
+                <TableHead className="sticky left-0 z-10 bg-card group-hover:bg-muted/50">ชื่อ-นามสกุล</TableHead>
                 <TableHead>ปีเกิด (พ.ศ.)</TableHead>
                 <TableHead>ตำบล</TableHead>
                 <TableHead>ผู้คัดกรอง</TableHead>
@@ -124,7 +124,7 @@ export function ElderlyScreenedTable({ tambons, active }: Props) {
               ) : records.map((r, i) => (
                 <TableRow key={`${r.name}-${r.tambon}-${(page - 1) * 50 + i}`}>
                   <TableCell className="text-center text-muted-foreground text-xs">{(page - 1) * 50 + i + 1}</TableCell>
-                  <TableCell className="font-medium">{r.prefix} {r.name}</TableCell>
+                  <TableCell className="sticky left-0 z-10 bg-card group-hover:bg-muted/50 font-medium">{r.prefix} {r.name}</TableCell>
                   <TableCell>{r.birth}</TableCell>
                   <TableCell>{r.tambon}</TableCell>
                   <TableCell className="text-sm">{r.screener}</TableCell>
@@ -134,12 +134,12 @@ export function ElderlyScreenedTable({ tambons, active }: Props) {
           </Table>
 
           {totalPages > 1 && (
-            <div className="flex items-center justify-between px-4 py-3 border-t">
-              <span className="text-sm text-muted-foreground">
+            <div className="flex flex-col sm:flex-row gap-2 sm:gap-0 items-stretch sm:items-center justify-between px-4 py-3 border-t">
+              <span className="text-center sm:text-left text-xs sm:text-sm text-muted-foreground">
                 หน้า {page} / {totalPages}
                 {isFetching && !isLoading && <Loader2 className="inline ml-2 size-3 animate-spin" />}
               </span>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center justify-center gap-2">
                 <Button
                   variant="outline" size="sm"
                   onClick={() => setPage(Math.max(1, page - 1))}

@@ -2,6 +2,8 @@ import { ChevronUp, ChevronDown, ChevronsUpDown, ChevronLeft, ChevronRight } fro
 import { Card, CardContent } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Button } from '@/components/ui/button'
+import { MobileCardList } from '@/components/ui/mobile-card-list'
+import { useIsMobile } from '@/hooks/use-media-query'
 import { CARB_STATUSES, type CarbRecord, type CarbSort, type CarbSortColumn, CARB_PAGE_SIZE } from '../types'
 import { isStatusDone } from '../utils'
 
@@ -34,12 +36,29 @@ function StatusChip({ value }: { value: unknown }) {
 }
 
 export function CarbTable({ records, sort, onSortChange, page, totalPages, onPageChange, total }: Props) {
+  const isMobile = useIsMobile()
   function handleSortClick(column: CarbSortColumn) {
     if (!sort || sort.column !== column) onSortChange({ column, direction: 'asc' })
     else if (sort.direction === 'asc') onSortChange({ column, direction: 'desc' })
     else onSortChange(null)
   }
   const startIndex = (page - 1) * CARB_PAGE_SIZE
+
+  if (isMobile) {
+    return (
+      <MobileCardList
+        records={records}
+        renderCard={(record, idx) => <CarbMobileCard record={record} index={idx} />}
+        getKey={(r, idx) => `${r['ชื่อ-นามสกุล']}-${r['ตำบล']}-${idx}`}
+        page={page}
+        totalPages={totalPages}
+        pageSize={CARB_PAGE_SIZE}
+        total={total}
+        onPageChange={onPageChange}
+        startIndex={startIndex}
+      />
+    )
+  }
 
   return (
     <Card>
@@ -82,5 +101,29 @@ export function CarbTable({ records, sort, onSortChange, page, totalPages, onPag
         )}
       </CardContent>
     </Card>
+  )
+}
+
+function CarbMobileCard({ record, index }: { record: CarbRecord; index: number }) {
+  return (
+    <>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="font-medium truncate">
+            {record['คำนำหน้า']} {record['ชื่อ-นามสกุล']}
+          </div>
+          <div className="text-xs text-muted-foreground">{record['ตำบล']}</div>
+        </div>
+        <span className="text-xs text-muted-foreground/50 shrink-0">#{index + 1}</span>
+      </div>
+      <div className="flex flex-wrap gap-1.5 pt-1">
+        {CARB_STATUSES.map((s) => (
+          <div key={s.key} className="flex items-center gap-1">
+            <span className="text-[10px] text-muted-foreground">{s.short}</span>
+            <StatusChip value={record[s.key]} />
+          </div>
+        ))}
+      </div>
+    </>
   )
 }

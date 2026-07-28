@@ -41,7 +41,7 @@ export function SyncConsolePage() {
 
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100">
-      <div className="max-w-screen-xl mx-auto px-4 py-6">
+      <div className="max-w-screen-xl mx-auto px-3 py-4 sm:px-4 sm:py-6">
         <Header />
         <Card className="bg-zinc-900 border-zinc-800">
           <CardHeader>
@@ -97,7 +97,7 @@ export function SyncConsolePage() {
                   <Terminal className="size-3" />
                   Terminal
                 </div>
-                <pre className="text-xs font-mono text-emerald-400 whitespace-pre-wrap">
+                <pre className="text-xs font-mono text-emerald-400 whitespace-pre-wrap overflow-x-auto">
                   {logs.join('\n')}
                 </pre>
               </div>

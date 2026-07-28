@@ -72,11 +72,19 @@ export function ElderlyDashboard() {
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList>
-          <TabsTrigger value="overview">ภาพรวม</TabsTrigger>
-          <TabsTrigger value="wait">รอคัดกรอง ({waitData?.total ?? 0})</TabsTrigger>
-          <TabsTrigger value="screened">คัดกรองแล้ว ({screenedData?.total ?? 0})</TabsTrigger>
-        </TabsList>
+        <div className="overflow-x-auto">
+          <TabsList className="flex w-max">
+            <TabsTrigger value="overview">ภาพรวม</TabsTrigger>
+            <TabsTrigger value="wait">
+              <span className="sm:hidden">รอ ({waitData?.total ?? 0})</span>
+              <span className="hidden sm:inline">รอคัดกรอง ({waitData?.total ?? 0})</span>
+            </TabsTrigger>
+            <TabsTrigger value="screened">
+              <span className="sm:hidden">แล้ว ({screenedData?.total ?? 0})</span>
+              <span className="hidden sm:inline">คัดกรองแล้ว ({screenedData?.total ?? 0})</span>
+            </TabsTrigger>
+          </TabsList>
+        </div>
 
         {/* ─── Tab: ภาพรวม ─── */}
         <TabsContent value="overview" className="space-y-6 mt-4">

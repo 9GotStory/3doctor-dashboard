@@ -50,8 +50,8 @@ export function ElderlyWaitTable({ records }: Props) {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
-        <div className="relative flex-1">
+      <div className="grid grid-cols-2 sm:flex gap-2 sm:gap-3 items-stretch sm:items-center">
+        <div className="relative col-span-2 sm:flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
           <Input
             placeholder="ค้นหา..."
@@ -63,24 +63,24 @@ export function ElderlyWaitTable({ records }: Props) {
         <select
           value={filters.tambon}
           onChange={(e) => setFilters({ ...filters, tambon: e.target.value })}
-          className="h-9 rounded-md border border-input bg-background px-3 text-sm shadow-xs"
+          className="h-10 sm:h-9 w-full sm:w-auto rounded-md border border-input bg-background px-3 text-base sm:text-sm shadow-xs"
         >
           <option value="">ทุกตำบล</option>
           {tambons.map((t) => <option key={t} value={t}>{t}</option>)}
         </select>
         <Button variant="outline" size="sm" onClick={handleExport} disabled={filtered.length === 0} className="gap-2">
-          <Download className="size-4" /> CSV
+          <Download className="size-4" /> <span className="hidden sm:inline">CSV</span>
         </Button>
-        <span className="text-sm text-muted-foreground whitespace-nowrap">{filtered.length} ราย</span>
+        <span className="col-span-2 sm:col-span-1 text-center sm:text-left text-xs sm:text-sm text-muted-foreground whitespace-nowrap">{filtered.length} ราย</span>
       </div>
 
       <Card>
         <CardContent className="p-0">
-          <Table>
+          <Table className="min-w-[640px]">
             <TableHeader>
               <TableRow className="hover:bg-transparent">
                 <TableHead className="w-12 text-center">#</TableHead>
-                <TableHead>
+                <TableHead className="sticky left-0 z-10 bg-card group-hover:bg-muted/50">
                   <button onClick={() => handleSortClick('ชื่อ-นามสกุล')} className="inline-flex items-center gap-1 hover:text-foreground">
                     ชื่อ-นามสกุล <SortIcon column="ชื่อ-นามสกุล" sort={sort} />
                   </button>
@@ -101,7 +101,7 @@ export function ElderlyWaitTable({ records }: Props) {
               ) : paginated.map((r, i) => (
                 <TableRow key={`${r['ชื่อ-นามสกุล']}-${r['ตำบล']}-${startIndex + i}`}>
                   <TableCell className="text-center text-muted-foreground text-xs">{startIndex + i + 1}</TableCell>
-                  <TableCell className="font-medium">{r['คำนำหน้า']} {r['ชื่อ-นามสกุล']}</TableCell>
+                  <TableCell className="sticky left-0 z-10 bg-card group-hover:bg-muted/50 font-medium">{r['คำนำหน้า']} {r['ชื่อ-นามสกุล']}</TableCell>
                   <TableCell>{r['อายุ (ปี)'] ?? '—'}</TableCell>
                   <TableCell>{r['ตำบล']}</TableCell>
                   <TableCell>{r['หมู่ที่'] ?? '—'}</TableCell>
@@ -112,11 +112,11 @@ export function ElderlyWaitTable({ records }: Props) {
           </Table>
 
           {sorted.length > ELDERLY_PAGE_SIZE && (
-            <div className="flex items-center justify-between px-4 py-3 border-t">
-              <span className="text-sm text-muted-foreground">
+            <div className="flex flex-col sm:flex-row gap-2 sm:gap-0 items-stretch sm:items-center justify-between px-4 py-3 border-t">
+              <span className="text-center sm:text-left text-xs sm:text-sm text-muted-foreground">
                 {startIndex + 1}–{Math.min(startIndex + ELDERLY_PAGE_SIZE, sorted.length)} จาก {sorted.length}
               </span>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center justify-center gap-2">
                 <Button variant="outline" size="sm" onClick={() => setPage(effectivePage - 1)} disabled={effectivePage <= 1}>
                   <ChevronLeft className="size-4" />
                 </Button>

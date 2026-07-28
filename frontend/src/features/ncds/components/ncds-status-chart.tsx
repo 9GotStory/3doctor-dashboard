@@ -1,6 +1,7 @@
 import { BarChart, Bar, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { formatPercent } from '@/lib/utils'
+import { useIsMobile } from '@/hooks/use-media-query'
 import type { NcdsChartDatum } from '../types'
 
 interface CustomTooltipPayload {
@@ -24,6 +25,7 @@ function ChartTooltip({ active, payload }: {
 }
 
 export function NcdsStatusChart({ data }: { data: NcdsChartDatum[] }) {
+  const isMobile = useIsMobile()
   if (data.length === 0) return null
 
   return (
@@ -32,18 +34,18 @@ export function NcdsStatusChart({ data }: { data: NcdsChartDatum[] }) {
         <CardTitle className="text-base">สัดส่วนการปฏิบัติงานตามบทบาท</CardTitle>
       </CardHeader>
       <CardContent>
-        <ResponsiveContainer width="100%" height={300}>
-          <BarChart data={data} margin={{ top: 8, right: 8, left: -16, bottom: 8 }}>
+        <ResponsiveContainer width="100%" height={isMobile ? 240 : 300}>
+          <BarChart data={data} margin={{ top: 8, right: 8, left: isMobile ? -8 : -16, bottom: 8 }}>
             <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
             <XAxis
               dataKey="short"
-              tick={{ fontSize: 11 }}
+              tick={{ fontSize: isMobile ? 10 : 11 }}
               interval={0}
               angle={-20}
               textAnchor="end"
-              height={60}
+              height={isMobile ? 70 : 60}
             />
-            <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} unit="%" />
+            <YAxis domain={[0, 100]} tick={{ fontSize: isMobile ? 10 : 11 }} unit="%" />
             <Tooltip content={<ChartTooltip />} cursor={{ fill: 'rgba(0,0,0,0.04)' }} />
             <Bar dataKey="percent" radius={[4, 4, 0, 0]} maxBarSize={60}>
               {data.map((entry, i) => (

@@ -2,10 +2,12 @@ import { useState } from 'react'
 import { BarChart, Bar, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LabelList } from 'recharts'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
+import { useIsMobile } from '@/hooks/use-media-query'
 import type { DimChartDatum } from '../types'
 
 export function ElderlyDimChart({ data }: { data: DimChartDatum[] }) {
   const [mode, setMode] = useState<'percent' | 'count'>('percent')
+  const isMobile = useIsMobile()
 
   if (!data || data.length === 0) return null
 
@@ -39,24 +41,24 @@ export function ElderlyDimChart({ data }: { data: DimChartDatum[] }) {
         </div>
       </CardHeader>
       <CardContent>
-        <ResponsiveContainer width="100%" height={350}>
+        <ResponsiveContainer width="100%" height={isMobile ? 420 : 350}>
           <BarChart
             data={sorted}
             layout="vertical"
-            margin={{ top: 8, right: 48, left: 8, bottom: 8 }}
+            margin={{ top: 8, right: isMobile ? 32 : 48, left: 8, bottom: 8 }}
           >
             <CartesianGrid strokeDasharray="3 3" className="stroke-muted" horizontal={false} />
             <XAxis
               type="number"
               domain={mode === 'percent' ? [0, 100] : [0, 'auto']}
-              tick={{ fontSize: 11 }}
+              tick={{ fontSize: isMobile ? 10 : 11 }}
               unit={mode === 'percent' ? '%' : ''}
             />
             <YAxis
               type="category"
               dataKey="dim"
-              tick={{ fontSize: 12 }}
-              width={70}
+              tick={{ fontSize: isMobile ? 11 : 12 }}
+              width={isMobile ? 60 : 70}
             />
             <Tooltip
               formatter={(value) => [
@@ -75,7 +77,7 @@ export function ElderlyDimChart({ data }: { data: DimChartDatum[] }) {
                 formatter={(value) =>
                   mode === 'percent' ? `${value}%` : Number(value).toLocaleString()
                 }
-                style={{ fontSize: 11, fill: '#7c3aed', fontWeight: 600 }}
+                style={{ fontSize: isMobile ? 10 : 11, fill: '#7c3aed', fontWeight: 600 }}
               />
             </Bar>
           </BarChart>

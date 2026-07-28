@@ -11,8 +11,8 @@ interface Props {
 
 export function NcdsFilters({ filters, onChange, tambons, resultCount }: Props) {
   return (
-    <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
-      <div className="relative flex-1">
+    <div className="grid grid-cols-2 sm:flex gap-2 sm:gap-3 items-stretch sm:items-center">
+      <div className="relative col-span-2 sm:flex-1">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
         <Input
           placeholder="ค้นหาชื่อ, ตำบล, หน่วยบริการ..."
@@ -24,7 +24,7 @@ export function NcdsFilters({ filters, onChange, tambons, resultCount }: Props) 
       <select
         value={filters.tambon}
         onChange={(e) => onChange({ ...filters, tambon: e.target.value })}
-        className="h-9 rounded-md border border-input bg-background px-3 text-sm shadow-xs"
+        className="h-10 sm:h-9 w-full sm:w-auto rounded-md border border-input bg-background px-3 text-base sm:text-sm shadow-xs"
       >
         <option value="">ทุกตำบล</option>
         {tambons.map((t) => (
@@ -38,13 +38,13 @@ export function NcdsFilters({ filters, onChange, tambons, resultCount }: Props) 
         onChange={(e) =>
           onChange({ ...filters, statusFilter: e.target.value as NcdsFilters['statusFilter'] })
         }
-        className="h-9 rounded-md border border-input bg-background px-3 text-sm shadow-xs"
+        className="h-10 sm:h-9 w-full sm:w-auto rounded-md border border-input bg-background px-3 text-base sm:text-sm shadow-xs"
       >
         <option value="all">ทุกสถานะ</option>
         <option value="complete">ครบทุกบทบาท</option>
         <option value="pending">มีรอดำเนินการ</option>
       </select>
-      <span className="text-sm text-muted-foreground whitespace-nowrap">
+      <span className="col-span-2 sm:col-span-1 text-center sm:text-left text-xs sm:text-sm text-muted-foreground whitespace-nowrap">
         {resultCount} รายการ
       </span>
     </div>
