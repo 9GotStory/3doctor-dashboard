@@ -60,7 +60,15 @@ export function Terminal({
           </button>
         )}
       </div>
-      <div ref={scrollRef} className={`${maxHeight} overflow-y-auto p-3`}>
+      <div
+        ref={scrollRef}
+        role="log"
+        aria-label={`${title} — ${entries.length} บรรทัด`}
+        // aria-live omitted intentionally: 9 rapid-fire technical lines would spam
+        // screen readers. Toast (Sonner) already announces success/error at top level.
+        // Users can still navigate to role="log" manually if they want details.
+        className={`${maxHeight} overflow-y-auto p-3`}
+      >
         {entries.length === 0 ? (
           emptyState ?? (
             <div className="text-zinc-600 text-xs font-mono">พร้อมรับคำสั่ง...</div>

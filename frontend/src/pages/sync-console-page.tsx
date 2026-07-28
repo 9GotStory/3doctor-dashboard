@@ -81,7 +81,7 @@ export function SyncConsolePage() {
                     <Icon className={`size-6 ${m.color}`} />
                     <span className="text-sm font-semibold">{m.label}</span>
                     {isActive && (
-                      <Loader2 className="size-4 animate-spin absolute top-2 right-2 text-zinc-400" />
+                      <Loader2 className="size-4 animate-spin motion-reduce:animate-none absolute top-2 right-2 text-zinc-400" />
                     )}
                   </Button>
                 )
