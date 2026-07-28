@@ -1,4 +1,4 @@
-import { Building2, Clock, RefreshCw, LogOut, LogIn, ArrowLeft } from 'lucide-react'
+import { Building2, RefreshCw, LogOut, LogIn, ArrowLeft } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -6,13 +6,13 @@ import { useAuth } from '@/hooks/use-auth'
 import { useNavigate, useLocation, Link } from 'react-router-dom'
 import { api, clearSessionToken } from '@/lib/api'
 
-const ROLE_CONFIG: Record<string, { label: string; className: string }> = {
-  SUPER_ADMIN: { label: 'Admin', className: 'bg-violet-100 text-violet-700 hover:bg-violet-100' },
-  UNIT_ADMIN:  { label: 'หัวหน้า', className: 'bg-blue-100 text-blue-700 hover:bg-blue-100' },
-  STAFF:       { label: 'เจ้าหน้าที่', className: 'bg-emerald-100 text-emerald-700 hover:bg-emerald-100' },
+const ROLE_CONFIG: Record<string, { label: string; ariaLabel: string; className: string }> = {
+  SUPER_ADMIN: { label: 'Admin',      ariaLabel: 'บทบาท: ผู้ดูแลระบบ',  className: 'bg-violet-100 text-violet-700 hover:bg-violet-100' },
+  UNIT_ADMIN:  { label: 'หัวหน้า',     ariaLabel: 'บทบาท: หัวหน้าหน่วย',  className: 'bg-blue-100 text-blue-700 hover:bg-blue-100' },
+  STAFF:       { label: 'เจ้าหน้าที่', ariaLabel: 'บทบาท: เจ้าหน้าที่',   className: 'bg-emerald-100 text-emerald-700 hover:bg-emerald-100' },
 }
 
-export function Header({ updatedAt }: { updatedAt?: string }) {
+export function Header() {
   const { data: user } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
@@ -23,6 +23,7 @@ export function Header({ updatedAt }: { updatedAt?: string }) {
   // Route-aware navigation: avoid showing nav to the page user is already on
   const onSyncPage = location.pathname === '/sync'
   const onDashboard = location.pathname === '/'
+  const pageTitle = onSyncPage ? 'Sync Console' : 'Dashboard อสม.'
 
   async function handleLogout() {
     try {
@@ -37,6 +38,9 @@ export function Header({ updatedAt }: { updatedAt?: string }) {
 
   return (
     <header className="flex items-start justify-between gap-2 sm:gap-3 mb-4 sm:mb-6 flex-wrap">
+      {/* React's built-in <title> auto-places into document head */}
+      <title>{`${pageTitle} — สสอ.สอง`}</title>
+
       <div className="min-w-0">
         <div className="flex items-center gap-2 mb-1.5">
           <Building2 className="size-4 text-primary flex-shrink-0" />
@@ -45,23 +49,19 @@ export function Header({ updatedAt }: { updatedAt?: string }) {
           </span>
         </div>
         <h1 className="text-xl sm:text-3xl font-extrabold leading-snug">
-          Dashboard อสม.
+          {pageTitle}
         </h1>
-        <p className="hidden sm:block text-base text-muted-foreground mt-1">
-          อำเภอสอง จังหวัดแพร่ • ปีงบประมาณ 2569
-        </p>
+        {/* Subtitle only relevant on dashboard (sync page has its own context) */}
+        {onDashboard && (
+          <p className="hidden sm:block text-base text-muted-foreground mt-1">
+            อำเภอสอง จังหวัดแพร่ • ปีงบประมาณ 2569
+          </p>
+        )}
       </div>
 
       <div className="flex items-center gap-2 flex-shrink-0 mt-1 flex-wrap justify-end">
-        {updatedAt && (
-          <div className="flex items-center gap-2 bg-card border rounded-xl px-3 py-2 font-mono text-sm text-muted-foreground">
-            <Clock className="size-4 text-primary" />
-            <span className="font-semibold text-foreground">{updatedAt}</span>
-          </div>
-        )}
-
         {user && roleConfig && (
-          <Badge className={roleConfig.className}>
+          <Badge className={roleConfig.className} aria-label={roleConfig.ariaLabel}>
             {roleConfig.label}
           </Badge>
         )}
