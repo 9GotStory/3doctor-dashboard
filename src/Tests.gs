@@ -90,7 +90,7 @@ function coverageReport() {
     'getUnitSource',                               // Config (Phase 5)
     'logEntry',                                    // SyncApi
     'deepFreeze', 'maskPII', 'injectUnit',         // Utils
-    'padToFiveDigits',                             // Utils (Phase 5)
+    'padToFiveDigits', 'normalizeName',            // Utils (Phase 5)
     'aggregateScreened',                           // ClientApi (§4.3)
     'formatBirthYear',                             // ClientApi (quasi-pure — Date only)
     'normalizeEmail', 'hasRole', 'filterByUnits',  // UserAuth (Phase 1)
@@ -574,6 +574,58 @@ function testPadToFiveDigits() {
   // Mixed digit/non-digit unchanged
   assertEquals('6413A', padToFiveDigits('6413A'), 'alphanumeric preserved');
   assertEquals('64-13', padToFiveDigits('64-13'), 'dashed preserved');
+}
+
+/**
+ * testNormalizeName — verify Thai name normalization for cross-sheet matching.
+ *
+ * Critical for screenerUnitMap lookup: NCDS_DATA has names with title prefix
+ * (e.g. "นายสมชาย ใจดี") but ELDERLY_WAIT/OK may have prefix-stripped forms
+ * (e.g. "สมชาย ใจดี"). normalizeName must strip titles so both match.
+ */
+function testNormalizeName() {
+  // Title stripping — Thai civilian titles
+  assertEquals('สมชาย ใจดี', normalizeName('นายสมชาย ใจดี'), 'no-separator title (นายสมชาย)');
+  assertEquals('สมชาย ใจดี', normalizeName('นาย สมชาย ใจดี'), 'space-separator title');
+  assertEquals('สมชาย ใจดี', normalizeName('นาย. สมชาย ใจดี'), 'period-separator title');
+  assertEquals('สมหญิง', normalizeName('นางสาวสมหญิง'), 'นางสาว no separator (longest match)');
+  assertEquals('สมหญิง', normalizeName('นางสาว สมหญิง'), 'นางสาว with space');
+  assertEquals('สมหญิง', normalizeName('นาง สมหญิง'), 'นาง title');
+  assertEquals('สมหญิง', normalizeName('นางสมหญิง'), 'นาง no separator');
+
+  // Title stripping — police/military ranks (common in 3doctor exports)
+  assertEquals('สมชาย', normalizeName('พ.จ.ต.สมชาย'), 'พ.จ.ต. rank');
+  assertEquals('สมชาย', normalizeName('ร.ต. สมชาย'), 'ร.ต. rank with space');
+  assertEquals('สมชาย', normalizeName('พล.ต.อ. สมชาย'), 'พล.ต.อ. rank');
+
+  // Academic/medical titles
+  assertEquals('สมชาย', normalizeName('อาจารย์สมชาย'), 'อาจารย์ title');
+  assertEquals('สมชาย', normalizeName('แพทย์สมชาย'), 'แพทย์ title');
+
+  // No title → unchanged (after whitespace + lowercase)
+  assertEquals('สมชาย ใจดี', normalizeName('สมชาย ใจดี'), 'no title unchanged');
+  assertEquals('somchai jaidee', normalizeName('Somchai Jaidee'), 'English lowercase');
+  assertEquals('somchai jaidee', normalizeName('Somchai  Jaidee'), 'multi-space collapse');
+
+  // Whitespace handling
+  assertEquals('สมชาย ใจดี', normalizeName('  สมชาย  ใจดี  '), 'leading/trailing whitespace trim');
+
+  // Trailing period strip (legacy from export)
+  assertEquals('สมชาย ใจดี', normalizeName('สมชาย ใจดี.'), 'trailing period');
+
+  // Edge cases
+  assertEquals('', normalizeName(''), 'empty preserved');
+  assertEquals('', normalizeName(null), 'null → empty');
+  assertEquals('', normalizeName(undefined), 'undefined → empty');
+  assertEquals('123 สมชาย', normalizeName('123 สมชาย'), 'numeric prefix not stripped');
+
+  // Asymmetric matching — the actual bug we're fixing
+  // NCDS may have "นาย สมชาย" while ELDERLY has just "สมชาย"
+  assertEquals(
+    normalizeName('นาย สมชาย ใจดี'),
+    normalizeName('สมชาย ใจดี'),
+    'asymmetric title bug — NCDS with title matches ELDERLY without',
+  );
 }
 
 /**

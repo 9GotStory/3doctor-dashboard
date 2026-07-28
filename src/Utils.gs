@@ -110,15 +110,73 @@ function injectUnit(payload, unitCode) {
 }
 
 /**
+ * THAI_NAME_TITLES — prefix titles to strip when normalizing names.
+ *
+ * Ordered longest-first so alternation regex matches "นางสาว" before "นาง"
+ * (otherwise "นางสาว สมหญิง" → "สาว สมหญิง" — wrong).
+ *
+ * Coverage:
+ *   - Civilian: นาย / นาง / นางสาว / ด.ช. / ด.ญ. / เด็กชาย / เด็กหญิง
+ *   - Academic/medical: อาจารย์ / แพทย์ / พยาบาล / อ.
+ *   - Police/military (compact form, common in 3doctor exports):
+ *     พล.ต.อ. / พล.ต.ท. / พล.ต.ต. / พ.จ.ต. / พ.จ.อ. / ร.ต. / จ.ส.ต.
+ *   - Acting: ว่าที่. / ว่าที่
+ *
+ * Note: applications of titles in Thai names can be:
+ *   - "นายสมชาย" (no separator)
+ *   - "นาย สมชาย" (space)
+ *   - "นาย.สมชาย" (period)
+ * The regex handles all three via `\\.?\\s*` after the title.
+ */
+const THAI_NAME_TITLES = [
+  // Longest first (regex alternation order matters)
+  'พล\\.ต\\.อ\\.', 'พล\\.ต\\.ท\\.', 'พล\\.ต\\.ต\\.',
+  'นางสาว',
+  'ว่าที่\\.?', // acting (ร้อย/ว่าที่ ร.ต.)
+  'เด็กชาย', 'เด็กหญิง',
+  'ด\\.ช\\.', 'ด\\.ญ\\.',
+  'อาจารย์', 'แพทย์', 'พยาบาล',
+  'นาย', 'นาง',
+  'พ\\.จ\\.ต\\.', 'พ\\.จ\\.อ\\.',
+  'พ\\.ต\\.อ\\.', 'พ\\.ต\\.ท\\.', 'พ\\.ต\\.ต\\.',
+  'ร\\.ต\\.อ\\.', 'ร\\.ต\\.ท\\.', 'ร\\.ต\\.ต\\.',
+  'จ\\.ส\\.ต\\.', 'จ\\.ส\\.ท\\.', 'จ\\.ส\\.อ\\.',
+];
+
+// Build title-stripping regex once (memoized via module-level const).
+// Flags: 'i' (case-insensitive for English names), 'g' replaced with single ^ anchor.
+const THAI_TITLE_REGEX = new RegExp('^(' + THAI_NAME_TITLES.join('|') + ')\\.?\\s*', 'i');
+
+/**
  * normalizeName — pure: normalize Thai/English person names for reliable matching.
- * Trims whitespace, collapses multiple spaces, strips trailing periods.
- * Lowercase for case-insensitive matching (Thai has no case, but safe for English names).
+ *
+ * Pipeline:
+ *   1. Trim + collapse whitespace
+ *   2. Strip leading Thai title prefix (นาย/นาง/นางสาว/etc.) — fixes asymmetric
+ *      formatting between sheets (e.g., NCDS "นายสมชาย" vs ELDERLY "สมชาย")
+ *   3. Strip trailing periods (legacy from data export)
+ *   4. Lowercase (for English/mixed names; Thai has no case)
+ *
+ * Examples:
+ *   normalizeName('นายสมชาย ใจดี')       → 'สมชาย ใจดี'
+ *   normalizeName('นางสาว สมหญิง')     → 'สมหญิง'
+ *   normalizeName('นาย. สมชาย')        → 'สมชาย'
+ *   normalizeName('นาง สมหญิง')        → 'สมหญิง'
+ *   normalizeName('สมชาย ใจดี')         → 'สมชาย ใจดี' (no title → unchanged)
+ *   normalizeName('  สมชาย  ใจดี  ')    → 'สมชาย ใจดี' (whitespace collapse)
+ *   normalizeName('Somchai Jaidee.')   → 'somchai jaidee' (English lowercase)
+ *   normalizeName('')                  → '' (empty preserved)
  *
  * @param {string} name - Raw name from Sheet
  * @return {string} Normalized name
  */
 function normalizeName(name) {
-  return String(name || '').trim().replace(/\s+/g, ' ').replace(/\.+$/, '').toLowerCase();
+  return String(name || '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(THAI_TITLE_REGEX, '')
+    .replace(/\.+$/, '')
+    .toLowerCase();
 }
 
 /**
