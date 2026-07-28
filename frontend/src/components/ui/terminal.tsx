@@ -69,8 +69,10 @@ export function Terminal({
           <pre className="text-xs font-mono whitespace-pre-wrap space-y-0.5">
             {entries.map((entry, i) => {
               const level = entry.level ?? classifyLog(entry.msg)
+              // Stable key: timestamp + index (logs are append-only, so position is stable per-batch)
+              const key = `${entry.time ?? ''}-${i}-${entry.msg.slice(0, 20)}`
               return (
-                <div key={i} className="flex gap-2">
+                <div key={key} className="flex gap-2">
                   {entry.time && (
                     <span className="text-zinc-600 shrink-0">{entry.time}</span>
                   )}
