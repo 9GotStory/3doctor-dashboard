@@ -7,9 +7,10 @@ import { useNavigate, useLocation, Link } from 'react-router-dom'
 import { api, clearSessionToken } from '@/lib/api'
 
 const ROLE_CONFIG: Record<string, { label: string; ariaLabel: string; className: string }> = {
-  SUPER_ADMIN: { label: 'Admin',      ariaLabel: 'บทบาท: ผู้ดูแลระบบ',  className: 'bg-violet-100 text-violet-700 hover:bg-violet-100' },
-  UNIT_ADMIN:  { label: 'หัวหน้า',     ariaLabel: 'บทบาท: หัวหน้าหน่วย',  className: 'bg-blue-100 text-blue-700 hover:bg-blue-100' },
-  STAFF:       { label: 'เจ้าหน้าที่', ariaLabel: 'บทบาท: เจ้าหน้าที่',   className: 'bg-emerald-100 text-emerald-700 hover:bg-emerald-100' },
+  // aria-label includes visible text + Thai context — WCAG 2.5.3 Label in Name compliance
+  SUPER_ADMIN: { label: 'Admin',      ariaLabel: 'Admin (ผู้ดูแลระบบ)',     className: 'bg-violet-100 text-violet-700 hover:bg-violet-100' },
+  UNIT_ADMIN:  { label: 'หัวหน้า',     ariaLabel: 'หัวหน้า (หัวหน้าหน่วย)',   className: 'bg-blue-100 text-blue-700 hover:bg-blue-100' },
+  STAFF:       { label: 'เจ้าหน้าที่', ariaLabel: 'เจ้าหน้าที่',              className: 'bg-emerald-100 text-emerald-700 hover:bg-emerald-100' },
 }
 
 export function Header() {
@@ -37,11 +38,13 @@ export function Header() {
   }
 
   return (
-    <header className="flex items-start justify-between gap-2 sm:gap-3 mb-4 sm:mb-6 flex-wrap">
-      {/* React's built-in <title> auto-places into document head */}
+    <>
+      {/* React's built-in <title> auto-places into document head.
+          Placed as sibling of <header> per React docs example. */}
       <title>{`${pageTitle} — สสอ.สอง`}</title>
 
-      <div className="min-w-0">
+      <header className="flex items-start justify-between gap-2 sm:gap-3 mb-4 sm:mb-6 flex-wrap">
+        <div className="min-w-0">
         <div className="flex items-center gap-2 mb-1.5">
           <Building2 className="size-4 text-primary flex-shrink-0" />
           <span className="text-xs sm:text-sm font-bold text-primary tracking-wider font-mono truncate">
@@ -103,7 +106,8 @@ export function Header() {
             </Link>
           </Button>
         )}
-      </div>
-    </header>
+        </div>
+      </header>
+    </>
   )
 }
