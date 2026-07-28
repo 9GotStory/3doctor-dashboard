@@ -1,5 +1,5 @@
 // ============================================================
-//  Fetch.gs — main fetch pipeline (called by triggers + sync.html)
+//  Fetch.gs — main fetch pipeline (called by triggers + runFetch)
 //  - fetchAll: time-trigger entry — login once + fetch all 4 modules + auto-retry
 //  - retryFetch: one-time trigger callback — retry only failed modules
 //  - fetchModuleWithRetry: per-module fetch with MODULE_MAX_RETRY attempts + fallback

@@ -1,6 +1,5 @@
 // ============================================================
-//  SyncApi.gs — Sync console endpoints (called from sync.html via google.script.run)
-//  Phase 2/4 (Option C): replaced PIN-based auth with session token + requireAuth.
+//  SyncApi.gs — Sync console endpoints (JSON API, called from React frontend)
 //  - getSyncStatus(sessionToken): read META status for all 4 modules
 //  - runFetch(sessionToken, moduleKey): UI-triggered fetch + LockService
 //  - runFetchModule(session, moduleCfg, log): per-module fetch with retry
@@ -8,15 +7,15 @@
 // ============================================================
 
 // ─────────────────────────────────────────────
-//  Sync Page API  — เรียกจาก sync.html
+//  Sync API  — JSON responses via handleApiRequest dispatch
 // ─────────────────────────────────────────────
 
 /**
  * getSyncStatus(sessionToken) — ดูสถานะปัจจุบันของทั้ง 4 module
  *
- * Phase 2/4: replaces old `getSyncStatus(pin)`. Requires SUPER_ADMIN role.
+ * Requires SUPER_ADMIN role.
  *
- * @param {string} sessionToken - Token from frontend localStorage
+ * @param {string} sessionToken - Token from frontend sessionStorage
  * @return {Object} Module status map, or {error: 'unauthorized'}
  */
 function getSyncStatus(sessionToken) {
@@ -39,12 +38,12 @@ function getSyncStatus(sessionToken) {
 /**
  * runFetch(sessionToken, moduleKey) — รัน fetch พร้อมเก็บ logs แล้วคืนค่า
  *
- * Phase 2/4: replaces old `runFetch(pin, moduleKey)`. Requires SUPER_ADMIN role.
+ * Requires SUPER_ADMIN role.
  *
  * ใช้ LockService เพื่อป้องกัน race condition กับ fetchAll/retryFetch ที่อาจทำงานพร้อมกัน
- * Top-level try/catch เพื่อ ensure return type consistent (ไม่ throw ออกไป sync.html)
+ * Top-level try/catch เพื่อ ensure return type consistent (ไม่ throw ออกไป caller)
  *
- * @param {string} sessionToken - Token from frontend localStorage
+ * @param {string} sessionToken - Token from frontend sessionStorage
  * @param {string} moduleKey — NCDS | CARB | ELDERLY_WAIT | ELDERLY_OK | ELDERLY | ALL
  * @return {{success: boolean, logs: Array.<{time: string, msg: string}>}}
  */
@@ -61,7 +60,7 @@ function runFetch(sessionToken, moduleKey) {
   }
 
   // Top-level try/catch — ทุก error ต้อง return {success, logs} ไม่ใช่ throw
-  // เพื่อให้ sync.html ได้ successHandler เสมอ (ไม่ failureHandler)
+  // เพื่อให้ caller ได้ response เสมอ (ไม่ network error)
   try {
     // Resolve modules จาก registry — จะ throw ถ้ามี config mismatch
     let modules;

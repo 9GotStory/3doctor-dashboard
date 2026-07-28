@@ -1,11 +1,14 @@
+import { useState } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
+import { Activity, Salad, HeartPulse, Layers, Loader2 } from 'lucide-react'
 import { Header } from '@/components/layout/header'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Activity, Salad, HeartPulse, Layers, Terminal } from 'lucide-react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { Terminal, type TerminalEntry } from '@/components/ui/terminal'
+import { useAnimatedLogs } from '@/hooks/use-animated-logs'
 import { api } from '@/lib/api'
 import { syncStatusQueryOptions } from '@/features/sync/queries'
-import { useState } from 'react'
 import type { LogEntry } from '@/types/api'
 
 interface ModuleButton {
@@ -16,31 +19,42 @@ interface ModuleButton {
 }
 
 const MODULES: ModuleButton[] = [
-  { key: 'NCDS', label: 'NCDs', icon: Activity, color: 'text-emerald-600' },
-  { key: 'CARB', label: 'CARB', icon: Salad, color: 'text-orange-600' },
-  { key: 'ELDERLY', label: 'ผู้สูงอายุ', icon: HeartPulse, color: 'text-violet-600' },
-  { key: 'ALL', label: 'ทั้งหมด', icon: Layers, color: 'text-blue-600' },
+  { key: 'NCDS', label: 'NCDs', icon: Activity, color: 'text-emerald-400' },
+  { key: 'CARB', label: 'CARB', icon: Salad, color: 'text-orange-400' },
+  { key: 'ELDERLY', label: 'ผู้สูงอายุ', icon: HeartPulse, color: 'text-violet-400' },
+  { key: 'ALL', label: 'ทั้งหมด', icon: Layers, color: 'text-sky-400' },
 ]
 
 export function SyncConsolePage() {
   const qc = useQueryClient()
-  const [logs, setLogs] = useState<string[]>([])
+  const [logEntries, setLogEntries] = useState<TerminalEntry[]>([])
 
   const { data: status, isLoading } = useQuery(syncStatusQueryOptions)
 
+  const visibleLogs = useAnimatedLogs(logEntries, () => {
+    qc.invalidateQueries({ queryKey: syncStatusQueryOptions.queryKey })
+  })
+
   const fetchMutation = useMutation({
     mutationFn: (moduleKey: string) => api.runFetch(moduleKey),
-    onSuccess: async (res) => {
-      setLogs(res.logs.map((l: LogEntry) => `[${l.time}] ${l.msg}`))
-      // Await invalidation so mutation stays pending until refetch completes
-      // (prevents UI showing "done" with stale data briefly).
-      // Ref: https://tanstack.com/query/latest/docs/framework/vue/guides/invalidations-from-mutations
-      await qc.invalidateQueries({ queryKey: syncStatusQueryOptions.queryKey })
+    onMutate: (moduleKey) => {
+      toast.loading(`กำลังดึงข้อมูล ${moduleKey}...`, { id: 'sync' })
+    },
+    onSuccess: (res, moduleKey) => {
+      setLogEntries(res.logs.map((l: LogEntry) => ({ time: l.time, msg: l.msg })))
+      if (res.success) {
+        toast.success(`🎉 เสร็จสิ้น ${moduleKey}`, { id: 'sync' })
+      } else {
+        toast.error(`⚠️ ${moduleKey} — มีบาง module ล้มเหลว`, { id: 'sync' })
+      }
+    },
+    onError: (err, moduleKey) => {
+      toast.error(`❌ ${moduleKey}: ${err.message}`, { id: 'sync' })
     },
   })
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100">
+    <div className="dark min-h-screen bg-background text-foreground">
       <div className="max-w-screen-xl mx-auto px-3 py-4 sm:px-4 sm:py-6">
         <Header />
         <Card className="bg-zinc-900 border-zinc-800">
@@ -54,16 +68,21 @@ export function SyncConsolePage() {
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               {MODULES.map((m) => {
                 const Icon = m.icon
+                const isActive =
+                  fetchMutation.isPending && fetchMutation.variables === m.key
                 return (
                   <Button
                     key={m.key}
                     variant="outline"
                     disabled={fetchMutation.isPending}
                     onClick={() => fetchMutation.mutate(m.key)}
-                    className="bg-zinc-800 border-zinc-700 hover:bg-zinc-700 text-zinc-100 h-auto py-4 flex flex-col gap-2"
+                    className="bg-zinc-800 border-zinc-700 hover:bg-zinc-700 text-zinc-100 h-auto py-4 flex flex-col gap-2 relative"
                   >
                     <Icon className={`size-6 ${m.color}`} />
                     <span className="text-sm font-semibold">{m.label}</span>
+                    {isActive && (
+                      <Loader2 className="size-4 animate-spin absolute top-2 right-2 text-zinc-400" />
+                    )}
                   </Button>
                 )
               })}
@@ -91,17 +110,11 @@ export function SyncConsolePage() {
               </div>
             )}
 
-            {logs.length > 0 && (
-              <div className="bg-black border border-zinc-800 rounded-lg p-3 max-h-96 overflow-y-auto">
-                <div className="flex items-center gap-2 text-xs text-zinc-500 mb-2 pb-2 border-b border-zinc-800">
-                  <Terminal className="size-3" />
-                  Terminal
-                </div>
-                <pre className="text-xs font-mono text-emerald-400 whitespace-pre-wrap overflow-x-auto">
-                  {logs.join('\n')}
-                </pre>
-              </div>
-            )}
+            <Terminal
+              entries={visibleLogs}
+              onClear={() => setLogEntries([])}
+              title="Sync Output"
+            />
           </CardContent>
         </Card>
       </div>
