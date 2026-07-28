@@ -1,9 +1,9 @@
-import { Building2, Clock, RefreshCw, LogOut, LogIn } from 'lucide-react'
+import { Building2, Clock, RefreshCw, LogOut, LogIn, ArrowLeft } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { useAuth } from '@/hooks/use-auth'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useLocation, Link } from 'react-router-dom'
 import { api, clearSessionToken } from '@/lib/api'
 
 const ROLE_CONFIG: Record<string, { label: string; className: string }> = {
@@ -15,9 +15,14 @@ const ROLE_CONFIG: Record<string, { label: string; className: string }> = {
 export function Header({ updatedAt }: { updatedAt?: string }) {
   const { data: user } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
   const qc = useQueryClient()
   const isSuperAdmin = user?.role === 'SUPER_ADMIN'
   const roleConfig = user?.role ? ROLE_CONFIG[user.role] : null
+
+  // Route-aware navigation: avoid showing nav to the page user is already on
+  const onSyncPage = location.pathname === '/sync'
+  const onDashboard = location.pathname === '/'
 
   async function handleLogout() {
     try {
@@ -28,10 +33,6 @@ export function Header({ updatedAt }: { updatedAt?: string }) {
     clearSessionToken()
     qc.clear()
     navigate('/login', { replace: true })
-  }
-
-  function goToSync() {
-    navigate('/sync')
   }
 
   return (
@@ -71,10 +72,21 @@ export function Header({ updatedAt }: { updatedAt?: string }) {
           </span>
         )}
 
-        {isSuperAdmin && (
-          <Button variant="default" size="sm" onClick={goToSync} className="gap-1.5">
-            <RefreshCw className="size-4" />
-            <span className="hidden sm:inline">Sync Console</span>
+        {/* Route-aware nav: show "back to dashboard" when on /sync, otherwise (if admin) show "Sync Console" */}
+        {user && onSyncPage && (
+          <Button variant="default" size="sm" asChild className="gap-1.5">
+            <Link to="/">
+              <ArrowLeft className="size-4" />
+              <span className="hidden sm:inline">กลับหน้าแรก</span>
+            </Link>
+          </Button>
+        )}
+        {user && isSuperAdmin && onDashboard && (
+          <Button variant="default" size="sm" asChild className="gap-1.5">
+            <Link to="/sync">
+              <RefreshCw className="size-4" />
+              <span className="hidden sm:inline">Sync Console</span>
+            </Link>
           </Button>
         )}
 
@@ -84,9 +96,11 @@ export function Header({ updatedAt }: { updatedAt?: string }) {
             <span className="hidden sm:inline">ออกจากระบบ</span>
           </Button>
         ) : (
-          <Button variant="default" size="sm" onClick={() => navigate('/login')} className="gap-1.5">
-            <LogIn className="size-4" />
-            <span>ลงชื่อเข้าใช้</span>
+          <Button variant="default" size="sm" asChild className="gap-1.5">
+            <Link to="/login">
+              <LogIn className="size-4" />
+              <span>ลงชื่อเข้าใช้</span>
+            </Link>
           </Button>
         )}
       </div>
