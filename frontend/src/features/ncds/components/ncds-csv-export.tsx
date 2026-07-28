@@ -1,4 +1,5 @@
-import { Download } from 'lucide-react'
+import { useState } from 'react'
+import { Download, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { downloadCsv } from '../utils'
 import type { NcdsRecord } from '../types'
@@ -11,9 +12,19 @@ function formatDate(d: Date): string {
 }
 
 export function NcdsCsvExport({ records }: { records: NcdsRecord[] }) {
-  function handleExport() {
-    const filename = `ncds_${formatDate(new Date())}.csv`
-    downloadCsv(records, filename)
+  const [exporting, setExporting] = useState(false)
+
+  async function handleExport() {
+    if (exporting) return
+    setExporting(true)
+    try {
+      // Yield to UI thread so spinner paints before CSV generation blocks
+      await new Promise((r) => setTimeout(r, 0))
+      const filename = `ncds_${formatDate(new Date())}.csv`
+      downloadCsv(records, filename)
+    } finally {
+      setExporting(false)
+    }
   }
 
   return (
@@ -21,11 +32,15 @@ export function NcdsCsvExport({ records }: { records: NcdsRecord[] }) {
       variant="outline"
       size="sm"
       onClick={handleExport}
-      disabled={records.length === 0}
+      disabled={exporting || records.length === 0}
       className="gap-2"
     >
-      <Download className="size-4" />
-      <span className="hidden sm:inline">Export CSV</span>
+      {exporting ? (
+        <Loader2 className="size-4 animate-spin motion-reduce:animate-none" />
+      ) : (
+        <Download className="size-4" />
+      )}
+      <span className="hidden sm:inline">{exporting ? 'กำลังส่งออก...' : 'Export CSV'}</span>
     </Button>
   )
 }

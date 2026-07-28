@@ -1,4 +1,4 @@
-import { Search, Download, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, ChevronsUpDown } from 'lucide-react'
+import { Search, Download, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, ChevronsUpDown, Loader2 } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
@@ -23,6 +23,7 @@ export function ElderlyWaitTable({ records }: Props) {
   const [filters, setFilters] = useState<ElderlyWaitFilters>({ search: '', tambon: '' })
   const [sort, setSort] = useState<ElderlySort | null>(null)
   const [page, setPage] = useState(1)
+  const [exporting, setExporting] = useState(false)
 
   useEffect(() => { setPage(1) }, [filters])
 
@@ -43,9 +44,16 @@ export function ElderlyWaitTable({ records }: Props) {
     else setSort(null)
   }
 
-  function handleExport() {
-    const csv = toCsvWait(filtered)
-    downloadCsv(csv, `elderly_wait_${new Date().toISOString().slice(0, 10)}.csv`)
+  async function handleExport() {
+    if (exporting) return
+    setExporting(true)
+    try {
+      await new Promise((r) => setTimeout(r, 0))
+      const csv = toCsvWait(filtered)
+      downloadCsv(csv, `elderly_wait_${new Date().toISOString().slice(0, 10)}.csv`)
+    } finally {
+      setExporting(false)
+    }
   }
 
   return (
@@ -68,8 +76,19 @@ export function ElderlyWaitTable({ records }: Props) {
           <option value="">ทุกตำบล</option>
           {tambons.map((t) => <option key={t} value={t}>{t}</option>)}
         </select>
-        <Button variant="outline" size="sm" onClick={handleExport} disabled={filtered.length === 0} className="gap-2">
-          <Download className="size-4" /> <span className="hidden sm:inline">CSV</span>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={handleExport}
+          disabled={exporting || filtered.length === 0}
+          className="gap-2"
+        >
+          {exporting ? (
+            <Loader2 className="size-4 animate-spin motion-reduce:animate-none" />
+          ) : (
+            <Download className="size-4" />
+          )}
+          <span className="hidden sm:inline">{exporting ? 'กำลังส่งออก...' : 'CSV'}</span>
         </Button>
         <span className="col-span-2 sm:col-span-1 text-center sm:text-left text-xs sm:text-sm text-muted-foreground whitespace-nowrap">{filtered.length} ราย</span>
       </div>

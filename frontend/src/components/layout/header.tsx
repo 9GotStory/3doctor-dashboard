@@ -1,5 +1,6 @@
-import { Building2, RefreshCw, LogOut, LogIn, ArrowLeft } from 'lucide-react'
+import { Building2, RefreshCw, LogOut, LogIn, ArrowLeft, Loader2 } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { useAuth } from '@/hooks/use-auth'
@@ -18,6 +19,7 @@ export function Header() {
   const navigate = useNavigate()
   const location = useLocation()
   const qc = useQueryClient()
+  const [isLoggingOut, setIsLoggingOut] = useState(false)
   const isSuperAdmin = user?.role === 'SUPER_ADMIN'
   const roleConfig = user?.role ? ROLE_CONFIG[user.role] : null
 
@@ -27,6 +29,8 @@ export function Header() {
   const pageTitle = onSyncPage ? 'Sync Console' : 'Dashboard อสม.'
 
   async function handleLogout() {
+    if (isLoggingOut) return // prevent double-click race
+    setIsLoggingOut(true)
     try {
       await api.logout()
     } catch {
@@ -94,9 +98,20 @@ export function Header() {
         )}
 
         {user ? (
-          <Button variant="outline" size="sm" onClick={handleLogout} className="gap-1.5" title="ออกจากระบบ">
-            <LogOut className="size-4" />
-            <span className="hidden sm:inline">ออกจากระบบ</span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleLogout}
+            disabled={isLoggingOut}
+            className="gap-1.5"
+            title="ออกจากระบบ"
+          >
+            {isLoggingOut ? (
+              <Loader2 className="size-4 animate-spin motion-reduce:animate-none" />
+            ) : (
+              <LogOut className="size-4" />
+            )}
+            <span className="hidden sm:inline">{isLoggingOut ? 'กำลังออก...' : 'ออกจากระบบ'}</span>
           </Button>
         ) : (
           <Button variant="default" size="sm" asChild className="gap-1.5">
