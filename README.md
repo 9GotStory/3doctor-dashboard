@@ -1,6 +1,6 @@
 # 3Doctor Dashboard — สสอ.สอง
 
-Google Apps Script Web App สำหรับดึงข้อมูล อสม. และผู้สูงอายุจาก 3doctor.hss.moph.go.th ไปยัง Google Sheets แสดงผลบน dashboard + sync console
+Google Apps Script backend + React/Cloudflare Pages frontend สำหรับดึงข้อมูล อสม. และผู้สูงอายุจาก 3doctor.hss.moph.go.th ไปยัง Google Sheets แสดงผลบน dashboard + sync console
 
 ## 📚 คู่มือ
 
@@ -8,18 +8,19 @@ Google Apps Script Web App สำหรับดึงข้อมูล อส�
 - **[docs/ADMIN_GUIDE.md](docs/ADMIN_GUIDE.md)** — คู่มือสำหรับ SUPER_ADMIN (จัดการ users, sync, audit)
 - [docs/SYSTEM_REVIEW.md](docs/SYSTEM_REVIEW.md) — review ทั้งระบบ 8 ด้าน
 - [docs/REFACTOR_PLAN.md](docs/REFACTOR_PLAN.md) — refactor 5 phases detailed plan
-- [docs/MANUAL_TEST_PLAN.md](docs/MANUAL_TEST_PLAN.md) — automated + manual test procedures
+- [docs/MANUAL_TEST_PLAN.md](docs/MANUAL_TEST_PLAN.md) — automated + manual test procedures (incl. mobile responsive Section D)
 
 ## 🌐 URLs
 
 | Environment | URL | Version |
 |---|---|---|
-| **Production** (`/exec`) | https://script.google.com/macros/s/AKfycbyco64kA67KbZFp6FNeLLXSxKZtLK59xA1RGlxZ2udMfy62UfIR-1KRawE-xBQMbu0/exec | @v112 (v5.1.6) |
+| **Frontend (Cloudflare Pages)** | https://3doctor.pages.dev | HEAD |
+| **Apps Script API** (`/exec`) | https://script.google.com/macros/s/AKfycbyco64kA67KbZFp6FNeLLXSxKZtLK59xA1RGlxZ2udMfy62UfIR-1KRawE-xBQMbu0/exec | @v133 (v5.3.6) |
 | **Multi-account workaround** | https://script.google.com/macros/s/AKfycbyco64kA67KbZFp6FNeLLXSxKZtLK59xA1RGlxZ2udMfy62UfIR-1KRawE-xBQMbu0/u/0/exec | สำหรับ user ที่มีหลาย Gmail accounts |
 | **Development** (`/dev`) | https://script.google.com/macros/s/AKfycbzqm67A6OOVDfYOQm8FmEe6NpyHz4dq4kwosrbI8Nk/dev | HEAD |
 
-- `?page=sync` ต่อท้าย URL → Sync Console (ต้องมี role SUPER_ADMIN)
-- default → Dashboard (ต้อง login ด้วย Google Account)
+- `/sync` → Sync Console (ต้องมี role SUPER_ADMIN)
+- `/` → Dashboard (ต้อง login ด้วย Google Account)
 
 ## 🔐 Authentication (v5.x)
 
@@ -54,9 +55,20 @@ Scripts ทำงาน:
 ### Manual (ถ้า deploy scripts ไม่ available)
 
 ```bash
+# Backend (Apps Script)
 clasp push
 clasp version "vX.Y.Z - description"
 clasp redeploy "AKfycbyco64kA67KbZFp6FNeLLXSxKZtLK59xA1RGlxZ2udMfy62UfIR-1KRawE-xBQMbu0" -V <NEW_VERSION> -d "vX.Y.Z"
+```
+
+### Frontend (Cloudflare Pages)
+
+```bash
+cd frontend
+npm run build              # build to frontend/dist/
+# Push to Cloudflare Pages via:
+# - git push (ถ้าเชื่อมกับ Cloudflare Pages Git integration) — auto-deploy
+# - หรือ `wrangler pages deploy dist --project-name=3doctor` (manual)
 ```
 
 ## 🔄 Rollback
@@ -82,29 +94,24 @@ clasp push
 ├── appsscript.json          ← Apps Script manifest (explicit oauthScopes)
 ├── deploy.sh                ← bash deploy script (test-first)
 ├── deploy.ps1               ← PowerShell deploy script
-├── index.html               ← public dashboard
-├── sync.html                ← sync console (PIN protected)
-├── docs/
-│   ├── SYSTEM_REVIEW.md
-│   ├── BUG_ALL_FIX_PLAN.md
-│   ├── PHASE_1_PLAN.md
-│   ├── REFACTOR_PLAN.md     ← refactor 5 phases (Phase 0-4 complete)
-│   └── MANUAL_TEST_PLAN.md  ← automated + manual test procedures
-├── src/                     ← modular backend (Phase 2 split)
-│   ├── Config.gs            ← CONFIG + MODULE_REGISTRY + resolveModules + deepFreeze consumer
-│   ├── Entry.gs             ← doGet (web app entry)
-│   ├── Auth.gs              ← doLogin + cookie helpers
-│   ├── Sheet.gs             ← SpreadsheetApp + META helpers
-│   ├── Excel.gs             ← fetchExcel + parseAndStore (Drive API multipart)
-│   ├── Retry.gs             ← auto-retry triggers + cache invalidation
-│   ├── ClientApi.gs         ← dashboard JSON endpoints + aggregateScreened pure helper
-│   ├── Fetch.gs             ← fetchAll + retryFetch + fetchModuleWithRetry
-│   ├── SyncApi.gs           ← sync.html endpoints (PIN-protected)
-│   ├── Setup.gs             ← setCredentials + setupTrigger + setupTestTrigger
-│   ├── Tests.gs             ← runAllTests + 13 test functions + assertions
-│   └── Utils.gs             ← deepFreeze + maskPII helpers
+├── docs/                    ← all documentation
+├── src/                     ← modular Apps Script backend (12 files)
+│   ├── Config.gs, Entry.gs, Auth.gs, Sheet.gs, Excel.gs, Retry.gs
+│   ├── ClientApi.gs, Fetch.gs, SyncApi.gs, Setup.gs, Tests.gs, Utils.gs
+│   └── UserAuth.gs          ← OAuth + role-based access (Phase 5)
+├── frontend/                ← React + Vite + Tailwind v4 (Cloudflare Pages)
+│   ├── src/
+│   │   ├── components/ui/   ← shadcn/ui primitives + MobileCardList
+│   │   ├── features/        ← ncds/, carb/, elderly/, sync/, auth/
+│   │   ├── hooks/           ← use-auth, use-media-query
+│   │   ├── pages/           ← dashboard, login, sync-console, auth-callback, 404
+│   │   └── lib/             ← api client, auth, utils
+│   ├── public/_redirects    ← Cloudflare Pages SPA routing
+│   └── package.json
 └── README.md                ← (ไฟล์นี้)
 ```
+
+> **Legacy HTML:** `index.html` + `sync.html` เป็น dashboard รุ่นเก่า (ก่อน v5.x) — frontend React แทนที่แล้ว
 
 ## 🔐 Secrets (เก็บใน ScriptProperties — encrypted at rest)
 
@@ -123,10 +130,10 @@ clasp push
 clasp run runAllTests
 ```
 
-**9 pure tests** (Phase 4 §4.1-4.3):
-- testResolveModules, testDeepFreeze, testMaskPII
-- testFormatBirthYear, testExtractCookies, testBuildCookieHeader
-- testValidateModuleRegistry, testLogEntry, testAggregateScreened
+**19 pure tests** (Phase 4 §4.1-4.3 + Phase 5 + R-series verification):
+- Phase 4: testResolveModules, testDeepFreeze, testMaskPII, testFormatBirthYear, testExtractCookies, testBuildCookieHeader, testValidateModuleRegistry, testLogEntry, testAggregateScreened
+- Phase 5: testNormalizeEmail, testInjectUnit, testHasRole, testFilterByUnits, testComputeUserScope, testPadToFiveDigits, testGetUnitSource
+- Auth: testBase64UrlEncodeBytes, testGenerateCodeVerifier, testComputeCodeChallenge
 
 **4 integration tests** (manual only):
 - testLogin, testApi, testGetElderlyJson, testGetElderlyScreened
@@ -153,13 +160,16 @@ clasp run runAllTests
 
 ## 🏷️ Current version
 
-**v4.6.2** (19 Jul 2026) — Phase 4 complete
+**v5.4.0** (28 Jul 2026) — Responsive mobile redesign
 
-- ✅ **Phase 0** (Tooling): git + clasp + backup
-- ✅ **Phase 1** (Logger): Logger.log → console.* (Stackdriver + Error Reporting)
-- ✅ **Phase 2** (File Split): 1,425-line monolith → 12 modular src/*.gs files
-- ✅ **Phase 3** (Cleanup): dead code removal + deepFreeze + maskPII + var→let/const + JSDoc
-- ✅ **Phase 4** (Tests): runAllTests + 9 pure tests (100% coverage) + daily auto-trigger
-- ⏳ **Phase 5** (Hardening): optional — LINE notify + health check endpoint
+- ✅ **v5.0** — Google OAuth + PKCE + role-based access (SUPER_ADMIN / UNIT_ADMIN / STAFF)
+- ✅ **v5.2** — React frontend on Cloudflare Pages + Apps Script API mode
+- ✅ **v5.3** (Phase 5) — Per-unit data scoping + autoPopulateUnits + Header UX + 19 tests
+- ✅ **v5.4** — Mobile responsive redesign (phases R1-R7)
+  - Wide tables (NCDs, CARB) → card list pattern on mobile
+  - Narrow tables (Elderly) → sticky first-column + horizontal scroll
+  - Charts dynamic height + axis label fixes
+  - Filter bar 2-col grid + 40px touch targets + iOS-zoom-safe inputs
+  - Verified on iPhone SE (375px), iPad Mini (768px), desktop (1280px)
 
-Manual tests: A1-A6, B1, B6, B7, C1 — ผ่านทั้งหมด
+Manual tests: A1-A6, B1, B6, B7, C1, **D1-D9 (mobile)** — ผ่านทั้งหมด
