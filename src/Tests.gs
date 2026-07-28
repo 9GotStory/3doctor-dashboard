@@ -646,6 +646,9 @@ function testFilterByUnits() {
     ['10955', 'Bob',   20],
     ['10954', 'Carol', 30],
     ['10956', 'Dave',  40],
+    ['UNKNOWN', 'Eve', 50],   // Phase 5: unmapped row
+    ['LEGACY', 'Frank', 60],  // Phase 5: legacy row
+    ['', 'Grace', 70],         // Phase 5: blank unit_code
   ];
 
   // Single unit scope
@@ -658,20 +661,43 @@ function testFilterByUnits() {
   const r2 = filterByUnits(rows, headers, ['10954', '10955']);
   assertEquals(3, r2.length, 'multi-unit filter keeps 3 rows');
 
-  // Empty scope (SUPER_ADMIN) → no filter applied
+  // Empty scope (SUPER_ADMIN with no UNITS) → no filter applied
   const r3 = filterByUnits(rows, headers, []);
-  assertEquals(4, r3.length, 'empty scope returns all rows');
+  assertEquals(7, r3.length, 'empty scope returns all rows');
   const r4 = filterByUnits(rows, headers, null);
-  assertEquals(4, r4.length, 'null scope returns all rows');
+  assertEquals(7, r4.length, 'null scope returns all rows');
 
   // Backward compat: no unit_code column → return unchanged
   const noUnitHeaders = ['name', 'value'];
   const r5 = filterByUnits(rows, noUnitHeaders, ['10954']);
-  assertEquals(4, r5.length, 'no unit_code col → unfiltered');
+  assertEquals(7, r5.length, 'no unit_code col → unfiltered');
 
-  // Scope matches no rows
+  // Scope matches no rows (strict — default behavior, unmapped also filtered out)
   const r6 = filterByUnits(rows, headers, ['99999']);
-  assertEquals(0, r6.length, 'no matching unit → empty');
+  assertEquals(0, r6.length, 'no matching unit → empty (strict)');
+
+  // Phase 5: includeUnmapped=true → UNKNOWN/LEGACY/blank rows kept even if scope doesn't include them
+  const r7 = filterByUnits(rows, headers, ['99999'], { includeUnmapped: true });
+  assertEquals(3, r7.length, 'includeUnmapped keeps 3 unmapped rows');
+  assertEquals('Eve', r7[0][1], 'UNKNOWN row kept');
+  assertEquals('Frank', r7[1][1], 'LEGACY row kept');
+  assertEquals('Grace', r7[2][1], 'blank row kept');
+
+  // Phase 5: includeUnmapped=true with matching scope → both matched + unmapped kept
+  const r8 = filterByUnits(rows, headers, ['10954'], { includeUnmapped: true });
+  assertEquals(5, r8.length, 'includeUnmapped + 10954 → 2 matched + 3 unmapped');
+
+  // Phase 5: includeUnmapped=false (explicit) → strict, only matched kept
+  const r9 = filterByUnits(rows, headers, ['10954'], { includeUnmapped: false });
+  assertEquals(2, r9.length, 'includeUnmapped=false → strict (only matched)');
+
+  // Phase 5: type coercion — number 10954 should match string '10954' in scope
+  const numericRows = [
+    [10954, 'Numeric', 10],
+    ['10954', 'String', 20],
+  ];
+  const r10 = filterByUnits(numericRows, headers, ['10954']);
+  assertEquals(2, r10.length, 'number/string type coercion');
 }
 
 /**

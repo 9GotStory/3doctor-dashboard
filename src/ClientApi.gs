@@ -63,7 +63,9 @@ function getNcdsJson(sessionToken) {
   const user = requireAuth(sessionToken, ROLES.STAFF);
   if (!user) return { error: 'unauthorized' };
   const scope = getUserScope(user);
-  try { return buildResponse(CONFIG.NCDS_SHEET_NAME, CONFIG.NCDS_META_KEY, scope); }
+  // Phase 5: SUPER_ADMIN sees UNKNOWN/LEGACY rows (mapping failures) — don't silently drop data
+  const opts = { includeUnmapped: user.role === ROLES.SUPER_ADMIN };
+  try { return buildResponse(CONFIG.NCDS_SHEET_NAME, CONFIG.NCDS_META_KEY, scope, opts); }
   catch(e) { return { error: e.message }; }
 }
 
@@ -78,7 +80,8 @@ function getCarbJson(sessionToken) {
   const user = requireAuth(sessionToken, ROLES.STAFF);
   if (!user) return { error: 'unauthorized' };
   const scope = getUserScope(user);
-  try { return buildResponse(CONFIG.CARB_SHEET_NAME, CONFIG.CARB_META_KEY, scope); }
+  const opts = { includeUnmapped: user.role === ROLES.SUPER_ADMIN };
+  try { return buildResponse(CONFIG.CARB_SHEET_NAME, CONFIG.CARB_META_KEY, scope, opts); }
   catch(e) { return { error: e.message }; }
 }
 /**
@@ -93,6 +96,18 @@ function getElderlyJson(sessionToken) {
   if (!user) return { error: 'unauthorized' };
   const scope = getUserScope(user);
   const scopeHash = hashScope(scope);
+  // Phase 5: SUPER_ADMIN sees UNKNOWN/LEGACY rows so mapping failures don't hide data
+  const opts = { includeUnmapped: user.role === ROLES.SUPER_ADMIN };
+
+  // Diagnostic: trace data-loss bugs (root cause of "ข้อมูลหาย" reports)
+  console.log({
+    step: "getElderlyJson auth",
+    role: user.role,
+    userUnitCode: user.unit_code || '(none)',
+    scopeSize: scope.length,
+    scopeSample: scope.slice(0, 10),
+    includeUnmapped: opts.includeUnmapped,
+  });
 
   try {
     // ตรวจ CacheService ก่อน — key รวม scopeHash + cache version (Phase 3 §3.5)
@@ -128,7 +143,7 @@ function getElderlyJson(sessionToken) {
     }
 
     // ── Wait records — filtered by unit scope ──
-    const waitResult = buildResponse(CONFIG.ELDERLY_WAIT_SHEET, CONFIG.ELDERLY_WAIT_KEY, scope);
+    const waitResult = buildResponse(CONFIG.ELDERLY_WAIT_SHEET, CONFIG.ELDERLY_WAIT_KEY, scope, opts);
 
     // ── Screened: aggregate only (filtered by scope before aggregation) ──
     const screenSheet = ss.getSheetByName(CONFIG.ELDERLY_OK_SHEET);
@@ -140,8 +155,25 @@ function getElderlyJson(sessionToken) {
       const headers = screenSheet.getRange(1, 1, 1, screenSheet.getLastColumn()).getValues()[0];
       const data    = screenSheet.getRange(2, 1, lastRow - 1, screenSheet.getLastColumn()).getValues();
       let rows      = data.filter(function(r) { return r[0] !== "" && r[0] !== null; });
+      const beforeFilter = rows.length;
       // Phase 3: filter by user's unit scope before aggregation
-      rows = filterByUnits(rows, headers, scope);
+      rows = filterByUnits(rows, headers, scope, opts);
+
+      // Diagnostic: log screened filter results so we can trace "ข้อมูลหาย"
+      const unitIdx = headers.indexOf(UNIT_CODE_COL);
+      if (unitIdx !== -1) {
+        const sample = {};
+        rows.slice(0, 200).forEach(function(r) {
+          const c = String(r[unitIdx] == null ? '' : r[unitIdx]);
+          sample[c] = (sample[c] || 0) + 1;
+        });
+        console.log({
+          step: "getElderlyJson screened filter",
+          beforeFilter: beforeFilter,
+          afterFilter: rows.length,
+          sampleUnitCodes: sample,
+        });
+      }
 
       // Pure aggregation logic extracted to aggregateScreened (§4.3) — testable
       const agg = aggregateScreened(rows, headers);
@@ -237,6 +269,9 @@ function getElderlyScreened(sessionToken, page, tambon, resultFilter) {
   const user = requireAuth(sessionToken, ROLES.STAFF);
   if (!user) return { error: 'unauthorized', records: [], total: 0, page: 1, pages: 0 };
 
+  // Phase 5: SUPER_ADMIN sees UNKNOWN/LEGACY rows so mapping failures don't hide data
+  const includeUnmapped = user.role === ROLES.SUPER_ADMIN;
+
   try {
     const PAGE_SIZE = 50;
     const scope     = getUserScope(user);
@@ -310,7 +345,10 @@ function getElderlyScreened(sessionToken, page, tambon, resultFilter) {
       if (resultFilter && results[i] !== resultFilter) continue;
       // Phase 3: filter by unit scope (skip if scope is empty = SUPER_ADMIN sees all)
       if (scope && scope.length > 0 && iU >= 0) {
-        if (scope.indexOf(String(unitCodes[i])) === -1) continue;
+        const code = String(unitCodes[i] == null ? '' : unitCodes[i]).trim();
+        // Phase 5: SUPER_ADMIN sees UNKNOWN/LEGACY/blank rows; others strict-filtered
+        const unmapped = code === 'UNKNOWN' || code === 'LEGACY' || code === '';
+        if (!(includeUnmapped && unmapped) && scope.indexOf(code) === -1) continue;
       }
       indices.push(i);
     }
@@ -343,13 +381,18 @@ function getElderlyScreened(sessionToken, page, tambon, resultFilter) {
 /**
  * Builds a JSON response object from a sheet + META timestamps.
  * Phase 3: filters rows by user's unit scope (via filterByUnits pure helper).
+ * Phase 5: passes `includeUnmapped` option so SUPER_ADMIN sees rows whose
+ *          unit_code couldn't be resolved (UNKNOWN/LEGACY/blank) instead of
+ *          silently dropping them. UNIT_ADMIN/STAFF still get strict filter
+ *          to prevent cross-unit data leak.
  *
  * @param {string} sheetName - Name of the data sheet (e.g. "NCDS_DATA")
  * @param {string} metaKey   - META key prefix (e.g. "NCDS" — reads NCDS_updatedAt, NCDS_lastStatus)
  * @param {Array.<string>} [visibleUnits] - Optional unit codes filter (Phase 3)
+ * @param {{includeUnmapped?: boolean}} [options] - Phase 5: keep UNKNOWN/LEGACY rows
  * @return {{updatedAt: string, lastStatus: string, total: number, records: Array.<Object>}}
  */
-function buildResponse(sheetName, metaKey, visibleUnits) {
+function buildResponse(sheetName, metaKey, visibleUnits, options) {
   const ss   = SpreadsheetApp.getActiveSpreadsheet();
   const ds   = ss.getSheetByName(sheetName);
   const meta = ss.getSheetByName(CONFIG.META_SHEET);
@@ -361,8 +404,28 @@ function buildResponse(sheetName, metaKey, visibleUnits) {
   const headers = ds.getRange(1, 1, 1, ds.getLastColumn()).getValues()[0];
   let   rows    = ds.getRange(2, 1, lastRow - 1, ds.getLastColumn()).getValues();
   rows = rows.filter(r => r[0] !== "" && r[0] !== null);
+  const beforeFilter = rows.length;
   // Phase 3: filter by unit scope (no-op if visibleUnits is empty/null = SUPER_ADMIN)
-  rows = filterByUnits(rows, headers, visibleUnits);
+  rows = filterByUnits(rows, headers, visibleUnits, options);
+
+  // Diagnostic: log scope + sample unit_codes so we can trace data-loss bugs
+  const unitIdx = headers.indexOf(UNIT_CODE_COL);
+  if (unitIdx !== -1) {
+    const sample = {};
+    rows.slice(0, 200).forEach(function(r) {
+      const c = String(r[unitIdx] == null ? '' : r[unitIdx]);
+      sample[c] = (sample[c] || 0) + 1;
+    });
+    console.log({
+      step: "buildResponse filter",
+      sheet: sheetName,
+      beforeFilter: beforeFilter,
+      afterFilter: rows.length,
+      scopeSize: (visibleUnits || []).length,
+      includeUnmapped: !!(options && options.includeUnmapped),
+      sampleUnitCodesAfter: sample,
+    });
+  }
 
   const records = rows.map(r => {
     const o = {};

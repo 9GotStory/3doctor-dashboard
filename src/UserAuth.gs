@@ -503,19 +503,39 @@ function hasRole(user, minRole) {
  *
  * Looks up `unit_code` column by header name. If column missing (legacy data
  * without Phase 1 schema migration), returns rows unchanged.
- * Empty/null `visibleUnits` returns rows unchanged (SUPER_ADMIN sees all).
+ * Empty/null `visibleUnits` returns rows unchanged (SUPER_ADMIN with empty
+ * UNITS sheet sees all).
+ *
+ * Phase 5 unmapped-row handling: when `options.includeUnmapped` is true,
+ * rows whose unit_code is 'UNKNOWN' / 'LEGACY' / '' are kept (rather than
+ * filtered out). Callers should set this only for SUPER_ADMIN so unit
+ * scoping still hides unmapped rows from UNIT_ADMIN/STAFF (no data leak).
+ *
+ * Type coercion: cell values may be number or string depending on Sheet
+ * column format. Both sides are coerced via String() before compare, so
+ * '06413' (string from @ format) and 6413 (number from default format)
+ * are treated equivalently.
  *
  * @param {Array.<Array.<*>>} rows - 2D array of data rows
  * @param {Array.<string>} headers - Header row (used to find unit_code col idx)
  * @param {Array.<string>} visibleUnits - Unit codes user can see
+ * @param {{includeUnmapped?: boolean}} [options] - Phase 5: keep unmapped rows
  * @return {Array.<Array.<*>>} Filtered rows
  */
-function filterByUnits(rows, headers, visibleUnits) {
+function filterByUnits(rows, headers, visibleUnits, options) {
   if (!visibleUnits || visibleUnits.length === 0) return rows;
   const unitIdx = headers.indexOf(UNIT_CODE_COL);
   if (unitIdx === -1) return rows;  // backward compat: no unit_code column yet
+  const includeUnmapped = !!(options && options.includeUnmapped);
+  // Set + String() coercion: O(1) lookup, type-safe (sheet may return number or string)
+  const visibleSet = new Set(visibleUnits.map(function(u) { return String(u); }));
   return rows.filter(function(r) {
-    return visibleUnits.indexOf(r[unitIdx]) !== -1;
+    const raw = r[unitIdx];
+    const code = String(raw == null ? '' : raw).trim();
+    if (includeUnmapped && (code === 'UNKNOWN' || code === 'LEGACY' || code === '')) {
+      return true;
+    }
+    return visibleSet.has(code);
   });
 }
 
