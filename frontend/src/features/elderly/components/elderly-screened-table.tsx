@@ -6,7 +6,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Skeleton } from '@/components/ui/card-skeleton'
 import { useQuery } from '@tanstack/react-query'
 import { elderlyScreenedQueryOptions } from '../queries'
-import { toCsvScreened, downloadCsv } from '../utils'
+import { downloadExcel } from '@/lib/excel'
 import { useState } from 'react'
 import { api } from '@/lib/api'
 
@@ -57,8 +57,16 @@ export function ElderlyScreenedTable({ tambons, active }: Props) {
         tp = res.pages
         p++
       }
-      const csv = toCsvScreened(allRecords)
-      downloadCsv(csv, `elderly_screened_${new Date().toISOString().slice(0, 10)}.csv`)
+      // Map to Thai-header objects so Excel columns are labeled correctly
+      const thaiRecords = allRecords.map((r) => ({
+        'คำนำหน้า': r.prefix,
+        'ชื่อ-นามสกุล': r.name,
+        'ปีเกิด (พ.ศ.)': r.birth,
+        'ตำบล': r.tambon,
+        'ผู้คัดกรอง': r.screener,
+      }))
+      const filename = `elderly_screened_${new Date().toISOString().slice(0, 10)}.xlsx`
+      await downloadExcel(thaiRecords, filename, 'คัดกรองแล้ว')
     } finally {
       setExporting(false)
     }
@@ -95,7 +103,7 @@ export function ElderlyScreenedTable({ tambons, active }: Props) {
         </select>
         <Button variant="outline" size="sm" onClick={handleExport} disabled={exporting} className="gap-2">
           {exporting ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
-          <span className="hidden sm:inline">{exporting ? 'กำลังส่งออก...' : 'CSV'}</span>
+          <span className="hidden sm:inline">{exporting ? 'กำลังส่งออก...' : 'Excel'}</span>
         </Button>
         <span className="col-span-2 sm:col-span-1 text-center sm:text-left text-xs sm:text-sm text-muted-foreground whitespace-nowrap">{data?.total ?? 0} ราย</span>
       </div>

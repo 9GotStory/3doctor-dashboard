@@ -17,7 +17,7 @@ import { KpiGrid } from './components/ncds-kpi-card'
 import { NcdsStatusChart } from './components/ncds-status-chart'
 import { NcdsFilters as NcdsFiltersBar } from './components/ncds-filters'
 import { NcdsTable } from './components/ncds-table'
-import { NcdsCsvExport } from './components/ncds-csv-export'
+import { NcdsExcelExport } from './components/ncds-excel-export'
 import type { NcdsResponse } from '@/types/api'
 
 /** Select wrappers — extract .records from NcdsResponse before passing to pure functions. */
@@ -115,7 +115,7 @@ export function NcdsDashboard() {
       />
 
       <div className="flex justify-end">
-        <NcdsCsvExport records={filtered} />
+        <NcdsExcelExport records={filtered} />
       </div>
 
       <NcdsTable

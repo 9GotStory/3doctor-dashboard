@@ -7,7 +7,8 @@ import {
 } from '@/components/ui/table'
 import type { ElderlyWaitRecord, ElderlyWaitFilters, ElderlySort, ElderlySortColumn } from '../types'
 import { ELDERLY_PAGE_SIZE } from '../types'
-import { filterWaitRecords, sortWaitRecords, getUniqueWaitTambons, toCsvWait, downloadCsv } from '../utils'
+import { filterWaitRecords, sortWaitRecords, getUniqueWaitTambons } from '../utils'
+import { downloadExcel } from '@/lib/excel'
 import { useMemo, useState, useEffect } from 'react'
 
 interface Props {
@@ -49,8 +50,8 @@ export function ElderlyWaitTable({ records }: Props) {
     setExporting(true)
     try {
       await new Promise((r) => setTimeout(r, 0))
-      const csv = toCsvWait(filtered)
-      downloadCsv(csv, `elderly_wait_${new Date().toISOString().slice(0, 10)}.csv`)
+      const filename = `elderly_wait_${new Date().toISOString().slice(0, 10)}.xlsx`
+      await downloadExcel(filtered, filename, 'รอคัดกรอง')
     } finally {
       setExporting(false)
     }
@@ -88,7 +89,7 @@ export function ElderlyWaitTable({ records }: Props) {
           ) : (
             <Download className="size-4" />
           )}
-          <span className="hidden sm:inline">{exporting ? 'กำลังส่งออก...' : 'CSV'}</span>
+          <span className="hidden sm:inline">{exporting ? 'กำลังส่งออก...' : 'Excel'}</span>
         </Button>
         <span className="col-span-2 sm:col-span-1 text-center sm:text-left text-xs sm:text-sm text-muted-foreground whitespace-nowrap">{filtered.length} ราย</span>
       </div>

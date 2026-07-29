@@ -1,18 +1,27 @@
 import { useState } from 'react'
 import { Download, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { downloadCsv, toCsv } from '../utils'
-import type { CarbRecord } from '../types'
+import { downloadExcel } from '@/lib/excel'
+import type { NcdsRecord } from '../types'
 
-export function CarbCsvExport({ records }: { records: CarbRecord[] }) {
+function formatDate(d: Date): string {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
+export function NcdsExcelExport({ records }: { records: NcdsRecord[] }) {
   const [exporting, setExporting] = useState(false)
 
   async function handleExport() {
     if (exporting) return
     setExporting(true)
     try {
+      // Yield to UI thread so spinner paints before dynamic import + sheet build
       await new Promise((r) => setTimeout(r, 0))
-      downloadCsv(toCsv(records), `carb_${new Date().toISOString().slice(0, 10)}.csv`)
+      const filename = `ncds_${formatDate(new Date())}.xlsx`
+      await downloadExcel(records, filename, 'NCDs')
     } finally {
       setExporting(false)
     }
@@ -31,7 +40,7 @@ export function CarbCsvExport({ records }: { records: CarbRecord[] }) {
       ) : (
         <Download className="size-4" />
       )}
-      <span className="hidden sm:inline">{exporting ? 'กำลังส่งออก...' : 'Export CSV'}</span>
+      <span className="hidden sm:inline">{exporting ? 'กำลังส่งออก...' : 'Export Excel'}</span>
     </Button>
   )
 }

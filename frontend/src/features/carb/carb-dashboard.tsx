@@ -11,7 +11,7 @@ import { CarbKpiGrid } from './components/carb-kpi-card'
 import { CarbStatusChart } from './components/carb-status-chart'
 import { CarbFiltersBar } from './components/carb-filters'
 import { CarbTable } from './components/carb-table'
-import { CarbCsvExport } from './components/carb-csv-export'
+import { CarbExcelExport } from './components/carb-excel-export'
 import type { CarbResponse } from '@/types/api'
 
 const selectKpis = (data: CarbResponse) => computeKpis(data.records as CarbRecord[])
@@ -67,7 +67,7 @@ export function CarbDashboard() {
         resultCount={filtered.length}
         isSuperAdmin={user?.role === 'SUPER_ADMIN'}
       />
-      <div className="flex justify-end"><CarbCsvExport records={filtered} /></div>
+      <div className="flex justify-end"><CarbExcelExport records={filtered} /></div>
       <CarbTable records={paginated} sort={sort} onSortChange={setSort} page={effectivePage} totalPages={totalPages} onPageChange={setPage} total={sorted.length} />
     </div>
   )
