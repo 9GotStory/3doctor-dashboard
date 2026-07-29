@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Salad } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/card-skeleton'
+import { useAuth } from '@/hooks/use-auth'
 import { carbQueryOptions } from './queries'
 import { CARB_PAGE_SIZE, type CarbRecord, type CarbFilters, type CarbSort } from './types'
 import { computeKpis, computeChartData, filterRecords, sortRecords, getUniqueTambons } from './utils'
@@ -18,6 +19,7 @@ const selectChartData = (data: CarbResponse) => computeChartData(data.records as
 const selectTambons = (data: CarbResponse) => getUniqueTambons(data.records as CarbRecord[])
 
 export function CarbDashboard() {
+  const { data: user } = useAuth()
   const { data, isLoading, error } = useQuery(carbQueryOptions)
   const { data: kpis } = useQuery({ ...carbQueryOptions, select: selectKpis })
   const { data: chartData } = useQuery({ ...carbQueryOptions, select: selectChartData })
@@ -58,7 +60,13 @@ export function CarbDashboard() {
       </div>
       {kpis && <CarbKpiGrid kpis={kpis} />}
       {chartData && <CarbStatusChart data={chartData} />}
-      <CarbFiltersBar filters={filters} onChange={setFilters} tambons={tambons ?? []} resultCount={filtered.length} />
+      <CarbFiltersBar
+        filters={filters}
+        onChange={setFilters}
+        tambons={tambons ?? []}
+        resultCount={filtered.length}
+        isSuperAdmin={user?.role === 'SUPER_ADMIN'}
+      />
       <div className="flex justify-end"><CarbCsvExport records={filtered} /></div>
       <CarbTable records={paginated} sort={sort} onSortChange={setSort} page={effectivePage} totalPages={totalPages} onPageChange={setPage} total={sorted.length} />
     </div>

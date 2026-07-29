@@ -4,6 +4,7 @@ import { HeartPulse } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/card-skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { useAuth } from '@/hooks/use-auth'
 import { elderlyQueryOptions } from './queries'
 import type { ElderlyWaitRecord, ElderlyScreenedSummary } from './types'
 import { computeDimChartData, computeTambonChartData, computeResultChartData } from './utils'
@@ -16,6 +17,7 @@ import { ElderlyScreenedTable } from './components/elderly-screened-table'
 import type { ElderlyJsonResponse } from '@/types/api'
 
 export function ElderlyDashboard() {
+  const { data: user } = useAuth()
   const { data, isLoading, error } = useQuery(elderlyQueryOptions)
   const [activeTab, setActiveTab] = useState('overview')
 
@@ -106,7 +108,7 @@ export function ElderlyDashboard() {
         {/* ─── Tab: รอคัดกรอง ─── */}
         <TabsContent value="wait" className="mt-4">
           {waitData ? (
-            <ElderlyWaitTable records={waitRecords} />
+            <ElderlyWaitTable records={waitRecords} isSuperAdmin={user?.role === 'SUPER_ADMIN'} />
           ) : (
             <Card>
               <CardContent className="py-8 text-center text-muted-foreground">
@@ -121,6 +123,7 @@ export function ElderlyDashboard() {
           <ElderlyScreenedTable
             tambons={screenedTambons}
             active={activeTab === 'screened'}
+            isSuperAdmin={user?.role === 'SUPER_ADMIN'}
           />
         </TabsContent>
       </Tabs>

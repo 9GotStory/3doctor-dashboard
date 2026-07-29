@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Activity } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/card-skeleton'
+import { useAuth } from '@/hooks/use-auth'
 import { ncdsQueryOptions } from './queries'
 import { NCDS_PAGE_SIZE, type NcdsFilters, type NcdsSort, type NcdsRecord } from './types'
 import {
@@ -26,6 +27,7 @@ const selectTambons = (data: NcdsResponse) => getUniqueTambons(data.records as N
 
 export function NcdsDashboard() {
   // ─── Data: one underlying query, multiple derived views via select ───
+  const { data: user } = useAuth()
   const { data, isLoading, error } = useQuery(ncdsQueryOptions)
   const { data: kpis } = useQuery({ ...ncdsQueryOptions, select: selectKpis })
   const { data: chartData } = useQuery({ ...ncdsQueryOptions, select: selectChartData })
@@ -109,6 +111,7 @@ export function NcdsDashboard() {
         onChange={setFilters}
         tambons={tambons ?? []}
         resultCount={filtered.length}
+        isSuperAdmin={user?.role === 'SUPER_ADMIN'}
       />
 
       <div className="flex justify-end">

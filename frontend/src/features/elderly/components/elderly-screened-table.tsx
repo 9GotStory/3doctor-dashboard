@@ -13,9 +13,10 @@ import { api } from '@/lib/api'
 interface Props {
   tambons: string[]
   active: boolean
+  isSuperAdmin?: boolean
 }
 
-export function ElderlyScreenedTable({ tambons, active }: Props) {
+export function ElderlyScreenedTable({ tambons, active, isSuperAdmin }: Props) {
   const [tambon, setTambon] = useState('')
   const [resultFilter, setResultFilter] = useState('')
   const [searchInput, setSearchInput] = useState('')
@@ -70,7 +71,7 @@ export function ElderlyScreenedTable({ tambons, active }: Props) {
         <div className="relative col-span-2 sm:flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
           <Input
-            placeholder="ค้นหาในหน้านี้..."
+            placeholder={isSuperAdmin ? 'ค้นหาชื่อ, ตำบล...' : 'ค้นหาตำบล...'}
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             className="pl-9"

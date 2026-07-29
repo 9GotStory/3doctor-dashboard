@@ -1,4 +1,4 @@
-import { Building2, RefreshCw, LogOut, LogIn, ArrowLeft, Loader2 } from 'lucide-react'
+import { Building2, RefreshCw, LogOut, LogIn, ArrowLeft, Loader2, ShieldCheck } from 'lucide-react'
 import { useQueryClient, useMutation } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -67,6 +67,32 @@ export function Header() {
         {user && roleConfig && (
           <Badge className={roleConfig.className} aria-label={roleConfig.ariaLabel}>
             {roleConfig.label}
+          </Badge>
+        )}
+
+        {/* PDPA indicator — shown only when data is masked (non-SUPER_ADMIN).
+            Title attribute provides native tooltip on hover for context. */}
+        {user && !isSuperAdmin && (
+          <Badge
+            variant="outline"
+            className="border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-50"
+            aria-label="ข้อมูลส่วนบุคคลถูก mask เพื่อ PDPA — นามสกุล/ชื่อผู้คัดกรองจะแสดงแบบบางส่วน"
+            title="ข้อมูลส่วนบุคคลถูก mask เพื่อ PDPA — นามสกุล/ชื่อผู้คัดกรองจะแสดงแบบบางส่วน"
+          >
+            PDPA
+          </Badge>
+        )}
+
+        {/* PDPA indicator: non-SUPER_ADMIN sees masked names — surface this so
+            they understand why search-by-name doesn't work and what the *** mean. */}
+        {user && !isSuperAdmin && (
+          <Badge
+            className="bg-amber-100 text-amber-700 hover:bg-amber-100 gap-1"
+            aria-label="PDPA: ข้อมูลส่วนบุคคลถูก mask เพื่อความเป็นส่วนตัว (กฎหมาย PDPA)"
+            title="ข้อมูลส่วนบุคคล (ชื่อ-นามสกุล) ถูก mask เพื่อ PDPA compliance — ติดต่อ SUPER_ADMIN หากต้องการข้อมูลเต็ม"
+          >
+            <ShieldCheck className="size-3" aria-hidden="true" />
+            <span className="hidden sm:inline">PDPA</span>
           </Badge>
         )}
 

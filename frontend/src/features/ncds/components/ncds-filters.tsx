@@ -9,13 +9,16 @@ interface Props {
   resultCount: number
 }
 
-export function NcdsFilters({ filters, onChange, tambons, resultCount }: Props) {
+export function NcdsFilters({ filters, onChange, tambons, resultCount, isSuperAdmin }: Props & { isSuperAdmin?: boolean }) {
+  const placeholder = isSuperAdmin
+    ? 'ค้นหาชื่อ, ตำบล, หน่วยบริการ...'
+    : 'ค้นหาตำบล, หน่วยบริการ...'
   return (
     <div className="grid grid-cols-2 sm:flex gap-2 sm:gap-3 items-stretch sm:items-center">
       <div className="relative col-span-2 sm:flex-1">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
         <Input
-          placeholder="ค้นหาชื่อ, ตำบล, หน่วยบริการ..."
+          placeholder={placeholder}
           value={filters.search}
           onChange={(e) => onChange({ ...filters, search: e.target.value })}
           className="pl-9"

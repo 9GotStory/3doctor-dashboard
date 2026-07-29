@@ -9,12 +9,15 @@ interface Props {
   resultCount: number
 }
 
-export function CarbFiltersBar({ filters, onChange, tambons, resultCount }: Props) {
+export function CarbFiltersBar({ filters, onChange, tambons, resultCount, isSuperAdmin }: Props & { isSuperAdmin?: boolean }) {
+  const placeholder = isSuperAdmin
+    ? 'ค้นหาชื่อ, ตำบล...'
+    : 'ค้นหาตำบล...'
   return (
     <div className="grid grid-cols-2 sm:flex gap-2 sm:gap-3 items-stretch sm:items-center">
       <div className="relative col-span-2 sm:flex-1">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-        <Input placeholder="ค้นหา..." value={filters.search} onChange={(e) => onChange({ ...filters, search: e.target.value })} className="pl-9" />
+        <Input placeholder={placeholder} value={filters.search} onChange={(e) => onChange({ ...filters, search: e.target.value })} className="pl-9" />
       </div>
       <select value={filters.tambon} onChange={(e) => onChange({ ...filters, tambon: e.target.value })} className="h-10 sm:h-9 w-full sm:w-auto rounded-md border border-input bg-background px-3 text-base sm:text-sm shadow-xs">
         <option value="">ทุกตำบล</option>
