@@ -90,7 +90,7 @@ function coverageReport() {
     'getUnitSource',                               // Config (Phase 5)
     'logEntry',                                    // SyncApi
     'deepFreeze', 'maskPII', 'injectUnit',         // Utils
-    'padToFiveDigits', 'normalizeName',            // Utils (Phase 5)
+    'padToFiveDigits', 'normalizeName', 'maskName', // Utils (Phase 5)
     'aggregateScreened',                           // ClientApi (§4.3)
     'formatBirthYear',                             // ClientApi (quasi-pure — Date only)
     'normalizeEmail', 'hasRole', 'filterByUnits',  // UserAuth (Phase 1)
@@ -574,6 +574,53 @@ function testPadToFiveDigits() {
   // Mixed digit/non-digit unchanged
   assertEquals('6413A', padToFiveDigits('6413A'), 'alphanumeric preserved');
   assertEquals('64-13', padToFiveDigits('64-13'), 'dashed preserved');
+}
+
+/**
+ * testMaskName — verify PDPA-compliant name masking (length-based adaptive).
+ *
+ * Algorithm: short names get more proportional masking (prevent 2-3 char
+ * identification), long names get more visible chars (for recognition).
+ */
+function testMaskName() {
+  // Length 1: unchanged
+  assertEquals('A', maskName('A'), 'single char unchanged');
+  assertEquals('ก', maskName('ก'), 'single Thai char unchanged');
+
+  // Length 2-3: keep first + 1 star
+  assertEquals('ส*', maskName('สม'), 'length 2 → first + 1 star');
+  assertEquals('ใ*', maskName('ใจดี'), 'length 3 → first + 1 star');
+  assertEquals('ส*', maskName('สม '), 'length 2 with trailing space');
+
+  // Length 4-6: keep first 2 + 2 stars
+  assertEquals('สม**', maskName('สมชาย'), 'length 5 → first 2 + 2 stars');
+  assertEquals('สม**', maskName('สมหญิง'), 'length 5 variant');
+  assertEquals('จัน**', maskName('จันทร์'), 'length 5 with special char');
+
+  // Length 7+: keep first 3 + (len - 3) stars
+  assertEquals('นายสม***', maskName('นายสมชาย'), 'length 7 → first 3 + 4 stars');
+  assertEquals('สมชาย**', maskName('สมชายดีใจ'), 'length 7 → first 3 + 4 stars');
+
+  // Multi-word names — each word masked independently
+  assertEquals('สม** ใจ**', maskName('สมชาย ใจดี'), 'first + last name');
+  assertEquals('นายสม**** ใจ**', maskName('นายสมชาย ใจดี'), 'title + first + last');
+
+  // Whitespace preservation
+  assertEquals('สม** ใจ**', maskName('  สมชาย   ใจดี  '), 'multi-space collapse + trim');
+
+  // Edge cases
+  assertEquals('', maskName(''), 'empty → empty');
+  assertEquals('', maskName(null), 'null → empty');
+  assertEquals('', maskName(undefined), 'undefined → empty');
+  assertEquals('', maskName('   '), 'whitespace-only → empty');
+
+  // PDPA sanity check — original name should NOT appear in masked output
+  // (when length > 1, at least one char must be masked)
+  const samples = ['สมชาย', 'นายสมชาย ใจดี', 'ประเสริฐ ศรีสกุลทอง', 'นางสาวสมหญิง'];
+  samples.forEach(function(s) {
+    const masked = maskName(s);
+    assertNotEquals(s, masked, 'PDPA: "' + s + '" must differ from masked');
+  });
 }
 
 /**

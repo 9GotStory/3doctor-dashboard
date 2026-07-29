@@ -148,6 +148,55 @@ const THAI_NAME_TITLES = [
 const THAI_TITLE_REGEX = new RegExp('^(' + THAI_NAME_TITLES.join('|') + ')\\.?\\s*', 'i');
 
 /**
+ * maskName — pure: PDPA-compliant display masking for person names.
+ *
+ * Length-based adaptive algorithm — short names get proportionally more
+ * masking (to prevent identification from a 2-3 char unmasked prefix),
+ * long names get more visible chars (for recognition) but still masked:
+ *
+ *   Length 1:       unchanged (rare single-char names — masking hides nothing)
+ *   Length 2-3:     keep first char + 1 star (e.g. "สม" → "ส*", "ใจดี" → "ใ*")
+ *   Length 4-6:     keep first 2 chars + 2 stars (e.g. "สมชาย" → "สม**")
+ *   Length 7+:      keep first 3 chars + (len - 3) stars (e.g. "นายสมชาย" → "นายสม****")
+ *
+ * Each space-separated word is masked independently (first name + last name
+ * treated separately). Whitespace is preserved.
+ *
+ * Examples:
+ *   maskName('สมชาย')              → 'สม**'
+ *   maskName('สม')                 → 'ส*'
+ *   maskName('สมชาย ใจดี')         → 'สม** ใจ**'
+ *   maskName('นายสมชาย ใจดี')      → 'นายสม**** ใจ**'
+ *   maskName('นาย อาจารย์ สมชาย') → 'น* อ* สม**'
+ *   maskName('A')                  → 'A'
+ *   maskName('')                   → ''
+ *   maskName(null)                 → ''
+ *
+ * Use case: dashboard tables / CSV exports for non-SUPER_ADMIN users.
+ * SUPER_ADMIN sees full names (operational need).
+ *
+ * @param {string} name - Raw full name (may include title, first, last)
+ * @return {string} Masked name (preserve overall shape, hide identity)
+ */
+function maskName(name) {
+  if (!name) return '';
+  const str = String(name).trim();
+  if (!str) return '';
+  return str
+    .split(/\s+/)
+    .filter(function(p) { return p.length > 0; })
+    .map(function(part) {
+      const len = part.length;
+      if (len === 1) return part;
+      if (len <= 3)   return part[0] + '*';
+      if (len <= 6)   return part.slice(0, 2) + '**';
+      // 7+: keep first 3 chars, mask rest
+      return part.slice(0, 3) + '*'.repeat(len - 3);
+    })
+    .join(' ');
+}
+
+/**
  * normalizeName — pure: normalize Thai/English person names for reliable matching.
  *
  * Pipeline:

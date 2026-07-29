@@ -64,7 +64,9 @@ function getNcdsJson(sessionToken) {
   if (!user) return { error: 'unauthorized' };
   const scope = getUserScope(user);
   // Phase 5: SUPER_ADMIN sees UNKNOWN/LEGACY rows (mapping failures) — don't silently drop data
-  const opts = { includeUnmapped: user.role === ROLES.SUPER_ADMIN };
+  // PDPA: non-SUPER_ADMIN gets name fields masked (server-side, in-transit protection)
+  const isSuperAdmin = user.role === ROLES.SUPER_ADMIN;
+  const opts = { includeUnmapped: isSuperAdmin, maskNames: !isSuperAdmin };
   try { return buildResponse(CONFIG.NCDS_SHEET_NAME, CONFIG.NCDS_META_KEY, scope, opts); }
   catch(e) { return { error: e.message }; }
 }
@@ -80,7 +82,8 @@ function getCarbJson(sessionToken) {
   const user = requireAuth(sessionToken, ROLES.STAFF);
   if (!user) return { error: 'unauthorized' };
   const scope = getUserScope(user);
-  const opts = { includeUnmapped: user.role === ROLES.SUPER_ADMIN };
+  const isSuperAdmin = user.role === ROLES.SUPER_ADMIN;
+  const opts = { includeUnmapped: isSuperAdmin, maskNames: !isSuperAdmin };
   try { return buildResponse(CONFIG.CARB_SHEET_NAME, CONFIG.CARB_META_KEY, scope, opts); }
   catch(e) { return { error: e.message }; }
 }
@@ -97,7 +100,9 @@ function getElderlyJson(sessionToken) {
   const scope = getUserScope(user);
   const scopeHash = hashScope(scope);
   // Phase 5: SUPER_ADMIN sees UNKNOWN/LEGACY rows so mapping failures don't hide data
-  const opts = { includeUnmapped: user.role === ROLES.SUPER_ADMIN };
+  // PDPA: non-SUPER_ADMIN gets name fields masked in wait.records
+  const isSuperAdmin = user.role === ROLES.SUPER_ADMIN;
+  const opts = { includeUnmapped: isSuperAdmin, maskNames: !isSuperAdmin };
 
   // Diagnostic: trace data-loss bugs (root cause of "ข้อมูลหาย" reports)
   console.log({
@@ -271,6 +276,8 @@ function getElderlyScreened(sessionToken, page, tambon, resultFilter) {
 
   // Phase 5: SUPER_ADMIN sees UNKNOWN/LEGACY rows so mapping failures don't hide data
   const includeUnmapped = user.role === ROLES.SUPER_ADMIN;
+  // PDPA: non-SUPER_ADMIN gets name + screener fields masked
+  const maskNames = user.role !== ROLES.SUPER_ADMIN;
 
   try {
     const PAGE_SIZE = 50;
@@ -359,12 +366,14 @@ function getElderlyScreened(sessionToken, page, tambon, resultFilter) {
     const sliced = indices.slice((p - 1) * PAGE_SIZE, p * PAGE_SIZE);
 
     const records = sliced.map(function(i) {
+      const rawName     = names[i]     || '';
+      const rawScreener = screeners[i] || '';
       return {
         prefix:   prefixes[i]  || '',
-        name:     names[i]     || '',
+        name:     maskNames ? maskName(rawName)     : rawName,
         birth:    formatBirthYear(births[i]),
         tambon:   tambons[i]   || '',
-        screener: screeners[i] || '',
+        screener: maskNames ? maskName(rawScreener) : rawScreener,
       };
     });
 
@@ -385,11 +394,15 @@ function getElderlyScreened(sessionToken, page, tambon, resultFilter) {
  *          unit_code couldn't be resolved (UNKNOWN/LEGACY/blank) instead of
  *          silently dropping them. UNIT_ADMIN/STAFF still get strict filter
  *          to prevent cross-unit data leak.
+ * PDPA: passes `maskNames` option to apply maskName() to display-name fields
+ *       before returning. Callers set this based on user.role — non-admins
+ *       get masked data so individual identity is protected in transit and
+ *       at rest in browser dev tools.
  *
  * @param {string} sheetName - Name of the data sheet (e.g. "NCDS_DATA")
  * @param {string} metaKey   - META key prefix (e.g. "NCDS" — reads NCDS_updatedAt, NCDS_lastStatus)
  * @param {Array.<string>} [visibleUnits] - Optional unit codes filter (Phase 3)
- * @param {{includeUnmapped?: boolean}} [options] - Phase 5: keep UNKNOWN/LEGACY rows
+ * @param {{includeUnmapped?: boolean, maskNames?: boolean}} [options]
  * @return {{updatedAt: string, lastStatus: string, total: number, records: Array.<Object>}}
  */
 function buildResponse(sheetName, metaKey, visibleUnits, options) {
@@ -427,9 +440,32 @@ function buildResponse(sheetName, metaKey, visibleUnits, options) {
     });
   }
 
+  // PDPA: mask display-name fields if requested (non-SUPER_ADMIN)
+  // Identifies columns containing ชื่อ / name / ผู้คัดกรอง / อสม. patterns
+  const maskNames = !!(options && options.maskNames);
+  const nameColIdxs = maskNames
+    ? headers.reduce(function(acc, h, i) {
+        if (typeof h !== 'string') return acc;
+        if (h.indexOf('ชื่อ-นามสกุล') !== -1 ||
+            h.indexOf('ชื่อ') !== -1 ||
+            h === 'ผู้คัดกรอง' ||
+            h === 'อสม.รับผิดชอบ') {
+          acc.push(i);
+        }
+        return acc;
+      }, [])
+    : [];
+
   const records = rows.map(r => {
     const o = {};
-    headers.forEach((h, i) => { o[h] = r[i]; });
+    headers.forEach((h, i) => {
+      // Apply mask to identified name columns; pass-through otherwise
+      if (nameColIdxs.indexOf(i) !== -1) {
+        o[h] = maskName(r[i]);
+      } else {
+        o[h] = r[i];
+      }
+    });
     return o;
   });
 
