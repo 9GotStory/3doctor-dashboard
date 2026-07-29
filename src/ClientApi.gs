@@ -117,8 +117,12 @@ function getElderlyJson(sessionToken) {
   try {
     // ตรวจ CacheService ก่อน — key รวม scopeHash + cache version (Phase 3 §3.5)
     // version ช่วยให้ invalidateElderlyCache ทำงานได้แม้มี scope-hashed keys หลายตัว
+    // PDPA v5.4.3: key MUST include role to prevent cross-role cache collision.
+    //   Bug scenario: SUPER_ADMIN with empty UNITS sheet (scope=[]) and UNIT_ADMIN
+    //   with no unit_code (scope=[]) both produce hashScope='all' → shared cache
+    //   → UNIT_ADMIN would receive SUPER_ADMIN's unmasked data. Critical PDPA leak.
     const cache = CacheService.getScriptCache();
-    const cacheKey = 'elderlyJson_v' + getCacheVer() + '_' + scopeHash;
+    const cacheKey = 'elderlyJson_v' + getCacheVer() + '_' + scopeHash + '_' + user.role;
     const cached = cache.get(cacheKey);
     if (cached) {
       console.log({step: "getElderlyJson", status: "cache HIT", key: cacheKey});
@@ -283,7 +287,9 @@ function getElderlyScreened(sessionToken, page, tambon, resultFilter) {
     const PAGE_SIZE = 50;
     const scope     = getUserScope(user);
     const scopeHash = hashScope(scope);
-    const cacheKey = 'eScr_v' + getCacheVer() + '_' + scopeHash + '_' + (page||1) + '_' + (tambon||'') + '_' + (resultFilter||'');
+    // PDPA v5.4.3: include role in cache key to prevent cross-role collision
+    // (same fix as getElderlyJson — see comment there for full bug analysis)
+    const cacheKey = 'eScr_v' + getCacheVer() + '_' + scopeHash + '_' + user.role + '_' + (page||1) + '_' + (tambon||'') + '_' + (resultFilter||'');
     const sCache   = CacheService.getScriptCache();
     const hit      = sCache.get(cacheKey);
     if (hit) { console.log({step: "getElderlyScreened cache HIT", key: cacheKey}); return JSON.parse(hit); }
@@ -440,18 +446,24 @@ function buildResponse(sheetName, metaKey, visibleUnits, options) {
     });
   }
 
-  // PDPA: mask display-name fields if requested (non-SUPER_ADMIN)
-  // Identifies columns containing ชื่อ / name / ผู้คัดกรอง / อสม. patterns
+  // PDPA: mask display-name fields if requested (non-SUPER_ADMIN).
+  // Use EXACT match (Set.has) for known name columns — indexOf('ชื่อ') would be
+  // too broad (could match 'ชื่อเล่น' nickname or future columns). Whitelist
+  // approach = predictable + auditable.
+  //
+  // Note: 'คำนำหน้า' (นาย/นาง/นางสาว) intentionally NOT masked — gender indicator
+  // alone doesn't identify a person, and masking it harms readability
+  // ("นาย สม****" is clearer than "น** สม****").
   const maskNames = !!(options && options.maskNames);
+  const NAME_HEADERS = new Set([
+    'ชื่อ-นามสกุล',
+    'ชื่อ',          // single first-name column (rare but valid)
+    'ผู้คัดกรอง',
+    'อสม.รับผิดชอบ',
+  ]);
   const nameColIdxs = maskNames
     ? headers.reduce(function(acc, h, i) {
-        if (typeof h !== 'string') return acc;
-        if (h.indexOf('ชื่อ-นามสกุล') !== -1 ||
-            h.indexOf('ชื่อ') !== -1 ||
-            h === 'ผู้คัดกรอง' ||
-            h === 'อสม.รับผิดชอบ') {
-          acc.push(i);
-        }
+        if (typeof h === 'string' && NAME_HEADERS.has(h)) acc.push(i);
         return acc;
       }, [])
     : [];
