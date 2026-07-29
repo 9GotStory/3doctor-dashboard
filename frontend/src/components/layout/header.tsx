@@ -79,7 +79,7 @@ export function Header() {
             title="ข้อมูลส่วนบุคคล (ชื่อ-นามสกุล) ถูก mask เพื่อ PDPA compliance — ติดต่อ SUPER_ADMIN หากต้องการข้อมูลเต็ม"
           >
             <ShieldCheck className="size-3" aria-hidden="true" />
-            <span className="hidden sm:inline">PDPA</span>
+            <span>PDPA</span>
           </Badge>
         )}
 
