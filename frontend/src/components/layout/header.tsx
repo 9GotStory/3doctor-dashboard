@@ -70,19 +70,6 @@ export function Header() {
           </Badge>
         )}
 
-        {/* PDPA indicator — shown only when data is masked (non-SUPER_ADMIN).
-            Title attribute provides native tooltip on hover for context. */}
-        {user && !isSuperAdmin && (
-          <Badge
-            variant="outline"
-            className="border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-50"
-            aria-label="ข้อมูลส่วนบุคคลถูก mask เพื่อ PDPA — นามสกุล/ชื่อผู้คัดกรองจะแสดงแบบบางส่วน"
-            title="ข้อมูลส่วนบุคคลถูก mask เพื่อ PDPA — นามสกุล/ชื่อผู้คัดกรองจะแสดงแบบบางส่วน"
-          >
-            PDPA
-          </Badge>
-        )}
-
         {/* PDPA indicator: non-SUPER_ADMIN sees masked names — surface this so
             they understand why search-by-name doesn't work and what the *** mean. */}
         {user && !isSuperAdmin && (

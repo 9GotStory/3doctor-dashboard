@@ -12,7 +12,6 @@ import { useMemo, useState, useEffect } from 'react'
 
 interface Props {
   records: ElderlyWaitRecord[]
-  isSuperAdmin?: boolean
 }
 
 function SortIcon({ column, sort }: { column: ElderlySortColumn; sort: ElderlySort | null }) {
@@ -20,7 +19,7 @@ function SortIcon({ column, sort }: { column: ElderlySortColumn; sort: ElderlySo
   return sort.direction === 'asc' ? <ChevronUp className="size-3" /> : <ChevronDown className="size-3" />
 }
 
-export function ElderlyWaitTable({ records, isSuperAdmin }: Props) {
+export function ElderlyWaitTable({ records }: Props) {
   const [filters, setFilters] = useState<ElderlyWaitFilters>({ search: '', tambon: '' })
   const [sort, setSort] = useState<ElderlySort | null>(null)
   const [page, setPage] = useState(1)
@@ -63,7 +62,7 @@ export function ElderlyWaitTable({ records, isSuperAdmin }: Props) {
         <div className="relative col-span-2 sm:flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
           <Input
-            placeholder={isSuperAdmin ? 'ค้นหาชื่อ, ตำบล...' : 'ค้นหาตำบล...'}
+            placeholder="ค้นหา..."
             value={filters.search}
             onChange={(e) => setFilters({ ...filters, search: e.target.value })}
             className="pl-9"
