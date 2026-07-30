@@ -1,4 +1,5 @@
 import { Search, Download, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, ChevronsUpDown, Loader2 } from 'lucide-react'
+import { toast } from 'sonner'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
@@ -52,6 +53,8 @@ export function ElderlyWaitTable({ records }: Props) {
       await new Promise((r) => setTimeout(r, 0))
       const filename = `elderly_wait_${new Date().toISOString().slice(0, 10)}.xlsx`
       await downloadExcel(filtered, filename, 'รอคัดกรอง')
+    } catch (err) {
+      toast.error(`ส่งออกล้มเหลว: ${err instanceof Error ? err.message : 'ไม่ทราบสาเหตุ'}`)
     } finally {
       setExporting(false)
     }

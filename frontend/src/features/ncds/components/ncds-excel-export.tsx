@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Download, Loader2 } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { downloadExcel } from '@/lib/excel'
 import type { NcdsRecord } from '../types'
@@ -22,6 +23,8 @@ export function NcdsExcelExport({ records }: { records: NcdsRecord[] }) {
       await new Promise((r) => setTimeout(r, 0))
       const filename = `ncds_${formatDate(new Date())}.xlsx`
       await downloadExcel(records, filename, 'NCDs')
+    } catch (err) {
+      toast.error(`ส่งออกล้มเหลว: ${err instanceof Error ? err.message : 'ไม่ทราบสาเหตุ'}`)
     } finally {
       setExporting(false)
     }

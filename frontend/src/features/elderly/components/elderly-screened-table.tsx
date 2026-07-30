@@ -1,4 +1,5 @@
 import { Search, Download, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react'
+import { toast } from 'sonner'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
@@ -67,6 +68,8 @@ export function ElderlyScreenedTable({ tambons, active }: Props) {
       }))
       const filename = `elderly_screened_${new Date().toISOString().slice(0, 10)}.xlsx`
       await downloadExcel(thaiRecords, filename, 'คัดกรองแล้ว')
+    } catch (err) {
+      toast.error(`ส่งออกล้มเหลว: ${err instanceof Error ? err.message : 'ไม่ทราบสาเหตุ'}`)
     } finally {
       setExporting(false)
     }
