@@ -6,7 +6,6 @@ import {
   filterRecords,
   sortRecords,
   getUniqueTambons,
-  toCsv,
 } from './utils'
 import { CARB_STATUSES, type CarbRecord, type CarbFilters, type CarbSort } from './types'
 
@@ -92,9 +91,4 @@ describe('getUniqueTambons', () => {
     const records = [makeRecord({ 'ตำบล': 'ป่าแดด' }), makeRecord({ 'ตำบล': 'ตูม' }), makeRecord({ 'ตำบล': 'ป่าแดด' })]
     expect(getUniqueTambons(records)).toHaveLength(2)
   })
-})
-
-describe('toCsv', () => {
-  it('includes BOM', () => expect(toCsv([makeRecord()]).startsWith('﻿')).toBe(true))
-  it('handles empty', () => expect(toCsv([])).toBe('﻿'))
 })

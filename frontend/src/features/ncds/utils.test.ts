@@ -7,7 +7,6 @@ import {
   filterRecords,
   sortRecords,
   getUniqueTambons,
-  toCsv,
 } from './utils'
 import { NCDS_STATUSES, type NcdsRecord } from './types'
 import type { NcdsFilters, NcdsSort } from './types'
@@ -264,35 +263,5 @@ describe('getUniqueTambons', () => {
     ]
     const tambons = getUniqueTambons(records)
     expect(tambons[0]).toBe('ตูม') // Thai locale sort
-  })
-})
-
-// ─── toCsv ───
-
-describe('toCsv', () => {
-  it('includes UTF-8 BOM', () => {
-    const csv = toCsv([makeRecord()])
-    expect(csv.startsWith('﻿')).toBe(true)
-  })
-  it('generates header row', () => {
-    const csv = toCsv([makeRecord()])
-    const lines = csv.split('\n')
-    expect(lines[0]).toContain('unit_code')
-    expect(lines[0]).toContain('ชื่อ-นามสกุล')
-  })
-  it('generates data rows', () => {
-    const csv = toCsv([makeRecord({ 'ชื่อ-นามสกุล': 'ทดสอบ' })])
-    expect(csv).toContain('ทดสอบ')
-  })
-  it('escapes commas in values', () => {
-    const csv = toCsv([makeRecord({ 'ชื่อ-นามสกุล': 'มี,จุลภาค' })])
-    expect(csv).toContain('"มี,จุลภาค"')
-  })
-  it('escapes quotes by doubling', () => {
-    const csv = toCsv([makeRecord({ 'ชื่อ-นามสกุล': 'มี"คำพูด' })])
-    expect(csv).toContain('"มี""คำพูด"')
-  })
-  it('returns just BOM for empty records', () => {
-    expect(toCsv([])).toBe('﻿')
   })
 })

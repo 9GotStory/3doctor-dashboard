@@ -133,50 +133,7 @@ export function getUniqueTambons(records: NcdsRecord[]): string[] {
   return Array.from(set).sort((a, b) => a.localeCompare(b, 'th'))
 }
 
-// ─── CSV export ───
-
-/** UTF-8 BOM — tells Excel to read the file as UTF-8 (Thai characters). */
-const CSV_BOM = '﻿'
-
-/**
- * Generate CSV string from records.
- *
- * - First row = column headers (from first record's keys)
- * - Comma-separated, with proper escaping (quotes doubled, fields with commas wrapped in quotes)
- * - Prepended with UTF-8 BOM for Excel compatibility
- */
-export function toCsv(records: NcdsRecord[]): string {
-  if (records.length === 0) return CSV_BOM
-
-  const headers = Object.keys(records[0])
-
-  function escapeCell(val: unknown): string {
-    const s = String(val ?? '')
-    if (s.includes(',') || s.includes('"') || s.includes('\n')) {
-      return `"${s.replace(/"/g, '""')}"`
-    }
-    return s
-  }
-
-  const headerRow = headers.join(',')
-  const dataRows = records.map((r) => headers.map((h) => escapeCell(r[h])).join(','))
-  return CSV_BOM + headerRow + '\n' + dataRows.join('\n')
-}
-
-/**
- * Trigger CSV download in browser.
- * Creates a Blob, generates a temporary URL, clicks a hidden <a> element.
- */
-export function downloadCsv(records: NcdsRecord[], filename: string): void {
-  const csv = toCsv(records)
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  a.style.display = 'none'
-  document.body.appendChild(a)
-  a.click()
-  document.body.removeChild(a)
-  URL.revokeObjectURL(url)
-}
+// ─── Export ───
+// Excel (.xlsx) export lives in @/lib/excel — uses SheetJS via dynamic import.
+// CSV utilities removed in favor of real .xlsx files (better Thai support,
+// proper column widths, no Excel encoding hacks).

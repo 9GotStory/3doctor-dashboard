@@ -78,31 +78,4 @@ export function getUniqueTambons(records: CarbRecord[]): string[] {
   return Array.from(set).sort((a, b) => a.localeCompare(b, 'th'))
 }
 
-const CSV_BOM = '﻿'
-
-export function toCsv(records: CarbRecord[]): string {
-  if (records.length === 0) return CSV_BOM
-  const headers = Object.keys(records[0])
-  const escapeCell = (val: unknown): string => {
-    const s = String(val ?? '')
-    if (s.includes(',') || s.includes('"') || s.includes('\n')) {
-      return `"${s.replace(/"/g, '""')}"`
-    }
-    return s
-  }
-  const rows = records.map((r) => headers.map((h) => escapeCell(r[h])).join(','))
-  return CSV_BOM + headers.join(',') + '\n' + rows.join('\n')
-}
-
-export function downloadCsv(csv: string, filename: string): void {
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  a.style.display = 'none'
-  document.body.appendChild(a)
-  a.click()
-  document.body.removeChild(a)
-  URL.revokeObjectURL(url)
-}
+// Excel (.xlsx) export lives in @/lib/excel — CSV utilities removed.

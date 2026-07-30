@@ -6,8 +6,6 @@ import {
   computeDimChartData,
   computeTambonChartData,
   computeResultChartData,
-  toCsvWait,
-  toCsvScreened,
 } from './utils'
 import type { ElderlyWaitRecord, ElderlyScreenedSummary } from './types'
 
@@ -147,31 +145,5 @@ describe('computeResultChartData', () => {
     expect(data).toHaveLength(2)
     expect(data[0]).toEqual({ name: 'ปกติ', value: 100, color: '#10b981' })
     expect(data[1]).toEqual({ name: 'เสี่ยง', value: 50, color: '#ef4444' })
-  })
-})
-
-// ─── toCsvWait ───
-describe('toCsvWait', () => {
-  it('includes BOM', () => {
-    expect(toCsvWait([makeWaitRecord()]).startsWith('﻿')).toBe(true)
-  })
-  it('generates header row', () => {
-    const csv = toCsvWait([makeWaitRecord()])
-    expect(csv).toContain('ชื่อ-นามสกุล')
-  })
-  it('handles empty', () => {
-    expect(toCsvWait([])).toBe('﻿')
-  })
-})
-
-// ─── toCsvScreened ───
-describe('toCsvScreened', () => {
-  it('includes BOM', () => {
-    const csv = toCsvScreened([{ prefix: 'นาย', name: 'ทดสอบ', birth: '2492', tambon: 'ป่าแดด', screener: 'อสม.A' }])
-    expect(csv.startsWith('﻿')).toBe(true)
-  })
-  it('has headers', () => {
-    const csv = toCsvScreened([{ prefix: 'นาย', name: 'ทดสอบ', birth: '2492', tambon: 'ป่าแดด', screener: 'อสม.A' }])
-    expect(csv).toContain('ผู้คัดกรอง')
   })
 })

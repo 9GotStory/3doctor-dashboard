@@ -12,7 +12,6 @@ import type {
   DimChartDatum,
   TambonChartDatum,
   ResultChartDatum,
-  ElderlyScreenedRecord,
 } from './types'
 
 // ─── Wait records (client-side operations) ───
@@ -88,47 +87,5 @@ export function computeResultChartData(summary: ElderlyScreenedSummary): ResultC
   ]
 }
 
-// ─── CSV export ───
-
-const CSV_BOM = '﻿'
-
-export function toCsvWait(records: ElderlyWaitRecord[]): string {
-  if (records.length === 0) return CSV_BOM
-  const headers = Object.keys(records[0])
-  const escapeCell = (val: unknown): string => {
-    const s = String(val ?? '')
-    if (s.includes(',') || s.includes('"') || s.includes('\n')) {
-      return `"${s.replace(/"/g, '""')}"`
-    }
-    return s
-  }
-  const rows = records.map((r) => headers.map((h) => escapeCell(r[h])).join(','))
-  return CSV_BOM + headers.join(',') + '\n' + rows.join('\n')
-}
-
-export function toCsvScreened(records: ElderlyScreenedRecord[]): string {
-  if (records.length === 0) return CSV_BOM
-  const headers = ['คำนำหน้า', 'ชื่อ-นามสกุล', 'ปีเกิด (พ.ศ.)', 'ตำบล', 'ผู้คัดกรอง']
-  const rows = records.map((r) =>
-    [r.prefix, r.name, r.birth, r.tambon, r.screener]
-      .map((v) => {
-        const s = String(v ?? '')
-        return s.includes(',') || s.includes('"') ? `"${s.replace(/"/g, '""')}"` : s
-      })
-      .join(',')
-  )
-  return CSV_BOM + headers.join(',') + '\n' + rows.join('\n')
-}
-
-export function downloadCsv(csv: string, filename: string): void {
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  a.style.display = 'none'
-  document.body.appendChild(a)
-  a.click()
-  document.body.removeChild(a)
-  URL.revokeObjectURL(url)
-}
+// ─── Export ───
+// Excel (.xlsx) export lives in @/lib/excel — CSV utilities removed.
