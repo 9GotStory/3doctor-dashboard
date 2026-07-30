@@ -37,12 +37,18 @@ export async function downloadExcel(
   // json_to_sheet uses Object.keys(records[0]) for column order + headers
   const ws = XLSX.utils.json_to_sheet(records)
 
-  // Auto-size columns based on max content length (capped 10–50 chars)
-  const firstRecord = records[0]
-  ws['!cols'] = Object.keys(firstRecord).map((key) => {
-    const maxLen = Math.max(
-      key.length,
-      ...records.map((r) => String(r[key] ?? '').length),
+  // Auto-size columns using reduce (SheetJS canonical pattern — avoids
+  // Math.max(...records.map()) spread which can overflow V8 args limit on
+  // large datasets, e.g. 12k elderly screened records).
+  // Ref: https://docs.sheetjs.com/docs/getting-started/examples/export
+  const keys = Object.keys(records[0])
+  ws['!cols'] = keys.map((key) => {
+    const maxLen = records.reduce(
+      (max, r) => {
+        const len = String(r[key] ?? '').length
+        return len > max ? len : max
+      },
+      key.length, // start with header length as baseline
     )
     return { wch: Math.min(50, Math.max(10, maxLen + 2)) }
   })
@@ -52,6 +58,7 @@ export async function downloadExcel(
   const safeName = sheetName.length > 31 ? sheetName.slice(0, 31) : sheetName
   XLSX.utils.book_append_sheet(wb, ws, safeName)
 
-  // writeFile triggers browser download automatically (uses HTML5 download attr)
-  XLSX.writeFile(wb, filename)
+  // compression: true → smaller file (zip deflation). Ref: SheetJS examples.
+  // writeFile triggers browser download automatically (HTML5 download attr).
+  XLSX.writeFile(wb, filename, { compression: true })
 }
