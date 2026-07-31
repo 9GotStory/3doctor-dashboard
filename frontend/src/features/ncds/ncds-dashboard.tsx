@@ -51,7 +51,10 @@ export function NcdsDashboard({ tambon }: { tambon: string }) {
   // Module-level EMPTY_RECORDS keeps the ref stable when data is undefined.
   const records = (data?.records ?? EMPTY_RECORDS) as NcdsRecord[]
   const scoped = useMemo(
-    () => (tambon ? records.filter((r) => r['ตำบล'] === tambon) : records),
+    () =>
+      tambon
+        ? records.filter((r) => String(r['ตำบล'] ?? '').trim() === tambon)
+        : records,
     [records, tambon],
   )
   const kpis = useMemo(() => computeKpis(scoped), [scoped])

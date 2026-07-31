@@ -35,7 +35,10 @@ export function CarbDashboard({ tambon }: { tambon: string }) {
   // filtered = scoped + search + status → table
   const records = (data?.records ?? EMPTY_RECORDS) as CarbRecord[]
   const scoped = useMemo(
-    () => (tambon ? records.filter((r) => r['ตำบล'] === tambon) : records),
+    () =>
+      tambon
+        ? records.filter((r) => String(r['ตำบล'] ?? '').trim() === tambon)
+        : records,
     [records, tambon],
   )
   const kpis = useMemo(() => computeKpis(scoped), [scoped])
