@@ -21,8 +21,9 @@ const EMPTY_WAIT: ElderlyWaitRecord[] = []
 const EMPTY_STRINGS: string[] = []
 
 export function ElderlyDashboard() {
-  // Overview tab tambon filter — drives the query (in queryKey → auto refetch).
-  // Per-tab scope: wait + screened tabs manage their own filter internally.
+  // Global tambon filter — drives the query (in queryKey → auto refetch).
+  // Applies to ALL tabs (overview KPIs/charts + wait records). Control lives
+  // above the Tabs so users can change/clear it from any tab.
   const [overviewTambon, setOverviewTambon] = useState('')
   const { data, isLoading, error } = useQuery(elderlyQueryOptions(overviewTambon))
   const [activeTab, setActiveTab] = useState('overview')
@@ -83,6 +84,35 @@ export function ElderlyDashboard() {
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
+        {/* Tambon filter — global, visible from every tab. Drives the query
+            via queryKey so all data (overview KPIs/charts + wait records)
+            re-aggregates on change. */}
+        <div className="flex items-center gap-2 mb-4">
+          <label htmlFor="overview-tambon" className="text-sm text-muted-foreground whitespace-nowrap">
+            ตำบล:
+          </label>
+          <select
+            id="overview-tambon"
+            value={overviewTambon}
+            onChange={(e) => setOverviewTambon(e.target.value)}
+            className="h-9 rounded-md border border-input bg-background px-3 text-sm shadow-xs max-w-[200px]"
+          >
+            <option value="">ทุกตำบล</option>
+            {screenedTambons.map((t) => (
+              <option key={t} value={t}>{t}</option>
+            ))}
+          </select>
+          {overviewTambon && (
+            <button
+              type="button"
+              onClick={() => setOverviewTambon('')}
+              className="text-xs text-muted-foreground hover:text-foreground underline"
+            >
+              ล้างตัวกรอง
+            </button>
+          )}
+        </div>
+
         <div className="overflow-x-auto">
           <TabsList className="flex w-max">
             <TabsTrigger value="overview">ภาพรวม</TabsTrigger>
@@ -99,24 +129,6 @@ export function ElderlyDashboard() {
 
         {/* ─── Tab: ภาพรวม ─── */}
         <TabsContent value="overview" className="space-y-6 mt-4">
-          {/* Tambon filter — drives KPI + all 3 charts via queryKey */}
-          <div className="flex items-center gap-2">
-            <label htmlFor="overview-tambon" className="text-sm text-muted-foreground whitespace-nowrap">
-              ตำบล:
-            </label>
-            <select
-              id="overview-tambon"
-              value={overviewTambon}
-              onChange={(e) => setOverviewTambon(e.target.value)}
-              className="h-9 rounded-md border border-input bg-background px-3 text-sm shadow-xs max-w-[200px]"
-            >
-              <option value="">ทุกตำบล</option>
-              {screenedTambons.map((t) => (
-                <option key={t} value={t}>{t}</option>
-              ))}
-            </select>
-          </div>
-
           <ElderlyKpiCards
             screened={screenedData?.total ?? 0}
             wait={waitData?.total ?? 0}
