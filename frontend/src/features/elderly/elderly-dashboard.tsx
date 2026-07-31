@@ -21,7 +21,10 @@ const EMPTY_WAIT: ElderlyWaitRecord[] = []
 const EMPTY_STRINGS: string[] = []
 
 export function ElderlyDashboard() {
-  const { data, isLoading, error } = useQuery(elderlyQueryOptions)
+  // Overview tab tambon filter — drives the query (in queryKey → auto refetch).
+  // Per-tab scope: wait + screened tabs manage their own filter internally.
+  const [overviewTambon, setOverviewTambon] = useState('')
+  const { data, isLoading, error } = useQuery(elderlyQueryOptions(overviewTambon))
   const [activeTab, setActiveTab] = useState('overview')
 
   // ─── Extract data safely (handle partial errors) ───
@@ -31,7 +34,9 @@ export function ElderlyDashboard() {
   const summary = screenedData?.summary as ElderlyScreenedSummary | null
 
   const waitRecords = (waitData?.records ?? EMPTY_WAIT) as unknown as ElderlyWaitRecord[]
-  const screenedTambons = summary?.tambons?.map((t) => t.name) ?? EMPTY_STRINGS
+  // Use allTambons metadata (always unfiltered) so the screened-tab dropdown
+  // stays populated even when the overview filter is active.
+  const screenedTambons = rawResponse?.allTambons ?? EMPTY_STRINGS
 
   // ─── Chart data (useMemo — depends on summary) ───
   const dimChartData = useMemo(() => (summary ? computeDimChartData(summary) : []), [summary])
@@ -73,6 +78,7 @@ export function ElderlyDashboard() {
         </h2>
         <p className="text-sm text-muted-foreground mt-1">
           {screenedData?.total ?? 0} คนคัดกรองแล้ว · {waitData?.total ?? 0} คนรอคัดกรอง · อัปเดต: {screenedData?.updatedAt ?? waitData?.updatedAt ?? '—'}
+          {overviewTambon && <span className="ml-2 text-violet-600 font-medium">· กรอง: {overviewTambon}</span>}
         </p>
       </div>
 
@@ -93,6 +99,24 @@ export function ElderlyDashboard() {
 
         {/* ─── Tab: ภาพรวม ─── */}
         <TabsContent value="overview" className="space-y-6 mt-4">
+          {/* Tambon filter — drives KPI + all 3 charts via queryKey */}
+          <div className="flex items-center gap-2">
+            <label htmlFor="overview-tambon" className="text-sm text-muted-foreground whitespace-nowrap">
+              ตำบล:
+            </label>
+            <select
+              id="overview-tambon"
+              value={overviewTambon}
+              onChange={(e) => setOverviewTambon(e.target.value)}
+              className="h-9 rounded-md border border-input bg-background px-3 text-sm shadow-xs max-w-[200px]"
+            >
+              <option value="">ทุกตำบล</option>
+              {screenedTambons.map((t) => (
+                <option key={t} value={t}>{t}</option>
+              ))}
+            </select>
+          </div>
+
           <ElderlyKpiCards
             screened={screenedData?.total ?? 0}
             wait={waitData?.total ?? 0}

@@ -134,7 +134,7 @@ function handleApiRequest(e) {
         result = getCarbJson(token);
         break;
       case 'getElderlyJson':
-        result = getElderlyJson(token);
+        result = getElderlyJson(token, body.tambon || '');
         break;
       case 'getElderlyScreened':
         result = getElderlyScreened(

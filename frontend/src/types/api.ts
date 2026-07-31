@@ -67,6 +67,8 @@ export interface ElderlyScreenedResponse {
 export interface ElderlyJsonResponse {
   wait: ElderlyWaitResponse | { error: string }
   screened: ElderlyScreenedResponse
+  /** Always-unfiltered list of tambon names — for dropdown population. */
+  allTambons?: string[]
 }
 
 export interface ElderlyScreenedRecord {

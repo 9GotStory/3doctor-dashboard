@@ -92,13 +92,17 @@ function getCarbJson(sessionToken) {
   catch(e) { return { error: e.message }; }
 }
 /**
- * getElderlyJson(sessionToken) — โหลด KPI + charts summary + wait records
+ * getElderlyJson(sessionToken, tambon) — โหลด KPI + charts summary + wait records
  * (ไม่รวม screened records เพื่อลดขนาด payload)
  * Phase 3: requires STAFF role + filters by user's unit scope.
+ * Phase E1: optional `tambon` filter — when set, BOTH wait + screened sections
+ *   re-aggregate for that subdistrict only. `allTambons` (root level) is always
+ *   returned unfiltered so the frontend dropdown stays populated.
  *
  * @param {string} sessionToken - Token from frontend
+ * @param {string} [tambon] - Optional subdistrict filter (empty = all)
  */
-function getElderlyJson(sessionToken) {
+function getElderlyJson(sessionToken, tambon) {
   const user = requireAuth(sessionToken, ROLES.STAFF);
   if (!user) return { error: 'unauthorized' };
   const scope = getUserScope(user);
@@ -106,7 +110,7 @@ function getElderlyJson(sessionToken) {
   // Phase 5: SUPER_ADMIN sees UNKNOWN/LEGACY rows so mapping failures don't hide data
   // PDPA: non-SUPER_ADMIN gets name fields masked in wait.records
   const isSuperAdmin = user.role === ROLES.SUPER_ADMIN;
-  const opts = { includeUnmapped: isSuperAdmin, maskNames: !isSuperAdmin };
+  const opts = { includeUnmapped: isSuperAdmin, maskNames: !isSuperAdmin, tambon: tambon || '' };
 
   // Diagnostic: trace data-loss bugs (root cause of "ข้อมูลหาย" reports)
   console.log({
@@ -126,7 +130,8 @@ function getElderlyJson(sessionToken) {
     //   with no unit_code (scope=[]) both produce hashScope='all' → shared cache
     //   → UNIT_ADMIN would receive SUPER_ADMIN's unmasked data. Critical PDPA leak.
     const cache = CacheService.getScriptCache();
-    const cacheKey = 'elderlyJson_v' + getCacheVer() + '_' + scopeHash + '_' + user.role;
+    // Phase E1: cache key includes tambon so each filter value gets its own slot.
+    const cacheKey = 'elderlyJson_v' + getCacheVer() + '_' + scopeHash + '_' + user.role + '_' + (tambon || '');
     const cached = cache.get(cacheKey);
     if (cached) {
       console.log({step: "getElderlyJson", status: "cache HIT", key: cacheKey});
@@ -158,9 +163,10 @@ function getElderlyJson(sessionToken) {
     // ── Wait records — filtered by unit scope ──
     const waitResult = buildResponse(CONFIG.ELDERLY_WAIT_SHEET, CONFIG.ELDERLY_WAIT_KEY, scope, opts);
 
-    // ── Screened: aggregate only (filtered by scope before aggregation) ──
+    // ── Screened: aggregate only (filtered by scope + tambon before aggregation) ──
     const screenSheet = ss.getSheetByName(CONFIG.ELDERLY_OK_SHEET);
     let screenedResult;
+    let allTambons = [];   // always full list (unfiltered) for dropdown
     if (!screenSheet || screenSheet.getLastRow() < 2) {
       screenedResult = { error: "ยังไม่มีข้อมูลผลการคัดกรอง", total: 0, updatedAt: "-", summary: null };
     } else {
@@ -171,6 +177,23 @@ function getElderlyJson(sessionToken) {
       const beforeFilter = rows.length;
       // Phase 3: filter by user's unit scope before aggregation
       rows = filterByUnits(rows, headers, scope, opts);
+
+      // Phase E1: derive allTambons from UNFILTERED (scope-only) rows.
+      // Done BEFORE applying the tambon filter so dropdown stays populated.
+      const tIdx = headers.indexOf('ตำบล');
+      if (tIdx !== -1) {
+        const seen = {};
+        rows.forEach(function(r) {
+          const t = r[tIdx];
+          if (t && !seen[t]) { seen[t] = true; allTambons.push(t); }
+        });
+        allTambons.sort();
+      }
+
+      // Phase E1: apply tambon filter BEFORE aggregation (dynamic per filter)
+      if (tambon && tIdx !== -1) {
+        rows = rows.filter(function(r) { return r[tIdx] === tambon; });
+      }
 
       // Diagnostic: log screened filter results so we can trace "ข้อมูลหาย"
       const unitIdx = headers.indexOf(UNIT_CODE_COL);
@@ -184,6 +207,7 @@ function getElderlyJson(sessionToken) {
           step: "getElderlyJson screened filter",
           beforeFilter: beforeFilter,
           afterFilter: rows.length,
+          tambon: tambon || '(all)',
           sampleUnitCodes: sample,
         });
       }
@@ -203,8 +227,9 @@ function getElderlyJson(sessionToken) {
     }
 
     const result = {
-      wait:     waitResult || { error: "ไม่มีข้อมูลรอคัดกรอง", records: [], total: 0, updatedAt: "-" },
-      screened: screenedResult,
+      wait:       waitResult || { error: "ไม่มีข้อมูลรอคัดกรอง", records: [], total: 0, updatedAt: "-" },
+      screened:   screenedResult,
+      allTambons: allTambons,   // Phase E1: dropdown metadata (always unfiltered)
     };
     // cache 10 นาที — key รวม scopeHash (Phase 3 §3.5: prevent cross-user leak)
     try { cache.put(cacheKey, JSON.stringify(result), 600); } catch(ce) {}
@@ -430,6 +455,11 @@ function buildResponse(sheetName, metaKey, visibleUnits, options) {
   const beforeFilter = rows.length;
   // Phase 3: filter by unit scope (no-op if visibleUnits is empty/null = SUPER_ADMIN)
   rows = filterByUnits(rows, headers, visibleUnits, options);
+  // Phase E1: optional tambon filter (overview tab subdistrict filter)
+  if (options && options.tambon) {
+    const tIdx = headers.indexOf('ตำบล');
+    if (tIdx !== -1) rows = rows.filter(r => r[tIdx] === options.tambon);
+  }
 
   // Diagnostic: log scope + sample unit_codes so we can trace data-loss bugs
   const unitIdx = headers.indexOf(UNIT_CODE_COL);

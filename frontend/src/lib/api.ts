@@ -157,7 +157,8 @@ export const api = {
   // Dashboard data
   getNcdsJson: () => apiGet<NcdsResponse>('getNcdsJson'),
   getCarbJson: () => apiGet<CarbResponse>('getCarbJson'),
-  getElderlyJson: () => apiGet<ElderlyJsonResponse>('getElderlyJson'),
+  getElderlyJson: (tambon?: string) =>
+    apiGet<ElderlyJsonResponse>('getElderlyJson', tambon ? { tambon } : {}),
   getElderlyScreened: (page = 1, tambon = '', resultFilter = '') =>
     apiGet<ElderlyScreenedListResponse>('getElderlyScreened', {
       page: String(page),
