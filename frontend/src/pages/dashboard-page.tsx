@@ -3,6 +3,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Activity, Salad, HeartPulse } from 'lucide-react'
 import { Header } from '@/components/layout/header'
 import { Skeleton } from '@/components/ui/card-skeleton'
+import { ChunkErrorBoundary } from '@/components/error-boundary'
 
 // Lazy-load each feature dashboard so its chunk (charts + components) only
 // downloads when the user opens that tab. Initial load gets NCDs only.
@@ -53,19 +54,25 @@ export function DashboardPage() {
             </TabsList>
           </div>
           <TabsContent value="ncds" className="p-4 sm:p-6 mt-0">
-            <Suspense fallback={<DashboardSkeleton />}>
-              <NcdsDashboard />
-            </Suspense>
+            <ChunkErrorBoundary>
+              <Suspense fallback={<DashboardSkeleton />}>
+                <NcdsDashboard />
+              </Suspense>
+            </ChunkErrorBoundary>
           </TabsContent>
           <TabsContent value="carb" className="p-4 sm:p-6 mt-0">
-            <Suspense fallback={<DashboardSkeleton />}>
-              <CarbDashboard />
-            </Suspense>
+            <ChunkErrorBoundary>
+              <Suspense fallback={<DashboardSkeleton />}>
+                <CarbDashboard />
+              </Suspense>
+            </ChunkErrorBoundary>
           </TabsContent>
           <TabsContent value="elderly" className="p-4 sm:p-6 mt-0">
-            <Suspense fallback={<DashboardSkeleton />}>
-              <ElderlyDashboard />
-            </Suspense>
+            <ChunkErrorBoundary>
+              <Suspense fallback={<DashboardSkeleton />}>
+                <ElderlyDashboard />
+              </Suspense>
+            </ChunkErrorBoundary>
           </TabsContent>
         </Tabs>
       </div>
