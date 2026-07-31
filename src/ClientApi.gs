@@ -76,6 +76,54 @@ function getNcdsJson(sessionToken) {
 }
 
 /**
+ * getTambons(sessionToken) — return sorted unique list of subdistrict names.
+ *
+ * Lightweight endpoint for the global tambon dropdown. Reads from NCDS_DATA
+ * (the canonical อสม. roster — covers every subdistrict in the district).
+ * Cached 10 min per scope+role (same PDPA isolation rules as other endpoints).
+ *
+ * @param {string} sessionToken
+ * @return {{tambons: Array.<string>}|{error: string}}
+ */
+function getTambons(sessionToken) {
+  const user = requireAuth(sessionToken, ROLES.STAFF);
+  if (!user) return { error: 'unauthorized' };
+  const scope = getUserScope(user);
+  const scopeHash = hashScope(scope);
+  const cacheKey = 'tambons_v' + getCacheVer() + '_' + scopeHash + '_' + user.role;
+  const cache = CacheService.getScriptCache();
+  const cached = cache.get(cacheKey);
+  if (cached) {
+    try { return JSON.parse(cached); } catch (e) { /* fall through */ }
+  }
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ds = ss.getSheetByName(CONFIG.NCDS_SHEET_NAME);
+    if (!ds || ds.getLastRow() < 2) return { tambons: [] };
+    const headers = ds.getRange(1, 1, 1, ds.getLastColumn()).getValues()[0];
+    const tIdx = headers.indexOf('ตำบล');
+    if (tIdx === -1) return { tambons: [] };
+    let rows = ds.getRange(2, 1, ds.getLastRow() - 1, ds.getLastColumn()).getValues();
+    rows = rows.filter(function(r) { return r[0] !== '' && r[0] !== null; });
+    // Apply unit scope once (O(n)) — not per-row, which would be O(n²)
+    rows = filterByUnits(rows, headers, scope, { includeUnmapped: user.role === ROLES.SUPER_ADMIN });
+    const seen = {};
+    const tambons = [];
+    rows.forEach(function(r) {
+      const t = r[tIdx];
+      if (t && !seen[t]) { seen[t] = true; tambons.push(String(t).trim()); }
+    });
+    tambons.sort();
+    const result = { tambons: tambons };
+    try { cache.put(cacheKey, JSON.stringify(result), 600); } catch (ce) {}
+    return result;
+  } catch (e) {
+    console.error({ step: 'getTambons', error: e.message });
+    return { error: e.message, tambons: [] };
+  }
+}
+
+/**
  * Returns CARB (ชวนนับคาร์บ) data for the dashboard.
  * Phase 3: requires STAFF role + filters rows by user's unit scope.
  *

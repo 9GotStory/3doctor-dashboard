@@ -130,6 +130,9 @@ function handleApiRequest(e) {
       case 'getNcdsJson':
         result = getNcdsJson(token);
         break;
+      case 'getTambons':
+        result = getTambons(token);
+        break;
       case 'getCarbJson':
         result = getCarbJson(token);
         break;

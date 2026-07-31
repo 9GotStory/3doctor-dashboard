@@ -11,7 +11,6 @@ import {
   computeChartData,
   filterRecords,
   sortRecords,
-  getUniqueTambons,
 } from './utils'
 import { KpiGrid } from './components/ncds-kpi-card'
 import { NcdsStatusChart } from './components/ncds-status-chart'
@@ -23,39 +22,38 @@ import type { NcdsResponse } from '@/types/api'
 /** Select wrappers — extract .records from NcdsResponse before passing to pure functions. */
 const selectKpis = (data: NcdsResponse) => computeKpis(data.records as NcdsRecord[])
 const selectChartData = (data: NcdsResponse) => computeChartData(data.records as NcdsRecord[])
-const selectTambons = (data: NcdsResponse) => getUniqueTambons(data.records as NcdsRecord[])
 
 // Stable empty array ref — avoids creating new [] each render when data is
 // undefined (loading), which would invalidate useMemo dependencies.
 const EMPTY_RECORDS: NcdsRecord[] = []
 
-export function NcdsDashboard() {
+export function NcdsDashboard({ tambon }: { tambon: string }) {
   // ─── Data: one underlying query, multiple derived views via select ───
   const { data: user } = useAuth()
   const { data, isLoading, error } = useQuery(ncdsQueryOptions)
   const { data: kpis } = useQuery({ ...ncdsQueryOptions, select: selectKpis })
   const { data: chartData } = useQuery({ ...ncdsQueryOptions, select: selectChartData })
-  const { data: tambons } = useQuery({ ...ncdsQueryOptions, select: selectTambons })
 
   // ─── UI state ───
-  const [filters, setFilters] = useState<NcdsFilters>({
-    search: '',
-    tambon: '',
-    statusFilter: 'all',
-  })
+  // Tambon comes from parent (global dashboard filter) — not local state.
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState<NcdsFilters['statusFilter']>('all')
   const [sort, setSort] = useState<NcdsSort | null>(null)
   const [page, setPage] = useState(1)
 
   // Reset page to 1 when filters change
   useEffect(() => {
     setPage(1)
-  }, [filters.search, filters.tambon, filters.statusFilter])
+  }, [search, tambon, statusFilter])
 
   // ─── Derived data (useMemo — depends on UI state, can't use select) ───
   // Module-level EMPTY_RECORDS keeps the ref stable across renders so useMemo
   // doesn't recompute on every render when data is undefined (loading state).
   const records = (data?.records ?? EMPTY_RECORDS) as NcdsRecord[]
-  const filtered = useMemo(() => filterRecords(records, filters), [records, filters])
+  const filtered = useMemo(
+    () => filterRecords(records, { search, tambon, statusFilter }),
+    [records, search, tambon, statusFilter],
+  )
   const sorted = useMemo(() => {
     if (!sort) return filtered
     return sortRecords(filtered, sort)
@@ -113,9 +111,10 @@ export function NcdsDashboard() {
       {chartData && <NcdsStatusChart data={chartData} />}
 
       <NcdsFiltersBar
-        filters={filters}
-        onChange={setFilters}
-        tambons={tambons ?? []}
+        search={search}
+        onSearchChange={setSearch}
+        statusFilter={statusFilter}
+        onStatusFilterChange={setStatusFilter}
         resultCount={filtered.length}
         isSuperAdmin={user?.role === 'SUPER_ADMIN'}
       />

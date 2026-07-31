@@ -3,13 +3,26 @@ import { Input } from '@/components/ui/input'
 import type { CarbFilters } from '../types'
 
 interface Props {
-  filters: CarbFilters
-  onChange: (filters: CarbFilters) => void
-  tambons: string[]
+  search: string
+  onSearchChange: (v: string) => void
+  statusFilter: CarbFilters['statusFilter']
+  onStatusFilterChange: (v: CarbFilters['statusFilter']) => void
   resultCount: number
+  isSuperAdmin?: boolean
 }
 
-export function CarbFiltersBar({ filters, onChange, tambons, resultCount, isSuperAdmin }: Props & { isSuperAdmin?: boolean }) {
+/**
+ * CarbFiltersBar — view-level filters (search + status).
+ * Tambon filter is global (lives in DashboardPage) — not rendered here.
+ */
+export function CarbFiltersBar({
+  search,
+  onSearchChange,
+  statusFilter,
+  onStatusFilterChange,
+  resultCount,
+  isSuperAdmin,
+}: Props) {
   const placeholder = isSuperAdmin
     ? 'ค้นหาชื่อ, ตำบล...'
     : 'ค้นหาตำบล...'
@@ -17,13 +30,13 @@ export function CarbFiltersBar({ filters, onChange, tambons, resultCount, isSupe
     <div className="grid grid-cols-2 sm:flex gap-2 sm:gap-3 items-stretch sm:items-center">
       <div className="relative col-span-2 sm:flex-1">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-        <Input placeholder={placeholder} value={filters.search} onChange={(e) => onChange({ ...filters, search: e.target.value })} className="pl-9" />
+        <Input placeholder={placeholder} value={search} onChange={(e) => onSearchChange(e.target.value)} className="pl-9" />
       </div>
-      <select value={filters.tambon} onChange={(e) => onChange({ ...filters, tambon: e.target.value })} className="h-10 sm:h-9 w-full sm:w-auto rounded-md border border-input bg-background px-3 text-base sm:text-sm shadow-xs">
-        <option value="">ทุกตำบล</option>
-        {tambons.map((t) => <option key={t} value={t}>{t}</option>)}
-      </select>
-      <select value={filters.statusFilter} onChange={(e) => onChange({ ...filters, statusFilter: e.target.value as CarbFilters['statusFilter'] })} className="h-10 sm:h-9 w-full sm:w-auto rounded-md border border-input bg-background px-3 text-base sm:text-sm shadow-xs">
+      <select
+        value={statusFilter}
+        onChange={(e) => onStatusFilterChange(e.target.value as CarbFilters['statusFilter'])}
+        className="h-10 sm:h-9 w-full sm:w-auto rounded-md border border-input bg-background px-3 text-base sm:text-sm shadow-xs"
+      >
         <option value="all">ทุกสถานะ</option>
         <option value="complete">ครบทุกบทบาท</option>
         <option value="pending">มีรอดำเนินการ</option>

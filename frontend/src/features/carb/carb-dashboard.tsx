@@ -6,7 +6,7 @@ import { Skeleton } from '@/components/ui/card-skeleton'
 import { useAuth } from '@/hooks/use-auth'
 import { carbQueryOptions } from './queries'
 import { CARB_PAGE_SIZE, type CarbRecord, type CarbFilters, type CarbSort } from './types'
-import { computeKpis, computeChartData, filterRecords, sortRecords, getUniqueTambons } from './utils'
+import { computeKpis, computeChartData, filterRecords, sortRecords } from './utils'
 import { CarbKpiGrid } from './components/carb-kpi-card'
 import { CarbStatusChart } from './components/carb-status-chart'
 import { CarbFiltersBar } from './components/carb-filters'
@@ -16,26 +16,28 @@ import type { CarbResponse } from '@/types/api'
 
 const selectKpis = (data: CarbResponse) => computeKpis(data.records as CarbRecord[])
 const selectChartData = (data: CarbResponse) => computeChartData(data.records as CarbRecord[])
-const selectTambons = (data: CarbResponse) => getUniqueTambons(data.records as CarbRecord[])
 
 // Stable empty array ref — see ncds-dashboard.tsx for rationale.
 const EMPTY_RECORDS: CarbRecord[] = []
 
-export function CarbDashboard() {
+export function CarbDashboard({ tambon }: { tambon: string }) {
   const { data: user } = useAuth()
   const { data, isLoading, error } = useQuery(carbQueryOptions)
   const { data: kpis } = useQuery({ ...carbQueryOptions, select: selectKpis })
   const { data: chartData } = useQuery({ ...carbQueryOptions, select: selectChartData })
-  const { data: tambons } = useQuery({ ...carbQueryOptions, select: selectTambons })
 
-  const [filters, setFilters] = useState<CarbFilters>({ search: '', tambon: '', statusFilter: 'all' })
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState<CarbFilters['statusFilter']>('all')
   const [sort, setSort] = useState<CarbSort | null>(null)
   const [page, setPage] = useState(1)
 
-  useEffect(() => { setPage(1) }, [filters.search, filters.tambon, filters.statusFilter])
+  useEffect(() => { setPage(1) }, [search, tambon, statusFilter])
 
   const records = (data?.records ?? EMPTY_RECORDS) as CarbRecord[]
-  const filtered = useMemo(() => filterRecords(records, filters), [records, filters])
+  const filtered = useMemo(
+    () => filterRecords(records, { search, tambon, statusFilter }),
+    [records, search, tambon, statusFilter],
+  )
   const sorted = useMemo(() => { if (!sort) return filtered; return sortRecords(filtered, sort) }, [filtered, sort])
   const totalPages = Math.max(1, Math.ceil(sorted.length / CARB_PAGE_SIZE))
   const effectivePage = Math.min(page, totalPages)
@@ -64,9 +66,10 @@ export function CarbDashboard() {
       {kpis && <CarbKpiGrid kpis={kpis} />}
       {chartData && <CarbStatusChart data={chartData} />}
       <CarbFiltersBar
-        filters={filters}
-        onChange={setFilters}
-        tambons={tambons ?? []}
+        search={search}
+        onSearchChange={setSearch}
+        statusFilter={statusFilter}
+        onStatusFilterChange={setStatusFilter}
         resultCount={filtered.length}
         isSuperAdmin={user?.role === 'SUPER_ADMIN'}
       />

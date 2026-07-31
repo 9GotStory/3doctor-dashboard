@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+// useState still needed for activeTab (sub-tab state, not filter)
 import { useQuery } from '@tanstack/react-query'
 import { HeartPulse } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
@@ -15,17 +16,13 @@ import { ElderlyWaitTable } from './components/elderly-wait-table'
 import { ElderlyScreenedTable } from './components/elderly-screened-table'
 import type { ElderlyJsonResponse } from '@/types/api'
 
-// Stable empty array refs — keeps useMemo deps stable across renders when
-// data is undefined (loading), avoids lint exhaustive-deps warnings.
+// Stable empty array ref — keeps useMemo deps stable when data is undefined.
 const EMPTY_WAIT: ElderlyWaitRecord[] = []
-const EMPTY_STRINGS: string[] = []
 
-export function ElderlyDashboard() {
-  // Global tambon filter — drives the query (in queryKey → auto refetch).
-  // Applies to ALL tabs (overview KPIs/charts + wait records). Control lives
-  // above the Tabs so users can change/clear it from any tab.
-  const [overviewTambon, setOverviewTambon] = useState('')
-  const { data, isLoading, error } = useQuery(elderlyQueryOptions(overviewTambon))
+export function ElderlyDashboard({ tambon }: { tambon: string }) {
+  // Tambon filter is now global — lives in DashboardPage above the 3-tab nav.
+  // This dashboard receives it as prop and uses it in the elderly query.
+  const { data, isLoading, error } = useQuery(elderlyQueryOptions(tambon))
   const [activeTab, setActiveTab] = useState('overview')
 
   // ─── Extract data safely (handle partial errors) ───
@@ -35,9 +32,6 @@ export function ElderlyDashboard() {
   const summary = screenedData?.summary as ElderlyScreenedSummary | null
 
   const waitRecords = (waitData?.records ?? EMPTY_WAIT) as unknown as ElderlyWaitRecord[]
-  // Use allTambons metadata (always unfiltered) so the screened-tab dropdown
-  // stays populated even when the overview filter is active.
-  const screenedTambons = rawResponse?.allTambons ?? EMPTY_STRINGS
 
   // ─── Chart data (useMemo — depends on summary) ───
   const dimChartData = useMemo(() => (summary ? computeDimChartData(summary) : []), [summary])
@@ -79,40 +73,11 @@ export function ElderlyDashboard() {
         </h2>
         <p className="text-sm text-muted-foreground mt-1">
           {screenedData?.total ?? 0} คนคัดกรองแล้ว · {waitData?.total ?? 0} คนรอคัดกรอง · อัปเดต: {screenedData?.updatedAt ?? waitData?.updatedAt ?? '—'}
-          {overviewTambon && <span className="ml-2 text-violet-600 font-medium">· กรอง: {overviewTambon}</span>}
+          {tambon && <span className="ml-2 text-violet-600 font-medium">· กรอง: {tambon}</span>}
         </p>
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
-        {/* Tambon filter — global, visible from every tab. Drives the query
-            via queryKey so all data (overview KPIs/charts + wait records)
-            re-aggregates on change. */}
-        <div className="flex items-center gap-2 mb-4">
-          <label htmlFor="overview-tambon" className="text-sm text-muted-foreground whitespace-nowrap">
-            ตำบล:
-          </label>
-          <select
-            id="overview-tambon"
-            value={overviewTambon}
-            onChange={(e) => setOverviewTambon(e.target.value)}
-            className="h-9 rounded-md border border-input bg-background px-3 text-sm shadow-xs max-w-[200px]"
-          >
-            <option value="">ทุกตำบล</option>
-            {screenedTambons.map((t) => (
-              <option key={t} value={t}>{t}</option>
-            ))}
-          </select>
-          {overviewTambon && (
-            <button
-              type="button"
-              onClick={() => setOverviewTambon('')}
-              className="text-xs text-muted-foreground hover:text-foreground underline"
-            >
-              ล้างตัวกรอง
-            </button>
-          )}
-        </div>
-
         <div className="overflow-x-auto">
           <TabsList className="flex w-max">
             <TabsTrigger value="overview">ภาพรวม</TabsTrigger>
@@ -161,7 +126,7 @@ export function ElderlyDashboard() {
         <TabsContent value="screened" className="mt-4">
           <ElderlyScreenedTable
             active={activeTab === 'screened'}
-            tambon={overviewTambon}
+            tambon={tambon}
           />
         </TabsContent>
       </Tabs>
