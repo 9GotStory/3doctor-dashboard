@@ -17,22 +17,19 @@ import { NcdsStatusChart } from './components/ncds-status-chart'
 import { NcdsFilters as NcdsFiltersBar } from './components/ncds-filters'
 import { NcdsTable } from './components/ncds-table'
 import { NcdsExcelExport } from './components/ncds-excel-export'
-import type { NcdsResponse } from '@/types/api'
 
-/** Select wrappers — extract .records from NcdsResponse before passing to pure functions. */
-const selectKpis = (data: NcdsResponse) => computeKpis(data.records as NcdsRecord[])
-const selectChartData = (data: NcdsResponse) => computeChartData(data.records as NcdsRecord[])
+// NOTE: previously used select-based derivation for kpis/chartData, but `select`
+// can't access the tambon prop. Switched to useMemo over tambon-scoped records
+// so KPIs + chart reflect the global tambon filter dynamically.
 
 // Stable empty array ref — avoids creating new [] each render when data is
 // undefined (loading), which would invalidate useMemo dependencies.
 const EMPTY_RECORDS: NcdsRecord[] = []
 
 export function NcdsDashboard({ tambon }: { tambon: string }) {
-  // ─── Data: one underlying query, multiple derived views via select ───
+  // ─── Data: one underlying query ───
   const { data: user } = useAuth()
   const { data, isLoading, error } = useQuery(ncdsQueryOptions)
-  const { data: kpis } = useQuery({ ...ncdsQueryOptions, select: selectKpis })
-  const { data: chartData } = useQuery({ ...ncdsQueryOptions, select: selectChartData })
 
   // ─── UI state ───
   // Tambon comes from parent (global dashboard filter) — not local state.
@@ -46,13 +43,22 @@ export function NcdsDashboard({ tambon }: { tambon: string }) {
     setPage(1)
   }, [search, tambon, statusFilter])
 
-  // ─── Derived data (useMemo — depends on UI state, can't use select) ───
-  // Module-level EMPTY_RECORDS keeps the ref stable across renders so useMemo
-  // doesn't recompute on every render when data is undefined (loading state).
+  // ─── Derived data ───
+  // KPIs + chart must reflect tambon filter. TanStack Query `select` can't
+  // access props (tambon), so derive via useMemo instead. Two layers:
+  //   scoped  = tambon filter only  → drives KPIs + chart (district context)
+  //   filtered = scoped + search + status → drives the table
+  // Module-level EMPTY_RECORDS keeps the ref stable when data is undefined.
   const records = (data?.records ?? EMPTY_RECORDS) as NcdsRecord[]
+  const scoped = useMemo(
+    () => (tambon ? records.filter((r) => r['ตำบล'] === tambon) : records),
+    [records, tambon],
+  )
+  const kpis = useMemo(() => computeKpis(scoped), [scoped])
+  const chartData = useMemo(() => computeChartData(scoped), [scoped])
   const filtered = useMemo(
-    () => filterRecords(records, { search, tambon, statusFilter }),
-    [records, search, tambon, statusFilter],
+    () => filterRecords(scoped, { search, tambon: '', statusFilter }),
+    [scoped, search, statusFilter],
   )
   const sorted = useMemo(() => {
     if (!sort) return filtered

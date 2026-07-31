@@ -12,10 +12,9 @@ import { CarbStatusChart } from './components/carb-status-chart'
 import { CarbFiltersBar } from './components/carb-filters'
 import { CarbTable } from './components/carb-table'
 import { CarbExcelExport } from './components/carb-excel-export'
-import type { CarbResponse } from '@/types/api'
 
-const selectKpis = (data: CarbResponse) => computeKpis(data.records as CarbRecord[])
-const selectChartData = (data: CarbResponse) => computeChartData(data.records as CarbRecord[])
+// NOTE: select-based derivation removed — KPIs + chart now derived via useMemo
+// over tambon-scoped records so they reflect the global filter dynamically.
 
 // Stable empty array ref — see ncds-dashboard.tsx for rationale.
 const EMPTY_RECORDS: CarbRecord[] = []
@@ -23,8 +22,6 @@ const EMPTY_RECORDS: CarbRecord[] = []
 export function CarbDashboard({ tambon }: { tambon: string }) {
   const { data: user } = useAuth()
   const { data, isLoading, error } = useQuery(carbQueryOptions)
-  const { data: kpis } = useQuery({ ...carbQueryOptions, select: selectKpis })
-  const { data: chartData } = useQuery({ ...carbQueryOptions, select: selectChartData })
 
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<CarbFilters['statusFilter']>('all')
@@ -33,10 +30,19 @@ export function CarbDashboard({ tambon }: { tambon: string }) {
 
   useEffect(() => { setPage(1) }, [search, tambon, statusFilter])
 
+  // Two-layer derivation (see ncds-dashboard.tsx for rationale):
+  // scoped = tambon filter only → KPIs + chart
+  // filtered = scoped + search + status → table
   const records = (data?.records ?? EMPTY_RECORDS) as CarbRecord[]
+  const scoped = useMemo(
+    () => (tambon ? records.filter((r) => r['ตำบล'] === tambon) : records),
+    [records, tambon],
+  )
+  const kpis = useMemo(() => computeKpis(scoped), [scoped])
+  const chartData = useMemo(() => computeChartData(scoped), [scoped])
   const filtered = useMemo(
-    () => filterRecords(records, { search, tambon, statusFilter }),
-    [records, search, tambon, statusFilter],
+    () => filterRecords(scoped, { search, tambon: '', statusFilter }),
+    [scoped, search, statusFilter],
   )
   const sorted = useMemo(() => { if (!sort) return filtered; return sortRecords(filtered, sort) }, [filtered, sort])
   const totalPages = Math.max(1, Math.ceil(sorted.length / CARB_PAGE_SIZE))
