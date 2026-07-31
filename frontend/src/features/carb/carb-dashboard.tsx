@@ -18,6 +18,9 @@ const selectKpis = (data: CarbResponse) => computeKpis(data.records as CarbRecor
 const selectChartData = (data: CarbResponse) => computeChartData(data.records as CarbRecord[])
 const selectTambons = (data: CarbResponse) => getUniqueTambons(data.records as CarbRecord[])
 
+// Stable empty array ref — see ncds-dashboard.tsx for rationale.
+const EMPTY_RECORDS: CarbRecord[] = []
+
 export function CarbDashboard() {
   const { data: user } = useAuth()
   const { data, isLoading, error } = useQuery(carbQueryOptions)
@@ -31,7 +34,7 @@ export function CarbDashboard() {
 
   useEffect(() => { setPage(1) }, [filters.search, filters.tambon, filters.statusFilter])
 
-  const records = (data?.records ?? []) as CarbRecord[]
+  const records = (data?.records ?? EMPTY_RECORDS) as CarbRecord[]
   const filtered = useMemo(() => filterRecords(records, filters), [records, filters])
   const sorted = useMemo(() => { if (!sort) return filtered; return sortRecords(filtered, sort) }, [filtered, sort])
   const totalPages = Math.max(1, Math.ceil(sorted.length / CARB_PAGE_SIZE))

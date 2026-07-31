@@ -25,6 +25,10 @@ const selectKpis = (data: NcdsResponse) => computeKpis(data.records as NcdsRecor
 const selectChartData = (data: NcdsResponse) => computeChartData(data.records as NcdsRecord[])
 const selectTambons = (data: NcdsResponse) => getUniqueTambons(data.records as NcdsRecord[])
 
+// Stable empty array ref — avoids creating new [] each render when data is
+// undefined (loading), which would invalidate useMemo dependencies.
+const EMPTY_RECORDS: NcdsRecord[] = []
+
 export function NcdsDashboard() {
   // ─── Data: one underlying query, multiple derived views via select ───
   const { data: user } = useAuth()
@@ -48,7 +52,9 @@ export function NcdsDashboard() {
   }, [filters.search, filters.tambon, filters.statusFilter])
 
   // ─── Derived data (useMemo — depends on UI state, can't use select) ───
-  const records = (data?.records ?? []) as NcdsRecord[]
+  // Module-level EMPTY_RECORDS keeps the ref stable across renders so useMemo
+  // doesn't recompute on every render when data is undefined (loading state).
+  const records = (data?.records ?? EMPTY_RECORDS) as NcdsRecord[]
   const filtered = useMemo(() => filterRecords(records, filters), [records, filters])
   const sorted = useMemo(() => {
     if (!sort) return filtered

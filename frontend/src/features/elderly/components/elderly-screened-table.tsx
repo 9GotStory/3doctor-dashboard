@@ -11,6 +11,9 @@ import { downloadExcel } from '@/lib/excel'
 import { useState } from 'react'
 import { api } from '@/lib/api'
 
+// Stable empty array ref — keeps filter recomputation predictable.
+const EMPTY_RECORDS: Array<{ prefix: string; name: string; birth: string; tambon: string; screener: string }> = []
+
 interface Props {
   tambons: string[]
   active: boolean
@@ -29,7 +32,8 @@ export function ElderlyScreenedTable({ tambons, active }: Props) {
   })
 
   // Client-side search within current page
-  const records = (data?.records ?? []).filter((r) => {
+  // Stable EMPTY_RECORDS ref keeps filter recomputation predictable.
+  const records = (data?.records ?? EMPTY_RECORDS).filter((r) => {
     if (!searchInput.trim()) return true
     const q = searchInput.trim().toLowerCase()
     return Object.values(r).some((v) => v != null && String(v).toLowerCase().includes(q))

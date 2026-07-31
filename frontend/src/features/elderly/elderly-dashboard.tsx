@@ -15,6 +15,11 @@ import { ElderlyWaitTable } from './components/elderly-wait-table'
 import { ElderlyScreenedTable } from './components/elderly-screened-table'
 import type { ElderlyJsonResponse } from '@/types/api'
 
+// Stable empty array refs — keeps useMemo deps stable across renders when
+// data is undefined (loading), avoids lint exhaustive-deps warnings.
+const EMPTY_WAIT: ElderlyWaitRecord[] = []
+const EMPTY_STRINGS: string[] = []
+
 export function ElderlyDashboard() {
   const { data, isLoading, error } = useQuery(elderlyQueryOptions)
   const [activeTab, setActiveTab] = useState('overview')
@@ -25,8 +30,8 @@ export function ElderlyDashboard() {
   const screenedData = rawResponse?.screened
   const summary = screenedData?.summary as ElderlyScreenedSummary | null
 
-  const waitRecords = (waitData?.records ?? []) as unknown as ElderlyWaitRecord[]
-  const screenedTambons = summary?.tambons?.map((t) => t.name) ?? []
+  const waitRecords = (waitData?.records ?? EMPTY_WAIT) as unknown as ElderlyWaitRecord[]
+  const screenedTambons = summary?.tambons?.map((t) => t.name) ?? EMPTY_STRINGS
 
   // ─── Chart data (useMemo — depends on summary) ───
   const dimChartData = useMemo(() => (summary ? computeDimChartData(summary) : []), [summary])
