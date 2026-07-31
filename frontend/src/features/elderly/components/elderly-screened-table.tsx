@@ -8,23 +8,27 @@ import { Skeleton } from '@/components/ui/card-skeleton'
 import { useQuery } from '@tanstack/react-query'
 import { elderlyScreenedQueryOptions } from '../queries'
 import { downloadExcel } from '@/lib/excel'
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { api } from '@/lib/api'
 
 // Stable empty array ref — keeps filter recomputation predictable.
 const EMPTY_RECORDS: Array<{ prefix: string; name: string; birth: string; tambon: string; screener: string }> = []
 
 interface Props {
-  tambons: string[]
   active: boolean
+  /** Tambon filter from parent (global dashboard filter). Drives the query. */
+  tambon: string
 }
 
-export function ElderlyScreenedTable({ tambons, active }: Props) {
-  const [tambon, setTambon] = useState('')
+export function ElderlyScreenedTable({ active, tambon }: Props) {
+  // Tambon filter removed from local state — parent (ElderlyDashboard) owns it.
+  // Reset page to 1 when the parent tambon changes (new filter = new dataset).
   const [resultFilter, setResultFilter] = useState('')
   const [searchInput, setSearchInput] = useState('')
   const [page, setPage] = useState(1)
   const [exporting, setExporting] = useState(false)
+
+  useEffect(() => { setPage(1) }, [tambon])
 
   const { data, isLoading, isFetching, isPlaceholderData } = useQuery({
     ...elderlyScreenedQueryOptions(page, tambon, resultFilter),
@@ -41,10 +45,6 @@ export function ElderlyScreenedTable({ tambons, active }: Props) {
 
   const totalPages = data?.pages ?? 1
 
-  function handleTambonChange(v: string) {
-    setTambon(v)
-    setPage(1)
-  }
   function handleResultChange(v: string) {
     setResultFilter(v)
     setPage(1)
@@ -91,14 +91,6 @@ export function ElderlyScreenedTable({ tambons, active }: Props) {
             className="pl-9"
           />
         </div>
-        <select
-          value={tambon}
-          onChange={(e) => handleTambonChange(e.target.value)}
-          className="h-10 sm:h-9 w-full sm:w-auto rounded-md border border-input bg-background px-3 text-base sm:text-sm shadow-xs"
-        >
-          <option value="">ทุกตำบล</option>
-          {tambons.map((t) => <option key={t} value={t}>{t}</option>)}
-        </select>
         <select
           value={resultFilter}
           onChange={(e) => handleResultChange(e.target.value)}

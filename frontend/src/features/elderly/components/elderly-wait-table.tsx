@@ -6,9 +6,9 @@ import { Button } from '@/components/ui/button'
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table'
-import type { ElderlyWaitRecord, ElderlyWaitFilters, ElderlySort, ElderlySortColumn } from '../types'
+import type { ElderlyWaitRecord, ElderlySort, ElderlySortColumn } from '../types'
 import { ELDERLY_PAGE_SIZE } from '../types'
-import { filterWaitRecords, sortWaitRecords, getUniqueWaitTambons } from '../utils'
+import { filterWaitRecords, sortWaitRecords } from '../utils'
 import { downloadExcel } from '@/lib/excel'
 import { useMemo, useState, useEffect } from 'react'
 
@@ -22,15 +22,20 @@ function SortIcon({ column, sort }: { column: ElderlySortColumn; sort: ElderlySo
 }
 
 export function ElderlyWaitTable({ records }: Props) {
-  const [filters, setFilters] = useState<ElderlyWaitFilters>({ search: '', tambon: '' })
+  // Tambon filter removed — parent (ElderlyDashboard) drives it via the global
+  // query. This table only keeps client-side search + sort within the already-
+  // filtered records.
+  const [search, setSearch] = useState('')
   const [sort, setSort] = useState<ElderlySort | null>(null)
   const [page, setPage] = useState(1)
   const [exporting, setExporting] = useState(false)
 
-  useEffect(() => { setPage(1) }, [filters])
+  useEffect(() => { setPage(1) }, [search])
 
-  const tambons = useMemo(() => getUniqueWaitTambons(records), [records])
-  const filtered = useMemo(() => filterWaitRecords(records, filters), [records, filters])
+  const filtered = useMemo(
+    () => filterWaitRecords(records, { search, tambon: '' }),
+    [records, search],
+  )
   const sorted = useMemo(() => sortWaitRecords(filtered, sort), [filtered, sort])
   const totalPages = Math.max(1, Math.ceil(sorted.length / ELDERLY_PAGE_SIZE))
   const effectivePage = Math.min(page, totalPages)
@@ -67,19 +72,11 @@ export function ElderlyWaitTable({ records }: Props) {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
           <Input
             placeholder="ค้นหา..."
-            value={filters.search}
-            onChange={(e) => setFilters({ ...filters, search: e.target.value })}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
             className="pl-9"
           />
         </div>
-        <select
-          value={filters.tambon}
-          onChange={(e) => setFilters({ ...filters, tambon: e.target.value })}
-          className="h-10 sm:h-9 w-full sm:w-auto rounded-md border border-input bg-background px-3 text-base sm:text-sm shadow-xs"
-        >
-          <option value="">ทุกตำบล</option>
-          {tambons.map((t) => <option key={t} value={t}>{t}</option>)}
-        </select>
         <Button
           variant="outline"
           size="sm"

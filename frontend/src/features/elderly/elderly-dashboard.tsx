@@ -160,8 +160,8 @@ export function ElderlyDashboard() {
         {/* ─── Tab: คัดกรองแล้ว ─── */}
         <TabsContent value="screened" className="mt-4">
           <ElderlyScreenedTable
-            tambons={screenedTambons}
             active={activeTab === 'screened'}
+            tambon={overviewTambon}
           />
         </TabsContent>
       </Tabs>
