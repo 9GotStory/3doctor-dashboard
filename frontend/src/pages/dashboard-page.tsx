@@ -1,9 +1,34 @@
+import { lazy, Suspense } from 'react'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Activity, Salad, HeartPulse } from 'lucide-react'
 import { Header } from '@/components/layout/header'
-import { NcdsDashboard } from '@/features/ncds/ncds-dashboard'
-import { CarbDashboard } from '@/features/carb/carb-dashboard'
-import { ElderlyDashboard } from '@/features/elderly/elderly-dashboard'
+import { Skeleton } from '@/components/ui/card-skeleton'
+
+// Lazy-load each feature dashboard so its chunk (charts + components) only
+// downloads when the user opens that tab. Initial load gets NCDs only.
+// recharts (~150KB) is split across these chunks instead of one big eager blob.
+const NcdsDashboard = lazy(() =>
+  import('@/features/ncds/ncds-dashboard').then((m) => ({ default: m.NcdsDashboard })),
+)
+const CarbDashboard = lazy(() =>
+  import('@/features/carb/carb-dashboard').then((m) => ({ default: m.CarbDashboard })),
+)
+const ElderlyDashboard = lazy(() =>
+  import('@/features/elderly/elderly-dashboard').then((m) => ({ default: m.ElderlyDashboard })),
+)
+
+function DashboardSkeleton() {
+  return (
+    <div className="space-y-4 p-4 sm:p-6">
+      <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
+        {Array.from({ length: 6 }).map((_, i) => (
+          <Skeleton key={i} className="h-20 rounded-xl" />
+        ))}
+      </div>
+      <Skeleton className="h-[300px] rounded-xl" />
+    </div>
+  )
+}
 
 export function DashboardPage() {
   return (
@@ -28,13 +53,19 @@ export function DashboardPage() {
             </TabsList>
           </div>
           <TabsContent value="ncds" className="p-4 sm:p-6 mt-0">
-            <NcdsDashboard />
+            <Suspense fallback={<DashboardSkeleton />}>
+              <NcdsDashboard />
+            </Suspense>
           </TabsContent>
           <TabsContent value="carb" className="p-4 sm:p-6 mt-0">
-            <CarbDashboard />
+            <Suspense fallback={<DashboardSkeleton />}>
+              <CarbDashboard />
+            </Suspense>
           </TabsContent>
           <TabsContent value="elderly" className="p-4 sm:p-6 mt-0">
-            <ElderlyDashboard />
+            <Suspense fallback={<DashboardSkeleton />}>
+              <ElderlyDashboard />
+            </Suspense>
           </TabsContent>
         </Tabs>
       </div>
