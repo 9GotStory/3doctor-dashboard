@@ -39,7 +39,11 @@ function aggregateScreened(rows, headers) {
 
     headers.forEach(function(h, ci) {
       if (!h) return;
-      const isDim = (h === 'ผลการคัดกรอง_ด้านที่ 1') || (h.match && h.match(/^ด้านที่\s*\d+$/) && ci >= 10 && ci <= 18);
+      // Identify dim columns by header pattern, NOT by column index.
+      // Previous code used `ci >= 10 && ci <= 18` which was off-by-one —
+      // dimension 9 (at ci=19 in standard schema) was excluded → 0% bug.
+      // Regex alone uniquely identifies dim columns regardless of position.
+      const isDim = h === 'ผลการคัดกรอง_ด้านที่ 1' || /^ด้านที่\s*\d+$/.test(h);
       if (!isDim) return;
       if (!dimCounts[h]) dimCounts[h] = { total: 0, risk: 0 };
       if (r[ci] === 'ปกติ' || r[ci] === 'เสี่ยง') {

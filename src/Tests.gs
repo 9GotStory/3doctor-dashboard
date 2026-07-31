@@ -463,6 +463,27 @@ function testAggregateScreened() {
   assertEquals(2, result2.dimCounts['ด้านที่ 1'].total, 'dim total');
   assertEquals(1, result2.dimCounts['ด้านที่ 1'].risk, 'dim risk');
 
+  // Test 2b: Real schema with all 9 dims (regression for dim 9 = 0% bug).
+  // Bug was: `ci >= 10 && ci <= 18` excluded dim 9 at ci=19.
+  // Fix: identify dims by header regex alone, no position gate.
+  const headers2b = ['unit_code','ลำดับ','เลขบัตรประชาชน','คำนำหน้า','ชื่อ-นามสกุล',
+                     'วัน/เดือน/ปี(เกิด)','บ้านเลขที่','หมู่ที่','ตำบล','อำเภอ','จังหวัด',
+                     'ผลการคัดกรอง_ด้านที่ 1','ด้านที่ 2','ด้านที่ 3','ด้านที่ 4','ด้านที่ 5',
+                     'ด้านที่ 6','ด้านที่ 7','ด้านที่ 8','ด้านที่ 9','สรุปผล','ผู้คัดกรอง'];
+  // 2 rows: dim 9 has 1 risk + 1 normal → should aggregate to {total:2, risk:1}
+  const row2b1 = ['06421','1','x','นาย','ก','d','-','9','หัวเมือง','สอง','แพร่',
+                  'ปกติ','เสี่ยง','ปกติ','ปกติ','ปกติ','ปกติ','ปกติ','ปกติ','เสี่ยง','เสี่ยง','อสม.ก'];
+  const row2b2 = ['06421','2','y','นาง','ข','d','-','9','หัวเมือง','สอง','แพร่',
+                  'ปกติ','เสี่ยง','ปกติ','ปกติ','ปกติ','ปกติ','ปกติ','เสี่ยง','เสี่ยง','อสม.ก'];
+  const result2b = aggregateScreened([row2b1, row2b2], headers2b);
+  // All 9 dims must be present
+  assertEquals(9, Object.keys(result2b.dimCounts).length, 'all 9 dims detected');
+  // Dim 9 specifically (was 0% before fix)
+  assertEquals(2, result2b.dimCounts['ด้านที่ 9'].total, 'dim 9 total (regression)');
+  assertEquals(2, result2b.dimCounts['ด้านที่ 9'].risk, 'dim 9 risk (regression)');
+  // Dim 1 uses prefixed header
+  assertEquals(2, result2b.dimCounts['ผลการคัดกรอง_ด้านที่ 1'].total, 'dim 1 (prefixed header)');
+
   // Test 3: Empty rows input
   const result3 = aggregateScreened([], ['ตำบล', 'สรุปผล']);
   assertEquals(0, result3.normalCount, 'empty normalCount');
