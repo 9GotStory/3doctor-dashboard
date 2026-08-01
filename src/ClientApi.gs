@@ -67,10 +67,8 @@ function getNcdsJson(sessionToken) {
   const user = requireAuth(sessionToken, ROLES.STAFF);
   if (!user) return { error: 'unauthorized' };
   const scope = getUserScope(user);
-  // Phase 5: SUPER_ADMIN sees UNKNOWN/LEGACY rows (mapping failures) — don't silently drop data
   // PDPA: non-SUPER_ADMIN gets name fields masked (server-side, in-transit protection)
-  const isSuperAdmin = user.role === ROLES.SUPER_ADMIN;
-  const opts = { includeUnmapped: isSuperAdmin, maskNames: !isSuperAdmin };
+  const opts = { maskNames: user.role !== ROLES.SUPER_ADMIN };
   try { return buildResponse(CONFIG.NCDS_SHEET_NAME, CONFIG.NCDS_META_KEY, scope, opts); }
   catch(e) { return { error: e.message }; }
 }
@@ -106,7 +104,7 @@ function getTambons(sessionToken) {
     let rows = ds.getRange(2, 1, ds.getLastRow() - 1, ds.getLastColumn()).getValues();
     rows = rows.filter(function(r) { return r[0] !== '' && r[0] !== null; });
     // Apply unit scope once (O(n)) — not per-row, which would be O(n²)
-    rows = filterByUnits(rows, headers, scope, { includeUnmapped: user.role === ROLES.SUPER_ADMIN });
+    rows = filterByTambon(rows, headers, scope);
     const seen = {};
     const tambons = [];
     rows.forEach(function(r) {
@@ -134,8 +132,7 @@ function getCarbJson(sessionToken) {
   const user = requireAuth(sessionToken, ROLES.STAFF);
   if (!user) return { error: 'unauthorized' };
   const scope = getUserScope(user);
-  const isSuperAdmin = user.role === ROLES.SUPER_ADMIN;
-  const opts = { includeUnmapped: isSuperAdmin, maskNames: !isSuperAdmin };
+  const opts = { maskNames: user.role !== ROLES.SUPER_ADMIN };
   try { return buildResponse(CONFIG.CARB_SHEET_NAME, CONFIG.CARB_META_KEY, scope, opts); }
   catch(e) { return { error: e.message }; }
 }
@@ -156,12 +153,7 @@ function getElderlyJson(sessionToken, tambon) {
   if (!user) return { error: 'unauthorized' };
   const scope = getUserScope(user);
   const scopeHash = hashScope(scope);
-  // Phase 5: SUPER_ADMIN sees UNKNOWN/LEGACY rows so mapping failures don't hide data
-  // PDPA: non-SUPER_ADMIN gets name fields masked in wait.records
-  const isSuperAdmin = user.role === ROLES.SUPER_ADMIN;
-  // Normalize tambon to array for consistent handling (multi-select support).
-  // Accepts: array (POST JSON body), comma-separated string (GET query param),
-  // single string (backward compat), or empty/null (all subdistricts).
+  // Normalize tambon param to array (accepts array, comma-separated string, single string)
   var tambonList;
   if (Array.isArray(tambon)) {
     tambonList = tambon.filter(function(t) { return t; });
@@ -170,7 +162,8 @@ function getElderlyJson(sessionToken, tambon) {
   } else {
     tambonList = [];
   }
-  const opts = { includeUnmapped: isSuperAdmin, maskNames: !isSuperAdmin, tambonList: tambonList };
+  // PDPA: non-SUPER_ADMIN gets name fields masked in wait.records
+  const opts = { maskNames: user.role !== ROLES.SUPER_ADMIN, tambonList: tambonList };
 
   // Diagnostic: trace data-loss bugs (root cause of "ข้อมูลหาย" reports)
   console.log({
@@ -179,7 +172,7 @@ function getElderlyJson(sessionToken, tambon) {
     userUnitCode: user.unit_code || '(none)',
     scopeSize: scope.length,
     scopeSample: scope.slice(0, 10),
-    includeUnmapped: opts.includeUnmapped,
+    scopingMode: 'tambon',
   });
 
   try {
@@ -236,7 +229,7 @@ function getElderlyJson(sessionToken, tambon) {
       let rows      = data.filter(function(r) { return r[0] !== "" && r[0] !== null; });
       const beforeFilter = rows.length;
       // Phase 3: filter by user's unit scope before aggregation
-      rows = filterByUnits(rows, headers, scope, opts);
+      rows = filterByTambon(rows, headers, scope);
 
       // Phase E1: derive allTambons from UNFILTERED (scope-only) rows.
       // Done BEFORE applying the tambon filter so dropdown stays populated.
@@ -257,20 +250,20 @@ function getElderlyJson(sessionToken, tambon) {
         });
       }
 
-      // Diagnostic: log screened filter results so we can trace "ข้อมูลหาย"
-      const unitIdx = headers.indexOf(UNIT_CODE_COL);
-      if (unitIdx !== -1) {
+      // Diagnostic: log tambon distribution for tracing
+      const tIdx2 = headers.indexOf('ตำบล');
+      if (tIdx2 !== -1) {
         const sample = {};
         rows.slice(0, 200).forEach(function(r) {
-          const c = String(r[unitIdx] == null ? '' : r[unitIdx]);
-          sample[c] = (sample[c] || 0) + 1;
+          const t = String(r[tIdx2] == null ? '' : r[tIdx2]).trim();
+          sample[t] = (sample[t] || 0) + 1;
         });
         console.log({
           step: "getElderlyJson screened filter",
           beforeFilter: beforeFilter,
           afterFilter: rows.length,
-          tambon: tambonList.length > 0 ? tambonList.join(',') : '(all)',
-          sampleUnitCodes: sample,
+          tambonFilter: tambonList.length > 0 ? tambonList.join(',') : '(all)',
+          sampleTambons: sample,
         });
       }
 
@@ -369,8 +362,6 @@ function getElderlyScreened(sessionToken, page, tambon, resultFilter) {
   const user = requireAuth(sessionToken, ROLES.STAFF);
   if (!user) return { error: 'unauthorized', records: [], total: 0, page: 1, pages: 0 };
 
-  // Phase 5: SUPER_ADMIN sees UNKNOWN/LEGACY rows so mapping failures don't hide data
-  const includeUnmapped = user.role === ROLES.SUPER_ADMIN;
   // PDPA: non-SUPER_ADMIN gets name + screener fields masked
   const maskNames = user.role !== ROLES.SUPER_ADMIN;
 
@@ -406,8 +397,7 @@ function getElderlyScreened(sessionToken, page, tambon, resultFilter) {
     }
 
     // หา index จริง (0-based) แล้วอ่าน 1 ครั้ง spanning ช่วง col ที่ต้องการ
-    // Phase 3: ต้องรวม col 'unit_code' ในการอ่านด้วย เพื่อ filter
-    const iUnit    = colIdx[UNIT_CODE_COL];  // may be -1 if Phase 1 schema not yet applied
+    // Tambon-based scoping: 'ตำบล' column is the scope filter (replaces unit_code)
     const iPrefix  = colIdx['คำนำหน้า'];
     const iFull    = colIdx['ชื่อ-นามสกุล'];
     const iBirth   = colIdx['วัน/เดือน/ปี(เกิด)'];
@@ -416,14 +406,12 @@ function getElderlyScreened(sessionToken, page, tambon, resultFilter) {
     const iScreener= colIdx['ผู้คัดกรอง'];
 
     const allNeeded  = [iPrefix, iFull, iBirth, iTambon, iResult, iScreener];
-    if (iUnit !== undefined) allNeeded.push(iUnit);
     const lastRow    = sheet.getLastRow();
     const numRows    = lastRow - 1;
-    const startCol   = Math.min.apply(null, allNeeded); // 0-based
-    const endCol     = Math.max.apply(null, allNeeded); // 0-based
+    const startCol   = Math.min.apply(null, allNeeded);
+    const endCol     = Math.max.apply(null, allNeeded);
     const spanCols   = endCol - startCol + 1;
 
-    // อ่าน Sheet 1 ครั้งเดียว — ลด API calls
     const raw = sheet.getRange(2, startCol + 1, numRows, spanCols).getValues();
     const iP = iPrefix   - startCol;
     const iF = iFull     - startCol;
@@ -431,7 +419,6 @@ function getElderlyScreened(sessionToken, page, tambon, resultFilter) {
     const iT = iTambon   - startCol;
     const iR = iResult   - startCol;
     const iS = iScreener - startCol;
-    const iU = (iUnit !== undefined) ? (iUnit - startCol) : -1;
 
     const names     = raw.map(function(r){ return r[iF]; });
     const prefixes  = raw.map(function(r){ return r[iP]; });
@@ -439,20 +426,17 @@ function getElderlyScreened(sessionToken, page, tambon, resultFilter) {
     const tambons   = raw.map(function(r){ return r[iT]; });
     const results   = raw.map(function(r){ return r[iR]; });
     const screeners = raw.map(function(r){ return r[iS]; });
-    const unitCodes = iU >= 0 ? raw.map(function(r){ return r[iU]; }) : [];
 
-    // filter — tambon + result + unit scope
+    // filter — tambon param + result filter + tambon scope
     const indices = [];
     for (let i = 0; i < names.length; i++) {
       if (!names[i] && names[i] !== 0) continue;
-      if (tambon       && tambons[i] !== tambon)       continue;
+      if (tambon       && String(tambons[i] ?? '').trim() !== tambon) continue;
       if (resultFilter && results[i] !== resultFilter) continue;
-      // Phase 3: filter by unit scope (skip if scope is empty = SUPER_ADMIN sees all)
-      if (scope && scope.length > 0 && iU >= 0) {
-        const code = String(unitCodes[i] == null ? '' : unitCodes[i]).trim();
-        // Phase 5: SUPER_ADMIN sees UNKNOWN/LEGACY/blank rows; others strict-filtered
-        const unmapped = code === 'UNKNOWN' || code === 'LEGACY' || code === '';
-        if (!(includeUnmapped && unmapped) && scope.indexOf(code) === -1) continue;
+      // Tambon scope: if user has scoped tambons, only show rows in those tambons
+      if (scope && scope.length > 0) {
+        const rowTambon = String(tambons[i] == null ? '' : tambons[i]).trim();
+        if (scope.indexOf(rowTambon) === -1) continue;
       }
       indices.push(i);
     }
@@ -486,23 +470,17 @@ function getElderlyScreened(sessionToken, page, tambon, resultFilter) {
 
 /**
  * Builds a JSON response object from a sheet + META timestamps.
- * Phase 3: filters rows by user's unit scope (via filterByUnits pure helper).
- * Phase 5: passes `includeUnmapped` option so SUPER_ADMIN sees rows whose
- *          unit_code couldn't be resolved (UNKNOWN/LEGACY/blank) instead of
- *          silently dropping them. UNIT_ADMIN/STAFF still get strict filter
- *          to prevent cross-unit data leak.
- * PDPA: passes `maskNames` option to apply maskName() to display-name fields
- *       before returning. Callers set this based on user.role — non-admins
- *       get masked data so individual identity is protected in transit and
- *       at rest in browser dev tools.
+ * Tambon-based scoping: filters rows by user's visible tambons (filterByTambon).
+ * Multi-tambon filter: optional tambonList for comparison view.
+ * PDPA: maskNames option masks name fields for non-SUPER_ADMIN.
  *
- * @param {string} sheetName - Name of the data sheet (e.g. "NCDS_DATA")
- * @param {string} metaKey   - META key prefix (e.g. "NCDS" — reads NCDS_updatedAt, NCDS_lastStatus)
- * @param {Array.<string>} [visibleUnits] - Optional unit codes filter (Phase 3)
- * @param {{includeUnmapped?: boolean, maskNames?: boolean}} [options]
+ * @param {string} sheetName - Name of the data sheet
+ * @param {string} metaKey   - META key prefix
+ * @param {Array.<string>} [visibleTambons] - Tambon names user can see
+ * @param {{maskNames?: boolean, tambonList?: Array.<string>}} [options]
  * @return {{updatedAt: string, lastStatus: string, total: number, records: Array.<Object>}}
  */
-function buildResponse(sheetName, metaKey, visibleUnits, options) {
+function buildResponse(sheetName, metaKey, visibleTambons, options) {
   const ss   = SpreadsheetApp.getActiveSpreadsheet();
   const ds   = ss.getSheetByName(sheetName);
   const meta = ss.getSheetByName(CONFIG.META_SHEET);
@@ -515,9 +493,9 @@ function buildResponse(sheetName, metaKey, visibleUnits, options) {
   let   rows    = ds.getRange(2, 1, lastRow - 1, ds.getLastColumn()).getValues();
   rows = rows.filter(r => r[0] !== "" && r[0] !== null);
   const beforeFilter = rows.length;
-  // Phase 3: filter by unit scope (no-op if visibleUnits is empty/null = SUPER_ADMIN)
-  rows = filterByUnits(rows, headers, visibleUnits, options);
-  // Phase E1/M4: optional tambon filter (multi-select OR logic for comparison)
+  // Tambon-based scope filter
+  rows = filterByTambon(rows, headers, visibleTambons);
+  // Multi-tambon comparison filter (from global dropdown)
   if (options && options.tambonList && options.tambonList.length > 0) {
     const tIdx = headers.indexOf('ตำบล');
     if (tIdx !== -1) {
@@ -525,22 +503,21 @@ function buildResponse(sheetName, metaKey, visibleUnits, options) {
     }
   }
 
-  // Diagnostic: log scope + sample unit_codes so we can trace data-loss bugs
-  const unitIdx = headers.indexOf(UNIT_CODE_COL);
-  if (unitIdx !== -1) {
+  // Diagnostic: log tambon distribution for tracing
+  const tIdxDiag = headers.indexOf('ตำบล');
+  if (tIdxDiag !== -1) {
     const sample = {};
     rows.slice(0, 200).forEach(function(r) {
-      const c = String(r[unitIdx] == null ? '' : r[unitIdx]);
-      sample[c] = (sample[c] || 0) + 1;
+      const t = String(r[tIdxDiag] == null ? '' : r[tIdxDiag]).trim();
+      sample[t] = (sample[t] || 0) + 1;
     });
     console.log({
       step: "buildResponse filter",
       sheet: sheetName,
       beforeFilter: beforeFilter,
       afterFilter: rows.length,
-      scopeSize: (visibleUnits || []).length,
-      includeUnmapped: !!(options && options.includeUnmapped),
-      sampleUnitCodesAfter: sample,
+      scopeSize: (visibleTambons || []).length,
+      sampleTambons: sample,
     });
   }
 

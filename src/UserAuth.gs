@@ -499,62 +499,49 @@ function hasRole(user, minRole) {
 }
 
 /**
- * filterByUnits — pure: filter Sheet data rows by visible unit codes.
+ * filterByTambon — pure: filter Sheet data rows by visible tambon names.
  *
- * Looks up `unit_code` column by header name. If column missing (legacy data
- * without Phase 1 schema migration), returns rows unchanged.
- * Empty/null `visibleUnits` returns rows unchanged (SUPER_ADMIN with empty
- * UNITS sheet sees all).
+ * Replaces the old filterByUnits (which used unit_code column injected during
+ * sync). Tambon-based scoping reads the native 'ตำบล' column directly from
+ * 3doctor export data — no injection/mapping needed.
  *
- * Phase 5 unmapped-row handling: when `options.includeUnmapped` is true,
- * rows whose unit_code is 'UNKNOWN' / 'LEGACY' / '' are kept (rather than
- * filtered out). Callers should set this only for SUPER_ADMIN so unit
- * scoping still hides unmapped rows from UNIT_ADMIN/STAFF (no data leak).
- *
- * Type coercion: cell values may be number or string depending on Sheet
- * column format. Both sides are coerced via String() before compare, so
- * '06413' (string from @ format) and 6413 (number from default format)
- * are treated equivalently.
+ * Empty/null `visibleTambons` returns rows unchanged (SUPER_ADMIN sees all).
+ * If 'ตำบล' column is missing, returns rows unchanged (backward compat).
  *
  * @param {Array.<Array.<*>>} rows - 2D array of data rows
- * @param {Array.<string>} headers - Header row (used to find unit_code col idx)
- * @param {Array.<string>} visibleUnits - Unit codes user can see
- * @param {{includeUnmapped?: boolean}} [options] - Phase 5: keep unmapped rows
+ * @param {Array.<string>} headers - Header row (used to find ตำบล col idx)
+ * @param {Array.<string>} visibleTambons - Tambon names user can see
  * @return {Array.<Array.<*>>} Filtered rows
  */
-function filterByUnits(rows, headers, visibleUnits, options) {
-  if (!visibleUnits || visibleUnits.length === 0) return rows;
-  const unitIdx = headers.indexOf(UNIT_CODE_COL);
-  if (unitIdx === -1) return rows;  // backward compat: no unit_code column yet
-  const includeUnmapped = !!(options && options.includeUnmapped);
-  // Set + String() coercion: O(1) lookup, type-safe (sheet may return number or string)
-  const visibleSet = new Set(visibleUnits.map(function(u) { return String(u); }));
+function filterByTambon(rows, headers, visibleTambons) {
+  if (!visibleTambons || visibleTambons.length === 0) return rows;
+  var tIdx = headers.indexOf('ตำบล');
+  if (tIdx === -1) return rows;  // backward compat: no ตำบล column
+  var visibleSet = new Set(visibleTambons.map(function(t) { return String(t).trim(); }));
   return rows.filter(function(r) {
-    const raw = r[unitIdx];
-    const code = String(raw == null ? '' : raw).trim();
-    if (includeUnmapped && (code === 'UNKNOWN' || code === 'LEGACY' || code === '')) {
-      return true;
-    }
-    return visibleSet.has(code);
+    var raw = r[tIdx];
+    var tambon = String(raw == null ? '' : raw).trim();
+    return visibleSet.has(tambon);
   });
 }
 
 /**
- * computeUserScope — pure: returns list of unit codes visible to a user.
+ * computeUserScope — pure: returns list of tambon names visible to a user.
  *
- * Extracted from the lookup path for testability (no Sheet/Cache deps).
+ * Tambon-based scoping (replaces unit_code scoping). Reads user.tambon field
+ * directly — no UNITS sheet lookup needed.
  *
- * @param {{role: string, unit_code: string}|null} user - User object
- * @param {Array.<{code: string}>} allUnits - All units from UNITS sheet
- * @return {Array.<string>} Unit codes the user can see
+ * Supports multi-tambon via comma-separated values: "ตูม,ป่าแดด" → ["ตูม","ป่าแดด"]
+ *
+ * @param {{role: string, tambon?: string}|null} user - User object
+ * @return {Array.<string>} Tambon names the user can see (empty = all)
  */
-function computeUserScope(user, allUnits) {
+function computeUserScope(user) {
   if (!user) return [];
-  if (user.role === ROLES.SUPER_ADMIN) {
-    return (allUnits || []).map(function(u) { return u.code; });
-  }
-  // UNIT_ADMIN + STAFF — own unit only (decision #3)
-  return user.unit_code ? [user.unit_code] : [];
+  if (user.role === ROLES.SUPER_ADMIN) return [];
+  // UNIT_ADMIN + STAFF — own tambon(s). Comma-separated for multi-tambon.
+  if (!user.tambon) return [];
+  return user.tambon.split(',').map(function(t) { return t.trim(); }).filter(function(t) { return t; });
 }
 
 // ─────────────────────────────────────────────
@@ -682,16 +669,16 @@ function requireAuth(sessionToken, minRole) {
 }
 
 /**
- * getUserScope — convenience: user object → list of visible unit codes.
+ * getUserScope — convenience: user object → list of visible tambon names.
  *
- * Reads UNITS sheet (cached) + applies computeUserScope pure helper.
+ * Tambon-based scoping — reads user.tambon directly (no UNITS sheet lookup).
  *
- * @param {{role: string, unit_code: string}} user - From requireAuth()
- * @return {Array.<string>} Unit codes visible to user (empty if SUPER_ADMIN with no units)
+ * @param {{role: string, tambon?: string}} user - From requireAuth()
+ * @return {Array.<string>} Tambon names visible to user (empty = all)
  */
 function getUserScope(user) {
   if (!user) return [];
-  return computeUserScope(user, getUnitsList());
+  return computeUserScope(user);
 }
 
 /**
