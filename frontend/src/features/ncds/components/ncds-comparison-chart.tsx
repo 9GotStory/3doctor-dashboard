@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { NCDS_STATUSES, type NcdsRecord } from '../types'
@@ -62,7 +63,7 @@ function ChartTooltip({ active, payload }: {
 }
 
 export function NcdsComparisonChart({ records, tambons }: Props) {
-  const data = computeComparison(records, tambons)
+  const data = useMemo(() => computeComparison(records, tambons), [records, tambons])
 
   return (
     <Card>

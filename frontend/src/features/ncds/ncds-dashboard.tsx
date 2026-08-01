@@ -116,7 +116,7 @@ export function NcdsDashboard({ tambons }: { tambons: string[] }) {
       {chartData && <NcdsStatusChart data={chartData} />}
 
       {tambons.length >= 2 && (
-        <NcdsComparisonChart records={records} tambons={tambons} />
+        <NcdsComparisonChart records={scoped} tambons={tambons} />
       )}
 
       <NcdsFiltersBar

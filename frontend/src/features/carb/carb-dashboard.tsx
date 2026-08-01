@@ -77,7 +77,7 @@ export function CarbDashboard({ tambons }: { tambons: string[] }) {
       {chartData && <CarbStatusChart data={chartData} />}
 
       {tambons.length >= 2 && (
-        <CarbComparisonChart records={records} tambons={tambons} />
+        <CarbComparisonChart records={scoped} tambons={tambons} />
       )}
       <CarbFiltersBar
         search={search}

@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { CARB_STATUSES, type CarbRecord } from '../types'
@@ -55,7 +56,7 @@ function ChartTooltip({ active, payload }: {
 }
 
 export function CarbComparisonChart({ records, tambons }: Props) {
-  const data = computeComparison(records, tambons)
+  const data = useMemo(() => computeComparison(records, tambons), [records, tambons])
 
   return (
     <Card>
