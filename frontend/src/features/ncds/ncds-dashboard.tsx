@@ -14,6 +14,7 @@ import {
 } from './utils'
 import { KpiGrid } from './components/ncds-kpi-card'
 import { NcdsStatusChart } from './components/ncds-status-chart'
+import { NcdsComparisonChart } from './components/ncds-comparison-chart'
 import { NcdsFilters as NcdsFiltersBar } from './components/ncds-filters'
 import { NcdsTable } from './components/ncds-table'
 import { NcdsExcelExport } from './components/ncds-excel-export'
@@ -26,36 +27,30 @@ import { NcdsExcelExport } from './components/ncds-excel-export'
 // undefined (loading), which would invalidate useMemo dependencies.
 const EMPTY_RECORDS: NcdsRecord[] = []
 
-export function NcdsDashboard({ tambon }: { tambon: string }) {
+export function NcdsDashboard({ tambons }: { tambons: string[] }) {
   // ─── Data: one underlying query ───
   const { data: user } = useAuth()
   const { data, isLoading, error } = useQuery(ncdsQueryOptions)
 
   // ─── UI state ───
-  // Tambon comes from parent (global dashboard filter) — not local state.
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<NcdsFilters['statusFilter']>('all')
   const [sort, setSort] = useState<NcdsSort | null>(null)
   const [page, setPage] = useState(1)
 
-  // Reset page to 1 when filters change
   useEffect(() => {
     setPage(1)
-  }, [search, tambon, statusFilter])
+  }, [search, tambons, statusFilter])
 
   // ─── Derived data ───
-  // KPIs + chart must reflect tambon filter. TanStack Query `select` can't
-  // access props (tambon), so derive via useMemo instead. Two layers:
-  //   scoped  = tambon filter only  → drives KPIs + chart (district context)
-  //   filtered = scoped + search + status → drives the table
-  // Module-level EMPTY_RECORDS keeps the ref stable when data is undefined.
+  // scoped = records matching ANY selected tambon (multi-select OR logic)
   const records = (data?.records ?? EMPTY_RECORDS) as NcdsRecord[]
   const scoped = useMemo(
     () =>
-      tambon
-        ? records.filter((r) => String(r['ตำบล'] ?? '').trim() === tambon)
+      tambons.length > 0
+        ? records.filter((r) => tambons.includes(String(r['ตำบล'] ?? '').trim()))
         : records,
-    [records, tambon],
+    [records, tambons],
   )
   const kpis = useMemo(() => computeKpis(scoped), [scoped])
   const chartData = useMemo(() => computeChartData(scoped), [scoped])
@@ -111,7 +106,7 @@ export function NcdsDashboard({ tambon }: { tambon: string }) {
           </h2>
           <p className="text-sm text-muted-foreground mt-1">
             อสม. ทั้งหมด {data?.total ?? 0} ราย · อัปเดต: {data?.updatedAt ?? '—'}
-            {tambon && <span className="ml-2 text-[#0d9488] font-medium">· กรอง: {tambon}</span>}
+            {tambons.length > 0 && <span className="ml-2 text-[#0d9488] font-medium">· กรอง: {tambons.join(', ')}</span>}
           </p>
         </div>
       </div>
@@ -119,6 +114,10 @@ export function NcdsDashboard({ tambon }: { tambon: string }) {
       {kpis && <KpiGrid kpis={kpis} />}
 
       {chartData && <NcdsStatusChart data={chartData} />}
+
+      {tambons.length >= 2 && (
+        <NcdsComparisonChart records={records} tambons={tambons} />
+      )}
 
       <NcdsFiltersBar
         search={search}

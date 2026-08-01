@@ -19,10 +19,11 @@ import type { ElderlyJsonResponse } from '@/types/api'
 // Stable empty array ref — keeps useMemo deps stable when data is undefined.
 const EMPTY_WAIT: ElderlyWaitRecord[] = []
 
-export function ElderlyDashboard({ tambon }: { tambon: string }) {
-  // Tambon filter is now global — lives in DashboardPage above the 3-tab nav.
-  // This dashboard receives it as prop and uses it in the elderly query.
-  const { data, isLoading, error } = useQuery(elderlyQueryOptions(tambon))
+export function ElderlyDashboard({ tambons }: { tambons: string[] }) {
+  // Tambon filter is global — lives in DashboardPage above the 3-tab nav.
+  // Accepts array (multi-select) for comparison. Query sorts internally for
+  // order-independent cache hits (see queries.ts).
+  const { data, isLoading, error } = useQuery(elderlyQueryOptions(tambons))
   const [activeTab, setActiveTab] = useState('overview')
 
   // ─── Extract data safely (handle partial errors) ───
@@ -73,7 +74,7 @@ export function ElderlyDashboard({ tambon }: { tambon: string }) {
         </h2>
         <p className="text-sm text-muted-foreground mt-1">
           {screenedData?.total ?? 0} คนคัดกรองแล้ว · {waitData?.total ?? 0} คนรอคัดกรอง · อัปเดต: {screenedData?.updatedAt ?? waitData?.updatedAt ?? '—'}
-          {tambon && <span className="ml-2 text-violet-600 font-medium">· กรอง: {tambon}</span>}
+          {tambons.length > 0 && <span className="ml-2 text-violet-600 font-medium">· กรอง: {tambons.join(', ')}</span>}
         </p>
       </div>
 
@@ -126,7 +127,7 @@ export function ElderlyDashboard({ tambon }: { tambon: string }) {
         <TabsContent value="screened" className="mt-4">
           <ElderlyScreenedTable
             active={activeTab === 'screened'}
-            tambon={tambon}
+            tambon={tambons.length === 1 ? tambons[0] : ''}
           />
         </TabsContent>
       </Tabs>

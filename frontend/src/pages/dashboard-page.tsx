@@ -5,6 +5,7 @@ import { Activity, Salad, HeartPulse } from 'lucide-react'
 import { Header } from '@/components/layout/header'
 import { Skeleton } from '@/components/ui/card-skeleton'
 import { ChunkErrorBoundary } from '@/components/error-boundary'
+import { TambonMultiSelect } from '@/components/tambon-multi-select'
 import { api } from '@/lib/api'
 
 // Lazy-load each feature dashboard so its chunk (charts + components) only
@@ -34,43 +35,30 @@ function DashboardSkeleton() {
 }
 
 /**
- * Global tambon filter — single source of truth for all 3 dashboards.
- * Lives above the Tabs so it stays visible + consistent across NCDs/CARB/Elderly.
+ * GlobalTambonFilterBar — wraps TambonMultiSelect + fetches the tambon list.
+ * Multi-select enables side-by-side comparison across selected subdistricts.
  */
-function GlobalTambonFilter({
-  value,
+function GlobalTambonFilterBar({
+  selected,
   onChange,
 }: {
-  value: string
-  onChange: (v: string) => void
+  selected: string[]
+  onChange: (v: string[]) => void
 }) {
   const { data } = useQuery({
     queryKey: ['tambons'],
     queryFn: () => api.getTambons(),
-    staleTime: 10 * 60 * 1000, // 10 min — subdistrict list rarely changes
+    staleTime: 10 * 60 * 1000,
   })
   const tambons = data?.tambons ?? []
 
   return (
     <div className="flex items-center gap-2 px-4 py-2 border-b bg-muted/30">
-      <label htmlFor="global-tambon" className="text-sm text-muted-foreground whitespace-nowrap">
-        ตำบล:
-      </label>
-      <select
-        id="global-tambon"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="h-8 rounded-md border border-input bg-background px-3 text-sm shadow-xs max-w-[200px]"
-      >
-        <option value="">ทุกตำบล</option>
-        {tambons.map((t) => (
-          <option key={t} value={t}>{t}</option>
-        ))}
-      </select>
-      {value && (
+      <TambonMultiSelect options={tambons} selected={selected} onChange={onChange} />
+      {selected.length > 0 && (
         <button
           type="button"
-          onClick={() => onChange('')}
+          onClick={() => onChange([])}
           className="text-xs text-muted-foreground hover:text-foreground underline"
         >
           ล้างตัวกรอง
@@ -81,16 +69,16 @@ function GlobalTambonFilter({
 }
 
 export function DashboardPage() {
-  // Global filter drives all 3 dashboards (NCDs client-side, CARB client-side,
-  // Elderly via server query). Single dropdown above the Tabs.
-  const [globalTambon, setGlobalTambon] = useState('')
+  // Global multi-select filter — drives all 3 dashboards.
+  // Empty array = all subdistricts (no filter).
+  const [globalTambons, setGlobalTambons] = useState<string[]>([])
 
   return (
     <div className="min-h-screen bg-muted/30">
       <div className="max-w-screen-xl mx-auto px-3 py-4 sm:px-4 sm:py-6">
         <Header />
         <Tabs defaultValue="ncds" className="bg-card border rounded-2xl overflow-hidden">
-          <GlobalTambonFilter value={globalTambon} onChange={setGlobalTambon} />
+          <GlobalTambonFilterBar selected={globalTambons} onChange={setGlobalTambons} />
           <div className="overflow-x-auto">
             <TabsList className="bg-transparent border-b rounded-none p-0 h-auto flex w-max">
               <TabsTrigger value="ncds" className="gap-2 px-4 py-3 sm:px-5 sm:py-4 rounded-none">
@@ -110,21 +98,21 @@ export function DashboardPage() {
           <TabsContent value="ncds" className="p-4 sm:p-6 mt-0">
             <ChunkErrorBoundary>
               <Suspense fallback={<DashboardSkeleton />}>
-                <NcdsDashboard tambon={globalTambon} />
+                <NcdsDashboard tambons={globalTambons} />
               </Suspense>
             </ChunkErrorBoundary>
           </TabsContent>
           <TabsContent value="carb" className="p-4 sm:p-6 mt-0">
             <ChunkErrorBoundary>
               <Suspense fallback={<DashboardSkeleton />}>
-                <CarbDashboard tambon={globalTambon} />
+                <CarbDashboard tambons={globalTambons} />
               </Suspense>
             </ChunkErrorBoundary>
           </TabsContent>
           <TabsContent value="elderly" className="p-4 sm:p-6 mt-0">
             <ChunkErrorBoundary>
               <Suspense fallback={<DashboardSkeleton />}>
-                <ElderlyDashboard tambon={globalTambon} />
+                <ElderlyDashboard tambons={globalTambons} />
               </Suspense>
             </ChunkErrorBoundary>
           </TabsContent>

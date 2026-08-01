@@ -9,6 +9,7 @@ import { CARB_PAGE_SIZE, type CarbRecord, type CarbFilters, type CarbSort } from
 import { computeKpis, computeChartData, filterRecords, sortRecords } from './utils'
 import { CarbKpiGrid } from './components/carb-kpi-card'
 import { CarbStatusChart } from './components/carb-status-chart'
+import { CarbComparisonChart } from './components/carb-comparison-chart'
 import { CarbFiltersBar } from './components/carb-filters'
 import { CarbTable } from './components/carb-table'
 import { CarbExcelExport } from './components/carb-excel-export'
@@ -19,7 +20,7 @@ import { CarbExcelExport } from './components/carb-excel-export'
 // Stable empty array ref — see ncds-dashboard.tsx for rationale.
 const EMPTY_RECORDS: CarbRecord[] = []
 
-export function CarbDashboard({ tambon }: { tambon: string }) {
+export function CarbDashboard({ tambons }: { tambons: string[] }) {
   const { data: user } = useAuth()
   const { data, isLoading, error } = useQuery(carbQueryOptions)
 
@@ -28,18 +29,15 @@ export function CarbDashboard({ tambon }: { tambon: string }) {
   const [sort, setSort] = useState<CarbSort | null>(null)
   const [page, setPage] = useState(1)
 
-  useEffect(() => { setPage(1) }, [search, tambon, statusFilter])
+  useEffect(() => { setPage(1) }, [search, tambons, statusFilter])
 
-  // Two-layer derivation (see ncds-dashboard.tsx for rationale):
-  // scoped = tambon filter only → KPIs + chart
-  // filtered = scoped + search + status → table
   const records = (data?.records ?? EMPTY_RECORDS) as CarbRecord[]
   const scoped = useMemo(
     () =>
-      tambon
-        ? records.filter((r) => String(r['ตำบล'] ?? '').trim() === tambon)
+      tambons.length > 0
+        ? records.filter((r) => tambons.includes(String(r['ตำบล'] ?? '').trim()))
         : records,
-    [records, tambon],
+    [records, tambons],
   )
   const kpis = useMemo(() => computeKpis(scoped), [scoped])
   const chartData = useMemo(() => computeChartData(scoped), [scoped])
@@ -72,11 +70,15 @@ export function CarbDashboard({ tambon }: { tambon: string }) {
         <h2 className="text-xl font-bold flex items-center gap-2"><Salad className="size-5 text-[#ea580c]" />ชวนนับคาร์บ</h2>
         <p className="text-sm text-muted-foreground mt-1">
           อสม. ทั้งหมด {data?.total ?? 0} ราย · อัปเดต: {data?.updatedAt ?? '—'}
-          {tambon && <span className="ml-2 text-[#ea580c] font-medium">· กรอง: {tambon}</span>}
+          {tambons.length > 0 && <span className="ml-2 text-[#ea580c] font-medium">· กรอง: {tambons.join(', ')}</span>}
         </p>
       </div>
       {kpis && <CarbKpiGrid kpis={kpis} />}
       {chartData && <CarbStatusChart data={chartData} />}
+
+      {tambons.length >= 2 && (
+        <CarbComparisonChart records={records} tambons={tambons} />
+      )}
       <CarbFiltersBar
         search={search}
         onSearchChange={setSearch}

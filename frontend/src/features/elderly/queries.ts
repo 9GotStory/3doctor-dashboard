@@ -2,18 +2,21 @@ import { queryOptions } from '@tanstack/react-query'
 import { api } from '@/lib/api'
 
 /**
- * elderlyQueryOptions — factory accepting a tambon filter.
+ * elderlyQueryOptions — factory accepting multi-tambon filter.
  *
  * Per TanStack Query best practice: the filter value is part of the queryKey,
- * so each tambon gets independent caching + automatic refetch on change.
- * Switching A → B → A: third switch is a cache hit (instant).
+ * so each tambon combination gets independent caching + automatic refetch.
  *
- * @param tambon - '' for all subdistricts, or a specific tambon name
+ * Array is SORTED in the queryKey — context7 confirms partialMatchKey compares
+ * element-by-element, so ['A','B'] ≠ ['B','A']. Sorting ensures order-
+ * independent cache hits (user toggling A then B = same as B then A).
+ *
+ * @param tambons - empty array for all subdistricts, or specific tambon names
  */
-export const elderlyQueryOptions = (tambon: string) =>
+export const elderlyQueryOptions = (tambons: string[]) =>
   queryOptions({
-    queryKey: ['elderly', tambon],
-    queryFn: () => api.getElderlyJson(tambon || undefined),
+    queryKey: ['elderly', [...tambons].sort()],
+    queryFn: () => api.getElderlyJson(tambons.length > 0 ? tambons : undefined),
     staleTime: 5 * 60 * 1000,
   })
 

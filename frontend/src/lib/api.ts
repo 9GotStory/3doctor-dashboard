@@ -158,8 +158,8 @@ export const api = {
   getNcdsJson: () => apiGet<NcdsResponse>('getNcdsJson'),
   getTambons: () => apiGet<{ tambons: string[] }>('getTambons'),
   getCarbJson: () => apiGet<CarbResponse>('getCarbJson'),
-  getElderlyJson: (tambon?: string) =>
-    apiGet<ElderlyJsonResponse>('getElderlyJson', tambon ? { tambon } : {}),
+  getElderlyJson: (tambons?: string[]) =>
+    apiGet<ElderlyJsonResponse>('getElderlyJson', tambons && tambons.length > 0 ? { tambon: tambons.join(',') } : {}),
   getElderlyScreened: (page = 1, tambon = '', resultFilter = '') =>
     apiGet<ElderlyScreenedListResponse>('getElderlyScreened', {
       page: String(page),

@@ -148,7 +148,8 @@ function getCarbJson(sessionToken) {
  *   returned unfiltered so the frontend dropdown stays populated.
  *
  * @param {string} sessionToken - Token from frontend
- * @param {string} [tambon] - Optional subdistrict filter (empty = all)
+ * @param {string|string[]} [tambon] - Optional subdistrict filter (empty = all,
+ *        string = single tambon, array = multi-select for comparison)
  */
 function getElderlyJson(sessionToken, tambon) {
   const user = requireAuth(sessionToken, ROLES.STAFF);
@@ -158,7 +159,18 @@ function getElderlyJson(sessionToken, tambon) {
   // Phase 5: SUPER_ADMIN sees UNKNOWN/LEGACY rows so mapping failures don't hide data
   // PDPA: non-SUPER_ADMIN gets name fields masked in wait.records
   const isSuperAdmin = user.role === ROLES.SUPER_ADMIN;
-  const opts = { includeUnmapped: isSuperAdmin, maskNames: !isSuperAdmin, tambon: tambon || '' };
+  // Normalize tambon to array for consistent handling (multi-select support).
+  // Accepts: array (POST JSON body), comma-separated string (GET query param),
+  // single string (backward compat), or empty/null (all subdistricts).
+  var tambonList;
+  if (Array.isArray(tambon)) {
+    tambonList = tambon.filter(function(t) { return t; });
+  } else if (typeof tambon === 'string' && tambon) {
+    tambonList = tambon.indexOf(',') !== -1 ? tambon.split(',').filter(function(t) { return t; }) : [tambon];
+  } else {
+    tambonList = [];
+  }
+  const opts = { includeUnmapped: isSuperAdmin, maskNames: !isSuperAdmin, tambonList: tambonList };
 
   // Diagnostic: trace data-loss bugs (root cause of "ข้อมูลหาย" reports)
   console.log({
@@ -179,7 +191,7 @@ function getElderlyJson(sessionToken, tambon) {
     //   → UNIT_ADMIN would receive SUPER_ADMIN's unmasked data. Critical PDPA leak.
     const cache = CacheService.getScriptCache();
     // Phase E1: cache key includes tambon so each filter value gets its own slot.
-    const cacheKey = 'elderlyJson_v' + getCacheVer() + '_' + scopeHash + '_' + user.role + '_' + (tambon || '');
+    const cacheKey = 'elderlyJson_v' + getCacheVer() + '_' + scopeHash + '_' + user.role + '_' + (tambonList.length > 0 ? tambonList.slice().sort().join(',') : '');
     const cached = cache.get(cacheKey);
     if (cached) {
       console.log({step: "getElderlyJson", status: "cache HIT", key: cacheKey});
@@ -238,9 +250,11 @@ function getElderlyJson(sessionToken, tambon) {
         allTambons.sort();
       }
 
-      // Phase E1: apply tambon filter BEFORE aggregation (dynamic per filter)
-      if (tambon && tIdx !== -1) {
-        rows = rows.filter(function(r) { return r[tIdx] === tambon; });
+      // Phase E1: apply tambon filter BEFORE aggregation (multi-select OR logic)
+      if (tambonList.length > 0 && tIdx !== -1) {
+        rows = rows.filter(function(r) {
+          return tambonList.indexOf(String(r[tIdx] == null ? '' : r[tIdx])) !== -1;
+        });
       }
 
       // Diagnostic: log screened filter results so we can trace "ข้อมูลหาย"
@@ -255,7 +269,7 @@ function getElderlyJson(sessionToken, tambon) {
           step: "getElderlyJson screened filter",
           beforeFilter: beforeFilter,
           afterFilter: rows.length,
-          tambon: tambon || '(all)',
+          tambon: tambonList.length > 0 ? tambonList.join(',') : '(all)',
           sampleUnitCodes: sample,
         });
       }
@@ -503,10 +517,12 @@ function buildResponse(sheetName, metaKey, visibleUnits, options) {
   const beforeFilter = rows.length;
   // Phase 3: filter by unit scope (no-op if visibleUnits is empty/null = SUPER_ADMIN)
   rows = filterByUnits(rows, headers, visibleUnits, options);
-  // Phase E1: optional tambon filter (overview tab subdistrict filter)
-  if (options && options.tambon) {
+  // Phase E1/M4: optional tambon filter (multi-select OR logic for comparison)
+  if (options && options.tambonList && options.tambonList.length > 0) {
     const tIdx = headers.indexOf('ตำบล');
-    if (tIdx !== -1) rows = rows.filter(r => r[tIdx] === options.tambon);
+    if (tIdx !== -1) {
+      rows = rows.filter(r => options.tambonList.indexOf(String(r[tIdx] == null ? '' : r[tIdx])) !== -1);
+    }
   }
 
   // Diagnostic: log scope + sample unit_codes so we can trace data-loss bugs
