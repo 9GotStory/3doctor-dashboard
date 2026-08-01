@@ -64,7 +64,12 @@ export function CarbComparisonChart({ records, tambons }: Props) {
         <CardTitle className="text-base">เปรียบเทียบการครบทุกบทบาท ตามตำบล</CardTitle>
       </CardHeader>
       <CardContent>
-        <ResponsiveContainer width="100%" height={Math.max(150, data.length * 50)}>
+        <ResponsiveContainer
+          width="100%"
+          height={Math.max(150, data.length * 50)}
+          aria-label={`แผนภูมิเปรียบเทียบ: ${data.map(d => `${d.tambon} ${d.percent}%`).join(', ')}`}
+          role="img"
+        >
           <BarChart data={data} layout="vertical" margin={{ top: 8, right: 24, left: 8, bottom: 8 }}>
             <CartesianGrid strokeDasharray="3 3" className="stroke-muted" horizontal={false} />
             <XAxis type="number" domain={[0, 100]} tick={{ fontSize: 11 }} unit="%" />
