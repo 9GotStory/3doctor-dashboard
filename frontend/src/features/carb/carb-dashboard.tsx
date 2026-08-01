@@ -70,7 +70,10 @@ export function CarbDashboard({ tambon }: { tambon: string }) {
     <div className="space-y-6">
       <div>
         <h2 className="text-xl font-bold flex items-center gap-2"><Salad className="size-5 text-[#ea580c]" />ชวนนับคาร์บ</h2>
-        <p className="text-sm text-muted-foreground mt-1">อสม. ทั้งหมด {data?.total ?? 0} ราย · อัปเดต: {data?.updatedAt ?? '—'}</p>
+        <p className="text-sm text-muted-foreground mt-1">
+          อสม. ทั้งหมด {data?.total ?? 0} ราย · อัปเดต: {data?.updatedAt ?? '—'}
+          {tambon && <span className="ml-2 text-[#ea580c] font-medium">· กรอง: {tambon}</span>}
+        </p>
       </div>
       {kpis && <CarbKpiGrid kpis={kpis} />}
       {chartData && <CarbStatusChart data={chartData} />}

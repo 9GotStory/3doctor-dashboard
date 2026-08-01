@@ -111,6 +111,7 @@ export function NcdsDashboard({ tambon }: { tambon: string }) {
           </h2>
           <p className="text-sm text-muted-foreground mt-1">
             อสม. ทั้งหมด {data?.total ?? 0} ราย · อัปเดต: {data?.updatedAt ?? '—'}
+            {tambon && <span className="ml-2 text-[#0d9488] font-medium">· กรอง: {tambon}</span>}
           </p>
         </div>
       </div>
