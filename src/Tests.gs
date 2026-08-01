@@ -93,8 +93,8 @@ function coverageReport() {
     'padToFiveDigits', 'normalizeName', 'maskName', // Utils (Phase 5)
     'aggregateScreened',                           // ClientApi (§4.3)
     'formatBirthYear',                             // ClientApi (quasi-pure — Date only)
-    'normalizeEmail', 'hasRole', 'filterByUnits',  // UserAuth (Phase 1)
-    'computeUserScope',                            // UserAuth (Phase 1)
+    'normalizeEmail', 'hasRole', 'filterByTambon', // UserAuth (tambon scoping)
+    'computeUserScope',                            // UserAuth (tambon scoping)
     'base64UrlEncodeBytes', 'generateCodeVerifier',// UserAuth PKCE (Phase 2+)
     'computeCodeChallenge',                        // UserAuth PKCE
   ];
@@ -757,99 +757,70 @@ function testHasRole() {
 }
 
 /**
- * testFilterByUnits — verify row filtering by visible unit codes.
+ * testFilterByTambon — verify row filtering by visible tambon names.
  */
-function testFilterByUnits() {
-  const headers = ['unit_code', 'name', 'value'];
+function testFilterByTambon() {
+  const headers = ['name', 'ตำบล', 'value'];
   const rows = [
-    ['10954', 'Alice', 10],
-    ['10955', 'Bob',   20],
-    ['10954', 'Carol', 30],
-    ['10956', 'Dave',  40],
-    ['UNKNOWN', 'Eve', 50],   // Phase 5: unmapped row
-    ['LEGACY', 'Frank', 60],  // Phase 5: legacy row
-    ['', 'Grace', 70],         // Phase 5: blank unit_code
+    ['Alice', 'ตูม',    10],
+    ['Bob',   'ป่าแดด',  20],
+    ['Carol', 'ตูม',    30],
+    ['Dave',  'หัวเมือง', 40],
+    ['Eve',   '',        50],   // empty tambon
   ];
 
-  // Single unit scope
-  const r1 = filterByUnits(rows, headers, ['10954']);
-  assertEquals(2, r1.length, 'single-unit filter keeps 2 rows');
-  assertEquals('Alice', r1[0][1], 'first match');
-  assertEquals('Carol', r1[1][1], 'second match');
+  // Single tambon scope
+  const r1 = filterByTambon(rows, headers, ['ตูม']);
+  assertEquals(2, r1.length, 'single-tambon filter keeps 2 rows');
+  assertEquals('Alice', r1[0][0], 'first match');
+  assertEquals('Carol', r1[1][0], 'second match');
 
-  // Multi-unit scope
-  const r2 = filterByUnits(rows, headers, ['10954', '10955']);
-  assertEquals(3, r2.length, 'multi-unit filter keeps 3 rows');
+  // Multi-tambon scope
+  const r2 = filterByTambon(rows, headers, ['ตูม', 'ป่าแดด']);
+  assertEquals(3, r2.length, 'multi-tambon filter keeps 3 rows');
 
-  // Empty scope (SUPER_ADMIN with no UNITS) → no filter applied
-  const r3 = filterByUnits(rows, headers, []);
-  assertEquals(7, r3.length, 'empty scope returns all rows');
-  const r4 = filterByUnits(rows, headers, null);
-  assertEquals(7, r4.length, 'null scope returns all rows');
+  // Empty scope → no filter applied (SUPER_ADMIN)
+  const r3 = filterByTambon(rows, headers, []);
+  assertEquals(5, r3.length, 'empty scope returns all rows');
+  const r4 = filterByTambon(rows, headers, null);
+  assertEquals(5, r4.length, 'null scope returns all rows');
 
-  // Backward compat: no unit_code column → return unchanged
-  const noUnitHeaders = ['name', 'value'];
-  const r5 = filterByUnits(rows, noUnitHeaders, ['10954']);
-  assertEquals(7, r5.length, 'no unit_code col → unfiltered');
+  // No ตำบล column → return unchanged
+  const noTambonHeaders = ['name', 'value'];
+  const r5 = filterByTambon(rows, noTambonHeaders, ['ตูม']);
+  assertEquals(5, r5.length, 'no ตำบล col → unfiltered');
 
-  // Scope matches no rows (strict — default behavior, unmapped also filtered out)
-  const r6 = filterByUnits(rows, headers, ['99999']);
-  assertEquals(0, r6.length, 'no matching unit → empty (strict)');
-
-  // Phase 5: includeUnmapped=true → UNKNOWN/LEGACY/blank rows kept even if scope doesn't include them
-  const r7 = filterByUnits(rows, headers, ['99999'], { includeUnmapped: true });
-  assertEquals(3, r7.length, 'includeUnmapped keeps 3 unmapped rows');
-  assertEquals('Eve', r7[0][1], 'UNKNOWN row kept');
-  assertEquals('Frank', r7[1][1], 'LEGACY row kept');
-  assertEquals('Grace', r7[2][1], 'blank row kept');
-
-  // Phase 5: includeUnmapped=true with matching scope → both matched + unmapped kept
-  const r8 = filterByUnits(rows, headers, ['10954'], { includeUnmapped: true });
-  assertEquals(5, r8.length, 'includeUnmapped + 10954 → 2 matched + 3 unmapped');
-
-  // Phase 5: includeUnmapped=false (explicit) → strict, only matched kept
-  const r9 = filterByUnits(rows, headers, ['10954'], { includeUnmapped: false });
-  assertEquals(2, r9.length, 'includeUnmapped=false → strict (only matched)');
-
-  // Phase 5: type coercion — number 10954 should match string '10954' in scope
-  const numericRows = [
-    [10954, 'Numeric', 10],
-    ['10954', 'String', 20],
-  ];
-  const r10 = filterByUnits(numericRows, headers, ['10954']);
-  assertEquals(2, r10.length, 'number/string type coercion');
+  // Scope matches no rows
+  const r6 = filterByTambon(rows, headers, ['ไม่มีตำบลนี้']);
+  assertEquals(0, r6.length, 'no matching tambon → empty');
 }
 
 /**
- * testComputeUserScope — verify pure scope resolver (no Sheet deps).
+ * testComputeUserScope — verify tambon-based scope resolver.
  */
 function testComputeUserScope() {
-  const allUnits = [
-    { code: '10954', name: 'รพ.สต.ป่าแดด' },
-    { code: '10955', name: 'รพ.สต.ตูม' },
-    { code: '10956', name: 'รพ.สต.บ้านน้ำ' },
-  ];
+  // SUPER_ADMIN → empty (sees all, no filter)
+  const sa = computeUserScope({ role: ROLES.SUPER_ADMIN, tambon: '' });
+  assertEquals([], sa, 'SUPER_ADMIN → empty (all)');
 
-  // SUPER_ADMIN → all unit codes
-  const sa = computeUserScope({ role: ROLES.SUPER_ADMIN, unit_code: '' }, allUnits);
-  assertEquals(['10954', '10955', '10956'], sa, 'SUPER_ADMIN sees all');
+  // UNIT_ADMIN → own tambon
+  const ua = computeUserScope({ role: ROLES.UNIT_ADMIN, tambon: 'ตูม' });
+  assertEquals(['ตูม'], ua, 'UNIT_ADMIN sees own tambon');
 
-  // UNIT_ADMIN → own unit only
-  const ua = computeUserScope({ role: ROLES.UNIT_ADMIN, unit_code: '10954' }, allUnits);
-  assertEquals(['10954'], ua, 'UNIT_ADMIN sees own');
+  // STAFF → own tambon
+  const st = computeUserScope({ role: ROLES.STAFF, tambon: 'ป่าแดด' });
+  assertEquals(['ป่าแดด'], st, 'STAFF sees own tambon');
 
-  // STAFF → own unit only (same as UNIT_ADMIN per decision #3)
-  const st = computeUserScope({ role: ROLES.STAFF, unit_code: '10955' }, allUnits);
-  assertEquals(['10955'], st, 'STAFF sees own');
+  // Multi-tambon (comma-separated)
+  const multi = computeUserScope({ role: ROLES.UNIT_ADMIN, tambon: 'ตูม,ป่าแดด' });
+  assertEquals(['ตูม', 'ป่าแดด'], multi, 'multi-tambon via comma');
 
   // Null user → empty
-  assertEquals([], computeUserScope(null, allUnits), 'null user → empty');
+  assertEquals([], computeUserScope(null), 'null user → empty');
 
-  // Empty allUnits + SUPER_ADMIN → empty
-  assertEquals([], computeUserScope({ role: ROLES.SUPER_ADMIN, unit_code: '' }, []), 'no units → empty');
-
-  // User with empty unit_code + non-admin role → empty
-  assertEquals([], computeUserScope({ role: ROLES.STAFF, unit_code: '' }, allUnits), 'no unit assigned → empty');
+  // No tambon assigned → empty (sees all during transition)
+  assertEquals([], computeUserScope({ role: ROLES.STAFF, tambon: '' }), 'no tambon → empty (all)');
+  assertEquals([], computeUserScope({ role: ROLES.STAFF }), 'undefined tambon → empty (all)');
 }
 
 // ─────────────────────────────────────────────
