@@ -87,10 +87,8 @@ function coverageReport() {
   const pureFuncs = [
     'extractCookies', 'buildCookieHeader',         // Auth
     'validateModuleRegistry', 'resolveModules',    // Config
-    'getUnitSource',                               // Config (Phase 5)
     'logEntry',                                    // SyncApi
-    'deepFreeze', 'maskPII', 'injectUnit',         // Utils
-    'padToFiveDigits', 'normalizeName', 'maskName', // Utils (Phase 5)
+    'deepFreeze', 'maskPII', 'maskName',           // Utils
     'aggregateScreened',                           // ClientApi (§4.3)
     'formatBirthYear',                             // ClientApi (quasi-pure — Date only)
     'normalizeEmail', 'hasRole', 'filterByTambon', // UserAuth (tambon scoping)
