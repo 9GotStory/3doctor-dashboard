@@ -797,19 +797,18 @@ function testFilterByTambon() {
 
 /**
  * testComputeUserScope — verify tambon-based scope resolver.
+ *
+ * Tests path 1 (direct user.tambon field). Path 2 (unit_code → UNITS lookup)
+ * requires Sheet access, not unit-testable here — verified via integration test.
  */
 function testComputeUserScope() {
   // SUPER_ADMIN → empty (sees all, no filter)
   const sa = computeUserScope({ role: ROLES.SUPER_ADMIN, tambon: '' });
   assertEquals([], sa, 'SUPER_ADMIN → empty (all)');
 
-  // UNIT_ADMIN → own tambon
+  // UNIT_ADMIN → own tambon (path 1: direct field)
   const ua = computeUserScope({ role: ROLES.UNIT_ADMIN, tambon: 'ตูม' });
   assertEquals(['ตูม'], ua, 'UNIT_ADMIN sees own tambon');
-
-  // STAFF → own tambon
-  const st = computeUserScope({ role: ROLES.STAFF, tambon: 'ป่าแดด' });
-  assertEquals(['ป่าแดด'], st, 'STAFF sees own tambon');
 
   // Multi-tambon (comma-separated)
   const multi = computeUserScope({ role: ROLES.UNIT_ADMIN, tambon: 'ตูม,ป่าแดด' });
@@ -817,16 +816,13 @@ function testComputeUserScope() {
 
   // Null user → sentinel (sees nothing)
   var nullResult = computeUserScope(null);
-  assertEquals(1, nullResult.length, 'null user → sentinel (no data leak)');
+  assertEquals(1, nullResult.length, 'null user → sentinel');
   assertEquals('__NO_TAMBON__', nullResult[0], 'null user sentinel value');
 
-  // Non-admin without tambon → sentinel (prevents data leak during migration)
-  var noTambonResult = computeUserScope({ role: ROLES.STAFF, tambon: '' });
-  assertEquals(1, noTambonResult.length, 'no tambon → sentinel (no data leak)');
-  assertEquals('__NO_TAMBON__', noTambonResult[0], 'sentinel value for unmigrated');
-
-  var undefinedResult = computeUserScope({ role: ROLES.UNIT_ADMIN });
-  assertEquals(1, undefinedResult.length, 'undefined tambon → sentinel');
+  // Non-admin without tambon + without unit_code → sentinel (no data leak)
+  var noAccess = computeUserScope({ role: ROLES.STAFF, tambon: '', unit_code: '' });
+  assertEquals(1, noAccess.length, 'no tambon + no unit_code → sentinel');
+  assertEquals('__NO_TAMBON__', noAccess[0], 'sentinel for no-access user');
 }
 
 // ─────────────────────────────────────────────

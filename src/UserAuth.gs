@@ -526,30 +526,44 @@ function filterByTambon(rows, headers, visibleTambons) {
 }
 
 /**
- * computeUserScope — pure: returns list of tambon names visible to a user.
+ * computeUserScope — returns list of tambon names visible to a user.
  *
- * Tambon-based scoping (replaces unit_code scoping). Reads user.tambon field
- * directly — no UNITS sheet lookup needed.
+ * Tambon-based scoping with dual-path resolution:
+ *   1. If user.tambon exists (future USERS schema) → use directly
+ *   2. If user.unit_code exists (current USERS schema) → lookup UNITS sheet
+ *      (code → tambon mapping already there — no migration needed)
  *
- * Supports multi-tambon via comma-separated values: "ตูม,ป่าแดด" → ["ตูม","ป่าแดด"]
+ * This means EXISTING USERS sheet works WITHOUT migration — the UNITS sheet
+ * (code | name | tambon) bridges unit_code to tambon automatically.
  *
- * Security: empty array from SUPER_ADMIN = "see all" (filterByTambon treats empty
- * as no-filter). But for non-admins without tambon (not yet migrated), we MUST NOT
- * return empty — that would also mean "see all" = data leak. Instead return a
- * sentinel ['__NO_TAMBON__'] that matches nothing → user sees empty results
- * until migration completes.
+ * Security: non-admins without resolvable tambon get sentinel ['__NO_TAMBON__']
+ * which matches nothing → empty results → no data leak.
  *
- * @param {{role: string, tambon?: string}|null} user - User object
- * @return {Array.<string>} Tambon names (empty = SUPER_ADMIN sees all;
- *         ['__NO_TAMBON__'] = non-admin not yet migrated, sees nothing)
+ * @param {{role: string, tambon?: string, unit_code?: string}|null} user
+ * @return {Array.<string>} Tambon names (empty = SUPER_ADMIN sees all)
  */
 function computeUserScope(user) {
   if (!user) return ['__NO_TAMBON__'];
   if (user.role === ROLES.SUPER_ADMIN) return [];
-  // UNIT_ADMIN + STAFF — own tambon(s). Comma-separated for multi-tambon.
-  if (!user.tambon) return ['__NO_TAMBON__'];  // sentinel: prevents data leak for unmigrated users
-  var tambons = user.tambon.split(',').map(function(t) { return t.trim(); }).filter(function(t) { return t; });
-  return tambons.length > 0 ? tambons : ['__NO_TAMBON__'];
+
+  // Path 1: direct tambon field (if USERS sheet has been extended)
+  if (user.tambon) {
+    var direct = user.tambon.split(',').map(function(t) { return t.trim(); }).filter(function(t) { return t; });
+    if (direct.length > 0) return direct;
+  }
+
+  // Path 2: lookup unit_code → tambon from UNITS sheet (backward compat)
+  if (user.unit_code) {
+    var units = getUnitsList();
+    var mapped = [];
+    units.forEach(function(u) {
+      if (u.code === user.unit_code && u.tambon) mapped.push(u.tambon);
+    });
+    if (mapped.length > 0) return mapped;
+  }
+
+  // No resolvable tambon → sentinel (no data leak)
+  return ['__NO_TAMBON__'];
 }
 
 // ─────────────────────────────────────────────
