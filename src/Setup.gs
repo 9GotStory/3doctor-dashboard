@@ -440,3 +440,75 @@ function migrateLegacyData() {
   console.log('โ… migrateLegacyData done โ€” backfilled ' + totalFilled + ' row(s)');
   return { totalFilled: totalFilled, perSheet: perSheet };
 }
+
+/**
+ * populateUnitTambons - read NCDS_DATA, build unit_code -> tambon mapping
+ * from actual records, write tambon to UNITS sheet.
+ *
+ * Why needed: autoPopulateUnits created UNITS entries with code + name but
+ * LEFT tambon column empty. computeUserScope Path 2 (unit_code -> UNITS -> tambon)
+ * needs UNITS.tambon populated for tambon-based scoping to work.
+ *
+ * Idempotent - skips units that already have tambon. Safe to re-run.
+ *
+ * @return {{updated: number, skipped: number, missing: number}}
+ */
+function populateUnitTambons() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ncdsSheet = ss.getSheetByName(CONFIG.NCDS_SHEET_NAME);
+  var unitSheet = ss.getSheetByName(UNIT_SHEET);
+  if (!ncdsSheet || !unitSheet) {
+    console.error('NCDS_DATA or UNITS sheet not found');
+    return { error: 'sheet not found' };
+  }
+
+  // 1. Build unit_code -> tambon mapping from NCDS_DATA records
+  var ncdsData = ncdsSheet.getDataRange().getValues();
+  var ncdsHeaders = ncdsData[0];
+  var nUnitCode = ncdsHeaders.indexOf(UNIT_CODE_COL);
+  var nTambon = ncdsHeaders.indexOf('\u0E15\u0E33\u0E1A\u0E25');
+  if (nUnitCode === -1 || nTambon === -1) {
+    console.error('NCDS_DATA missing unit_code or tambon column');
+    return { error: 'NCDS_DATA missing columns' };
+  }
+
+  var codeToTambon = {};
+  for (var i = 1; i < ncdsData.length; i++) {
+    var code = String(ncdsData[i][nUnitCode] || '').trim();
+    var tambon = String(ncdsData[i][nTambon] || '').trim();
+    if (code && tambon && !codeToTambon[code]) {
+      codeToTambon[code] = tambon;
+    }
+  }
+  console.log('Built unit_code->tambon mapping: ' + Object.keys(codeToTambon).length + ' entries');
+
+  // 2. Write tambon to UNITS sheet (skip if already populated)
+  var unitData = unitSheet.getDataRange().getDisplayValues();
+  var unitHeaders = unitData[0];
+  var uCodeIdx = unitHeaders.indexOf('code');
+  var uTambonIdx = unitHeaders.indexOf('tambon');
+  if (uCodeIdx === -1 || uTambonIdx === -1) {
+    console.error('UNITS sheet missing code or tambon column');
+    return { error: 'UNITS missing columns' };
+  }
+
+  var updated = 0, skipped = 0, missing = 0;
+  for (var j = 1; j < unitData.length; j++) {
+    var existing = String(unitData[j][uTambonIdx] || '').trim();
+    if (existing) { skipped++; continue; }
+
+    var uCode = String(unitData[j][uCodeIdx] || '').trim();
+    var tambon = codeToTambon[uCode];
+    if (tambon) {
+      unitSheet.getRange(j + 1, uTambonIdx + 1).setValue(tambon);
+      console.log('  Updated unit ' + uCode + ' -> tambon=' + tambon);
+      updated++;
+    } else {
+      console.warn('  No tambon found for unit_code=' + uCode);
+      missing++;
+    }
+  }
+
+  console.log('=== populateUnitTambons done: ' + updated + ' updated, ' + skipped + ' skipped, ' + missing + ' missing ===');
+  return { updated: updated, skipped: skipped, missing: missing };
+}
