@@ -533,15 +533,23 @@ function filterByTambon(rows, headers, visibleTambons) {
  *
  * Supports multi-tambon via comma-separated values: "ตูม,ป่าแดด" → ["ตูม","ป่าแดด"]
  *
+ * Security: empty array from SUPER_ADMIN = "see all" (filterByTambon treats empty
+ * as no-filter). But for non-admins without tambon (not yet migrated), we MUST NOT
+ * return empty — that would also mean "see all" = data leak. Instead return a
+ * sentinel ['__NO_TAMBON__'] that matches nothing → user sees empty results
+ * until migration completes.
+ *
  * @param {{role: string, tambon?: string}|null} user - User object
- * @return {Array.<string>} Tambon names the user can see (empty = all)
+ * @return {Array.<string>} Tambon names (empty = SUPER_ADMIN sees all;
+ *         ['__NO_TAMBON__'] = non-admin not yet migrated, sees nothing)
  */
 function computeUserScope(user) {
-  if (!user) return [];
+  if (!user) return ['__NO_TAMBON__'];
   if (user.role === ROLES.SUPER_ADMIN) return [];
   // UNIT_ADMIN + STAFF — own tambon(s). Comma-separated for multi-tambon.
-  if (!user.tambon) return [];
-  return user.tambon.split(',').map(function(t) { return t.trim(); }).filter(function(t) { return t; });
+  if (!user.tambon) return ['__NO_TAMBON__'];  // sentinel: prevents data leak for unmigrated users
+  var tambons = user.tambon.split(',').map(function(t) { return t.trim(); }).filter(function(t) { return t; });
+  return tambons.length > 0 ? tambons : ['__NO_TAMBON__'];
 }
 
 // ─────────────────────────────────────────────

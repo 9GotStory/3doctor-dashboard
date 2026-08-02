@@ -815,12 +815,18 @@ function testComputeUserScope() {
   const multi = computeUserScope({ role: ROLES.UNIT_ADMIN, tambon: 'ตูม,ป่าแดด' });
   assertEquals(['ตูม', 'ป่าแดด'], multi, 'multi-tambon via comma');
 
-  // Null user → empty
-  assertEquals([], computeUserScope(null), 'null user → empty');
+  // Null user → sentinel (sees nothing)
+  var nullResult = computeUserScope(null);
+  assertEquals(1, nullResult.length, 'null user → sentinel (no data leak)');
+  assertEquals('__NO_TAMBON__', nullResult[0], 'null user sentinel value');
 
-  // No tambon assigned → empty (sees all during transition)
-  assertEquals([], computeUserScope({ role: ROLES.STAFF, tambon: '' }), 'no tambon → empty (all)');
-  assertEquals([], computeUserScope({ role: ROLES.STAFF }), 'undefined tambon → empty (all)');
+  // Non-admin without tambon → sentinel (prevents data leak during migration)
+  var noTambonResult = computeUserScope({ role: ROLES.STAFF, tambon: '' });
+  assertEquals(1, noTambonResult.length, 'no tambon → sentinel (no data leak)');
+  assertEquals('__NO_TAMBON__', noTambonResult[0], 'sentinel value for unmigrated');
+
+  var undefinedResult = computeUserScope({ role: ROLES.UNIT_ADMIN });
+  assertEquals(1, undefinedResult.length, 'undefined tambon → sentinel');
 }
 
 // ─────────────────────────────────────────────

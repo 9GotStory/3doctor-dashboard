@@ -169,7 +169,7 @@ function getElderlyJson(sessionToken, tambon) {
   console.log({
     step: "getElderlyJson auth",
     role: user.role,
-    userUnitCode: user.unit_code || '(none)',
+    userTambon: user.tambon || '(none)',
     scopeSize: scope.length,
     scopeSample: scope.slice(0, 10),
     scopingMode: 'tambon',
