@@ -623,6 +623,7 @@ function lookupUserByEmail(email) {
   return {
     email:     match.email,
     unit_code: match.unit_code,
+    tambon:    match.tambon,
     role:      match.role,
     active:    match.active,
   };
