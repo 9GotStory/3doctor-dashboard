@@ -139,7 +139,7 @@ function readUsers() {
   if (!sheet || sheet.getLastRow() < 2) return [];
   // getDisplayValues() preserves leading zeros + text formatting.
   // Header-aware read: maps by column NAME, not fixed index — robust to
-  // column order changes (e.g. tambon added at end by migrateToTambonScoping).
+  // column order changes (e.g. tambon column added at any position).
   const data = sheet.getDataRange().getDisplayValues();
   const headers = data[0];
   var colIdx = {};

@@ -209,7 +209,7 @@ function parseAndStore(blob, sheetName, headerRows) {
   // Tambon-based scoping: data is written directly — no unit_code injection needed.
   // The 'ตำบล' column is native to 3doctor export data. filterByTambon reads it
   // directly for access scoping. This eliminates ~40 lines of Phase 5 mapping
-  // code (screenerUnitMap, nameToCode, UNKNOWN fallback, normalizeName).
+  // code (screenerUnitMap, nameToCode, UNKNOWN fallback).
 
   writeToSheet(SpreadsheetApp.getActiveSpreadsheet(), sheetName, header, dataRows);
 
