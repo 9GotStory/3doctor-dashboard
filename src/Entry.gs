@@ -263,7 +263,7 @@ function redirectToApp(query) {
  * getMe — returns current session user info given a session token.
  *
  * @param {string} sessionToken
- * @return {{authorized: boolean, email?: string, role?: string, unit_code?: string}}
+ * @return {{authorized: boolean, email?: string, role?: string, tambon?: string}}
  */
 function getMe(sessionToken) {
   const user = getSessionUser(sessionToken);
@@ -272,7 +272,7 @@ function getMe(sessionToken) {
     authorized: true,
     email:      user.email,
     role:       user.role,
-    unit_code:  user.unit_code,
+    tambon:     user.tambon,
   };
 }
 

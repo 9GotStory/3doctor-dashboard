@@ -137,18 +137,22 @@ function readUsers() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const sheet = ss.getSheetByName(USER_SHEET);
   if (!sheet || sheet.getLastRow() < 2) return [];
-  // Phase 5: getDisplayValues() preserves leading zeros in unit_code column
-  // (e.g. "06413"). getValues() would return 6413 as a bare number when USERS
-  // sheet column B has default number format, losing the leading zero before
-  // session creation + audit logging.
+  // getDisplayValues() preserves leading zeros + text formatting.
+  // Header-aware read: maps by column NAME, not fixed index — robust to
+  // column order changes (e.g. tambon added at end by migrateToTambonScoping).
   const data = sheet.getDataRange().getDisplayValues();
-  const rows = data.slice(1).filter(function(r) { return r[0]; });
-  return rows.map(function(r) {
+  const headers = data[0];
+  var colIdx = {};
+  headers.forEach(function(h, i) { colIdx[String(h).trim().toLowerCase()] = i; });
+  var at = function(row, name) { var i = colIdx[name]; return i !== undefined ? row[i] : ''; };
+
+  return data.slice(1).filter(function(r) { return r[0]; }).map(function(r) {
     return {
-      email:     normalizeEmail(String(r[0] || '')),
-      unit_code: String(r[1] || '').trim(),
-      role:      String(r[2] || '').trim(),
-      active:    parseBool(r[3], true),
+      email:     normalizeEmail(String(at(r, 'email') || '')),
+      unit_code: String(at(r, 'unit_code') || '').trim(),  // kept for backward compat
+      tambon:    String(at(r, 'tambon') || '').trim(),     // tambon-based scoping (v5.5+)
+      role:      String(at(r, 'role') || '').trim(),
+      active:    parseBool(at(r, 'active'), true),
     };
   });
 }
