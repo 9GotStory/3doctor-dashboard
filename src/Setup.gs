@@ -669,3 +669,83 @@ function autoPopulateUnits() {
   console.log('=== autoPopulateUnits done: ' + added + ' new units added ===');
   return { added: added, total: Object.keys(unitCounts).length };
 }
+
+/**
+ * migrateToTambonScoping — one-time migration: add 'tambon' column to USERS
+ * sheet + populate from UNITS sheet lookup (unit_code → tambon name).
+ *
+ * Run AFTER deploying tambon-based scoping (v5.5+). Idempotent — safe to re-run.
+ *
+ * Steps:
+ *   1. Check if 'tambon' column exists in USERS sheet; add if missing
+ *   2. For each user with unit_code but no tambon, look up UNITS sheet
+ *   3. Write tambon name to the new column
+ *
+ * After migration: users with tambon assigned get scoped correctly.
+ * Users without unit_code (e.g. SUPER_ADMIN) get empty tambon (sees all).
+ *
+ * @return {{migrated: number, skipped: number, added: number}}
+ */
+function migrateToTambonScoping() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var userSheet = ss.getSheetByName(USER_SHEET);
+  if (!userSheet) {
+    console.error('USERS sheet not found');
+    return { error: 'USERS sheet not found' };
+  }
+
+  var data = userSheet.getDataRange().getDisplayValues();
+  var headers = data[0];
+
+  // Find or add 'tambon' column
+  var tambonCol = headers.indexOf('tambon');
+  if (tambonCol === -1) {
+    tambonCol = headers.length;
+    userSheet.getRange(1, tambonCol + 1).setValue('tambon').setFontWeight('bold');
+    headers.push('tambon');
+    console.log('Added tambon column at position ' + (tambonCol + 1));
+  }
+
+  // Find unit_code column
+  var unitCodeCol = headers.indexOf('unit_code');
+
+  // Build unit_code → tambon lookup from UNITS sheet
+  var unitLookup = {};
+  if (unitCodeCol !== -1) {
+    var unitSheet = ss.getSheetByName(UNIT_SHEET);
+    if (unitSheet && unitSheet.getLastRow() > 1) {
+      var unitData = unitSheet.getDataRange().getDisplayValues();
+      var unitHeaders = unitData[0];
+      var uCodeIdx = unitHeaders.indexOf('code');
+      var uTambonIdx = unitHeaders.indexOf('tambon');
+      if (uCodeIdx !== -1 && uTambonIdx !== -1) {
+        for (var j = 1; j < unitData.length; j++) {
+          var code = String(unitData[j][uCodeIdx] || '').trim();
+          var tambon = String(unitData[j][uTambonIdx] || '').trim();
+          if (code && tambon) unitLookup[code] = tambon;
+        }
+      }
+    }
+  }
+
+  // Migrate each user
+  var migrated = 0, skipped = 0;
+  for (var i = 1; i < data.length; i++) {
+    var existingTambon = String(data[i][tambonCol] || '').trim();
+    if (existingTambon) { skipped++; continue; }  // already has tambon
+
+    var unitCode = unitCodeCol !== -1 ? String(data[i][unitCodeCol] || '').trim() : '';
+    var tambon = unitLookup[unitCode] || '';
+
+    if (tambon) {
+      userSheet.getRange(i + 1, tambonCol + 1).setValue(tambon);
+      console.log('  Migrated: ' + data[i][0] + ' (unit_code=' + unitCode + ' → tambon=' + tambon + ')');
+      migrated++;
+    } else {
+      console.log('  Skip (no mapping): ' + data[i][0] + ' (unit_code=' + unitCode + ')');
+    }
+  }
+
+  console.log('=== migrateToTambonScoping done: ' + migrated + ' migrated, ' + skipped + ' already had tambon ===');
+  return { migrated: migrated, skipped: skipped, lookupSize: Object.keys(unitLookup).length };
+}

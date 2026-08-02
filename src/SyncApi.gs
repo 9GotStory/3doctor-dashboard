@@ -120,11 +120,8 @@ function runFetch(sessionToken, moduleKey) {
           Utilities.sleep(CONFIG.INTER_MODULE_DELAY_MS);
         }
         log("\n── [" + moduleCfg.key + "] เริ่มดึงข้อมูล ──");
-        // Phase 5: build unitNameToCode from UNITS sheet for code-based scoping
-        var units = readUnits();
-        var nameToCode = { map: {} };
-        units.forEach(function(u) { if (u.name) nameToCode.map[u.name.trim()] = u.code; });
-        const ok = runFetchModule(session, moduleCfg, log, { map: {} }, nameToCode);
+        // Tambon-based scoping: no unit_code mapping needed
+        const ok = runFetchModule(session, moduleCfg, log);
         if (!ok) allSuccess = false;
       }
 
@@ -151,7 +148,7 @@ function runFetch(sessionToken, moduleKey) {
  * @param {function(string): void} log — log callback
  * @return {boolean} true ถ้าสำเร็จ
  */
-function runFetchModule(session, moduleCfg, log, screenerUnitMapRef, unitNameToCodeRef) {
+function runFetchModule(session, moduleCfg, log) {
   const MAX_RETRY   = CONFIG.MODULE_MAX_RETRY;
   const RETRY_DELAY = CONFIG.MODULE_RETRY_DELAY_MS;
 
@@ -172,7 +169,7 @@ function runFetchModule(session, moduleCfg, log, screenerUnitMapRef, unitNameToC
     log("→ แปลงและเขียนลง Sheet [" + moduleCfg.sheet + "]...");
     let count;
     try {
-      count = parseAndStore(blob, moduleCfg.sheet, moduleCfg.headerRows, getUnitSource(moduleCfg.key), screenerUnitMapRef, unitNameToCodeRef);
+      count = parseAndStore(blob, moduleCfg.sheet, moduleCfg.headerRows);
     } catch (e) {
       log("❌ Parse Excel ล้มเหลว (attempt " + attempt + "): " + e.message);
       if (attempt < MAX_RETRY) {

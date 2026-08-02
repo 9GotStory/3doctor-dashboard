@@ -114,22 +114,15 @@ function fetchExcel(session, exportUrl, exportPayload, refererPath) {
 /**
  * Parses an Excel blob and writes its contents to a Google Sheet.
  *
- * Phase 5: Injects `unit_code` column based on unitConfig:
- *   - type='column': extract from data's own column (e.g. สังกัดหน่วยบริการ)
- *   - type='map': lookup via screenerUnitMapRef (e.g. ผู้คัดกรอง → สังกัด)
- *   - null/undefined: tag as 'LEGACY' (backward compat)
- *
- * For NCDS/CARB: also BUILDS screenerUnitMapRef as side effect
- * (name → unit mapping for subsequent ELDERLY sheets).
+ * Tambon-based scoping (v5.5+): writes data directly without unit_code injection.
+ * The 'ตำบล' column in the data is used for scoping via filterByTambon.
  *
  * @param {GoogleAppsScript.Base.Blob} blob - Excel binary from fetchExcel
  * @param {string} [sheetName] - Target sheet name
  * @param {number} [headerRows] - 1 or 2 (merged header rows)
- * @param {{type:string, column:string}|null} [unitConfig] - Phase 5 unit mapping config
- * @param {{map: Object}|null} [screenerUnitMapRef] - Mutable map holder {map: {name→unit}}
  * @return {number} Count of data rows written
  */
-function parseAndStore(blob, sheetName, headerRows, unitConfig, screenerUnitMapRef, unitNameToCodeRef) {
+function parseAndStore(blob, sheetName, headerRows) {
   sheetName = sheetName || CONFIG.NCDS_SHEET_NAME;
   if (headerRows === undefined) {
     headerRows = sheetName === CONFIG.ELDERLY_OK_SHEET ? 2 : 1;
@@ -213,45 +206,10 @@ function parseAndStore(blob, sheetName, headerRows, unitConfig, screenerUnitMapR
   const dataRows = allValues.slice(dataStart).filter(r => r[0] !== "" && r[0] !== null);
   console.log("   rows: " + dataRows.length);
 
-  // ─── Phase 5: Inject unit_code column ───
-  // Converts unit names to CODES via unitNameToCodeRef (e.g. "โรงพยาบาลส่งเสริมฯ" → "06413")
-  var nameToCode = unitNameToCodeRef ? unitNameToCodeRef.map : {};
-
-  if (!unitConfig) {
-    header = ['unit_code'].concat(header);
-    dataRows.forEach(r => r.unshift('LEGACY'));
-  } else if (unitConfig.type === 'column') {
-    var colIdx = header.indexOf(unitConfig.column);
-    // Build screenerUnitMap as side effect (NCDS/CARB → name→unit_code)
-    if (screenerUnitMapRef && (sheetName === CONFIG.NCDS_SHEET_NAME || sheetName === CONFIG.CARB_SHEET_NAME)) {
-      var nameIdx = header.indexOf('ชื่อ-นามสกุล');
-      dataRows.forEach(function(r) {
-        var vname = normalizeName(r[nameIdx]);
-        var unitName = (colIdx >= 0 ? r[colIdx] : '') || '';
-        var unitCode = nameToCode[unitName.trim()] || unitName || 'UNKNOWN';
-        if (vname && unitCode !== 'UNKNOWN') screenerUnitMapRef.map[vname] = unitCode;
-      });
-      console.log("   screenerUnitMap entries: " + Object.keys(screenerUnitMapRef.map).length);
-    }
-    header = ['unit_code'].concat(header);
-    dataRows.forEach(function(r) {
-      var unitName = (colIdx >= 0 ? r[colIdx] : '') || '';
-      var unitCode = nameToCode[unitName.trim()] || unitName || 'UNKNOWN';
-      r.unshift(unitCode);
-    });
-  } else if (unitConfig.type === 'map') {
-    var mapColIdx = header.indexOf(unitConfig.column);
-    var map = screenerUnitMapRef ? screenerUnitMapRef.map : {};
-    var unmapped = 0;
-    header = ['unit_code'].concat(header);
-    dataRows.forEach(function(r) {
-      var vname = normalizeName(mapColIdx >= 0 ? r[mapColIdx] : '');
-      var unitCode = map[vname] || 'UNKNOWN';
-      if (unitCode === 'UNKNOWN') unmapped++;
-      r.unshift(unitCode);
-    });
-    if (unmapped > 0) console.warn({step: 'parseAndStore', sheet: sheetName, unmapped: unmapped, total: dataRows.length});
-  }
+  // Tambon-based scoping: data is written directly — no unit_code injection needed.
+  // The 'ตำบล' column is native to 3doctor export data. filterByTambon reads it
+  // directly for access scoping. This eliminates ~40 lines of Phase 5 mapping
+  // code (screenerUnitMap, nameToCode, UNKNOWN fallback, normalizeName).
 
   writeToSheet(SpreadsheetApp.getActiveSpreadsheet(), sheetName, header, dataRows);
 

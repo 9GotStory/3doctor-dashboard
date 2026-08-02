@@ -39,22 +39,13 @@ function fetchAll() {
     console.log("✅ Login สำเร็จ");
 
     // ดึงทุก module ตามลำดับใน MODULE_GROUPS.ALL
-    // Phase 5: screenerUnitMapRef — built from NCDS/CARB (name→unit_code), used for ELDERLY lookup
-    //          unitNameToCodeRef — loaded from UNITS sheet (unit_name → code), converts full names to codes
-    const unitNameToCodeRef = { map: {} };
-    var units = readUnits();
-    units.forEach(function(u) {
-      if (u.name) unitNameToCodeRef.map[u.name.trim()] = u.code;
-    });
-    console.log("Phase 5: unitNameToCode entries: " + Object.keys(unitNameToCodeRef.map).length);
-
-    const screenerUnitMapRef = { map: {} };
+    // Tambon-based scoping: no unit_code mapping needed — data written directly.
     const modules = resolveModules("ALL");
     for (let i = 0; i < modules.length; i++) {
       const m = modules[i];
       if (i > 0) Utilities.sleep(CONFIG.INTER_MODULE_DELAY_MS);
       console.log("\n── ดึงข้อมูล [" + m.key + "] ──");
-      fetchModuleWithRetry(session, m, screenerUnitMapRef, unitNameToCodeRef);
+      fetchModuleWithRetry(session, m);
     }
 
     // ── ถ้ามี module ล้มเหลว → ตั้ง retry trigger อัตโนมัติ ──
@@ -158,7 +149,7 @@ function retryFetch() {
 //  fetchModuleWithRetry — ดึง + retry + fallback
 //  cfg: schema A (ใช้ร่วมกับ MODULE_REGISTRY) {key, url, payload, referer, sheet, headerRows}
 // ─────────────────────────────────────────────
-function fetchModuleWithRetry(session, cfg, screenerUnitMapRef, unitNameToCodeRef) {
+function fetchModuleWithRetry(session, cfg) {
   const MAX_RETRY   = CONFIG.MODULE_MAX_RETRY;
   const RETRY_DELAY = CONFIG.MODULE_RETRY_DELAY_MS;
 
@@ -171,7 +162,7 @@ function fetchModuleWithRetry(session, cfg, screenerUnitMapRef, unitNameToCodeRe
       continue;
     }
     try {
-      const count = parseAndStore(blob, cfg.sheet, cfg.headerRows, getUnitSource(cfg.key), screenerUnitMapRef, unitNameToCodeRef);
+      const count = parseAndStore(blob, cfg.sheet, cfg.headerRows);
       updateMetaStatus(cfg.key, new Date(),
         "✅ สำเร็จ — " + count + " แถว (attempt " + attempt + ")");
       console.log({step: "fetchModuleWithRetry", module: cfg.key, rows: count, status: "success"});
