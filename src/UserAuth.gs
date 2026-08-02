@@ -528,41 +528,23 @@ function filterByTambon(rows, headers, visibleTambons) {
 /**
  * computeUserScope — returns list of tambon names visible to a user.
  *
- * Tambon-based scoping with dual-path resolution:
- *   1. If user.tambon exists (future USERS schema) → use directly
- *   2. If user.unit_code exists (current USERS schema) → lookup UNITS sheet
- *      (code → tambon mapping already there — no migration needed)
+ * Tambon-based scoping. Reads user.tambon directly.
  *
- * This means EXISTING USERS sheet works WITHOUT migration — the UNITS sheet
- * (code | name | tambon) bridges unit_code to tambon automatically.
- *
- * Security: non-admins without resolvable tambon get sentinel ['__NO_TAMBON__']
+ * Security: non-admins without tambon get sentinel ['__NO_TAMBON__']
  * which matches nothing → empty results → no data leak.
  *
- * @param {{role: string, tambon?: string, unit_code?: string}|null} user
+ * @param {{role: string, tambon?: string}|null} user
  * @return {Array.<string>} Tambon names (empty = SUPER_ADMIN sees all)
  */
 function computeUserScope(user) {
   if (!user) return ['__NO_TAMBON__'];
   if (user.role === ROLES.SUPER_ADMIN) return [];
 
-  // Path 1: direct tambon field (if USERS sheet has been extended)
   if (user.tambon) {
-    var direct = user.tambon.split(',').map(function(t) { return t.trim(); }).filter(function(t) { return t; });
-    if (direct.length > 0) return direct;
+    var tambons = user.tambon.split(',').map(function(t) { return t.trim(); }).filter(function(t) { return t; });
+    if (tambons.length > 0) return tambons;
   }
 
-  // Path 2: lookup unit_code → tambon from UNITS sheet (backward compat)
-  if (user.unit_code) {
-    var units = getUnitsList();
-    var mapped = [];
-    units.forEach(function(u) {
-      if (u.code === user.unit_code && u.tambon) mapped.push(u.tambon);
-    });
-    if (mapped.length > 0) return mapped;
-  }
-
-  // No resolvable tambon → sentinel (no data leak)
   return ['__NO_TAMBON__'];
 }
 
@@ -622,7 +604,6 @@ function lookupUserByEmail(email) {
   if (!match) return null;
   return {
     email:     match.email,
-    unit_code: match.unit_code,
     tambon:    match.tambon,
     role:      match.role,
     active:    match.active,

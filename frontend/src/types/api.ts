@@ -13,7 +13,7 @@ export interface User {
   authorized: boolean
   email?: string
   role?: Role
-  /** Tambon-based scoping (replaces unit_code). Comma-separated for multi-tambon. */
+  /** Tambon-based scoping. Comma-separated for multi-tambon. */
   tambon?: string
 }
 
