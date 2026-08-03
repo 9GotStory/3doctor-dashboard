@@ -29,10 +29,8 @@ function writeToSheet(ss, sheetName, header, dataRows) {
            .setFontWeight("bold").setBackground("#1a5276").setFontColor("#ffffff");
     }
     if (dataRows && dataRows.length > 0) {
-      // Phase 5: Force column A (unit_code) to text BEFORE setValues to preserve leading zeros
-      // Without this, "00588" is auto-coerced to 588 by Apps Script's setValues parser.
-      // See: https://developers.google.com/apps-script/reference/spreadsheet/range
-      sheet.getRange(2, 1, dataRows.length, 1).setNumberFormat("@");
+      // Tambon-based scoping: no unit_code injection → column A is regular data.
+      // Old Phase 5 code forced text format for unit_code leading zeros — no longer needed.
       sheet.getRange(2, 1, dataRows.length, header.length).setValues(dataRows);
     }
     sheet.autoResizeColumns(1, header.length);
@@ -193,32 +191,25 @@ function readUnits() {
  * must not break the calling flow.
  *
  * @param {string} email - Acting user's email
- * @param {string} unit_code - Acting user's unit (or 'ALL' for SUPER_ADMIN)
+ * @param {string} scope - Acting user's tambon (or 'ALL' for SUPER_ADMIN)
  * @param {string} action - One of: RUN_FETCH | VIEW_DASHBOARD | LOGIN_DENIED | USER_EDIT
  * @param {string} details - Free text (moduleKey, count, error msg, etc.)
  */
-function appendAudit(email, unit_code, action, details) {
+function appendAudit(email, scope, action, details) {
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     let sheet = ss.getSheetByName(AUDIT_SHEET);
     if (!sheet) {
       sheet = ss.insertSheet(AUDIT_SHEET);
-      sheet.appendRow(['timestamp', 'email', 'unit_code', 'action', 'details']);
+      sheet.appendRow(['timestamp', 'email', 'scope', 'action', 'details']);
       sheet.getRange(1, 1, 1, 5)
            .setFontWeight('bold').setBackground('#1a5276').setFontColor('#ffffff');
     }
-    // Phase 5: Avoid appendRow() — it does NOT reliably respect column-level
-    // setNumberFormat('@') for newly-appended rows (confirmed via Apps Script
-    // community + SO 56588933). Instead: compute next row, set text format on
-    // the EXACT cell we're about to write, then setValues. This guarantees
-    // "06413" is stored as text, not coerced to 6413.
     const nextRow = sheet.getLastRow() + 1;
-    const rowRange = sheet.getRange(nextRow, 1, 1, 5);
-    rowRange.setNumberFormat('@');
-    rowRange.setValues([[
+    sheet.getRange(nextRow, 1, 1, 5).setValues([[
       Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd HH:mm:ss'),
       email || '',
-      unit_code || '',
+      scope || '',
       action || '',
       details || '',
     ]]);
