@@ -154,7 +154,7 @@ function consumePkceVerifier(state) {
  *
  * @param {string} idToken - JWT ID token from GIS credential response
  * @return {{authorized: boolean, sessionToken?: string, email?: string,
- *           role?: string, unit_code?: string, error?: string}}
+ *           role?: string, tambon?: string, error?: string}}
  */
 function verifyGoogleToken(idToken) {
   if (!idToken || typeof idToken !== 'string') {
@@ -191,19 +191,19 @@ function verifyGoogleToken(idToken) {
       return { authorized: false, error: 'user not authorized' };
     }
     if (!user.active) {
-      appendAudit(email, user.unit_code, 'LOGIN_DENIED', 'inactive');
+      appendAudit(email, user.tambon || 'ALL', 'LOGIN_DENIED', 'inactive');
       return { authorized: false, error: 'user inactive' };
     }
 
     const sessionToken = createSessionToken(user);
-    appendAudit(email, user.unit_code, 'LOGIN_SUCCESS', 'role=' + user.role);
+    appendAudit(email, user.tambon || 'ALL', 'LOGIN_SUCCESS', 'role=' + user.role);
 
     return {
       authorized:   true,
       sessionToken: sessionToken,
       email:        user.email,
       role:         user.role,
-      unit_code:    user.unit_code,
+      tambon:       user.tambon,
     };
   } catch (e) {
     console.error({step: 'verifyGoogleToken', error: e.message});
@@ -259,7 +259,7 @@ function getOAuthUrl() {
  * @param {string} code - OAuth authorization code from URL
  * @param {string} state - State from URL (must match what we cached)
  * @return {{authorized: boolean, sessionToken?: string, email?: string,
- *           role?: string, unit_code?: string, error?: string}}
+ *           role?: string, tambon?: string, error?: string}}
  */
 function exchangeOAuthCode(code, state) {
   // Step 1: CSRF check
@@ -291,18 +291,18 @@ function exchangeOAuthCode(code, state) {
     return { authorized: false, error: 'user not authorized' };
   }
   if (!user.active) {
-    appendAudit(email, user.unit_code, 'LOGIN_DENIED', 'inactive');
+    appendAudit(email, user.tambon || 'ALL', 'LOGIN_DENIED', 'inactive');
     return { authorized: false, error: 'user inactive' };
   }
   // Step 6: Create session
   const sessionToken = createSessionToken(user);
-  appendAudit(email, user.unit_code, 'LOGIN_SUCCESS', 'role=' + user.role);
+  appendAudit(email, user.tambon || 'ALL', 'LOGIN_SUCCESS', 'role=' + user.role);
   return {
     authorized:   true,
     sessionToken: sessionToken,
     email:        user.email,
     role:         user.role,
-    unit_code:    user.unit_code,
+    tambon:       user.tambon,
   };
 }
 
@@ -437,18 +437,18 @@ function handleOAuthCallback(code, state) {
     return { success: false, error: 'user not authorized' };
   }
   if (!user.active) {
-    appendAudit(email, user.unit_code, 'LOGIN_DENIED', 'inactive');
+    appendAudit(email, user.tambon || 'ALL', 'LOGIN_DENIED', 'inactive');
     return { success: false, error: 'user inactive' };
   }
   // Step 6: Create session
   const sessionToken = createSessionToken(user);
-  appendAudit(email, user.unit_code, 'LOGIN_SUCCESS', 'role=' + user.role);
+  appendAudit(email, user.tambon || 'ALL', 'LOGIN_SUCCESS', 'role=' + user.role);
   return {
     success:      true,
     sessionToken: sessionToken,
     email:        user.email,
     role:         user.role,
-    unit_code:    user.unit_code,
+    tambon:       user.tambon,
   };
 }
 
@@ -501,7 +501,7 @@ function hasRole(user, minRole) {
 /**
  * filterByTambon — pure: filter Sheet data rows by visible tambon names.
  *
- * Replaces the old filterByUnits (which used unit_code column injected during
+ * Replaces the old filterByUnits (which used injected unit_code during
  * sync). Tambon-based scoping reads the native 'ตำบล' column directly from
  * 3doctor export data — no injection/mapping needed.
  *
@@ -560,7 +560,7 @@ function computeUserScope(user) {
  * Token format: `Utilities.getUuid()` (RFC 4122 v4 UUID).
  * Cache key: `sess_<token>` → JSON.stringify(user), TTL SESSION_TTL_SEC.
  *
- * @param {{email, unit_code, role, active}} user - User object to bind to session
+ * @param {{email, tambon, role, active}} user - User object to bind to session
  * @return {string} Session token (UUID)
  */
 function createSessionToken(user) {
@@ -594,7 +594,7 @@ function destroySession(sessionToken) {
  * CacheService at a higher level (e.g., session token resolution).
  *
  * @param {string} email - Email (will be normalized before lookup)
- * @return {{email, unit_code, role, active}|null}
+ * @return {{email, tambon, role, active}|null}
  */
 function lookupUserByEmail(email) {
   if (!email) return null;
@@ -630,7 +630,7 @@ function lookupUserByEmail(email) {
  * until TTL expires (max 1 hour of inactivity).
  *
  * @param {string} sessionToken
- * @return {{email, unit_code, role, active}|null}
+ * @return {{email, tambon, role, active}|null}
  */
 function getSessionUser(sessionToken) {
   if (!sessionToken) return null;
@@ -662,7 +662,7 @@ function getSessionUser(sessionToken) {
  *
  * @param {string} sessionToken - Token from frontend (localStorage)
  * @param {string} [minRole=ROLES.STAFF] - Minimum role required
- * @return {{email,unit_code,role,active}|null}
+ * @return {{email,tambon,role,active}|null}
  */
 function requireAuth(sessionToken, minRole) {
   const role = minRole || ROLES.STAFF;

@@ -31,7 +31,7 @@ function getSyncStatus(sessionToken) {
       lastRun:    getMetaValue(key + "_lastRun"),
     };
   });
-  appendAudit(user.email, user.unit_code || 'ALL', 'VIEW_SYNC_STATUS', '');
+  appendAudit(user.email, user.tambon || 'ALL', 'VIEW_SYNC_STATUS', '');
   return result;
 }
 
@@ -91,7 +91,7 @@ function runFetch(sessionToken, moduleKey) {
     log("   modules: " + modules.map(function(m){ return m.key; }).join(", "));
     log("   โดย: " + user.email);
 
-    appendAudit(user.email, user.unit_code || 'ALL', 'RUN_FETCH', moduleKey);
+    appendAudit(user.email, user.tambon || 'ALL', 'RUN_FETCH', moduleKey);
 
     // LockService — ป้องกัน concurrent writes กับ fetchAll/retryFetch
     const lock = LockService.getScriptLock();
