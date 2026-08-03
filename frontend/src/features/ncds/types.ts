@@ -55,7 +55,7 @@ export type NcdsStatusKey = (typeof NCDS_STATUSES)[number]['key']
  * Values can be string, number, or null (Sheet empty cells).
  */
 export interface NcdsRecord {
-  unit_code: string
+  unit_code?: string  // legacy
   'คำนำหน้า'?: string
   'ชื่อ-นามสกุล': string
   'ตำบล': string

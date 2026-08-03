@@ -24,7 +24,7 @@ export interface MetaInfo {
 }
 
 export interface NcdsRecord {
-  unit_code: string
+  unit_code?: string  // legacy — present in old data, absent in new syncs (v5.6+)
   'คำนำหน้า'?: string
   'ชื่อ-นามสกุล': string
   'ตำบล': string
@@ -112,7 +112,7 @@ export interface VerifyTokenResponse {
   sessionToken?: string
   email?: string
   role?: Role
-  unit_code?: string
+  tambon?: string
   error?: string
 }
 

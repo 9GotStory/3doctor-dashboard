@@ -4,7 +4,7 @@ export const CARB_STATUSES = [
 ] as const
 
 export interface CarbRecord {
-  unit_code: string
+  unit_code?: string  // legacy
   'คำนำหน้า'?: string
   'ชื่อ-นามสกุล': string
   'ตำบล': string

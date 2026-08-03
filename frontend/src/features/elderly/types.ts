@@ -11,7 +11,7 @@ export const ELDERLY_DIMS = [
 
 /** One row of ELDERLY_WAIT sheet (ผู้สูงอายุที่รอคัดกรอง). */
 export interface ElderlyWaitRecord {
-  unit_code: string
+  unit_code?: string  // legacy
   'ลำดับ'?: number
   'เลขบัตรประชาชน'?: string
   'คำนำหน้า'?: string
