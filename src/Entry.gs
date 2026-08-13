@@ -156,6 +156,13 @@ function handleApiRequest(e) {
         result = runFetch(token, body.moduleKey);
         break;
 
+      // ── Warmup / Keepalive ──
+      // ไม่ต้องตรวจ auth — ใช้เพื่อ “pre-warm” GAS container ก่อน user กด login
+      // ลด cold start (GAS เย็นหลัง ~5 min idle → cold start ~20-30s)
+      case 'ping':
+        result = { ok: true, ts: Date.now() };
+        break;
+
       default:
         result = { error: 'unknown action: ' + action };
     }

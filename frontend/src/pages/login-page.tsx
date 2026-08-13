@@ -1,14 +1,20 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Building2 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { getOAuthUrl } from '@/lib/auth'
+import { getOAuthUrl, warmupApi } from '@/lib/auth'
 
-type Status = 'ready' | 'redirecting' | 'error'
+type Status = 'warming' | 'ready' | 'redirecting' | 'error'
 
 export function LoginPage() {
-  const [status, setStatus] = useState<Status>('ready')
+  const [status, setStatus] = useState<Status>('warming')
   const [errorMessage, setErrorMessage] = useState<string>('')
+
+  // ⚡ Pre-warm GAS container ตอน mount — กัน cold start ทำให้ startOAuth ได้
+  // user_content_key ที่ expire → 404 ก่อน browser ตาม redirect ถึง
+  useEffect(() => {
+    warmupApi().finally(() => setStatus('ready'))
+  }, [])
 
   // Check for OAuth error from URL (set by getSessionToken)
   const oauthError = (window as unknown as { _oauthError?: string })._oauthError
@@ -30,6 +36,7 @@ export function LoginPage() {
     }
   }
 
+
   return (
     <div className="min-h-screen flex items-center justify-center bg-muted/30 p-4">
       <Card className="max-w-md w-full">
@@ -47,12 +54,17 @@ export function LoginPage() {
           <div className="flex justify-center">
             <Button
               onClick={handleSignIn}
-              disabled={status === 'redirecting'}
+              disabled={status === 'redirecting' || status === 'warming'}
               variant="outline"
               size="lg"
               className="gap-3"
             >
-              {status === 'redirecting' ? (
+              {status === 'warming' ? (
+                <>
+                  <Building2 className="size-5 animate-pulse" />
+                  กำลังเตรียมระบบ...
+                </>
+              ) : status === 'redirecting' ? (
                 <>
                   <Building2 className="size-5 animate-pulse" />
                   กำลังเปลี่ยนเส้นทาง...
