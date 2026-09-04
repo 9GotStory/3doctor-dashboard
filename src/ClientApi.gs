@@ -113,7 +113,7 @@ function getTambons(sessionToken) {
     });
     tambons.sort();
     const result = { tambons: tambons };
-    try { cache.put(cacheKey, JSON.stringify(result), 600); } catch (ce) {}
+    safeCachePut(cache, cacheKey, JSON.stringify(result), 600);
     return result;
   } catch (e) {
     console.error({ step: 'getTambons', error: e.message });
@@ -287,7 +287,7 @@ function getElderlyJson(sessionToken, tambon) {
       allTambons: allTambons,   // Phase E1: dropdown metadata (always unfiltered)
     };
     // cache 10 นาที — key รวม scopeHash (Phase 3 §3.5: prevent cross-user leak)
-    try { cache.put(cacheKey, JSON.stringify(result), 600); } catch(ce) {}
+    safeCachePut(cache, cacheKey, JSON.stringify(result), 600);
     return result;
   } catch(e) {
     console.error(e);

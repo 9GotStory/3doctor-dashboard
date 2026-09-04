@@ -698,7 +698,7 @@ function getUnitsList() {
     try { return JSON.parse(cached); } catch (e) { /* fall through */ }
   }
   const units = readUnits();
-  try { cache.put('unitsList', JSON.stringify(units), USER_CACHE_TTL_SEC); } catch (e) {}
+  safeCachePut(cache, 'unitsList', JSON.stringify(units), USER_CACHE_TTL_SEC);
   return units;
 }
 

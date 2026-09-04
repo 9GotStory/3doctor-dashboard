@@ -32,7 +32,7 @@ export function ElderlyDashboard({ tambons }: { tambons: string[] }) {
   const screenedData = rawResponse?.screened
   const summary = screenedData?.summary as ElderlyScreenedSummary | null
 
-  const waitRecords = (waitData?.records ?? EMPTY_WAIT) as unknown as ElderlyWaitRecord[]
+  const waitRecords = (waitData?.records ?? EMPTY_WAIT) as ElderlyWaitRecord[]
 
   // ─── Chart data (useMemo — depends on summary) ───
   const dimChartData = useMemo(() => (summary ? computeDimChartData(summary) : []), [summary])

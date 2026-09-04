@@ -95,3 +95,25 @@ function maskName(name) {
     })
     .join(' ');
 }
+
+/**
+ * safeCachePut — wrapper around cache.put to catch and log 100KB limit errors.
+ *
+ * @param {GoogleAppsScript.Cache.Cache} cache - The cache instance
+ * @param {string} key - Cache key
+ * @param {string} val - Stringified JSON payload
+ * @param {number} ttl - Time to live in seconds
+ */
+function safeCachePut(cache, key, val, ttl) {
+  try {
+    cache.put(key, val, ttl);
+  } catch (ce) {
+    console.warn({
+      step: 'safeCachePut',
+      key: key,
+      valLength: val ? val.length : 0,
+      error: ce.message,
+      note: 'If valLength > 100000, this is the GAS CacheService 100KB limit'
+    });
+  }
+}

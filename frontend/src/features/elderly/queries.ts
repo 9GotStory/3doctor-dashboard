@@ -1,4 +1,4 @@
-import { queryOptions } from '@tanstack/react-query'
+import { queryOptions, keepPreviousData } from '@tanstack/react-query'
 import { api } from '@/lib/api'
 
 /**
@@ -29,5 +29,5 @@ export const elderlyScreenedQueryOptions = (
     queryKey: ['elderlyScreened', page, tambon, resultFilter],
     queryFn: () => api.getElderlyScreened(page, tambon, resultFilter),
     staleTime: 5 * 60 * 1000,
-    placeholderData: (prev) => prev, // smooth pagination
+    placeholderData: keepPreviousData, // smooth pagination
   })
