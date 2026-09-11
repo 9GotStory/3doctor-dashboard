@@ -83,15 +83,15 @@ export function DashboardPage() {
             <TabsList className="bg-transparent border-b rounded-none p-0 h-auto flex w-max">
               <TabsTrigger value="ncds" className="gap-2 px-4 py-3 sm:px-5 sm:py-4 rounded-none">
                 <Activity className="size-5" />
-                <span>NCDs</span>
+                <span>5 บทบาท NCDs</span>
               </TabsTrigger>
               <TabsTrigger value="carb" className="gap-2 px-4 py-3 sm:px-5 sm:py-4 rounded-none">
                 <Salad className="size-5" />
-                <span>คาร์บ</span>
+                <span>นับคาร์บ</span>
               </TabsTrigger>
               <TabsTrigger value="elderly" className="gap-2 px-4 py-3 sm:px-5 sm:py-4 rounded-none">
                 <HeartPulse className="size-5" />
-                <span>ผู้สูงอายุ</span>
+                <span>คัดกรองผู้สูงอายุ</span>
               </TabsTrigger>
             </TabsList>
           </div>
