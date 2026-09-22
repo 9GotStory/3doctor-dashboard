@@ -3,12 +3,19 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { formatUnitName } from '@/lib/unit'
 import type { CarbUnitPerformanceDatum } from '../utils'
 
-function getHeatmapCellStyle(percent: number): CSSProperties {
+function hexToRgb(hex: string): [number, number, number] {
+  const normalized = hex.replace('#', '')
+  const value = Number.parseInt(normalized, 16)
+  return [(value >> 16) & 255, (value >> 8) & 255, value & 255]
+}
+
+function getHeatmapCellStyle(percent: number, color: string): CSSProperties {
   const normalized = Math.max(0, Math.min(100, percent))
   const opacity = 0.1 + (normalized / 100) * 0.78
+  const [r, g, b] = hexToRgb(color)
 
   return {
-    backgroundColor: `rgba(234, 88, 12, ${opacity})`,
+    backgroundColor: `rgba(${r}, ${g}, ${b}, ${opacity})`,
     color: normalized >= 60 ? '#ffffff' : '#0f172a',
   }
 }
@@ -77,7 +84,7 @@ export function CarbUnitPerformanceChart({
                     >
                       <div
                         className="flex min-h-12 items-center justify-center rounded-md px-2 py-2 font-semibold tabular-nums transition-transform hover:scale-[1.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        style={getHeatmapCellStyle(status.percent)}
+                        style={getHeatmapCellStyle(status.percent, status.color)}
                         title={`${row.unit} · ${status.short}: ${status.done}/${row.total} ราย (${status.percent}%)`}
                         tabIndex={0}
                         aria-label={`${formatUnitName(row.unit)} ${status.short} ดำเนินการสำเร็จ ${status.done} จาก ${row.total} ราย คิดเป็น ${status.percent} เปอร์เซ็นต์`}
@@ -92,18 +99,19 @@ export function CarbUnitPerformanceChart({
           </table>
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
-          <span>น้อย</span>
-          <div
-            className="h-2.5 w-28 rounded-full"
-            style={{
-              background:
-                'linear-gradient(to right, rgba(234,88,12,0.10), rgba(234,88,12,0.88))',
-            }}
-            aria-hidden="true"
-          />
-          <span>มาก</span>
-          <span className="ml-1">· วางเมาส์หรือโฟกัสที่ช่องเพื่อดูจำนวนสำเร็จ/ทั้งหมด</span>
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] text-muted-foreground">
+          {statuses.map((status) => (
+            <div key={status.short} className="flex items-center gap-1.5">
+              <span
+                className="size-2.5 rounded-sm"
+                style={{ backgroundColor: status.color }}
+                aria-hidden="true"
+              />
+              <span>{status.short}</span>
+            </div>
+          ))}
+          <span>· สีเข้มขึ้นหมายถึงร้อยละสูงขึ้น</span>
+          <span>· วางเมาส์หรือโฟกัสที่ช่องเพื่อดูจำนวนสำเร็จ/ทั้งหมด</span>
         </div>
       </CardContent>
     </Card>
