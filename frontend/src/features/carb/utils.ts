@@ -44,6 +44,55 @@ export function computeChartData(records: CarbRecord[]): CarbChartDatum[] {
   }))
 }
 
+export interface CarbUnitPerformanceDatum {
+  unit: string
+  total: number
+  complete: number
+  overallPercent: number
+  selfDone: number
+  selfPercent: number
+  peopleDone: number
+  peoplePercent: number
+}
+
+/**
+ * Aggregate carb completion by service unit.
+ * Ranking uses % of volunteers who completed BOTH carb activities.
+ * Blank unit names are excluded because they cannot be attributed safely.
+ */
+export function computeUnitPerformance(records: CarbRecord[]): CarbUnitPerformanceDatum[] {
+  const groups = new Map<string, CarbRecord[]>()
+
+  records.forEach((record) => {
+    const unit = String(record['สังกัดหน่วยบริการ'] ?? '').trim()
+    if (!unit) return
+    const rows = groups.get(unit)
+    if (rows) rows.push(record)
+    else groups.set(unit, [record])
+  })
+
+  return Array.from(groups.entries())
+    .map(([unit, rows]) => {
+      const total = rows.length
+      const complete = rows.filter(isComplete).length
+      const selfDone = rows.filter((r) => isStatusDone(r[CARB_STATUSES[0].key])).length
+      const peopleDone = rows.filter((r) => isStatusDone(r[CARB_STATUSES[1].key])).length
+      const pct = (done: number) => total > 0 ? Math.round((done / total) * 1000) / 10 : 0
+
+      return {
+        unit,
+        total,
+        complete,
+        overallPercent: pct(complete),
+        selfDone,
+        selfPercent: pct(selfDone),
+        peopleDone,
+        peoplePercent: pct(peopleDone),
+      }
+    })
+    .sort((a, b) => a.overallPercent - b.overallPercent || a.unit.localeCompare(b.unit, 'th'))
+}
+
 export function filterRecords(records: CarbRecord[], filters: CarbFilters): CarbRecord[] {
   const q = filters.search.trim().toLowerCase()
   return records.filter((r) => {
