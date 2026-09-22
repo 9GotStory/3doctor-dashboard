@@ -1,60 +1,16 @@
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Legend,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts'
+import type { CSSProperties } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { useIsMobile } from '@/hooks/use-media-query'
 import { formatUnitName } from '@/lib/unit'
 import type { NcdsUnitPerformanceDatum } from '../utils'
 
-type ChartRow = NcdsUnitPerformanceDatum & {
-  unitLabel: string
-  role0: number
-  role1: number
-  role2: number
-  role3: number
-  role4: number
-}
+function getHeatmapCellStyle(percent: number): CSSProperties {
+  const normalized = Math.max(0, Math.min(100, percent))
+  const opacity = 0.1 + (normalized / 100) * 0.78
 
-function ChartTooltip({
-  active,
-  payload,
-}: {
-  active?: boolean
-  payload?: Array<{ payload: ChartRow }>
-}) {
-  if (!active || !payload?.length) return null
-  const d = payload[0].payload
-
-  return (
-    <div className="bg-background border rounded-lg shadow-lg p-3 text-sm space-y-2 max-w-[320px]">
-      <div>
-        <div className="font-semibold">{d.unit}</div>
-        <div className="text-muted-foreground">
-          อสม. ในหน่วยบริการ: {d.total} ราย
-        </div>
-      </div>
-      <div className="space-y-1 border-t pt-2">
-        {d.roles.map((role) => (
-          <div key={role.short} className="flex justify-between gap-4 text-xs">
-            <span className="text-muted-foreground">{role.short}</span>
-            <span className="font-medium whitespace-nowrap">
-              {role.done}/{d.total} ({role.percent}%)
-            </span>
-          </div>
-        ))}
-      </div>
-      <div className="border-t pt-2 text-xs text-muted-foreground">
-        ค่าเฉลี่ย 5 บทบาท {d.averagePercent}% ใช้เพื่อเรียงลำดับหน่วยบริการเท่านั้น
-      </div>
-    </div>
-  )
+  return {
+    backgroundColor: `rgba(13, 148, 136, ${opacity})`,
+    color: normalized >= 60 ? '#ffffff' : '#0f172a',
+  }
 }
 
 export function NcdsUnitPerformanceChart({
@@ -62,64 +18,95 @@ export function NcdsUnitPerformanceChart({
 }: {
   data: NcdsUnitPerformanceDatum[]
 }) {
-  const isMobile = useIsMobile()
   if (data.length === 0) return null
-
-  const chartData: ChartRow[] = data.map((d) => ({
-    ...d,
-    unitLabel: formatUnitName(d.unit),
-    role0: d.roles[0]?.percent ?? 0,
-    role1: d.roles[1]?.percent ?? 0,
-    role2: d.roles[2]?.percent ?? 0,
-    role3: d.roles[3]?.percent ?? 0,
-    role4: d.roles[4]?.percent ?? 0,
-  }))
 
   const roles = data[0]?.roles ?? []
 
   return (
     <Card>
       <CardHeader className="space-y-1">
-        <CardTitle className="text-base">ผลการดำเนินงาน 5 บทบาทรายหน่วยบริการ</CardTitle>
+        <CardTitle className="text-base">
+          ผลการดำเนินงาน 5 บทบาทรายหน่วยบริการ
+        </CardTitle>
         <p className="text-xs text-muted-foreground">
-          แสดงร้อยละการดำเนินงานของแต่ละบทบาทแยกกัน · เรียงตามค่าเฉลี่ย 5 บทบาทจากน้อยไปมาก
+          สีเข้มขึ้นหมายถึงร้อยละการดำเนินงานสูงขึ้น · เรียงตามค่าเฉลี่ย 5 บทบาทจากน้อยไปมากเพื่อการแสดงผลเท่านั้น
         </p>
       </CardHeader>
+
       <CardContent>
-        <ResponsiveContainer
-          width="100%"
-          height={Math.max(isMobile ? 360 : 320, chartData.length * (isMobile ? 82 : 76))}
-          role="img"
-          aria-label={`ผลการดำเนินงาน 5 บทบาทรายหน่วยบริการ: ${chartData.map((d) => d.unitLabel).join(', ')}`}
-        >
-          <BarChart
-            data={chartData}
-            layout="vertical"
-            margin={{ top: 8, right: 24, left: 8, bottom: 8 }}
-            barCategoryGap={isMobile ? 10 : 12}
-          >
-            <CartesianGrid strokeDasharray="3 3" className="stroke-muted" horizontal={false} />
-            <XAxis type="number" domain={[0, 100]} tick={{ fontSize: isMobile ? 10 : 11 }} unit="%" />
-            <YAxis
-              type="category"
-              dataKey="unitLabel"
-              tick={{ fontSize: isMobile ? 10 : 11 }}
-              width={isMobile ? 112 : 150}
-            />
-            <Tooltip cursor={{ fill: 'rgba(0,0,0,0.04)' }} content={<ChartTooltip />} />
-            <Legend wrapperStyle={{ fontSize: isMobile ? 10 : 11 }} />
-            {roles.map((role, index) => (
-              <Bar
-                key={role.short}
-                dataKey={`role${index}`}
-                name={role.short}
-                fill={role.color}
-                radius={[0, 3, 3, 0]}
-                maxBarSize={12}
-              />
-            ))}
-          </BarChart>
-        </ResponsiveContainer>
+        <div className="overflow-x-auto rounded-lg border">
+          <table className="w-full min-w-[820px] border-separate border-spacing-0 text-sm">
+            <thead>
+              <tr className="bg-muted/50">
+                <th
+                  scope="col"
+                  className="sticky left-0 z-20 min-w-[190px] border-b border-r bg-muted/95 px-3 py-3 text-left text-xs font-semibold backdrop-blur"
+                >
+                  หน่วยบริการ
+                </th>
+                {roles.map((role) => (
+                  <th
+                    key={role.short}
+                    scope="col"
+                    className="min-w-[118px] border-b px-2 py-3 text-center text-xs font-semibold"
+                  >
+                    {role.short}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+
+            <tbody>
+              {data.map((row) => (
+                <tr key={row.unit} className="group">
+                  <th
+                    scope="row"
+                    title={row.unit}
+                    className="sticky left-0 z-10 border-b border-r bg-background px-3 py-3 text-left align-middle text-xs font-medium group-last:border-b-0"
+                  >
+                    <div className="max-w-[175px] truncate">
+                      {formatUnitName(row.unit)}
+                    </div>
+                    <div className="mt-0.5 text-[11px] font-normal text-muted-foreground">
+                      อสม. {row.total.toLocaleString('th-TH')} ราย
+                    </div>
+                  </th>
+
+                  {row.roles.map((role) => (
+                    <td
+                      key={role.short}
+                      className="border-b p-1.5 text-center align-middle group-last:border-b-0"
+                    >
+                      <div
+                        className="flex min-h-12 items-center justify-center rounded-md px-2 py-2 font-semibold tabular-nums transition-transform hover:scale-[1.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        style={getHeatmapCellStyle(role.percent)}
+                        title={`${row.unit} · ${role.short}: ${role.done}/${row.total} ราย (${role.percent}%)`}
+                        tabIndex={0}
+                        aria-label={`${formatUnitName(row.unit)} ${role.short} ดำเนินการสำเร็จ ${role.done} จาก ${row.total} ราย คิดเป็น ${role.percent} เปอร์เซ็นต์`}
+                      >
+                        {role.percent}%
+                      </div>
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="mt-3 flex items-center gap-2 text-[11px] text-muted-foreground">
+          <span>น้อย</span>
+          <div
+            className="h-2.5 w-28 rounded-full"
+            style={{
+              background:
+                'linear-gradient(to right, rgba(13,148,136,0.10), rgba(13,148,136,0.88))',
+            }}
+            aria-hidden="true"
+          />
+          <span>มาก</span>
+          <span className="ml-1">· วางเมาส์หรือโฟกัสที่ช่องเพื่อดูจำนวนสำเร็จ/ทั้งหมด</span>
+        </div>
       </CardContent>
     </Card>
   )
