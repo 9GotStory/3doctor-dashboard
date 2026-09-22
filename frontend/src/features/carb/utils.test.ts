@@ -6,6 +6,7 @@ import {
   filterRecords,
   sortRecords,
   getUniqueTambons,
+  computeUnitPerformance,
 } from './utils'
 import { CARB_STATUSES, type CarbRecord, type CarbFilters, type CarbSort } from './types'
 
@@ -90,5 +91,36 @@ describe('getUniqueTambons', () => {
   it('returns unique sorted', () => {
     const records = [makeRecord({ 'ตำบล': 'ป่าแดด' }), makeRecord({ 'ตำบล': 'ตูม' }), makeRecord({ 'ตำบล': 'ป่าแดด' })]
     expect(getUniqueTambons(records)).toHaveLength(2)
+  })
+})
+
+
+describe('carb unit performance', () => {
+  it('aggregates both activities by unit and sorts by overall completion ascending', () => {
+    const aComplete = makeCompleteRecord()
+    aComplete['สังกัดหน่วยบริการ'] = 'รพ.สต. A'
+
+    const aPartial = makeIncompleteRecord()
+    aPartial['สังกัดหน่วยบริการ'] = 'รพ.สต. A'
+
+    const bPartial = makeIncompleteRecord()
+    bPartial['สังกัดหน่วยบริการ'] = 'รพ.สต. B'
+
+    const blank = makeCompleteRecord()
+    blank['สังกัดหน่วยบริการ'] = ''
+
+    const data = computeUnitPerformance([aComplete, aPartial, bPartial, blank])
+
+    expect(data.map((d) => d.unit)).toEqual(['รพ.สต. B', 'รพ.สต. A'])
+    expect(data[0].overallPercent).toBe(0)
+    expect(data[1].overallPercent).toBe(50)
+    expect(data[1].selfPercent).toBe(100)
+    expect(data[1].peoplePercent).toBe(50)
+    expect(data[1].complete).toBe(1)
+    expect(data[1].total).toBe(2)
+  })
+
+  it('returns an empty array when no records have a service unit', () => {
+    expect(computeUnitPerformance([makeRecord()])).toEqual([])
   })
 })
