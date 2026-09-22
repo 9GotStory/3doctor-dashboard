@@ -6,10 +6,11 @@ import { Skeleton } from '@/components/ui/card-skeleton'
 import { useAuth } from '@/hooks/use-auth'
 import { carbQueryOptions } from './queries'
 import { CARB_PAGE_SIZE, type CarbRecord, type CarbFilters, type CarbSort } from './types'
-import { computeKpis, computeChartData, filterRecords, sortRecords } from './utils'
+import { computeKpis, computeChartData, computeUnitPerformance, filterRecords, sortRecords } from './utils'
 import { CarbKpiGrid } from './components/carb-kpi-card'
 import { CarbStatusChart } from './components/carb-status-chart'
 import { CarbComparisonChart } from './components/carb-comparison-chart'
+import { CarbUnitPerformanceChart } from './components/carb-unit-performance-chart'
 import { CarbFiltersBar } from './components/carb-filters'
 import { CarbTable } from './components/carb-table'
 import { CarbExcelExport } from './components/carb-excel-export'
@@ -41,6 +42,7 @@ export function CarbDashboard({ tambons }: { tambons: string[] }) {
   )
   const kpis = useMemo(() => computeKpis(scoped), [scoped])
   const chartData = useMemo(() => computeChartData(scoped), [scoped])
+  const unitPerformance = useMemo(() => computeUnitPerformance(scoped), [scoped])
   const filtered = useMemo(
     () => filterRecords(scoped, { search, tambon: '', statusFilter }),
     [scoped, search, statusFilter],
@@ -75,6 +77,10 @@ export function CarbDashboard({ tambons }: { tambons: string[] }) {
       </div>
       {kpis && <CarbKpiGrid kpis={kpis} />}
       {chartData && <CarbStatusChart data={chartData} />}
+
+      {unitPerformance.length > 0 && (
+        <CarbUnitPerformanceChart data={unitPerformance} />
+      )}
 
       {tambons.length >= 2 && (
         <CarbComparisonChart records={scoped} tambons={tambons} />

@@ -7,6 +7,7 @@ import {
   filterRecords,
   sortRecords,
   getUniqueTambons,
+  computeUnitPerformance,
 } from './utils'
 import { NCDS_STATUSES, type NcdsRecord } from './types'
 import type { NcdsFilters, NcdsSort } from './types'
@@ -263,5 +264,56 @@ describe('getUniqueTambons', () => {
     ]
     const tambons = getUniqueTambons(records)
     expect(tambons[0]).toBe('ตูม') // Thai locale sort
+  })
+})
+
+
+describe('NCDs unit performance', () => {
+  function makeUnitRecord(
+    unit: string,
+    completedStatusIndexes: number[] = []
+  ): NcdsRecord {
+    const r = makeRecord({ 'สังกัดหน่วยบริการ': unit })
+    NCDS_STATUSES.forEach((s) => { r[s.key] = 'ยังไม่ได้ดำเนินการ' })
+
+    completedStatusIndexes.forEach((statusIndex) => {
+      r[NCDS_STATUSES[statusIndex].key] = 'ดำเนินการสำเร็จ'
+    })
+    return r
+  }
+
+  it('aggregates self-screening and all 5 roles independently', () => {
+    const records = [
+      makeUnitRecord('รพ.สต. A', [0, 1, 2]),
+      makeUnitRecord('รพ.สต. A', [0, 1]),
+    ]
+
+    const [data] = computeUnitPerformance(records)
+    expect(data.total).toBe(2)
+    expect(data.statuses).toHaveLength(6)
+    expect(data.statuses[0]).toMatchObject({ short: 'คัดกรองตนเอง', done: 2, percent: 100 })
+    expect(data.statuses[1]).toMatchObject({ done: 2, percent: 100 })
+    expect(data.statuses[2]).toMatchObject({ done: 1, percent: 50 })
+  })
+
+  it('includes self-screening in the display-order average', () => {
+    const record = makeUnitRecord('รพ.สต. A', [0])
+    const [data] = computeUnitPerformance([record])
+
+    expect(data.statuses[0].percent).toBe(100)
+    expect(data.averagePercent).toBe(16.7)
+  })
+
+  it('sorts units by the average of all 6 displayed statuses only for display order', () => {
+    const records = [
+      makeUnitRecord('รพ.สต. B', [0, 1, 2, 3, 4, 5]),
+      makeUnitRecord('รพ.สต. A', [0, 1, 2]),
+      makeUnitRecord('รพ.สต. C', []),
+      makeUnitRecord('', [0, 1, 2, 3, 4, 5]),
+    ]
+
+    const data = computeUnitPerformance(records)
+    expect(data.map((d) => d.unit)).toEqual(['รพ.สต. C', 'รพ.สต. A', 'รพ.สต. B'])
+    expect(data.map((d) => d.averagePercent)).toEqual([0, 50, 100])
   })
 })
