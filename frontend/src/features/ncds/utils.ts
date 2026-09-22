@@ -81,12 +81,11 @@ export interface NcdsUnitPerformanceDatum {
   unit: string
   total: number
   averagePercent: number
-  roles: Array<{ short: string; done: number; percent: number; color: string }>
+  statuses: Array<{ short: string; done: number; percent: number; color: string }>
 }
 
 /**
- * Aggregate the 5 NCDs role completion percentages by service unit.
- * Self-screening is intentionally excluded because it is not one of the 5 roles.
+ * Aggregate self-screening + the 5 NCDs role completion percentages by service unit.
  *
  * No pass/fail rule is applied here. averagePercent is used only to sort
  * service units from lower to higher overall activity coverage.
@@ -106,8 +105,7 @@ export function computeUnitPerformance(records: NcdsRecord[]): NcdsUnitPerforman
   return Array.from(groups.entries())
     .map(([unit, rows]) => {
       const total = rows.length
-      const fiveRoles = NCDS_STATUSES.slice(1)
-      const roles = fiveRoles.map((status) => {
+      const statuses = NCDS_STATUSES.map((status) => {
         const done = rows.filter((r) => isStatusDone(r[status.key])).length
         return {
           short: status.short,
@@ -116,15 +114,15 @@ export function computeUnitPerformance(records: NcdsRecord[]): NcdsUnitPerforman
           color: status.color,
         }
       })
-      const averagePercent = roles.length > 0
-        ? Math.round((roles.reduce((sum, role) => sum + role.percent, 0) / roles.length) * 10) / 10
+      const averagePercent = statuses.length > 0
+        ? Math.round((statuses.reduce((sum, status) => sum + status.percent, 0) / statuses.length) * 10) / 10
         : 0
 
       return {
         unit,
         total,
         averagePercent,
-        roles,
+        statuses,
       }
     })
     .sort((a, b) => a.averagePercent - b.averagePercent || a.unit.localeCompare(b.unit, 'th'))
