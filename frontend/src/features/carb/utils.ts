@@ -47,17 +47,15 @@ export function computeChartData(records: CarbRecord[]): CarbChartDatum[] {
 export interface CarbUnitPerformanceDatum {
   unit: string
   total: number
-  complete: number
-  overallPercent: number
-  selfDone: number
-  selfPercent: number
-  peopleDone: number
-  peoplePercent: number
+  averagePercent: number
+  statuses: Array<{ short: string; done: number; percent: number; color: string }>
 }
 
 /**
- * Aggregate carb completion by service unit.
- * Ranking uses % of volunteers who completed BOTH carb activities.
+ * Aggregate both carb activity percentages by service unit.
+ *
+ * No pass/fail rule is applied here. averagePercent is used only to sort
+ * service units from lower to higher overall activity coverage.
  * Blank unit names are excluded because they cannot be attributed safely.
  */
 export function computeUnitPerformance(records: CarbRecord[]): CarbUnitPerformanceDatum[] {
@@ -74,23 +72,27 @@ export function computeUnitPerformance(records: CarbRecord[]): CarbUnitPerforman
   return Array.from(groups.entries())
     .map(([unit, rows]) => {
       const total = rows.length
-      const complete = rows.filter(isComplete).length
-      const selfDone = rows.filter((r) => isStatusDone(r[CARB_STATUSES[0].key])).length
-      const peopleDone = rows.filter((r) => isStatusDone(r[CARB_STATUSES[1].key])).length
-      const pct = (done: number) => total > 0 ? Math.round((done / total) * 1000) / 10 : 0
+      const statuses = CARB_STATUSES.map((status) => {
+        const done = rows.filter((r) => isStatusDone(r[status.key])).length
+        return {
+          short: status.short,
+          done,
+          percent: total > 0 ? Math.round((done / total) * 1000) / 10 : 0,
+          color: status.color,
+        }
+      })
+      const averagePercent = statuses.length > 0
+        ? Math.round((statuses.reduce((sum, status) => sum + status.percent, 0) / statuses.length) * 10) / 10
+        : 0
 
       return {
         unit,
         total,
-        complete,
-        overallPercent: pct(complete),
-        selfDone,
-        selfPercent: pct(selfDone),
-        peopleDone,
-        peoplePercent: pct(peopleDone),
+        averagePercent,
+        statuses,
       }
     })
-    .sort((a, b) => a.overallPercent - b.overallPercent || a.unit.localeCompare(b.unit, 'th'))
+    .sort((a, b) => a.averagePercent - b.averagePercent || a.unit.localeCompare(b.unit, 'th'))
 }
 
 export function filterRecords(records: CarbRecord[], filters: CarbFilters): CarbRecord[] {
