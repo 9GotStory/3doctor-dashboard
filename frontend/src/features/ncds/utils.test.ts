@@ -268,54 +268,52 @@ describe('getUniqueTambons', () => {
 })
 
 
-describe('5-role NCDs unit performance', () => {
-  function makeFiveRoleRecord(
+describe('NCDs unit performance', () => {
+  function makeUnitRecord(
     unit: string,
-    completedRoleIndexes: number[] = []
+    completedStatusIndexes: number[] = []
   ): NcdsRecord {
     const r = makeRecord({ 'สังกัดหน่วยบริการ': unit })
     NCDS_STATUSES.forEach((s) => { r[s.key] = 'ยังไม่ได้ดำเนินการ' })
 
-    // Indexes are relative to the 5 roles (NCDS_STATUSES[1]..[5]).
-    completedRoleIndexes.forEach((roleIndex) => {
-      r[NCDS_STATUSES[roleIndex + 1].key] = 'ดำเนินการสำเร็จ'
+    completedStatusIndexes.forEach((statusIndex) => {
+      r[NCDS_STATUSES[statusIndex].key] = 'ดำเนินการสำเร็จ'
     })
     return r
   }
 
-  it('aggregates each of the 5 roles independently without applying pass/fail criteria', () => {
+  it('aggregates self-screening and all 5 roles independently', () => {
     const records = [
-      makeFiveRoleRecord('รพ.สต. A', [0, 1]),
-      makeFiveRoleRecord('รพ.สต. A', [0]),
+      makeUnitRecord('รพ.สต. A', [0, 1, 2]),
+      makeUnitRecord('รพ.สต. A', [0, 1]),
     ]
 
     const [data] = computeUnitPerformance(records)
     expect(data.total).toBe(2)
-    expect(data.roles).toHaveLength(5)
-    expect(data.roles[0]).toMatchObject({ done: 2, percent: 100 })
-    expect(data.roles[1]).toMatchObject({ done: 1, percent: 50 })
-    expect(data.roles[2]).toMatchObject({ done: 0, percent: 0 })
+    expect(data.statuses).toHaveLength(6)
+    expect(data.statuses[0]).toMatchObject({ short: 'คัดกรองตนเอง', done: 2, percent: 100 })
+    expect(data.statuses[1]).toMatchObject({ done: 2, percent: 100 })
+    expect(data.statuses[2]).toMatchObject({ done: 1, percent: 50 })
   })
 
-  it('excludes self-screening from the 5-role unit calculation', () => {
-    const record = makeFiveRoleRecord('รพ.สต. A', [])
-    record[NCDS_STATUSES[0].key] = 'ดำเนินการสำเร็จ'
-
+  it('includes self-screening in the display-order average', () => {
+    const record = makeUnitRecord('รพ.สต. A', [0])
     const [data] = computeUnitPerformance([record])
-    expect(data.roles.every((role) => role.percent === 0)).toBe(true)
-    expect(data.averagePercent).toBe(0)
+
+    expect(data.statuses[0].percent).toBe(100)
+    expect(data.averagePercent).toBe(16.7)
   })
 
-  it('sorts units by the average of the 5 role percentages only for display order', () => {
+  it('sorts units by the average of all 6 displayed statuses only for display order', () => {
     const records = [
-      makeFiveRoleRecord('รพ.สต. B', [0, 1, 2, 3, 4]),
-      makeFiveRoleRecord('รพ.สต. A', [0, 1]),
-      makeFiveRoleRecord('รพ.สต. C', []),
-      makeFiveRoleRecord('', [0, 1, 2, 3, 4]),
+      makeUnitRecord('รพ.สต. B', [0, 1, 2, 3, 4, 5]),
+      makeUnitRecord('รพ.สต. A', [0, 1, 2]),
+      makeUnitRecord('รพ.สต. C', []),
+      makeUnitRecord('', [0, 1, 2, 3, 4, 5]),
     ]
 
     const data = computeUnitPerformance(records)
     expect(data.map((d) => d.unit)).toEqual(['รพ.สต. C', 'รพ.สต. A', 'รพ.สต. B'])
-    expect(data.map((d) => d.averagePercent)).toEqual([0, 40, 100])
+    expect(data.map((d) => d.averagePercent)).toEqual([0, 50, 100])
   })
 })
