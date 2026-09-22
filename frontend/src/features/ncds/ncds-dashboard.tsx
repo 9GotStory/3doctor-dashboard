@@ -11,10 +11,12 @@ import {
   computeChartData,
   filterRecords,
   sortRecords,
+  computeUnitPerformance,
 } from './utils'
 import { KpiGrid } from './components/ncds-kpi-card'
 import { NcdsStatusChart } from './components/ncds-status-chart'
 import { NcdsComparisonChart } from './components/ncds-comparison-chart'
+import { NcdsUnitPerformanceChart } from './components/ncds-unit-performance-chart'
 import { NcdsFilters as NcdsFiltersBar } from './components/ncds-filters'
 import { NcdsTable } from './components/ncds-table'
 import { NcdsExcelExport } from './components/ncds-excel-export'
@@ -54,6 +56,7 @@ export function NcdsDashboard({ tambons }: { tambons: string[] }) {
   )
   const kpis = useMemo(() => computeKpis(scoped), [scoped])
   const chartData = useMemo(() => computeChartData(scoped), [scoped])
+  const unitPerformance = useMemo(() => computeUnitPerformance(scoped), [scoped])
   const filtered = useMemo(
     () => filterRecords(scoped, { search, tambon: '', statusFilter }),
     [scoped, search, statusFilter],
@@ -114,6 +117,10 @@ export function NcdsDashboard({ tambons }: { tambons: string[] }) {
       {kpis && <KpiGrid kpis={kpis} />}
 
       {chartData && <NcdsStatusChart data={chartData} />}
+
+      {unitPerformance.length > 0 && (
+        <NcdsUnitPerformanceChart data={unitPerformance} />
+      )}
 
       {tambons.length >= 2 && (
         <NcdsComparisonChart records={scoped} tambons={tambons} />
