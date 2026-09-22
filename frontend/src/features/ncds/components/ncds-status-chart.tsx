@@ -1,4 +1,4 @@
-import { BarChart, Bar, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
+import { BarChart, Bar, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LabelList } from 'recharts'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { formatPercent } from '@/lib/utils'
 import { useIsMobile } from '@/hooks/use-media-query'
@@ -51,6 +51,13 @@ export function NcdsStatusChart({ data }: { data: NcdsChartDatum[] }) {
               {data.map((entry, i) => (
                 <Cell key={i} fill={entry.color} />
               ))}
+              <LabelList
+                dataKey="percent"
+                position="insideTop"
+                formatter={(value) => `${value}%`}
+                fill="#ffffff"
+                style={{ fontSize: isMobile ? 10 : 11, fontWeight: 700 }}
+              />
             </Bar>
           </BarChart>
         </ResponsiveContainer>
