@@ -79,29 +79,18 @@ export function computeChartData(records: NcdsRecord[]): NcdsChartDatum[] {
 
 export interface NcdsUnitPerformanceDatum {
   unit: string
-  percent: number
-  qualified: number
   total: number
-  roles: Array<{ short: string; done: number; percent: number }>
+  averagePercent: number
+  roles: Array<{ short: string; done: number; percent: number; color: string }>
 }
 
 /**
- * "5 บทบาท NCDs" excludes self-screening.
- * Qualification = both 2 core roles complete AND at least 1 of 3 additional roles complete.
- */
-export function isFiveRoleQualified(record: NcdsRecord): boolean {
-  const coreRoles = [NCDS_STATUSES[1], NCDS_STATUSES[2]]
-  const additionalRoles = [NCDS_STATUSES[3], NCDS_STATUSES[4], NCDS_STATUSES[5]]
-  return (
-    coreRoles.every((status) => isStatusDone(record[status.key])) &&
-    additionalRoles.some((status) => isStatusDone(record[status.key]))
-  )
-}
-
-/**
- * Aggregate 5-role NCDs qualification by service unit.
+ * Aggregate the 5 NCDs role completion percentages by service unit.
+ * Self-screening is intentionally excluded because it is not one of the 5 roles.
+ *
+ * No pass/fail rule is applied here. averagePercent is used only to sort
+ * service units from lower to higher overall activity coverage.
  * Blank unit names are excluded because they cannot be attributed safely.
- * Results are sorted from lowest to highest completion percentage.
  */
 export function computeUnitPerformance(records: NcdsRecord[]): NcdsUnitPerformanceDatum[] {
   const groups = new Map<string, NcdsRecord[]>()
@@ -117,7 +106,6 @@ export function computeUnitPerformance(records: NcdsRecord[]): NcdsUnitPerforman
   return Array.from(groups.entries())
     .map(([unit, rows]) => {
       const total = rows.length
-      const qualified = rows.filter(isFiveRoleQualified).length
       const fiveRoles = NCDS_STATUSES.slice(1)
       const roles = fiveRoles.map((status) => {
         const done = rows.filter((r) => isStatusDone(r[status.key])).length
@@ -125,18 +113,21 @@ export function computeUnitPerformance(records: NcdsRecord[]): NcdsUnitPerforman
           short: status.short,
           done,
           percent: total > 0 ? Math.round((done / total) * 1000) / 10 : 0,
+          color: status.color,
         }
       })
+      const averagePercent = roles.length > 0
+        ? Math.round((roles.reduce((sum, role) => sum + role.percent, 0) / roles.length) * 10) / 10
+        : 0
 
       return {
         unit,
         total,
-        qualified,
+        averagePercent,
         roles,
-        percent: total > 0 ? Math.round((qualified / total) * 1000) / 10 : 0,
       }
     })
-    .sort((a, b) => a.percent - b.percent || a.unit.localeCompare(b.unit, 'th'))
+    .sort((a, b) => a.averagePercent - b.averagePercent || a.unit.localeCompare(b.unit, 'th'))
 }
 
 // ─── Filtering ───
