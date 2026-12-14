@@ -4,11 +4,11 @@
 
 ## บทบาทของผู้ใช้ (Roles)
 
-| Role | สิทธิ์ | ใคร |
-|---|---|---|
-| `SUPER_ADMIN` | เห็นข้อมูลทุก รพ.สต. + เข้า Sync Console + จัดการ users | เจ้าหน้าที่ สสอ. |
-| `UNIT_ADMIN` | เห็นข้อมูล รพ.สต. ตัวเอง | หัวหน้า รพ.สต. |
-| `STAFF` | เห็นข้อมูล รพ.สต. ตัวเอง (เหมือน UNIT_ADMIN) | พนักงาน รพ.สต. / อสม. |
+| Role | สิทธิ์ | PDPA Name Masking | ใคร |
+|---|---|---|---|
+| `SUPER_ADMIN` | เห็นข้อมูลทุก `ตำบล` ทั่วอำเภอ + เข้า Sync Console (`/sync`) | ไม่ปกปิดชื่อ (เห็นชื่อเต็ม) | เจ้าหน้าที่ สสอ. |
+| `UNIT_ADMIN` | เห็นเฉพาะข้อมูล `ตำบล` ที่กำหนดใน `USERS.tambon` | ปกปิดชื่อฝั่งเซิร์ฟเวอร์ (`PDPA`) | หัวหน้า รพ.สต. |
+| `STAFF` | เห็นเฉพาะข้อมูล `ตำบล` ที่กำหนดใน `USERS.tambon` (เหมือน `UNIT_ADMIN`) | ปกปิดชื่อฝั่งเซิร์ฟเวอร์ (`PDPA`) | พนักงาน รพ.สต. / อสม. |
 
 ---
 
@@ -16,16 +16,20 @@
 
 ### ขั้นตอนที่ 1 — เพิ่มใน USERS sheet
 
-เปิด Spreadsheet host → sheet `USERS` → เพิ่ม row:
+เปิด Spreadsheet host → sheet `USERS` → เพิ่ม row (ระบบ `readUsers()` อ่านตามชื่อคอลัมน์ header จึงรองรับลำดับคอลัมน์ที่ยืดหยุ่น; คอลัมน์ `unit_code` เป็น legacy เก็บไว้เพื่อ backward compatibility เท่านั้น):
 
-| email | unit_code | role | active | added_at | notes |
+| email | tambon | role | active | added_at | notes |
 |---|---|---|---|---|---|
-| somchai@gmail.com | 10954 | UNIT_ADMIN | true | 2026-07-19 | หัวหน้า รพ.สต.ป่าแดด |
-| nurse1@gmail.com | 10955 | STAFF | true | 2026-07-19 | พยาบาล รพ.สต.ตูม |
+| unit-head@example.com | ป่าแดด | UNIT_ADMIN | true | 2026-07-19 | หัวหน้า รพ.สต.ป่าแดด |
+| staff1@example.com | บ้านหนุน,เตาปูน | STAFF | true | 2026-07-19 | เจ้าหน้าที่ รพ.สต. (รับผิดชอบหลายตำบล) |
 
-⚠ **ห้ามใส่ email ผิด** — email ต้องเป็น Gmail ที่ user ใช้จริง ๆ
-- กรอกตัวพิมพ์เล็ก/ใหญ่: ระบบ normalize ให้อัตโนมัติ
-- กรอก `+tag@gmail.com`: ระบบ strip tag ให้อัตโนมัติ
+⚠ **ข้อควรระวังในการกรอก `USERS` sheet:**
+- **ห้ามใส่ email ผิด** — email ต้องเป็น Gmail ที่ user ใช้จริง ๆ
+  - กรอกตัวพิมพ์เล็ก/ใหญ่: ระบบ normalize ให้อัตโนมัติ
+  - กรอก `+tag@gmail.com` หรือ `@googlemail.com`: ระบบ normalize เป็น `@gmail.com` ให้อัตโนมัติ (preserve dots)
+- **ต้องกรอก `tambon` สำหรับ `UNIT_ADMIN` และ `STAFF`** — ใช้ชื่อตำบลที่ตรงกับคอลัมน์ `ตำบล` ใน data sheets (ถ้าดูแลหลายตำบลให้คั่นด้วยจุลภาค `,` เช่น `บ้านหนุน,เตาปูน`)
+- หากบัญชีที่ไม่ใช่ `SUPER_ADMIN` ปล่อย `tambon` ว่างไว้ ระบบจะใช้ fail-closed sentinel (`['__NO_TAMBON__']`) ทำให้เห็น **0 แถว** เพื่อป้องกันข้อมูลรั่วไหลข้ามพื้นที่
+- สำหรับ `SUPER_ADMIN` สามารถเว้น `tambon` ว่างไว้ได้ (เห็นทุกตำบลทั่วอำเภอ)
 
 ### ขั้นตอนที่ 2 — เพิ่ม email ใน Google Cloud Console
 
@@ -43,16 +47,16 @@
 
 ส่ง URL dashboard ให้ user:
 ```
-https://script.google.com/macros/s/AKfycbyco64kA67KbZFp6FNeLLXSxKZtLK59xA1RGlxZ2udMfy62UfIR-1KRawE-xBQMbu0/exec
+https://3doctor-dashboard.pages.dev
 ```
 
-แนบคู่มือ: `docs/USER_GUIDE.md`
+แนบคู่มือ: [docs/USER_GUIDE.md](USER_GUIDE.md)
 
 ---
 
 ## 2. จัดการ รพ.สต. (UNITS sheet)
 
-เปิด sheet `UNITS`:
+เปิด sheet `UNITS` (ทะเบียนอ้างอิงหน่วยบริการและตำบล — การจำกัดสิทธิ์ข้อมูลปัจจุบันใช้ `USERS.tambon` เทียบกับคอลัมน์ `ตำบล` ใน data sheets โดยตรง ไม่ได้ใช้ `unit_code` injection แล้ว):
 
 | code | name | tambon | active |
 |---|---|---|---|
@@ -61,22 +65,22 @@ https://script.google.com/macros/s/AKfycbyco64kA67KbZFp6FNeLLXSxKZtLK59xA1RGlxZ2
 | ... | ... | ... | ... |
 
 ### เพิ่ม รพ.สต. ใหม่
-เพิ่ม row ใหม่ใน UNITS sheet — `code` ต้องไม่ซ้ำ
+เพิ่ม row ใหม่ใน `UNITS` sheet — `code` ต้องไม่ซ้ำ (หลังแก้ไข สามารถรัน `invalidateUnitsCache()` ใน Apps Script Editor เพื่อล้าง cache `unitsList`)
 
 ### ปิดการใช้งาน รพ.สต.
-ตั้ง `active` = `false` — user ที่มี unit_code นี้จะเห็นข้อมูลเก่า แต่ไม่เห็นของใหม่
+ตั้ง `active` = `false` ใน `UNITS` sheet เพื่อซ่อนหน่วยบริการจากรายการ `readUnits()` — หากต้องการปิดสิทธิ์การเข้าถึงของผู้ใช้ ให้ตั้ง `active = false` ใน `USERS` sheet
 
 ---
 
 ## 3. ดู audit log (AUDIT_LOG sheet)
 
-Sheet `AUDIT_LOG` เก็บประวัติการใช้งาน:
+Sheet `AUDIT_LOG` เก็บประวัติการใช้งาน (คอลัมน์ที่ 3 คือ `scope` เก็บค่า `tambon` ของ user หรือ `ALL` สำหรับ `SUPER_ADMIN`):
 
-| timestamp | email | unit_code | action | details |
+| timestamp | email | scope | action | details |
 |---|---|---|---|---|
-| 2026-07-19 15:08:13 | mister.gotx@gmail.com | (ว่าง) | LOGIN_SUCCESS | role=SUPER_ADMIN |
-| 2026-07-19 15:25:00 | mister.gotx@gmail.com | (ว่าง) | RUN_FETCH | NCDS |
-| 2026-07-19 15:30:00 | somchai@gmail.com | 10954 | LOGIN_DENIED | inactive |
+| 2026-07-19 15:08:13 | admin@example.com | ALL | LOGIN_SUCCESS | role=SUPER_ADMIN |
+| 2026-07-19 15:25:00 | admin@example.com | ALL | RUN_FETCH | NCDS |
+| 2026-07-19 15:30:00 | unit-head@example.com | ป่าแดด | LOGIN_DENIED | inactive |
 
 ### Action types
 - `LOGIN_SUCCESS` — user login สำเร็จ
@@ -89,8 +93,8 @@ Sheet `AUDIT_LOG` เก็บประวัติการใช้งาน:
 ## 4. รัน sync ข้อมูล (SUPER_ADMIN เท่านั้น)
 
 ### ผ่านหน้าเว็บ
-1. Login ที่ `/exec`
-2. คลิกปุ่ม **"Sync Console"** (ขวาบน — มีเฉพาะ SUPER_ADMIN)
+1. Login ที่ `https://3doctor-dashboard.pages.dev` ด้วยบัญชี `SUPER_ADMIN`
+2. คลิกปุ่ม **"Sync Console"** (ขวาบน — หรือเปิด `https://3doctor-dashboard.pages.dev/sync` มีเฉพาะ `SUPER_ADMIN`)
 3. เลือก module ที่จะ sync:
    - **NCDs** — ข้อมูลอสม. ต่อสู้โรค NCDs
    - **CARB** — ข้อมูลชวนนับคาร์บ
@@ -107,21 +111,21 @@ Sheet `AUDIT_LOG` เก็บประวัติการใช้งาน:
 ## 5. ปัญหา user แจ้งมา + วิธีแก้
 
 ### "User login ไม่ได้ — user not authorized"
-- ตรวจ USERS sheet → เพิ่ม email ถ้ายังไม่มี
+- ตรวจ `USERS` sheet → เพิ่ม email ถ้ายังไม่มี
 - ตรวจ email ตรงกับที่ user ใช้ไหม (Gmail ละ dots แต่ระบบ preserve dots ไว้)
 
 ### "User login ไม่ได้ — Access blocked: App not verified"
 - ตรวจ Google Cloud Console → OAuth consent screen → Test users → เพิ่ม email
 
 ### "User login ผ่าน แต่ไม่เห็นข้อมูล"
-- ตรวจ USERS sheet → `active=true`?
-- ตรวจ UNITS sheet → `unit_code` ของ user มีอยู่จริง?
-- ตรวจข้อมูลใน `NCDS_DATA`/`CARB_DATA`/`ELDERLY_WAIT`/`ELDERLY_OK` มี `unit_code` ตรงกับ user?
-  - ถ้าเป็น `LEGACY` → ยังไม่ได้ทำ Phase 5 (per-unit fetch) — admin sync ครั้งต่อไปจะ tag เป็น unit_code จริง
+- ตรวจ `USERS` sheet → `active=true`?
+- ตรวจ `USERS.tambon` → มีค่าที่ระบุไว้หรือไม่? (หากว่างและไม่ใช่ `SUPER_ADMIN` ระบบ fail-closed ด้วย `['__NO_TAMBON__']` จะคืน 0 แถว)
+- ตรวจว่าชื่อใน `USERS.tambon` สะกดตรงกับคอลัมน์ `ตำบล` ใน `NCDS_DATA` / `CARB_DATA` / `ELDERLY_WAIT` / `ELDERLY_OK` หรือไม่ (รองรับหลายตำบลคั่นด้วย `,` เช่น `บ้านหนุน,เตาปูน`)
+- หากเพิ่งเปลี่ยน `USERS.tambon` ให้ user logout แล้ว login ใหม่เพื่อสร้าง session ใหม่ (session cache เดิมมี TTL 1 ชม.)
 
 ### "User login ไม่ได้ — script.google.com ปฏิเสธการเชื่อมต่อ"
-- เป็น multi-account issue (Google bug)
-- แนะนำ user ใช้ incognito หรือ URL `/u/0/exec`, `/u/1/exec` ฯลฯ
+- มักเกิดจากการเปิดลิงก์ Apps Script `/exec` เก่าโดยตรงใน browser ที่มีหลาย Gmail accounts
+- แนะนำ user เข้าผ่าน **`https://3doctor-dashboard.pages.dev`** แทน หรือใช้ Incognito window
 
 ---
 
@@ -152,14 +156,20 @@ Sheet `AUDIT_LOG` เก็บประวัติการใช้งาน:
 
 ## 8. Setup ครั้งแรก (สำหรับ deployer)
 
-ถ้าต้อง setup ใหม่บน Apps Script project ใหม่ ดู:
-- `docs/archive/SYSTEM_REVIEW.md` — ภาพรวมระบบ (historical v4.0.0 snapshot; ดู `docs/archive/README.md`)
-- `README.md` — ขั้นตอน deploy
-- Script properties ที่ต้องตั้ง:
+ถ้าต้อง setup ใหม่บน Apps Script project ใหม่ ดูเอกสาร SSOT ต่อไปนี้:
+- [README.md](../README.md) — ภาพรวมโครงสร้าง ขั้นตอน offline verification และ fail-closed deploy
+- [PRODUCT.md](../PRODUCT.md) — As-Is Product Truth & Core Modules
+- [GLOSSARY.md](../GLOSSARY.md) — โครงสร้าง 8 Google Sheets และ Domain Vocabulary
+- [DESIGN.md](../DESIGN.md) — As-Is Design System Snapshot
+- [AGENTS.md](../AGENTS.md) และ [docs/agent-workflow.md](agent-workflow.md) — Governance & Multi-Agent Rules
+- [docs/adr/](adr/) — Architecture Decision Records (`0001`–`0005`)
+- [docs/archive/README.md](archive/README.md) — ดัชนีเอกสารประวัติศาสตร์ v4.x (รวม `SYSTEM_REVIEW.md` historical snapshot)
+- Script properties ที่ต้องตั้ง (Apps Script Editor → Project Settings → Script properties):
   - `OAUTH_CLIENT_ID` — Google Cloud Console OAuth Client ID
   - `OAUTH_CLIENT_SECRET` — Google Cloud Console Client Secret
-  - `OAUTH_REDIRECT_URI` — URL `/u/0/exec` ของ Apps Script
-  - `LOGIN_PID` + `LOGIN_PASSWORD` — credentials สำหรับ 3doctor API
+  - `FRONTEND_URL` — Cloudflare Pages Production URL (default `https://3doctor-dashboard.pages.dev`; ต้องใส่ `https://3doctor-dashboard.pages.dev/auth/callback` ใน Authorized redirect URIs ของ Google Cloud Console)
+  - `OAUTH_REDIRECT_URI` — URL `/exec` ของ Apps Script (legacy/fallback)
+  - `LOGIN_PID` + `LOGIN_PASSWORD` — credentials สำหรับ 3doctor API (ตั้งผ่าน `setCredentials()`)
 
 ---
 
