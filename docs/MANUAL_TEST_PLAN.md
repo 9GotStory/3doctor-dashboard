@@ -240,7 +240,7 @@ Expected triggers:
 
 ## 📚 Related docs
 
-- `docs/REFACTOR_PLAN.md` — Phase 4 detailed plan (§4.1-4.6)
+- `docs/archive/REFACTOR_PLAN.md` — historical v4.x refactor plan (§4.1-4.6)
 - `README.md` — project structure + deploy workflow
 - `src/Tests.gs` — test function source code
 

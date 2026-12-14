@@ -153,7 +153,7 @@ Sheet `AUDIT_LOG` เก็บประวัติการใช้งาน:
 ## 8. Setup ครั้งแรก (สำหรับ deployer)
 
 ถ้าต้อง setup ใหม่บน Apps Script project ใหม่ ดู:
-- `docs/SYSTEM_REVIEW.md` — ภาพรวมระบบ
+- `docs/archive/SYSTEM_REVIEW.md` — ภาพรวมระบบ (historical v4.0.0 snapshot; ดู `docs/archive/README.md`)
 - `README.md` — ขั้นตอน deploy
 - Script properties ที่ต้องตั้ง:
   - `OAUTH_CLIENT_ID` — Google Cloud Console OAuth Client ID

@@ -1,0 +1,76 @@
+# Project Agent Guide
+
+This repository is **`9GotStory/3doctor-dashboard`** — a live production Google Apps Script (GAS V8) + Google Sheets (8 sheets) + React/Cloudflare Pages application for สำนักงานสาธารณสุขอำเภอสอง (สสอ.สอง, จังหวัดแพร่) displaying NCDs, CARB, and Elderly screening dashboards plus an admin Sync Console.
+
+Read `docs/agent-workflow.md`, `docs/agents/`, and (when present) `PRODUCT.md`, `DESIGN.md`, `GLOSSARY.md`, and `docs/adr/` on demand before making architectural, schema, auth, UI, or deployment changes.
+
+## Repository Map
+
+- `src/` — Modular Google Apps Script V8 backend (13 `.gs` files: `Config.gs`, `Entry.gs`, `Auth.gs`, `UserAuth.gs`, `ClientApi.gs`, `Fetch.gs`, `Excel.gs`, `Sheet.gs`, `Retry.gs`, `SyncApi.gs`, `Setup.gs`, `Utils.gs`, `Tests.gs`).
+- `appsscript.json` — GAS runtime manifest (`Asia/Bangkok`, V8, explicit `oauthScopes`).
+- `frontend/` — React 19 + Vite 8 + TypeScript + Tailwind CSS v4 + shadcn/ui + TanStack Query v5 + Recharts 3 + SheetJS SPA, linted with Oxlint and tested with Vitest, deployed to Cloudflare Pages (`3doctor-dashboard`).
+- `CLAUDE.md` — Single-line cross-platform Claude Code import adapter (`@AGENTS.md`).
+- `docs/agent-workflow.md` — Read-on-demand proportional execution workflow, impact-driven 3-tier UI overlay, GAS/Cloudflare browser verification boundaries, Graceful Degradation, One Issue per Session, Two-Layer Acceptance Verification, and Manual Opt-In Global Skills Bootstrap.
+- `docs/agents/` — Repository Matt Pocock agent metadata (`issue-tracker.md`, `triage-labels.md`, `domain.md`).
+- `docs/archive/` — Archived legacy pre-v5.x `legacy-index.html` and historical v4.x plans with evidence-only notes (`docs/archive/README.md`).
+- `docs/USER_GUIDE.md`, `docs/ADMIN_GUIDE.md`, `docs/MANUAL_TEST_PLAN.md` — Operational manuals and test procedures.
+- `.github/` — Issue templates and PR template.
+- `.claspignore`, `.clasp.json.example`, `.nvmrc`, `deploy.sh`, `deploy.ps1` — GAS upload filter, local clasp template, Node 26 runtime pin, and manual deploy scripts.
+
+## Quick Routing
+
+For task-specific execution flows (New Project, New Feature, UI Redesign, Bug Fix, Refactoring, Maintenance), impact-driven UI Tier 1–3 selection (skip UI tools on non-UI work; require explicit PO Design Approval before new UI surfaces or major redesigns), advisory-only Global Design Hooks, Graceful Degradation when skills are missing, GAS browser verification boundaries, One Issue per Session, Two-Layer Acceptance Verification, or manual opt-in Global Skills bootstrap, read [docs/agent-workflow.md](docs/agent-workflow.md) on demand.
+
+## Hard Guardrails
+
+- **Single instruction source & Claude adapter contract (`setup-matt-pocock-skills` override)**: `AGENTS.md` is the canonical single source of truth (SSOT) for Project Rules across Claude Code, Codex CLI, and Antigravity. `CLAUDE.md` must remain strictly a single-line import (`@AGENTS.md`). Whenever `setup-matt-pocock-skills` or any instruction update runs, it **must edit only `AGENTS.md` and never edit `CLAUDE.md`**.
+- **Global-First / Zero-Bundled Skills & artifacts**: Rely on host-level Global Skills; keep this repository strictly free of bundled local skills (`.agents/`, `.claude/skills/`, `skills-lock.json`), `.mcp.json`, and project-level hooks. Keep `.impeccable/` ignored in both `.gitignore` and `.claspignore`. Never mutate host global configurations (`~/.claude/*`, `~/.codex/*`, `~/.gemini/*`, `~/.agents/*`).
+- **Secrets, PII & repository hygiene**: Never read, print, log, or commit `.env`, `.env.local`, `.env.*.local`, `.clasp.json`, `.clasp*.json` (only `.clasp.json.example` with placeholders may be tracked), `.clasprc*`, `ScriptProperties` secrets (`LOGIN_PID`, `LOGIN_PASSWORD`, `OAUTH_CLIENT_SECRET`), or real citizen PII/PIDs/emails/live Sheet exports. Use 100% synthetic fixtures in all tests and run `gitleaks dir . --redact=100` before committing. Never rewrite Git history or delete `origin/feature/unit-performance-charts` without explicit PO authorization.
+- **PDPA, RBAC, Tambon scoping & OAuth preservation invariants**: Preserve 100% of the live application architecture and security invariants:
+  - Google OAuth 2.0 + PKCE (`UserAuth.gs`, `Entry.gs`, `frontend/src/lib/auth.ts`) and 1-hour session management.
+  - Three-tier RBAC (`SUPER_ADMIN` / `UNIT_ADMIN` / `STAFF`) — Sync Console and `runFetch` / `getSyncStatus` remain `SUPER_ADMIN`-only.
+  - Tambon-based Service Unit scoping (`filterByTambon`, `computeUserScope`) — `UNIT_ADMIN` and `STAFF` must only ever see records scoped to their assigned tambon(s).
+  - PDPA name/PII masking (`maskPII`, `maskName`) — never log or return unmasked citizen IDs, phone numbers, or protected personal fields.
+  - Existing stack and 8-sheet Google Sheets contract (`NCDS_DATA`, `CARB_DATA`, `ELDERLY_WAIT`, `ELDERLY_OK`, `META`, `USERS`, `UNITS`, `AUDIT_LOG`). No unrequested UI redesign or invented product requirements.
+- **Cloudflare Pages & GAS deployment isolation**:
+  - Frontend deploys to Cloudflare Pages (`3doctor-dashboard` / `https://3doctor-dashboard.pages.dev`); backend deploys separately to Google Apps Script via manual `clasp` workflow.
+  - Never add deployment automation (`clasp push`, `clasp deploy`, `clasp redeploy`, `wrangler deploy`) or production secrets to GitHub Actions; keep CI quality-only with `permissions: contents: read`.
+  - Never run `clasp push`, `clasp deploy`, `clasp redeploy`, `wrangler deploy`, or destructive Sheet operations without explicit user confirmation.
+  - Respect the **Cloudflare Pages Pre-Push/Pre-Merge Gate**: do not push or merge governance/non-frontend changes to `main` until Build Watch Paths are confirmed not to trigger Production Cloudflare Pages deployment.
+- **Generated directories & workspace boundaries**: Do not manually edit `node_modules/` or `frontend/dist/`. Keep `frontend/` free of GAS backend imports and `src/*.gs` free of DOM, React, or Node.js globals.
+
+## Verification (Staged: Current T1–T2 Checks)
+
+Runtime is pinned to **Node.js 26** (`.nvmrc`).
+
+> **Staged Verification Rule:** During Governance Track phases T1–T2, enforce **only existing offline checks** below. Do **not** require `npm run verify` until the root verification gate and GAS Node VM harness are created in T3 (`#5`).
+
+Run offline before committing:
+
+```bash
+# Frontend lint, typecheck, and unit tests
+cd frontend && npm run lint && npx tsc -b --noEmit && npm run test
+
+# Secret scan (must report 0 leaks)
+gitleaks dir . --redact=100
+```
+
+Targeted checks:
+
+- **Single frontend test file:** `cd frontend && npx vitest run src/path/to/file.test.ts`
+- **Frontend production build (when `frontend/` code changes):** `cd frontend && npm run build`
+- **GAS upload manifest (offline, when `.claspignore` or root/GAS files change):** verify via `@google/clasp` (`clasp status --json`, zero remote calls, never `clasp push`) that strictly `appsscript.json` + the 13 `src/*.gs` files are included.
+
+## Agent Skills Configuration
+
+### Issue tracker
+
+**GitHub Issues is the sole SSOT** via `gh` CLI (mandatory target repository verification, explicit `--repo` targeting, native `--parent` and `--blocked-by`, **no `.scratch/` fallback**). See [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md).
+
+### Triage labels
+
+Five canonical Matt Pocock triage roles (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`), with no automatic remote label creation during setup. See [docs/agents/triage-labels.md](docs/agents/triage-labels.md).
+
+### Domain docs
+
+Single-context layout using root `GLOSSARY.md` and `docs/adr/` (read on demand when present). See [docs/agents/domain.md](docs/agents/domain.md).

@@ -6,8 +6,8 @@ Google Apps Script backend + React/Cloudflare Pages frontend สำหรับ�
 
 - **[docs/USER_GUIDE.md](docs/USER_GUIDE.md)** — คู่มือสำหรับเจ้าหน้าที่ทุกคน (login, troubleshooting)
 - **[docs/ADMIN_GUIDE.md](docs/ADMIN_GUIDE.md)** — คู่มือสำหรับ SUPER_ADMIN (จัดการ users, sync, audit)
-- [docs/SYSTEM_REVIEW.md](docs/SYSTEM_REVIEW.md) — review ทั้งระบบ 8 ด้าน
-- [docs/REFACTOR_PLAN.md](docs/REFACTOR_PLAN.md) — refactor 5 phases detailed plan
+- [docs/archive/SYSTEM_REVIEW.md](docs/archive/SYSTEM_REVIEW.md) — archived v4.0.0 system review (historical snapshot)
+- [docs/archive/REFACTOR_PLAN.md](docs/archive/REFACTOR_PLAN.md) — archived v4.x refactor plan (historical snapshot)
 - [docs/MANUAL_TEST_PLAN.md](docs/MANUAL_TEST_PLAN.md) — automated + manual test procedures (incl. mobile responsive Section D)
 
 ## 🌐 URLs
@@ -111,7 +111,7 @@ clasp push
 └── README.md                ← (ไฟล์นี้)
 ```
 
-> **Legacy HTML:** `index.html` + `sync.html` เป็น dashboard รุ่นเก่า (ก่อน v5.x) — frontend React แทนที่แล้ว
+> **Legacy HTML:** อดีต `index.html` ถูกย้ายไปที่ [docs/archive/legacy-index.html](docs/archive/legacy-index.html) (frontend React ใน `frontend/` แทนที่แล้ว; ดูรายละเอียดใน [docs/archive/README.md](docs/archive/README.md))
 
 ## 🔐 Secrets (เก็บใน ScriptProperties — encrypted at rest)
 
@@ -152,10 +152,11 @@ clasp run runAllTests
 
 ## 📚 เอกสาร
 
-- `docs/SYSTEM_REVIEW.md` — review ทั้งระบบ 8 ด้าน (Phase 0)
-- `docs/BUG_ALL_FIX_PLAN.md` — bug ALL fix plan + 4 recheck rounds
-- `docs/PHASE_1_PLAN.md` — Logger → console.* migration
-- `docs/REFACTOR_PLAN.md` — refactor 5 phases detailed plan (Phase 0-4 complete)
+- [docs/archive/README.md](docs/archive/README.md) — ดัชนีเอกสารประวัติศาสตร์ v4.x และไฟล์ legacy HTML ที่ย้ายเข้าคลังเก็บ
+- [docs/archive/SYSTEM_REVIEW.md](docs/archive/SYSTEM_REVIEW.md) — historical v4.0.0 system review
+- [docs/archive/BUG_ALL_FIX_PLAN.md](docs/archive/BUG_ALL_FIX_PLAN.md) — historical v4.x bug ALL fix plan
+- [docs/archive/PHASE_1_PLAN.md](docs/archive/PHASE_1_PLAN.md) — historical v4.x Logger → console.* migration plan
+- [docs/archive/REFACTOR_PLAN.md](docs/archive/REFACTOR_PLAN.md) — historical v4.x refactor 5 phases plan
 - `docs/MANUAL_TEST_PLAN.md` — automated + manual test procedures
 
 ## 🏷️ Current version

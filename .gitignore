@@ -1,8 +1,12 @@
 # ─────────────────────────────────────────────
 # Apps Script / clasp
 # ─────────────────────────────────────────────
-.clasp.json          # sensitive (scriptId)
-.clasprc             # clasp global config (auth)
+# Sensitive clasp project configs (scriptId) — keep local only
+.clasp*.json
+# Allow placeholder template to be tracked
+!.clasp.json.example
+# Clasp global/local auth credentials
+.clasprc*
 
 # clasp pull artifacts — clasp v3.x saves as .js (server stores SERVER_JS type)
 # We use .gs locally; pull creates duplicates if run accidentally
@@ -45,8 +49,9 @@ frontend/dist-ssr/
 !.env.example
 
 # ─────────────────────────────────────────────
-# Dev tools / caches
+# Dev tools / Agent runtime artifacts / Caches
 # ─────────────────────────────────────────────
+.impeccable/
 .playwright-mcp/
 .claude/
 
