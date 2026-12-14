@@ -1,0 +1,163 @@
+# Design System — 3Doctor Dashboard (`DESIGN.md`)
+
+> **As-Is Baseline Snapshot — Mandatory PO Design Approval Gate**
+>
+> This document follows the **Open `DESIGN.md` Spec** and records the **As-Is** design system extracted directly from the live production frontend (`frontend/`). **No UI redesign, token replacement, or new visual direction is permitted without explicit Product Owner (PO) Design Approval** per [docs/agent-workflow.md](docs/agent-workflow.md).
+
+---
+
+## 1. Visual Theme & Aesthetic Direction
+
+3Doctor Dashboard uses a dual-surface clinical design language tailored for Thai public health staff (สำนักงานสาธารณสุขอำเภอสอง — สสอ.สอง):
+
+- **Light Clinical Theme (Default — `/`, `/login`, `/auth/callback`, `*`):** Cool clinical slate canvas (`oklch(0.98 0.01 240)`) paired with crisp white cards (`oklch(1 0 0)`), subtle 1px slate borders (`oklch(0.90 0.01 240)`), and a restrained teal primary accent (`oklch(0.45 0.10 200)`). High legibility for dense Thai tables, KPI progress bars, and multi-module health charts on both desktop monitors and mobile screens.
+- **Dark Operational Surface (Exception — `/sync` Sync Console):** Scoped via the `.dark` wrapper (`@custom-variant dark (&:is(.dark *))`) using `bg-zinc-900`, `border-zinc-800`, and a pure-black `bg-black` monospace `Terminal` log viewer to clearly distinguish privileged `SUPER_ADMIN` ingestion operations from routine analytics views.
+
+---
+
+## 2. Color Palette & Tokens
+
+### 2.1 Core CSS Custom Properties (`frontend/src/index.css`)
+
+Defined on `:root` and mapped via Tailwind CSS v4 `@theme inline`:
+
+| Token | Value | Role / Usage |
+| --- | --- | --- |
+| `--background` | `oklch(0.98 0.01 240)` | Page background (cool clinical off-white) |
+| `--foreground` | `oklch(0.20 0.02 240)` | Primary text |
+| `--card` | `oklch(1 0 0)` | Card, main tab container, sticky table cell background |
+| `--card-foreground` | `oklch(0.20 0.02 240)` | Card body text |
+| `--popover` | `oklch(1 0 0)` | Popover & dropdown surfaces |
+| `--popover-foreground` | `oklch(0.20 0.02 240)` | Popover text |
+| `--primary` | `oklch(0.45 0.10 200)` | Clinical teal brand accent, primary buttons, header icon/org label |
+| `--primary-foreground` | `oklch(0.98 0.01 240)` | Text/icons on `--primary` |
+| `--secondary` | `oklch(0.95 0.02 240)` | Secondary button & subtle surface fills |
+| `--secondary-foreground` | `oklch(0.30 0.05 240)` | Text on `--secondary` |
+| `--muted` | `oklch(0.95 0.01 240)` | Page wash (`bg-muted/30`), filter bar wash, table hover (`bg-muted/50`) |
+| `--muted-foreground` | `oklch(0.55 0.02 240)` | Subtitles, metadata timestamps, pagination counts, helper text |
+| `--accent` | `oklch(0.93 0.05 200)` | Soft teal hover/selection tint (`hover:bg-accent`) |
+| `--accent-foreground` | `oklch(0.30 0.05 240)` | Text on `--accent` |
+| `--destructive` | `oklch(0.58 0.20 25)` | Destructive actions & error states |
+| `--destructive-foreground` | `oklch(0.98 0.01 240)` | Text on `--destructive` |
+| `--border` | `oklch(0.90 0.01 240)` | Default borders across cards, tables, tabs |
+| `--input` | `oklch(0.90 0.01 240)` | Form input & native `<select>` border |
+| `--ring` | `oklch(0.45 0.10 200)` | Focus-visible ring (`outline-ring/50`, `focus-visible:ring-ring`) |
+
+### 2.2 Semantic Role, PDPA & Status Badges
+
+Extracted from `frontend/src/components/layout/header.tsx`, `ncds-table.tsx`, and `carb-table.tsx`:
+
+| Surface / Concept | Tailwind Classes | Notes |
+| --- | --- | --- |
+| `SUPER_ADMIN` badge (`Admin`) | `bg-violet-100 text-violet-700 hover:bg-violet-100` | `aria-label="Admin (ผู้ดูแลระบบ)"` |
+| `UNIT_ADMIN` badge (`หัวหน้า`) | `bg-blue-100 text-blue-700 hover:bg-blue-100` | `aria-label="หัวหน้า (หัวหน้าหน่วย)"` |
+| `STAFF` badge (`เจ้าหน้าที่`) | `bg-emerald-100 text-emerald-700 hover:bg-emerald-100` | `aria-label="เจ้าหน้าที่"` |
+| `PDPA` indicator badge | `bg-amber-100 text-amber-700 hover:bg-amber-100 gap-1` | Shown only when `user && !isSuperAdmin` with `ShieldCheck` (`size-3`) |
+| Status Done chip (`✓` / `✓ N คน`) | `bg-emerald-100 text-emerald-700` / `text-emerald-600` | Rounded pill (`rounded-full`) |
+| Status Pending chip | `bg-amber-50 text-amber-700` | Truncated pill (`max-w-[80px] truncate`, full text in `title`) |
+| Empty cell placeholder | `text-muted-foreground/30` | Em-dash (`—`) |
+
+### 2.3 Dark Sync Console Surface (`frontend/src/pages/sync-console-page.tsx`, `terminal.tsx`, `features/sync/utils.ts`)
+
+| Element | Classes | Notes |
+| --- | --- | --- |
+| Page wrapper | `dark min-h-screen bg-background text-foreground` | Activates Tailwind `.dark` variant |
+| Main console card | `bg-zinc-900 border-zinc-800` | Title `text-zinc-100`, description `text-zinc-400` |
+| Module trigger buttons | `bg-zinc-800 border-zinc-700 hover:bg-zinc-700 text-zinc-100` | Module icons: NCDs `text-emerald-400`, CARB `text-orange-400`, Elderly `text-violet-400`, ALL `text-sky-400` |
+| Status cards & live banner | `bg-zinc-800/50 border border-zinc-800 rounded-lg` | Monospace timestamps (`font-mono text-xs`) |
+| `Terminal` log frame | `bg-black border border-zinc-800 rounded-lg` | Header bar `text-zinc-500 border-b border-zinc-800`, scroll viewport `max-h-96` |
+| Terminal log levels (`classifyLog`) | `success: text-emerald-400`, `error: text-red-400`, `warning: text-amber-400`, `info: text-sky-400`, `muted: text-zinc-500`, `default: text-zinc-200` | Emoji-prefix classification (`✅`/`🎉`, `❌`, `⚠️`, `⏳`/`→`/`──`/`🕐`/`📋`) |
+
+### 2.4 Module & Chart Palette
+
+- **NCDs (`#0d9488` primary teal):** 6 status colors — `#0d9488` (คัดกรองตนเอง), `#0284c7` (คัดกรองปชช.), `#7c3aed` (ให้คำแนะนำ), `#db2777` (สร้าง อสค.), `#ea580c` (เยี่ยมบ้าน), `#65a30d` (รณรงค์ NCDs).
+- **CARB (`#ea580c` primary orange):** 2 status colors — `#ea580c` (นับคาร์บตนเอง), `#f59e0b` (นับคาร์บประชาชน).
+- **Elderly (`text-violet-600` / `#7c3aed`):** KPI & charts — `#7c3aed` (screened / 9-dim risk bars), `#ea580c` (wait), `#10b981` (normal / `ปกติ`), `#ef4444` (risk / `เสี่ยง`).
+- **Multi-Tambon Comparison Thresholds (`NcdsComparisonChart`, `CarbComparisonChart`):** `≥ 80%` `#10b981` (emerald), `50–79%` `#f59e0b` (amber), `< 50%` `#ef4444` (red).
+
+---
+
+## 3. Typography & Numeric Formatting
+
+Loaded via Google Fonts in `frontend/index.html` (`<html lang="th">`) and mapped in `frontend/src/index.css`:
+
+| Role | Font Stack | Loaded Weights | Usage |
+| --- | --- | --- | --- |
+| `--font-sans` | `'Sarabun', 'Inter', system-ui, -apple-system, sans-serif` | `400, 500, 600, 700, 800` | All Thai & English UI copy, headings, labels, tables |
+| `--font-mono` | `'IBM Plex Mono', 'JetBrains Mono', monospace` | `500, 600` | Organization eyebrow (`สำนักงานสาธารณสุขอำเภอสอง`), Sync Console status cards, elapsed timer (`{elapsed}s`), `Terminal` log output |
+
+- **Type Scale Patterns:**
+  - Page `<h1>` (`Header`): `text-xl sm:text-3xl font-extrabold leading-snug`
+  - Module `<h2>`: `text-xl font-bold`
+  - Chart / Card title: `text-base` (`CardTitle`)
+  - Body / Table text: `text-sm` (`text-base md:text-sm` / `text-base sm:text-sm` on mobile inputs/selects to prevent iOS Safari auto-zoom)
+  - Metadata / helper text: `text-xs text-muted-foreground`
+  - Tabular numbers: `tabular-nums` applied on heatmap percentage cells for clean vertical column alignment; Thai locale grouping (`toLocaleString('th-TH')`) for volunteer counts.
+
+---
+
+## 4. Layout, Spacing & Elevation
+
+- **Page Shell (`dashboard-page.tsx`, `sync-console-page.tsx`):** `min-h-screen bg-muted/30` (light) or `dark min-h-screen bg-background` (sync), centered container `max-w-screen-xl mx-auto px-3 py-4 sm:px-4 sm:py-6`.
+- **Auth Shell (`login-page.tsx`, `auth-callback-page.tsx`):** Centered `min-h-screen flex items-center justify-center bg-muted/30 p-4` with `Card className="max-w-md w-full"`.
+- **Main Dashboard Container:** Single rounded card shell (`bg-card border rounded-2xl overflow-hidden`) housing:
+  1. `GlobalTambonFilterBar` (`border-b bg-muted/30 px-4 py-2`)
+  2. Horizontally scrollable `TabsList` (`border-b`, 3 primary module tabs)
+  3. `TabsContent` (`p-4 sm:p-6`, vertical section cadence `space-y-6`)
+- **Border Radius Scale (`--radius: 0.75rem`):**
+  - `--radius-sm`: `calc(var(--radius) - 4px)` (`8px`)
+  - `--radius-md`: `calc(var(--radius) - 2px)` (`10px`)
+  - `--radius-lg`: `var(--radius)` (`12px`, `rounded-lg` heatmap/terminal frames)
+  - `--radius-xl`: `calc(var(--radius) + 4px)` (`16px`, `rounded-xl` `Card` / `Skeleton` / mobile cards; main dashboard frame uses Tailwind's default `rounded-2xl` / `1rem`)
+- **Elevation:** `Card` uses `border` + `shadow-sm`; the main `Tabs` shell and `MobileCardList` cards use flat 1px `border` separation; `shadow-xs` on interactive buttons/inputs/selects; `shadow-lg` reserved for floating popovers (`TambonMultiSelect` dropdown) and chart tooltips.
+
+---
+
+## 5. Component System & UI Patterns
+
+Configured in `frontend/components.json`: **shadcn/ui `new-york`** (`rsc: false`, `baseColor: slate`, `cssVariables: true`) + **Radix UI** primitives + **`lucide-react`** icons + **Sonner** (`<Toaster position="top-right" richColors />`).
+
+### 5.1 Core Primitives (`frontend/src/components/ui/`)
+- `Button` (`default`, `destructive`, `outline`, `secondary`, `ghost`, `link`; sizes `default` `h-9`, `sm` `h-8`, `lg` `h-10`, `icon` `size-9`).
+- `Input` (`h-9`, `text-base md:text-sm`, focus-visible 3px ring).
+- `Card`, `Badge`, `Label`, `Progress`, `Table`, `Tabs`, `Skeleton` (`card-skeleton.tsx`).
+- Custom project components: `MobileCardList`, `Terminal`, `TambonMultiSelect`, `Header`, `ChunkErrorBoundary`.
+
+### 5.2 Data Visualization & Executive Heatmaps
+- **Recharts 3 Charts:** Wrapped in `<ResponsiveContainer width="100%" height={...}>` with mobile/desktop height adaptation via `useIsMobile()`:
+  - `NcdsStatusChart` (`240px` mobile / `300px` desktop, rotated `-20°` X-axis labels, white inside-top percentage labels)
+  - `CarbStatusChart` (vertical-layout horizontal bar view, `180px` mobile / `200px` desktop)
+  - `NcdsComparisonChart` / `CarbComparisonChart` (vertical-layout bar chart shown only when `tambons.length >= 2`, dynamic height `Math.max(150, data.length * 50)`)
+  - `ElderlyResultChart` (donut `PieChart`, `220px` / `250px`), `ElderlyTambonChart` (stacked `BarChart`, `240px` / `300px`), `ElderlyDimChart` (vertical-layout 9-dim risk `BarChart`, `420px` / `350px`, `%` / `จำนวน` toggle)
+- **Executive Heatmaps (`NcdsUnitPerformanceChart`, `CarbUnitPerformanceChart`):**
+  - Matrix of service units (`formatUnitName(unit)` + volunteer count `อสม. N ราย`) vs status columns, sorted ascending by average coverage (explicitly informational — no pass/fail grade).
+  - Continuous opacity ramp: `opacity = 0.1 + (normalized / 100) * 0.78` over teal (`rgba(13, 148, 136, opacity)`) for NCDs or per-status RGB (`#ea580c` / `#f59e0b`) for CARB.
+  - Automatic text contrast switch: `#ffffff` when `percent >= 60`, `#0f172a` below `60%`.
+  - Sticky left service-unit column (`sticky left-0 z-10/z-20 border-r`), `min-h-12` heatmap cells, `tabular-nums`, legend bar, and keyboard-focusable cells (`tabIndex={0}`, `focus-visible:ring-2 focus-visible:ring-ring`, detailed Thai `aria-label` + `title` tooltip).
+
+---
+
+## 6. Responsive & Mobile Strategy
+
+Primary mobile breakpoint: **`useIsMobile()` → `(max-width: 767px)`** (`frontend/src/hooks/use-media-query.ts`, lazy `matchMedia` initialization to avoid first-render layout flash).
+
+- **Wide Tables → Card List (`MobileCardList`, `md:hidden`):** Used by `NcdsTable` (9 columns) and `CarbTable` (5 columns). Below `768px`, rows swap to stacked `bg-card border rounded-xl p-3` cards showing name, `ตำบล`, row `#`, and wrapped status chips, plus a centered touch-friendly pagination footer.
+- **Narrow Tables → Sticky Name Column + Horizontal Scroll:** Used by `ElderlyWaitTable` and `ElderlyScreenedTable` (`min-w-[640px]`, sticky first data column `ชื่อ-นามสกุล` — col 2 after `#` — using `sticky left-0 z-10 bg-card group-hover:bg-muted/50`).
+- **Filter Bar Mobile Grid:** `grid grid-cols-2 sm:flex gap-2 sm:gap-3` with full-width search input (`col-span-2 sm:flex-1`) and full-width controls below.
+- **Touch Targets & iOS Zoom Prevention:**
+  - Native `<select>` filter controls use **`h-10 sm:h-9`** (`40px` mobile touch target) and **`text-base sm:text-sm`** (`16px` mobile font size preventing iOS Safari focus zoom).
+  - `Input` uses `text-base md:text-sm`; primary `Button size="lg"` is `h-10` (`40px`); heatmap cells are `min-h-12` (`48px`).
+- **Compact Mobile Header & Tabs:** Long button labels (`กลับหน้าแรก`, `Sync Console`, `ออกจากระบบ`, `Excel`) collapse to icon-only on `<640px` (`hidden sm:inline`), and Elderly sub-tab labels shorten (`รอ (N)` / `แล้ว (N)` on `<640px`).
+
+---
+
+## 7. Accessibility & Motion Guidelines
+
+- **WCAG 2.5.3 Label in Name:** Role badges in `Header` include the visible label prefix inside `aria-label` (e.g., `Admin (ผู้ดูแลระบบ)`, `หัวหน้า (หัวหน้าหน่วย)`).
+- **WAI-ARIA Patterns:**
+  - `TambonMultiSelect` uses the disclosure pattern (`aria-expanded`, `role="group"`, Escape-to-close, click-outside-to-close, auto-focus first checkbox).
+  - `Terminal` uses `role="log"` with line-count `aria-label` and intentionally omits `aria-live` to avoid screen-reader spam (top-level status is announced via Sonner toasts).
+  - Comparison charts expose `role="img"` and textual `aria-label` summaries; heatmap cells expose keyboard focus (`tabIndex={0}`) and full Thai `aria-label` counts.
+- **Reduced Motion:**
+  - Loading spinners apply `animate-spin motion-reduce:animate-none` (`header.tsx`, `sync-console-page.tsx`, `elderly-wait-table.tsx`, `ncds-excel-export.tsx`, `carb-excel-export.tsx`).
+  - `useAnimatedLogs` (`frontend/src/hooks/use-animated-logs.ts`) checks `window.matchMedia('(prefers-reduced-motion: reduce)').matches` and reveals all terminal log entries immediately without staggered timers when reduced motion is preferred.
