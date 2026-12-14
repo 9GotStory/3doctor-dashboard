@@ -1,0 +1,78 @@
+name: Quality Verification (Offline Gate & Secret Scan)
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Offline Verification Gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 26 LTS (.nvmrc)
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+          cache-dependency-path: 'frontend/package-lock.json'
+
+      - name: Verify Node 26 and npm 11 toolchain
+        run: |
+          node -v
+          npm -v
+          node -e 'const [n] = process.versions.node.split(".").map(Number); if (n !== 26) process.exit(1);'
+          npm -v | grep -qE '^11\.'
+
+      # Strictly separated online step: dependency installation only
+      - name: Install frontend dependencies (online)
+        run: npm --prefix frontend ci
+
+      # Strictly separated offline verification gate (zero installs, zero deploy, zero GAS credentials)
+      - name: Run unified offline verification gate
+        env:
+          NPM_CONFIG_OFFLINE: 'true'
+          VITE_API_URL: 'https://offline.invalid/exec'
+        run: npm run verify
+
+  secret-scan:
+    name: Secret Scan (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install Gitleaks CLI (pinned & checksum-verified)
+        env:
+          GITLEAKS_VERSION: '8.30.1'
+        run: |
+          ARCHIVE="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          CHECKSUMS="gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          BASE_URL="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          curl -fsSL "${BASE_URL}/${ARCHIVE}" -o "/tmp/${ARCHIVE}"
+          curl -fsSL "${BASE_URL}/${CHECKSUMS}" -o "/tmp/${CHECKSUMS}"
+          (cd /tmp && grep "  ${ARCHIVE}$" "${CHECKSUMS}" | sha256sum -c -)
+          tar -xzf "/tmp/${ARCHIVE}" -C /tmp gitleaks
+          sudo install -m 0755 /tmp/gitleaks /usr/local/bin/gitleaks
+          rm -f /tmp/gitleaks "/tmp/${ARCHIVE}" "/tmp/${CHECKSUMS}"
+          gitleaks version
+
+      - name: Scan working directory and git history (redacted)
+        run: |
+          gitleaks dir . --redact=100
+          gitleaks git . --redact=100

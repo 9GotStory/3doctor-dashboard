@@ -12,9 +12,8 @@ Closes #
 
 ## Verification
 
-- [ ] Offline frontend checks pass (`cd frontend && npm run lint && npx tsc -b --noEmit && npm run test`)
+- [ ] Unified offline verification gate passes (`npm run verify` — governance + separate PDPA/synthetic data check, offline `.claspignore` 14-file manifest, GAS 4-seam VM tests, deploy guard mock tests, frontend lint/typecheck/tests/build)
 - [ ] Secret scan passes with 0 leaks (`gitleaks dir . --redact=100`)
-- [ ] If `.claspignore`, root files, or GAS files changed: offline upload manifest verified against `@google/clasp` (strictly `appsscript.json` + 13 `src/*.gs`, zero remote push)
 - [ ] `/code-review` completed against repository standards (`AGENTS.md`) and the linked issue/spec
 
 ## Security, PDPA & Deployment Checklist

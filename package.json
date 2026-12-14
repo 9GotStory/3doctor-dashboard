@@ -1,0 +1,19 @@
+{
+  "name": "3doctor-dashboard",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=26 <27",
+    "npm": ">=11"
+  },
+  "scripts": {
+    "install:frontend": "npm --prefix frontend ci",
+    "verify:governance": "node scripts/verify-governance.mjs",
+    "verify:pdpa": "node scripts/verify-governance.mjs --only=pdpa",
+    "verify:claspignore": "node scripts/verify-clasp-ignore.mjs",
+    "verify:gas": "node scripts/verify-gas-offline.mjs",
+    "verify:deploy-guards": "node --test tests/deploy/deploy-guards.test.mjs",
+    "verify:frontend": "node scripts/verify-frontend.mjs",
+    "verify": "npm run verify:governance && npm run verify:claspignore && npm run verify:gas && npm run verify:deploy-guards && npm run verify:frontend"
+  }
+}

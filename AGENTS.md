@@ -39,27 +39,35 @@ For task-specific execution flows (New Project, New Feature, UI Redesign, Bug Fi
   - Respect the **Cloudflare Pages Pre-Push/Pre-Merge Gate**: do not push or merge governance/non-frontend changes to `main` until Build Watch Paths are confirmed not to trigger Production Cloudflare Pages deployment.
 - **Generated directories & workspace boundaries**: Do not manually edit `node_modules/` or `frontend/dist/`. Keep `frontend/` free of GAS backend imports and `src/*.gs` free of DOM, React, or Node.js globals.
 
-## Verification (Staged: Current T1–T2 Checks)
+## Verification (Active Offline Gate)
 
-Runtime is pinned to **Node.js 26** (`.nvmrc`).
+Runtime is pinned to **Node.js 26** (`.nvmrc`) and **npm 11**.
 
-> **Staged Verification Rule:** During Governance Track phases T1–T2, enforce **only existing offline checks** below. Do **not** require `npm run verify` until the root verification gate and GAS Node VM harness are created in T3 (`#5`).
-
-Run offline before committing:
+Dependency installation is strictly separated from network-isolated verification:
 
 ```bash
-# Frontend lint, typecheck, and unit tests
-cd frontend && npm run lint && npx tsc -b --noEmit && npm run test
+# 1. Dependency installation (online, once or when frontend/package-lock.json changes)
+npm --prefix frontend ci
 
-# Secret scan (must report 0 leaks)
+# 2. Unified offline verification gate (zero network calls, zero GAS credentials)
+npm run verify
+
+# 3. Secret scan (separate from PDPA/synthetic data verifier; must report 0 leaks)
 gitleaks dir . --redact=100
 ```
+
+`npm run verify` executes:
+- `npm run verify:governance` — governance hygiene (`CLAUDE.md`, zero bundled skills/hooks/MCP, untracked `.clasp.json`, `.impeccable/` ignore rules, quality-only CI) + separate PDPA / synthetic data / artifact compliance (`npm run verify:pdpa`).
+- `npm run verify:claspignore` — offline upload manifest check confirming strictly `appsscript.json` + 13 `src/*.gs` files (zero remote calls, never `clasp push`).
+- `npm run verify:gas` — static UTF-8/BOM/Mojibake/syntax check + Node VM GAS 4-seam offline harness (`runAllTests()`, PKCE crypto, AuthZ/RBAC/Tambon/PDPA fakes, fail-fast `UrlFetchApp`/`DriveApp`/`ScriptApp` stubs).
+- `npm run verify:deploy-guards` — positive and negative mock-command tests for fail-closed `deploy.sh` / `deploy.ps1` guards.
+- `npm run verify:frontend` — `oxlint`, `tsc -b --noEmit`, `vitest run`, and offline `vite build` (`VITE_API_URL=https://offline.invalid/exec`).
 
 Targeted checks:
 
 - **Single frontend test file:** `cd frontend && npx vitest run src/path/to/file.test.ts`
-- **Frontend production build (when `frontend/` code changes):** `cd frontend && npm run build`
-- **GAS upload manifest (offline, when `.claspignore` or root/GAS files change):** verify via `@google/clasp` (`clasp status --json`, zero remote calls, never `clasp push`) that strictly `appsscript.json` + the 13 `src/*.gs` files are included.
+- **Single GAS seam test file:** `node --test tests/gas/seam-c-authz-scoping-pdpa.test.mjs`
+- **Full Git history secret scan (milestone acceptance):** `gitleaks git . --redact=100`
 
 ## Agent Skills Configuration
 

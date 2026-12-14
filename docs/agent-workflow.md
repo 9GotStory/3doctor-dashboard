@@ -25,7 +25,7 @@ Select the lightest workflow justified by impact, complexity, and risk. All core
 | **Refactoring** | Minor / localized       | Behavior-preserving cleanup with existing tests green → Gate                                                     | **Explicitly skip `codebase-design`** for minor structural cleanups                          |
 | **Maintenance** | Routine chores / docs   | Direct scoped execution → Gate                                                                                   | Skip grilling, specs, tickets, and UI tools unless introducing breaking/architectural change |
 
-- **Gate (Staged):** During T1–T2, **Gate** refers to existing offline checks (`cd frontend && npm run lint && npx tsc -b --noEmit && npm run test`, `gitleaks dir . --redact=100`, and offline `.claspignore` manifest verification when relevant). Once T3 (`#5`) introduces the unified offline verification gate, **Gate** refers to `npm run verify`.
+- **Gate:** Refers to the unified offline verification gate (`npm run verify`, activated in T3 `#5`) plus secret scans (`gitleaks dir . --redact=100`). Dependency installation (`npm --prefix frontend ci`) remains strictly separated from offline verification.
 
 ## 2. Impact-Driven 3-Tier Frontend Design Overlay
 
