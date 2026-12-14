@@ -44,7 +44,7 @@ Enforce **strict isolation between governance, frontend, CI, and production depl
 ### 5. Repository & Secrets Hygiene (Active — T1 `#3`)
 - `.gitignore` ignores `.clasp*.json` (with `!.clasp.json.example` placeholder template), `.clasprc*`, `.env` / `.env.local` / `.env.*.local` / `*.secret` (with `!.env.example`), and `.impeccable/`. Local `.clasp.json` is untracked (`git rm --cached`) while preserved on developer machines.
 - `gitleaks dir . --redact=100` (and `gitleaks git . --redact=100` at milestone acceptance) must report **0 leaks**.
-- **History & branch preservation:** Never rewrite Git history and never delete `origin/feature/unit-performance-charts` without explicit PO authorization.
+- **History & branch preservation:** Never rewrite Git history or delete remote branches/tags without explicit PO authorization (the stale `origin/feature/unit-performance-charts` branch was removed with explicit PO approval after Governance Track `#2` completion).
 
 ## Alternatives Considered
 
