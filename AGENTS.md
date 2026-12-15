@@ -1,6 +1,6 @@
 # Project Agent Guide
 
-This repository is **`9GotStory/3doctor-dashboard`** — a live production Google Apps Script (GAS V8) + Google Sheets (8 sheets) + React/Cloudflare Pages application for สำนักงานสาธารณสุขอำเภอสอง (สสอ.สอง, จังหวัดแพร่) displaying NCDs, CARB, and Elderly screening dashboards plus an admin Sync Console.
+This repository is **`9GotStory/3doctor-dashboard`** — a live production Google Apps Script (GAS V8) + Google Sheets (`4 fixed operational sheets + 4 per-year data sheets`) + React/Cloudflare Pages application for สำนักงานสาธารณสุขอำเภอสอง (สสอ.สอง, จังหวัดแพร่) displaying multi-year NCDs, CARB, and Elderly screening dashboards plus an admin Sync Console.
 
 Read `docs/agent-workflow.md`, `docs/agents/`, and (when present) `PRODUCT.md`, `DESIGN.md`, `GLOSSARY.md`, and `docs/adr/` on demand before making architectural, schema, auth, UI, or deployment changes.
 
@@ -31,9 +31,10 @@ For task-specific execution flows (New Project, New Feature, UI Redesign, Bug Fi
   - Three-tier RBAC (`SUPER_ADMIN` / `UNIT_ADMIN` / `STAFF`) — Sync Console and `runFetch` / `getSyncStatus` remain `SUPER_ADMIN`-only.
   - Tambon-based Service Unit scoping (`filterByTambon`, `computeUserScope`) — `UNIT_ADMIN` and `STAFF` must only ever see records scoped to their assigned tambon(s).
   - PDPA name/PII masking (`maskPII`, `maskName`) — never log or return unmasked citizen IDs, phone numbers, or protected personal fields.
-  - Existing stack and 8-sheet Google Sheets contract (`NCDS_DATA`, `CARB_DATA`, `ELDERLY_WAIT`, `ELDERLY_OK`, `META`, `USERS`, `UNITS`, `AUDIT_LOG`). No unrequested UI redesign or invented product requirements.
+  - Multi-year Google Sheets contract ([ADR-0006](docs/adr/0006-multi-year-fiscal-year-partitioning-and-ci4-sync.md)): **4 fixed operational sheets** (`META`, `USERS`, `UNITS`, `AUDIT_LOG`) + **4 per-year data sheets** (un-suffixed `NCDS_DATA`, `CARB_DATA`, `ELDERLY_WAIT`, `ELDERLY_OK` and `META` prefixes for legacy baseline `2569`; `<BASE_SHEET>_<YEAR>` and `<META_KEY>_<YEAR>_*` for other fiscal years, retaining all synced years permanently). Every `budgetYear` input must pass `normalizeBudgetYear()` (`2565..2650`, fail-closed), and every scoped `CacheService` key must include `CACHE_VER`, `budgetYear`, `scopeHash`, and `user.role`. No unrequested UI redesign or invented product requirements.
 - **Cloudflare Pages & GAS deployment isolation**:
   - Frontend deploys to Cloudflare Pages (`3doctor-dashboard` / `https://3doctor-dashboard.pages.dev`); backend deploys separately to Google Apps Script via manual `clasp` workflow.
+  - **GAS-first deployment order**: When deploying cross-tier API or schema changes (such as multi-year `budgetYear` endpoints), deploy the GAS backend (`./deploy.sh` / `./deploy.ps1`) **before** deploying the Cloudflare Pages frontend.
   - Never add deployment automation (`clasp push`, `clasp deploy`, `clasp redeploy`, `wrangler deploy`) or production secrets to GitHub Actions; keep CI quality-only with `permissions: contents: read`.
   - Never run `clasp push`, `clasp deploy`, `clasp redeploy`, `wrangler deploy`, or destructive Sheet operations without explicit user confirmation.
   - Respect the **Cloudflare Pages Pre-Push/Pre-Merge Gate**: do not push or merge governance/non-frontend changes to `main` until Build Watch Paths are confirmed not to trigger Production Cloudflare Pages deployment.

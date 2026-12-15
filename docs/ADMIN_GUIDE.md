@@ -78,33 +78,44 @@ Sheet `AUDIT_LOG` เก็บประวัติการใช้งาน (
 
 | timestamp | email | scope | action | details |
 |---|---|---|---|---|
-| 2026-07-19 15:08:13 | admin@example.com | ALL | LOGIN_SUCCESS | role=SUPER_ADMIN |
-| 2026-07-19 15:25:00 | admin@example.com | ALL | RUN_FETCH | NCDS |
-| 2026-07-19 15:30:00 | unit-head@example.com | ป่าแดด | LOGIN_DENIED | inactive |
+| 2026-10-05 15:08:13 | admin@example.com | ALL | LOGIN_SUCCESS | role=SUPER_ADMIN |
+| 2026-10-05 15:24:10 | admin@example.com | ALL | VIEW_SYNC_STATUS | 2570 |
+| 2026-10-05 15:25:00 | admin@example.com | ALL | RUN_FETCH | NCDS [2570] |
+| 2026-10-05 15:30:00 | unit-head@example.com | ป่าแดด | LOGIN_DENIED | inactive |
 
 ### Action types
 - `LOGIN_SUCCESS` — user login สำเร็จ
 - `LOGIN_DENIED` — user login ไม่สำเร็จ (ดู `details` สำหรับเหตุผล)
-- `RUN_FETCH` — SUPER_ADMIN รัน sync ข้อมูล
-- `VIEW_SYNC_STATUS` — SUPER_ADMIN เปิด Sync Console
+- `RUN_FETCH` — SUPER_ADMIN รัน sync ข้อมูล (`details` ระบุ `<moduleKey> [<budgetYear>]`)
+- `VIEW_SYNC_STATUS` — SUPER_ADMIN เปิด Sync Console (`details` ระบุ `<budgetYear>`)
 
 ---
 
-## 4. รัน sync ข้อมูล (SUPER_ADMIN เท่านั้น)
+## 4. รัน sync ข้อมูลและจัดการหลายปีงบประมาณ (SUPER_ADMIN เท่านั้น)
 
-### ผ่านหน้าเว็บ
+### ผ่านหน้าเว็บ (Sync Console)
 1. Login ที่ `https://3doctor-dashboard.pages.dev` ด้วยบัญชี `SUPER_ADMIN`
 2. คลิกปุ่ม **"Sync Console"** (ขวาบน — หรือเปิด `https://3doctor-dashboard.pages.dev/sync` มีเฉพาะ `SUPER_ADMIN`)
-3. เลือก module ที่จะ sync:
-   - **NCDs** — ข้อมูลอสม. ต่อสู้โรค NCDs
-   - **CARB** — ข้อมูลชวนนับคาร์บ
-   - **ผู้สูงอายุ** — ข้อมูลผู้สูงอายุ (รอ + คัดกรองแล้ว)
-   - **ทั้งหมด** — sync ทุก module
-4. ดู terminal log จนกว่าจะเสร็จ
+3. เลือก **ปีงบประมาณ** จาก dropdown ด้านขวาบน (ค่าเริ่มต้นคือ **ปีงบประมาณปัจจุบัน** เช่น `2570` และเลือก backfill ย้อนหลังได้สูงสุด 2 ปี หรือเลือกปีที่มีข้อมูลเดิมอยู่แล้ว เช่น `2569`)
+4. เลือก module ที่จะ sync สำหรับปีงบประมาณที่เลือก:
+   - **NCDs** — ข้อมูลอสม. ต่อสู้โรค NCDs (`report_budget=<YEAR>`)
+   - **CARB** — ข้อมูลชวนนับคาร์บ (`report_budget=<YEAR>`)
+   - **ผู้สูงอายุ** — ข้อมูลผู้สูงอายุ รอคัดกรอง + คัดกรองแล้ว (`bgYear=<YEAR>`)
+   - **ทั้งหมด** — sync ทุก module ของปีงบประมาณที่เลือก
+5. ดู terminal log จนกว่าจะเสร็จ (ระบบรองรับ CodeIgniter 4 session `3doctor_ci4_session` + `GET /main/csrf/refresh` + `csrf_test_name` rotation อัตโนมัติ และแสดงข้อความวิเคราะห์ความผิดพลาดแบบปกปิด PII หากมีข้อผิดพลาด)
 
-### Sync อัตโนมัติ
-- ระบบตั้ง trigger ดึงข้อมูลทุก 6 ชม. อัตโนมัติ
+### Sync อัตโนมัติ (Oct-1 Auto-Sync)
+- ระบบตั้ง trigger `fetchAll()` ดึงข้อมูลทุก **6 ชม.** อัตโนมัติ โดยคำนวณ **ปีงบประมาณปัจจุบัน** ตามเวลาไทย (`Asia/Bangkok`, UTC+7) และ **เปลี่ยนปีงบประมาณใหม่อัตโนมัติทุกวันที่ 1 ตุลาคม** (เช่น 1 ต.ค. 2569 → ปีงบประมาณ `2570`) โดยไม่ต้องแก้โค้ด
+- ทุกครั้งที่รอบปกติ (6 ชม.) เริ่มทำงาน ระบบจะรีเซ็ต `RETRY_COUNT` เดิมโดยอัตโนมัติ (ป้องกันการค้างที่สถานะ `หยุดลองใหม่แล้ว`)
+- หากมีบาง module ล้มเหลว ระบบจะตั้ง one-time trigger `retryFetch()` ใหม่ใน 10 นาที (สูงสุด 5 ครั้ง) เฉพาะปีงบประมาณนั้น (`RETRY_BUDGET_YEAR`) และล้าง cache (`CACHE_VER`) เสมอเมื่อจบการทำงาน
 - ดู trigger ได้ที่ Apps Script Editor → **Triggers** (รูปนาฬิกา)
+
+### โครงสร้าง Google Sheets แบบแยกปีงบประมาณ (4 ชีทปฏิบัติการ + 4 ชีทข้อมูลต่อปี)
+- **4 ชีทปฏิบัติการคงที่:** `META`, `USERS`, `UNITS`, `AUDIT_LOG`
+- **4 ชีทข้อมูลแยกตามปีงบประมาณ (เก็บถาวรทุกปีที่เคย sync — ไม่ลบปีเก่าอัตโนมัติ):**
+  - **ปีงบประมาณ `2569` (legacy baseline — ไม่ต้องย้ายข้อมูล):** ใช้ชื่อชีทเดิม `NCDS_DATA`, `CARB_DATA`, `ELDERLY_WAIT`, `ELDERLY_OK` และ `META` prefix เดิม (`NCDS_*`, `CARB_*`, `ELDERLY_WAIT_*`, `ELDERLY_OK_*`)
+  - **ปีงบประมาณอื่น ๆ (`2570`, `2571`, ...):** สร้างชีทอัตโนมัติในรูปแบบ `<SHEET>_<YEAR>` (เช่น `NCDS_DATA_2570`, `CARB_DATA_2570`, `ELDERLY_WAIT_2570`, `ELDERLY_OK_2570`) และ `META` prefix `<KEY>_<YEAR>_*`
+- บนหน้า Dashboard ผู้ใช้สามารถสลับดูข้อมูลย้อนหลังได้จาก dropdown **`เลือกปีงบประมาณ`** (หลังเปลี่ยนปี 1 ต.ค. หากปีใหม่ยังไม่ได้ sync Dashboard จะแสดงปีล่าสุดที่มีข้อมูลไว้ก่อนอัตโนมัติ)
 
 ---
 
@@ -118,10 +129,16 @@ Sheet `AUDIT_LOG` เก็บประวัติการใช้งาน (
 - ตรวจ Google Cloud Console → OAuth consent screen → Test users → เพิ่ม email
 
 ### "User login ผ่าน แต่ไม่เห็นข้อมูล"
+- ตรวจ **ปีงบประมาณ** ที่เลือกบน Dashboard — หากผู้ใช้สลับไปยังปีที่ยังไม่เคย sync ข้อมูลจะว่าง (ให้ `SUPER_ADMIN` กด sync ปีนั้นใน Sync Console หรือสลับกลับไปยังปีที่มีข้อมูล)
 - ตรวจ `USERS` sheet → `active=true`?
 - ตรวจ `USERS.tambon` → มีค่าที่ระบุไว้หรือไม่? (หากว่างและไม่ใช่ `SUPER_ADMIN` ระบบ fail-closed ด้วย `['__NO_TAMBON__']` จะคืน 0 แถว)
-- ตรวจว่าชื่อใน `USERS.tambon` สะกดตรงกับคอลัมน์ `ตำบล` ใน `NCDS_DATA` / `CARB_DATA` / `ELDERLY_WAIT` / `ELDERLY_OK` หรือไม่ (รองรับหลายตำบลคั่นด้วย `,` เช่น `บ้านหนุน,เตาปูน`)
+- ตรวจว่าชื่อใน `USERS.tambon` สะกดตรงกับคอลัมน์ `ตำบล` ใน data sheets (`NCDS_DATA*` / `CARB_DATA*` / `ELDERLY_WAIT*` / `ELDERLY_OK*`) หรือไม่ (รองรับหลายตำบลคั่นด้วย `,` เช่น `บ้านหนุน,เตาปูน`)
 - หากเพิ่งเปลี่ยน `USERS.tambon` ให้ user logout แล้ว login ใหม่เพื่อสร้าง session ใหม่ (session cache เดิมมี TTL 1 ชม.)
+
+### "Sync Console ล้มเหลว (Login / CSRF / Export HTTP 403 หรือ ไม่พบ session cookie)"
+- ตรวจ Terminal log ใน Sync Console (แสดง HTTP status และข้อความที่ผ่าน `maskPII()` แล้ว)
+- ตรวจ credentials ใน Apps Script (`LOGIN_PID` / `LOGIN_PASSWORD`) โดยรัน `setCredentials()` ใหม่หากรหัสผ่านเปลี่ยน
+- ตรวจว่าเว็บไซต์ `https://3doctor.hss.moph.go.th` เปิดใช้งานปกติหรือไม่ (หากระบบต้นทางเปลี่ยนชื่อ cookie/CSRF หรือปิดปรับปรุง ดูรายละเอียดที่ Apps Script Editor → **Executions**)
 
 ### "User login ไม่ได้ — script.google.com ปฏิเสธการเชื่อมต่อ"
 - มักเกิดจากการเปิดลิงก์ Apps Script `/exec` เก่าโดยตรงใน browser ที่มีหลาย Gmail accounts
@@ -159,11 +176,12 @@ Sheet `AUDIT_LOG` เก็บประวัติการใช้งาน (
 ถ้าต้อง setup ใหม่บน Apps Script project ใหม่ ดูเอกสาร SSOT ต่อไปนี้:
 - [README.md](../README.md) — ภาพรวมโครงสร้าง ขั้นตอน offline verification และ fail-closed deploy
 - [PRODUCT.md](../PRODUCT.md) — As-Is Product Truth & Core Modules
-- [GLOSSARY.md](../GLOSSARY.md) — โครงสร้าง 8 Google Sheets และ Domain Vocabulary
+- [GLOSSARY.md](../GLOSSARY.md) — โครงสร้าง Google Sheets แบบแยกปีงบประมาณ (4 ชีทปฏิบัติการ + 4 ชีทข้อมูลต่อปี) และ Domain Vocabulary
 - [DESIGN.md](../DESIGN.md) — As-Is Design System Snapshot
 - [AGENTS.md](../AGENTS.md) และ [docs/agent-workflow.md](agent-workflow.md) — Governance & Multi-Agent Rules
-- [docs/adr/](adr/) — Architecture Decision Records (`0001`–`0005`)
+- [docs/adr/](adr/) — Architecture Decision Records (`0001`–`0006`)
 - [docs/archive/README.md](archive/README.md) — ดัชนีเอกสารประวัติศาสตร์ v4.x (รวม `SYSTEM_REVIEW.md` historical snapshot)
+- **ลำดับการ Deploy (GAS-First Deployment Order):** เมื่อมีการอัปเดต API หรือโครงสร้างหลายปีงบประมาณ ให้ deploy **GAS Backend** (`./deploy.sh` หรือ `./deploy.ps1`) **ก่อน** deploy **Cloudflare Pages Frontend** เสมอ เพื่อให้ endpoint `getBudgetYears` และพารามิเตอร์ `budgetYear` พร้อมใช้งานบนเซิร์ฟเวอร์ก่อนที่หน้าเว็บจะเรียกใช้
 - Script properties ที่ต้องตั้ง (Apps Script Editor → Project Settings → Script properties):
   - `OAUTH_CLIENT_ID` — Google Cloud Console OAuth Client ID
   - `OAUTH_CLIENT_SECRET` — Google Cloud Console Client Secret

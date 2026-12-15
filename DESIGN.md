@@ -62,9 +62,11 @@ Extracted from `frontend/src/components/layout/header.tsx`, `ncds-table.tsx`, an
 | Element | Classes | Notes |
 | --- | --- | --- |
 | Page wrapper | `dark min-h-screen bg-background text-foreground` | Activates Tailwind `.dark` variant |
-| Main console card | `bg-zinc-900 border-zinc-800` | Title `text-zinc-100`, description `text-zinc-400` |
+| Main console card | `bg-zinc-900 border-zinc-800` | Title `text-zinc-100`, description `text-zinc-400`; header stacks vertically on mobile (`flex-col sm:flex-row`) |
+| Fiscal year `<select>` | `h-10 sm:h-9 w-full sm:w-auto rounded-md border border-zinc-700 bg-zinc-800 px-3 text-base sm:text-sm text-zinc-100` | Paired with `Calendar` icon (`size-4 text-zinc-400`); marks current year with `(ปัจจุบัน)` |
+| Auto-Sync target year banner | `bg-zinc-800/50 border border-zinc-800 rounded-lg px-4 py-2.5 text-xs` | `Clock` icon (`size-3.5 text-sky-400`) + optional `font-mono text-amber-400` manual-year indicator |
 | Module trigger buttons | `bg-zinc-800 border-zinc-700 hover:bg-zinc-700 text-zinc-100` | Module icons: NCDs `text-emerald-400`, CARB `text-orange-400`, Elderly `text-violet-400`, ALL `text-sky-400` |
-| Status cards & live banner | `bg-zinc-800/50 border border-zinc-800 rounded-lg` | Monospace timestamps (`font-mono text-xs`) |
+| Status cards & live banner | `bg-zinc-800/50 border border-zinc-800 rounded-lg` | Monospace timestamps (`font-mono text-xs`) and year-scoped status heading (`สถานะข้อมูลปีงบประมาณ {year}`) |
 | `Terminal` log frame | `bg-black border border-zinc-800 rounded-lg` | Header bar `text-zinc-500 border-b border-zinc-800`, scroll viewport `max-h-96` |
 | Terminal log levels (`classifyLog`) | `success: text-emerald-400`, `error: text-red-400`, `warning: text-amber-400`, `info: text-sky-400`, `muted: text-zinc-500`, `default: text-zinc-200` | Emoji-prefix classification (`✅`/`🎉`, `❌`, `⚠️`, `⏳`/`→`/`──`/`🕐`/`📋`) |
 
@@ -98,10 +100,10 @@ Loaded via Google Fonts in `frontend/index.html` (`<html lang="th">`) and mapped
 
 ## 4. Layout, Spacing & Elevation
 
-- **Page Shell (`dashboard-page.tsx`, `sync-console-page.tsx`):** `min-h-screen bg-muted/30` (light) or `dark min-h-screen bg-background` (sync), centered container `max-w-screen-xl mx-auto px-3 py-4 sm:px-4 sm:py-6`.
+- **Page Shell (`dashboard-page.tsx`, `sync-console-page.tsx`):** `min-h-screen bg-muted/30` (light) or `dark min-h-screen bg-background` (sync), centered container `max-w-screen-xl mx-auto px-3 py-4 sm:px-4 sm:py-6`. On `/`, `Header` renders a dynamic subtitle `อำเภอสอง จังหวัดแพร่ • ปีงบประมาณ {displayBudgetYear}` synchronized with the active fiscal year (falling back to `getCurrentBudgetYear()`).
 - **Auth Shell (`login-page.tsx`, `auth-callback-page.tsx`):** Centered `min-h-screen flex items-center justify-center bg-muted/30 p-4` with `Card className="max-w-md w-full"`.
 - **Main Dashboard Container:** Single rounded card shell (`bg-card border rounded-2xl overflow-hidden`) housing:
-  1. `GlobalTambonFilterBar` (`border-b bg-muted/30 px-4 py-2`)
+  1. `GlobalFilterBar` (`border-b bg-muted/30 px-4 py-2`, housing the fiscal year `<select>` with `Calendar` icon, `TambonMultiSelect`, and conditional `ล้างตัวกรอง` reset button)
   2. Horizontally scrollable `TabsList` (`border-b`, 3 primary module tabs)
   3. `TabsContent` (`p-4 sm:p-6`, vertical section cadence `space-y-6`)
 - **Border Radius Scale (`--radius: 0.75rem`):**
@@ -145,7 +147,7 @@ Primary mobile breakpoint: **`useIsMobile()` → `(max-width: 767px)`** (`fronte
 - **Narrow Tables → Sticky Name Column + Horizontal Scroll:** Used by `ElderlyWaitTable` and `ElderlyScreenedTable` (`min-w-[640px]`, sticky first data column `ชื่อ-นามสกุล` — col 2 after `#` — using `sticky left-0 z-10 bg-card group-hover:bg-muted/50`).
 - **Filter Bar Mobile Grid:** `grid grid-cols-2 sm:flex gap-2 sm:gap-3` with full-width search input (`col-span-2 sm:flex-1`) and full-width controls below.
 - **Touch Targets & iOS Zoom Prevention:**
-  - Native `<select>` filter controls use **`h-10 sm:h-9`** (`40px` mobile touch target) and **`text-base sm:text-sm`** (`16px` mobile font size preventing iOS Safari focus zoom).
+  - Native `<select>` controls — including Dashboard `เลือกปีงบประมาณ`, Sync Console `เลือกปีงบประมาณสำหรับ Sync`, and table status/result filters — use **`h-10 sm:h-9`** (`40px` mobile touch target) and **`text-base sm:text-sm`** (`16px` mobile font size preventing iOS Safari focus zoom).
   - `Input` uses `text-base md:text-sm`; primary `Button size="lg"` is `h-10` (`40px`); heatmap cells are `min-h-12` (`48px`).
 - **Compact Mobile Header & Tabs:** Long button labels (`กลับหน้าแรก`, `Sync Console`, `ออกจากระบบ`, `Excel`) collapse to icon-only on `<640px` (`hidden sm:inline`), and Elderly sub-tab labels shorten (`รอ (N)` / `แล้ว (N)` on `<640px`).
 
@@ -155,6 +157,7 @@ Primary mobile breakpoint: **`useIsMobile()` → `(max-width: 767px)`** (`fronte
 
 - **WCAG 2.5.3 Label in Name:** Role badges in `Header` include the visible label prefix inside `aria-label` (e.g., `Admin (ผู้ดูแลระบบ)`, `หัวหน้า (หัวหน้าหน่วย)`).
 - **WAI-ARIA Patterns:**
+  - Fiscal year `<select>` controls carry explicit Thai `aria-label` attributes (`เลือกปีงบประมาณ` on Dashboard, `เลือกปีงบประมาณสำหรับ Sync` on Sync Console), while accompanying `Calendar` and `Clock` icons are marked `aria-hidden="true"`.
   - `TambonMultiSelect` uses the disclosure pattern (`aria-expanded`, `role="group"`, Escape-to-close, click-outside-to-close, auto-focus first checkbox).
   - `Terminal` uses `role="log"` with line-count `aria-label` and intentionally omits `aria-live` to avoid screen-reader spam (top-level status is announced via Sonner toasts).
   - Comparison charts expose `role="img"` and textual `aria-label` summaries; heatmap cells expose keyboard focus (`tabIndex={0}`) and full Thai `aria-label` counts.
