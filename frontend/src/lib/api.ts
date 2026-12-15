@@ -11,12 +11,14 @@
  */
 
 import type {
+  BudgetYearsResponse,
   CarbResponse,
   ElderlyJsonResponse,
   ElderlyScreenedListResponse,
   NcdsResponse,
   RunFetchResponse,
   SyncStatusResponse,
+  TambonsResponse,
   User,
   VerifyTokenResponse,
 } from '@/types/api'
@@ -155,20 +157,33 @@ export const api = {
   logout: () => apiPost<{ ok: true }>('logout', {}),
 
   // Dashboard data
-  getNcdsJson: () => apiGet<NcdsResponse>('getNcdsJson'),
-  getTambons: () => apiGet<{ tambons: string[] }>('getTambons'),
-  getCarbJson: () => apiGet<CarbResponse>('getCarbJson'),
-  getElderlyJson: (tambons?: string[]) =>
-    apiGet<ElderlyJsonResponse>('getElderlyJson', tambons && tambons.length > 0 ? { tambon: tambons.join(',') } : {}),
-  getElderlyScreened: (page = 1, tambon = '', resultFilter = '') =>
+  getBudgetYears: () => apiGet<BudgetYearsResponse>('getBudgetYears'),
+  getNcdsJson: (budgetYear?: string) =>
+    apiGet<NcdsResponse>('getNcdsJson', budgetYear ? { budgetYear } : undefined),
+  getTambons: (budgetYear?: string) =>
+    apiGet<TambonsResponse>('getTambons', budgetYear ? { budgetYear } : undefined),
+  getCarbJson: (budgetYear?: string) =>
+    apiGet<CarbResponse>('getCarbJson', budgetYear ? { budgetYear } : undefined),
+  getElderlyJson: (tambons?: string[], budgetYear?: string) =>
+    apiGet<ElderlyJsonResponse>('getElderlyJson', {
+      ...(tambons && tambons.length > 0 ? { tambon: tambons.join(',') } : {}),
+      ...(budgetYear ? { budgetYear } : {}),
+    }),
+  getElderlyScreened: (page = 1, tambon = '', resultFilter = '', budgetYear?: string) =>
     apiGet<ElderlyScreenedListResponse>('getElderlyScreened', {
       page: String(page),
       tambon,
       resultFilter,
+      ...(budgetYear ? { budgetYear } : {}),
     }),
 
   // Sync console
-  getSyncStatus: () => apiGet<SyncStatusResponse>('getSyncStatus'),
-  runFetch: (moduleKey: string) => apiPost<RunFetchResponse>('runFetch', { moduleKey }),
+  getSyncStatus: (budgetYear?: string) =>
+    apiGet<SyncStatusResponse>('getSyncStatus', budgetYear ? { budgetYear } : undefined),
+  runFetch: (moduleKey: string, budgetYear?: string) =>
+    apiPost<RunFetchResponse>('runFetch', {
+      moduleKey,
+      ...(budgetYear ? { budgetYear } : {}),
+    }),
 }
 

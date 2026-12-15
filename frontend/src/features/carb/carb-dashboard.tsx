@@ -21,16 +21,16 @@ import { CarbExcelExport } from './components/carb-excel-export'
 // Stable empty array ref — see ncds-dashboard.tsx for rationale.
 const EMPTY_RECORDS: CarbRecord[] = []
 
-export function CarbDashboard({ tambons }: { tambons: string[] }) {
+export function CarbDashboard({ tambons, budgetYear }: { tambons: string[]; budgetYear?: string }) {
   const { data: user } = useAuth()
-  const { data, isLoading, error } = useQuery(carbQueryOptions)
+  const { data, isLoading, error } = useQuery(carbQueryOptions(budgetYear))
 
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<CarbFilters['statusFilter']>('all')
   const [sort, setSort] = useState<CarbSort | null>(null)
   const [page, setPage] = useState(1)
 
-  useEffect(() => { setPage(1) }, [search, tambons, statusFilter])
+  useEffect(() => { setPage(1) }, [search, tambons, statusFilter, budgetYear])
 
   const records = (data?.records ?? EMPTY_RECORDS) as CarbRecord[]
   const scoped = useMemo(
@@ -93,7 +93,7 @@ export function CarbDashboard({ tambons }: { tambons: string[] }) {
         resultCount={filtered.length}
         isSuperAdmin={user?.role === 'SUPER_ADMIN'}
       />
-      <div className="flex justify-end"><CarbExcelExport records={filtered} /></div>
+      <div className="flex justify-end"><CarbExcelExport records={filtered} budgetYear={budgetYear} /></div>
       <CarbTable records={paginated} sort={sort} onSortChange={setSort} page={effectivePage} totalPages={totalPages} onPageChange={setPage} total={sorted.length} />
     </div>
   )

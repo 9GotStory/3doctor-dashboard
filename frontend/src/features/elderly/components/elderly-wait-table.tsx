@@ -14,6 +14,7 @@ import { useMemo, useState, useEffect } from 'react'
 
 interface Props {
   records: ElderlyWaitRecord[]
+  budgetYear?: string
 }
 
 function SortIcon({ column, sort }: { column: ElderlySortColumn; sort: ElderlySort | null }) {
@@ -21,7 +22,7 @@ function SortIcon({ column, sort }: { column: ElderlySortColumn; sort: ElderlySo
   return sort.direction === 'asc' ? <ChevronUp className="size-3" /> : <ChevronDown className="size-3" />
 }
 
-export function ElderlyWaitTable({ records }: Props) {
+export function ElderlyWaitTable({ records, budgetYear }: Props) {
   // Tambon filter removed — parent (ElderlyDashboard) drives it via the global
   // query. This table only keeps client-side search + sort within the already-
   // filtered records.
@@ -30,7 +31,7 @@ export function ElderlyWaitTable({ records }: Props) {
   const [page, setPage] = useState(1)
   const [exporting, setExporting] = useState(false)
 
-  useEffect(() => { setPage(1) }, [search])
+  useEffect(() => { setPage(1) }, [search, budgetYear])
 
   const filtered = useMemo(
     () => filterWaitRecords(records, { search, tambon: '' }),
@@ -56,7 +57,8 @@ export function ElderlyWaitTable({ records }: Props) {
     setExporting(true)
     try {
       await new Promise((r) => setTimeout(r, 0))
-      const filename = `elderly_wait_${new Date().toISOString().slice(0, 10)}.xlsx`
+      const yearPart = budgetYear ? `${budgetYear}_` : ''
+      const filename = `elderly_wait_${yearPart}${new Date().toISOString().slice(0, 10)}.xlsx`
       await downloadExcel(filtered, filename, 'รอคัดกรอง')
     } catch (err) {
       toast.error(`ส่งออกล้มเหลว: ${err instanceof Error ? err.message : 'ไม่ทราบสาเหตุ'}`)

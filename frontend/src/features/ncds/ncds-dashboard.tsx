@@ -29,10 +29,10 @@ import { NcdsExcelExport } from './components/ncds-excel-export'
 // undefined (loading), which would invalidate useMemo dependencies.
 const EMPTY_RECORDS: NcdsRecord[] = []
 
-export function NcdsDashboard({ tambons }: { tambons: string[] }) {
+export function NcdsDashboard({ tambons, budgetYear }: { tambons: string[]; budgetYear?: string }) {
   // ─── Data: one underlying query ───
   const { data: user } = useAuth()
-  const { data, isLoading, error } = useQuery(ncdsQueryOptions)
+  const { data, isLoading, error } = useQuery(ncdsQueryOptions(budgetYear))
 
   // ─── UI state ───
   const [search, setSearch] = useState('')
@@ -42,7 +42,7 @@ export function NcdsDashboard({ tambons }: { tambons: string[] }) {
 
   useEffect(() => {
     setPage(1)
-  }, [search, tambons, statusFilter])
+  }, [search, tambons, statusFilter, budgetYear])
 
   // ─── Derived data ───
   // scoped = records matching ANY selected tambon (multi-select OR logic)
@@ -136,7 +136,7 @@ export function NcdsDashboard({ tambons }: { tambons: string[] }) {
       />
 
       <div className="flex justify-end">
-        <NcdsExcelExport records={filtered} />
+        <NcdsExcelExport records={filtered} budgetYear={budgetYear} />
       </div>
 
       <NcdsTable

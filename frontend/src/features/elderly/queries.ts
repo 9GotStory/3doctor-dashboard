@@ -13,21 +13,22 @@ import { api } from '@/lib/api'
  *
  * @param tambons - empty array for all subdistricts, or specific tambon names
  */
-export const elderlyQueryOptions = (tambons: string[]) =>
+export const elderlyQueryOptions = (tambons: string[], budgetYear?: string) =>
   queryOptions({
-    queryKey: ['elderly', [...tambons].sort()],
-    queryFn: () => api.getElderlyJson(tambons.length > 0 ? tambons : undefined),
+    queryKey: ['elderly', budgetYear ?? '', [...tambons].sort()] as const,
+    queryFn: () => api.getElderlyJson(tambons.length > 0 ? tambons : undefined, budgetYear),
     staleTime: 5 * 60 * 1000,
   })
 
 export const elderlyScreenedQueryOptions = (
   page: number,
   tambon: string,
-  resultFilter: string
+  resultFilter: string,
+  budgetYear?: string,
 ) =>
   queryOptions({
-    queryKey: ['elderlyScreened', page, tambon, resultFilter],
-    queryFn: () => api.getElderlyScreened(page, tambon, resultFilter),
+    queryKey: ['elderlyScreened', budgetYear ?? '', page, tambon, resultFilter] as const,
+    queryFn: () => api.getElderlyScreened(page, tambon, resultFilter, budgetYear),
     staleTime: 5 * 60 * 1000,
     placeholderData: keepPreviousData, // smooth pagination
   })

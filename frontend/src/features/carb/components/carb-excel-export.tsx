@@ -12,7 +12,7 @@ function formatDate(d: Date): string {
   return `${y}-${m}-${day}`
 }
 
-export function CarbExcelExport({ records }: { records: CarbRecord[] }) {
+export function CarbExcelExport({ records, budgetYear }: { records: CarbRecord[]; budgetYear?: string }) {
   const [exporting, setExporting] = useState(false)
 
   async function handleExport() {
@@ -20,7 +20,8 @@ export function CarbExcelExport({ records }: { records: CarbRecord[] }) {
     setExporting(true)
     try {
       await new Promise((r) => setTimeout(r, 0))
-      const filename = `carb_${formatDate(new Date())}.xlsx`
+      const yearPart = budgetYear ? `${budgetYear}_` : ''
+      const filename = `carb_${yearPart}${formatDate(new Date())}.xlsx`
       await downloadExcel(records, filename, 'CARB')
     } catch (err) {
       toast.error(`ส่งออกล้มเหลว: ${err instanceof Error ? err.message : 'ไม่ทราบสาเหตุ'}`)

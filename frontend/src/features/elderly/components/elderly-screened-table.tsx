@@ -18,20 +18,22 @@ interface Props {
   active: boolean
   /** Tambon filter from parent (global dashboard filter). Drives the query. */
   tambon: string
+  /** Selected Thai fiscal year from global dashboard filter. */
+  budgetYear?: string
 }
 
-export function ElderlyScreenedTable({ active, tambon }: Props) {
+export function ElderlyScreenedTable({ active, tambon, budgetYear }: Props) {
   // Tambon filter removed from local state — parent (ElderlyDashboard) owns it.
-  // Reset page to 1 when the parent tambon changes (new filter = new dataset).
+  // Reset page to 1 when the parent tambon or budgetYear changes (new filter = new dataset).
   const [resultFilter, setResultFilter] = useState('')
   const [searchInput, setSearchInput] = useState('')
   const [page, setPage] = useState(1)
   const [exporting, setExporting] = useState(false)
 
-  useEffect(() => { setPage(1) }, [tambon])
+  useEffect(() => { setPage(1) }, [tambon, budgetYear])
 
   const { data, isLoading, isFetching, isPlaceholderData } = useQuery({
-    ...elderlyScreenedQueryOptions(page, tambon, resultFilter),
+    ...elderlyScreenedQueryOptions(page, tambon, resultFilter, budgetYear),
     enabled: active,
   })
 
@@ -57,8 +59,9 @@ export function ElderlyScreenedTable({ active, tambon }: Props) {
       let p = 1
       let tp = 1
       while (p <= tp) {
-        const res = await api.getElderlyScreened(p, tambon, resultFilter)
-        allRecords.push(...res.records)
+        const res = await api.getElderlyScreened(p, tambon, resultFilter, budgetYear)
+        if (res.error) throw new Error(res.error)
+        allRecords.push(...(Array.isArray(res.records) ? res.records : []))
         tp = res.pages
         p++
       }
@@ -70,7 +73,8 @@ export function ElderlyScreenedTable({ active, tambon }: Props) {
         'ตำบล': r.tambon,
         'ผู้คัดกรอง': r.screener,
       }))
-      const filename = `elderly_screened_${new Date().toISOString().slice(0, 10)}.xlsx`
+      const yearPart = budgetYear ? `${budgetYear}_` : ''
+      const filename = `elderly_screened_${yearPart}${new Date().toISOString().slice(0, 10)}.xlsx`
       await downloadExcel(thaiRecords, filename, 'คัดกรองแล้ว')
     } catch (err) {
       toast.error(`ส่งออกล้มเหลว: ${err instanceof Error ? err.message : 'ไม่ทราบสาเหตุ'}`)
@@ -100,8 +104,14 @@ export function ElderlyScreenedTable({ active, tambon }: Props) {
           <option value="ปกติ">ปกติ</option>
           <option value="เสี่ยง">เสี่ยง</option>
         </select>
-        <Button variant="outline" size="sm" onClick={handleExport} disabled={exporting} className="gap-2">
-          {exporting ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={handleExport}
+          disabled={exporting || !data?.total || Boolean(data?.error)}
+          className="gap-2"
+        >
+          {exporting ? <Loader2 className="size-4 animate-spin motion-reduce:animate-none" /> : <Download className="size-4" />}
           <span className="hidden sm:inline">{exporting ? 'กำลังส่งออก...' : 'Excel'}</span>
         </Button>
         <span className="col-span-2 sm:col-span-1 text-center sm:text-left text-xs sm:text-sm text-muted-foreground whitespace-nowrap">{data?.total ?? 0} ราย</span>
@@ -144,7 +154,7 @@ export function ElderlyScreenedTable({ active, tambon }: Props) {
             <div className="flex flex-col sm:flex-row gap-2 sm:gap-0 items-stretch sm:items-center justify-between px-4 py-3 border-t">
               <span className="text-center sm:text-left text-xs sm:text-sm text-muted-foreground">
                 หน้า {page} / {totalPages}
-                {isFetching && !isLoading && <Loader2 className="inline ml-2 size-3 animate-spin" />}
+                {isFetching && !isLoading && <Loader2 className="inline ml-2 size-3 animate-spin motion-reduce:animate-none" />}
               </span>
               <div className="flex items-center justify-center gap-2">
                 <Button

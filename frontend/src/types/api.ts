@@ -2,9 +2,9 @@
  * API types — matches Apps Script server-side response shapes.
  *
  * Keep in sync with:
- *   - apps-script/src/ClientApi.gs (getNcdsJson, getCarbJson, getElderlyJson, getElderlyScreened)
- *   - apps-script/src/SyncApi.gs (getSyncStatus, runFetch)
- *   - apps-script/src/UserAuth.gs (getMe, verifyGoogleToken)
+ *   - src/ClientApi.gs (getBudgetYears, getTambons, getNcdsJson, getCarbJson, getElderlyJson, getElderlyScreened)
+ *   - src/SyncApi.gs (getSyncStatus, runFetch)
+ *   - src/UserAuth.gs (getMe, verifyGoogleToken)
  */
 
 export type Role = 'SUPER_ADMIN' | 'UNIT_ADMIN' | 'STAFF'
@@ -32,7 +32,22 @@ export interface NcdsRecord {
   [key: string]: string | number | null | undefined
 }
 
+export interface BudgetYearsResponse {
+  currentBudgetYear: string
+  defaultBudgetYear: string
+  availableYears: string[]
+  syncedYears: string[]
+  error?: string
+}
+
+export interface TambonsResponse {
+  budgetYear?: string
+  tambons: string[]
+  error?: string
+}
+
 export interface NcdsResponse {
+  budgetYear?: string
   updatedAt: string
   lastStatus: string
   total: number
@@ -66,10 +81,12 @@ export interface ElderlyScreenedResponse {
 }
 
 export interface ElderlyJsonResponse {
+  budgetYear?: string
   wait: ElderlyWaitResponse | { error: string }
   screened: ElderlyScreenedResponse
   /** Always-unfiltered list of tambon names — for dropdown population. */
   allTambons?: string[]
+  error?: string
 }
 
 export interface ElderlyScreenedRecord {
@@ -81,6 +98,7 @@ export interface ElderlyScreenedRecord {
 }
 
 export interface ElderlyScreenedListResponse {
+  budgetYear?: string
   records: ElderlyScreenedRecord[]
   total: number
   page: number
@@ -89,6 +107,10 @@ export interface ElderlyScreenedListResponse {
 }
 
 export interface SyncStatusResponse {
+  budgetYear?: string
+  currentBudgetYear?: string
+  availableYears?: string[]
+  syncedYears?: string[]
   NCDS?: MetaInfo
   CARB?: MetaInfo
   ELDERLY_WAIT?: MetaInfo
@@ -103,6 +125,7 @@ export interface LogEntry {
 
 export interface RunFetchResponse {
   success: boolean
+  budgetYear?: string
   logs: LogEntry[]
   error?: string
 }

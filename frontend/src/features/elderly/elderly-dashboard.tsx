@@ -19,11 +19,11 @@ import type { ElderlyJsonResponse } from '@/types/api'
 // Stable empty array ref — keeps useMemo deps stable when data is undefined.
 const EMPTY_WAIT: ElderlyWaitRecord[] = []
 
-export function ElderlyDashboard({ tambons }: { tambons: string[] }) {
+export function ElderlyDashboard({ tambons, budgetYear }: { tambons: string[]; budgetYear?: string }) {
   // Tambon filter is global — lives in DashboardPage above the 3-tab nav.
   // Accepts array (multi-select) for comparison. Query sorts internally for
   // order-independent cache hits (see queries.ts).
-  const { data, isLoading, error } = useQuery(elderlyQueryOptions(tambons))
+  const { data, isLoading, error } = useQuery(elderlyQueryOptions(tambons, budgetYear))
   const [activeTab, setActiveTab] = useState('overview')
 
   // ─── Extract data safely (handle partial errors) ───
@@ -55,11 +55,11 @@ export function ElderlyDashboard({ tambons }: { tambons: string[] }) {
   }
 
   // ─── Error ───
-  if (error || (!waitData && !screenedData)) {
+  if (error || rawResponse?.error || (!waitData && !screenedData)) {
     return (
       <Card>
         <CardContent className="py-8 text-center text-muted-foreground">
-          {error instanceof Error ? error.message : 'ไม่มีข้อมูลผู้สูงอายุ หรือยังไม่ได้ sync'}
+          {rawResponse?.error ?? (error instanceof Error ? error.message : 'ไม่มีข้อมูลผู้สูงอายุ หรือยังไม่ได้ sync')}
         </CardContent>
       </Card>
     )
@@ -113,7 +113,7 @@ export function ElderlyDashboard({ tambons }: { tambons: string[] }) {
         {/* ─── Tab: รอคัดกรอง ─── */}
         <TabsContent value="wait" className="mt-4">
           {waitData ? (
-            <ElderlyWaitTable records={waitRecords} />
+            <ElderlyWaitTable records={waitRecords} budgetYear={budgetYear} />
           ) : (
             <Card>
               <CardContent className="py-8 text-center text-muted-foreground">
@@ -128,6 +128,7 @@ export function ElderlyDashboard({ tambons }: { tambons: string[] }) {
           <ElderlyScreenedTable
             active={activeTab === 'screened'}
             tambon={tambons.length === 1 ? tambons[0] : ''}
+            budgetYear={budgetYear}
           />
         </TabsContent>
       </Tabs>

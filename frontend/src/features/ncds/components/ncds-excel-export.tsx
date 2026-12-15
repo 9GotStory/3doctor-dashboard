@@ -12,7 +12,7 @@ function formatDate(d: Date): string {
   return `${y}-${m}-${day}`
 }
 
-export function NcdsExcelExport({ records }: { records: NcdsRecord[] }) {
+export function NcdsExcelExport({ records, budgetYear }: { records: NcdsRecord[]; budgetYear?: string }) {
   const [exporting, setExporting] = useState(false)
 
   async function handleExport() {
@@ -21,7 +21,8 @@ export function NcdsExcelExport({ records }: { records: NcdsRecord[] }) {
     try {
       // Yield to UI thread so spinner paints before dynamic import + sheet build
       await new Promise((r) => setTimeout(r, 0))
-      const filename = `ncds_${formatDate(new Date())}.xlsx`
+      const yearPart = budgetYear ? `${budgetYear}_` : ''
+      const filename = `ncds_${yearPart}${formatDate(new Date())}.xlsx`
       await downloadExcel(records, filename, 'NCDs')
     } catch (err) {
       toast.error(`ส่งออกล้มเหลว: ${err instanceof Error ? err.message : 'ไม่ทราบสาเหตุ'}`)

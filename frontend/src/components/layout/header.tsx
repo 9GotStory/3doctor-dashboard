@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge'
 import { useAuth } from '@/hooks/use-auth'
 import { useNavigate, useLocation, Link } from 'react-router-dom'
 import { api, clearSessionToken } from '@/lib/api'
+import { getCurrentBudgetYear } from '@/lib/budget-year'
 
 const ROLE_CONFIG: Record<string, { label: string; ariaLabel: string; className: string }> = {
   // aria-label includes visible text + Thai context — WCAG 2.5.3 Label in Name compliance
@@ -13,13 +14,14 @@ const ROLE_CONFIG: Record<string, { label: string; ariaLabel: string; className:
   STAFF:       { label: 'เจ้าหน้าที่', ariaLabel: 'เจ้าหน้าที่',              className: 'bg-emerald-100 text-emerald-700 hover:bg-emerald-100' },
 }
 
-export function Header() {
+export function Header({ budgetYear }: { budgetYear?: string } = {}) {
   const { data: user } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const qc = useQueryClient()
   const isSuperAdmin = user?.role === 'SUPER_ADMIN'
   const roleConfig = user?.role ? ROLE_CONFIG[user.role] : null
+  const displayBudgetYear = budgetYear || getCurrentBudgetYear()
 
   // Route-aware navigation: avoid showing nav to the page user is already on
   const onSyncPage = location.pathname === '/sync'
@@ -58,7 +60,7 @@ export function Header() {
         {/* Subtitle only relevant on dashboard (sync page has its own context) */}
         {onDashboard && (
           <p className="hidden sm:block text-base text-muted-foreground mt-1">
-            อำเภอสอง จังหวัดแพร่ • ปีงบประมาณ 2569
+            อำเภอสอง จังหวัดแพร่ • ปีงบประมาณ {displayBudgetYear}
           </p>
         )}
       </div>
