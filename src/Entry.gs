@@ -65,6 +65,7 @@ function handleRequest(e) {
     version:   '5.2.0',
     endpoints: [
       'verifyGoogleToken', 'getMe', 'logout',
+      'getBudgetYears', 'getTambons',
       'getNcdsJson', 'getCarbJson', 'getElderlyJson', 'getElderlyScreened',
       'getSyncStatus', 'runFetch',
     ],
@@ -127,33 +128,37 @@ function handleApiRequest(e) {
         break;
 
       // ── Dashboard data endpoints ──
+      case 'getBudgetYears':
+        result = getBudgetYears(token);
+        break;
       case 'getNcdsJson':
-        result = getNcdsJson(token);
+        result = getNcdsJson(token, body.budgetYear);
         break;
       case 'getTambons':
-        result = getTambons(token);
+        result = getTambons(token, body.budgetYear);
         break;
       case 'getCarbJson':
-        result = getCarbJson(token);
+        result = getCarbJson(token, body.budgetYear);
         break;
       case 'getElderlyJson':
-        result = getElderlyJson(token, body.tambon || '');
+        result = getElderlyJson(token, body.tambon || '', body.budgetYear);
         break;
       case 'getElderlyScreened':
         result = getElderlyScreened(
           token,
           parseInt(body.page || '1', 10),
           body.tambon || '',
-          body.resultFilter || ''
+          body.resultFilter || '',
+          body.budgetYear
         );
         break;
 
       // ── Sync console endpoints ──
       case 'getSyncStatus':
-        result = getSyncStatus(token);
+        result = getSyncStatus(token, body.budgetYear);
         break;
       case 'runFetch':
-        result = runFetch(token, body.moduleKey);
+        result = runFetch(token, body.moduleKey, body.budgetYear);
         break;
 
       // ── Warmup / Keepalive ──

@@ -1,7 +1,9 @@
 // ============================================================
 //  ClientApi.gs — client-facing JSON endpoints
-//  Called from index.html via google.script.run
-//  - getNcdsJson / getCarbJson / getElderlyJson: dashboard data
+//  Called from React frontend via Entry.gs JSON API dispatch
+//  - getBudgetYears: available & synced Thai fiscal years (cache 10 min)
+//  - getNcdsJson / getCarbJson / getElderlyJson: multi-year dashboard data
+//  - getTambons: scoped subdistrict list with newest-synced NCDS fallback
 //  - getElderlyScreened: paginated screened records (cache 5 min)
 //  - buildResponse: shared sheet→records serializer
 //  - formatBirthYear: CE↔BE conversion (pure)
@@ -57,62 +59,151 @@ function aggregateScreened(rows, headers) {
 }
 
 /**
- * Returns NCDs (Non-Communicable Diseases) data for the dashboard.
- * Phase 3: requires STAFF role + filters rows by user's unit scope.
+ * getCachedBudgetYearsInfo_ — read fiscal year metadata with script-level cache
+ * under `budgetYears_v<CACHE_VER>` (auto-orphaned when invalidateElderlyCache bumps CACHE_VER).
+ *
+ * @return {{currentBudgetYear: string, defaultBudgetYear: string, availableYears: Array.<string>, syncedYears: Array.<string>}}
+ */
+function getCachedBudgetYearsInfo_() {
+  const cache = CacheService.getScriptCache();
+  const cacheKey = 'budgetYears_v' + getCacheVer();
+  const cached = cache.get(cacheKey);
+  if (cached) {
+    try { return JSON.parse(cached); } catch (e) { /* fall through */ }
+  }
+  const info = getBudgetYearsInfo();
+  safeCachePut(cache, cacheKey, JSON.stringify(info), 600);
+  return info;
+}
+
+/**
+ * resolveDashboardBudgetYear_ — resolve optional budgetYear for dashboard endpoints.
+ * Omitted (undefined / null / '') resolves cached defaultBudgetYear for backward compat.
+ * Non-empty input is validated strictly via normalizeBudgetYear(); returns null if invalid.
+ *
+ * @param {*} budgetYear - Optional requested fiscal year
+ * @return {string|null} Validated 4-digit Thai fiscal year, or null if malformed/out-of-range
+ */
+function resolveDashboardBudgetYear_(budgetYear) {
+  if (budgetYear === undefined || budgetYear === null || budgetYear === '') {
+    return getCachedBudgetYearsInfo_().defaultBudgetYear;
+  }
+  return normalizeBudgetYear(budgetYear);
+}
+
+/**
+ * getBudgetYears(sessionToken) — return available & synced Thai fiscal years.
+ * Requires STAFF role; cached 10 min under `budgetYears_v<CACHE_VER>`
+ * (auto-orphaned when invalidateElderlyCache() bumps CACHE_VER).
  *
  * @param {string} sessionToken - Token from frontend
- * @return {{updatedAt: string, lastStatus: string, total: number, records: Array.<Object>}|{error: string}}
+ * @return {{currentBudgetYear: string, defaultBudgetYear: string, availableYears: Array.<string>, syncedYears: Array.<string>}|{error: string}}
  */
-function getNcdsJson(sessionToken) {
+function getBudgetYears(sessionToken) {
+  const user = requireAuth(sessionToken, ROLES.STAFF);
+  if (!user) return { error: 'unauthorized' };
+  try {
+    return getCachedBudgetYearsInfo_();
+  } catch (e) {
+    console.error({ step: 'getBudgetYears', error: e.message });
+    return { error: e.message };
+  }
+}
+
+/**
+ * Returns NCDs (Non-Communicable Diseases) data for the dashboard.
+ * Phase 3: requires STAFF role + filters rows by user's unit scope.
+ * Multi-year: optional `budgetYear` (defaults to resolveDefaultBudgetYear()).
+ *
+ * @param {string} sessionToken - Token from frontend
+ * @param {string|number} [budgetYear] - Optional 4-digit Thai fiscal year
+ * @return {{budgetYear: string, updatedAt: string, lastStatus: string, total: number, records: Array.<Object>}|{error: string}}
+ */
+function getNcdsJson(sessionToken, budgetYear) {
   const user = requireAuth(sessionToken, ROLES.STAFF);
   if (!user) return { error: 'unauthorized' };
   const scope = getUserScope(user);
   // PDPA: non-SUPER_ADMIN gets name fields masked (server-side, in-transit protection)
   const opts = { maskNames: user.role !== ROLES.SUPER_ADMIN };
-  try { return buildResponse(CONFIG.NCDS_SHEET_NAME, CONFIG.NCDS_META_KEY, scope, opts); }
-  catch(e) { return { error: e.message }; }
+  try {
+    const year = resolveDashboardBudgetYear_(budgetYear);
+    if (!year) return { error: 'invalid budgetYear' };
+    const sheetName = getSheetNameForYear(CONFIG.NCDS_SHEET_NAME, year);
+    const metaKey   = getMetaKeyForYear(CONFIG.NCDS_META_KEY, year);
+    const res = buildResponse(sheetName, metaKey, scope, opts);
+    res.budgetYear = year;
+    return res;
+  } catch(e) { return { error: e.message }; }
 }
 
 /**
- * getTambons(sessionToken) — return sorted unique list of subdistrict names.
+ * readNcdsTambonSource_ — internal helper for getTambons().
+ * Returns {headers, tIdx, rows} if sheet exists and has at least one non-empty row with a 'ตำบล' column.
  *
- * Lightweight endpoint for the global tambon dropdown. Reads from NCDS_DATA
- * (the canonical อสม. roster — covers every subdistrict in the district).
- * Cached 10 min per scope+role (same PDPA isolation rules as other endpoints).
+ * @param {GoogleAppsScript.Spreadsheet.Sheet|null} sheet
+ * @return {{headers: Array.<*>, tIdx: number, rows: Array.<Array.<*>>}|null}
+ */
+function readNcdsTambonSource_(sheet) {
+  if (!sheet || sheet.getLastRow() < 2) return null;
+  const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+  const tIdx = headers.indexOf('ตำบล');
+  if (tIdx === -1) return null;
+  const rawRows = sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues();
+  const rows = rawRows.filter(function(r) { return r[0] !== '' && r[0] !== null; });
+  if (rows.length === 0) return null;
+  return { headers: headers, tIdx: tIdx, rows: rows };
+}
+
+/**
+ * getTambons(sessionToken, budgetYear) — return sorted unique list of subdistrict names.
+ *
+ * Lightweight endpoint for the global tambon dropdown. Reads from the year's NCDS_DATA
+ * sheet, falling back to the newest synced NCDS_DATA sheet when the target year has no
+ * NCDS data yet, still strictly filtered via filterByTambon().
+ * Cached 10 min per version+year+scope+role (same PDPA isolation rules as other endpoints).
  *
  * @param {string} sessionToken
- * @return {{tambons: Array.<string>}|{error: string}}
+ * @param {string|number} [budgetYear] - Optional 4-digit Thai fiscal year
+ * @return {{budgetYear?: string, tambons: Array.<string>}|{error: string, tambons?: Array.<string>}}
  */
-function getTambons(sessionToken) {
+function getTambons(sessionToken, budgetYear) {
   const user = requireAuth(sessionToken, ROLES.STAFF);
   if (!user) return { error: 'unauthorized' };
-  const scope = getUserScope(user);
-  const scopeHash = hashScope(scope);
-  const cacheKey = 'tambons_v' + getCacheVer() + '_' + scopeHash + '_' + user.role;
-  const cache = CacheService.getScriptCache();
-  const cached = cache.get(cacheKey);
-  if (cached) {
-    try { return JSON.parse(cached); } catch (e) { /* fall through */ }
-  }
   try {
+    const year = resolveDashboardBudgetYear_(budgetYear);
+    if (!year) return { error: 'invalid budgetYear', tambons: [] };
+    const scope = getUserScope(user);
+    const scopeHash = hashScope(scope);
+    const cacheKey = 'tambons_v' + getCacheVer() + '_' + year + '_' + scopeHash + '_' + user.role;
+    const cache = CacheService.getScriptCache();
+    const cached = cache.get(cacheKey);
+    if (cached) {
+      try { return JSON.parse(cached); } catch (e) { /* fall through */ }
+    }
     const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const ds = ss.getSheetByName(CONFIG.NCDS_SHEET_NAME);
-    if (!ds || ds.getLastRow() < 2) return { tambons: [] };
-    const headers = ds.getRange(1, 1, 1, ds.getLastColumn()).getValues()[0];
-    const tIdx = headers.indexOf('ตำบล');
-    if (tIdx === -1) return { tambons: [] };
-    let rows = ds.getRange(2, 1, ds.getLastRow() - 1, ds.getLastColumn()).getValues();
-    rows = rows.filter(function(r) { return r[0] !== '' && r[0] !== null; });
+    const targetSheet = ss.getSheetByName(getSheetNameForYear(CONFIG.NCDS_SHEET_NAME, year));
+    let source = readNcdsTambonSource_(targetSheet);
+    if (!source) {
+      // Fallback to newest synced NCDS_DATA sheet when target year has no NCDS data yet
+      const syncedYears = getCachedBudgetYearsInfo_().syncedYears || [];
+      for (let i = 0; i < syncedYears.length; i++) {
+        if (syncedYears[i] === year) continue;
+        const candidate = ss.getSheetByName(getSheetNameForYear(CONFIG.NCDS_SHEET_NAME, syncedYears[i]));
+        source = readNcdsTambonSource_(candidate);
+        if (source) break;
+      }
+    }
+    if (!source) return { budgetYear: year, tambons: [] };
     // Apply unit scope once (O(n)) — not per-row, which would be O(n²)
-    rows = filterByTambon(rows, headers, scope);
+    const rows = filterByTambon(source.rows, source.headers, scope);
     const seen = {};
     const tambons = [];
     rows.forEach(function(r) {
-      const t = r[tIdx];
-      if (t && !seen[t]) { seen[t] = true; tambons.push(String(t).trim()); }
+      const t = String(r[source.tIdx] == null ? '' : r[source.tIdx]).trim();
+      if (t && !seen[t]) { seen[t] = true; tambons.push(t); }
     });
     tambons.sort();
-    const result = { tambons: tambons };
+    const result = { budgetYear: year, tambons: tambons };
     safeCachePut(cache, cacheKey, JSON.stringify(result), 600);
     return result;
   } catch (e) {
@@ -124,31 +215,42 @@ function getTambons(sessionToken) {
 /**
  * Returns CARB (ชวนนับคาร์บ) data for the dashboard.
  * Phase 3: requires STAFF role + filters rows by user's unit scope.
+ * Multi-year: optional `budgetYear` (defaults to resolveDefaultBudgetYear()).
  *
  * @param {string} sessionToken - Token from frontend
- * @return {{updatedAt: string, lastStatus: string, total: number, records: Array.<Object>}|{error: string}}
+ * @param {string|number} [budgetYear] - Optional 4-digit Thai fiscal year
+ * @return {{budgetYear: string, updatedAt: string, lastStatus: string, total: number, records: Array.<Object>}|{error: string}}
  */
-function getCarbJson(sessionToken) {
+function getCarbJson(sessionToken, budgetYear) {
   const user = requireAuth(sessionToken, ROLES.STAFF);
   if (!user) return { error: 'unauthorized' };
   const scope = getUserScope(user);
   const opts = { maskNames: user.role !== ROLES.SUPER_ADMIN };
-  try { return buildResponse(CONFIG.CARB_SHEET_NAME, CONFIG.CARB_META_KEY, scope, opts); }
-  catch(e) { return { error: e.message }; }
+  try {
+    const year = resolveDashboardBudgetYear_(budgetYear);
+    if (!year) return { error: 'invalid budgetYear' };
+    const sheetName = getSheetNameForYear(CONFIG.CARB_SHEET_NAME, year);
+    const metaKey   = getMetaKeyForYear(CONFIG.CARB_META_KEY, year);
+    const res = buildResponse(sheetName, metaKey, scope, opts);
+    res.budgetYear = year;
+    return res;
+  } catch(e) { return { error: e.message }; }
 }
 /**
- * getElderlyJson(sessionToken, tambon) — โหลด KPI + charts summary + wait records
+ * getElderlyJson(sessionToken, tambon, budgetYear) — โหลด KPI + charts summary + wait records
  * (ไม่รวม screened records เพื่อลดขนาด payload)
  * Phase 3: requires STAFF role + filters by user's unit scope.
  * Phase E1: optional `tambon` filter — when set, BOTH wait + screened sections
  *   re-aggregate for that subdistrict only. `allTambons` (root level) is always
  *   returned unfiltered so the frontend dropdown stays populated.
+ * Multi-year: optional `budgetYear` (defaults to resolveDefaultBudgetYear()).
  *
  * @param {string} sessionToken - Token from frontend
  * @param {string|string[]} [tambon] - Optional subdistrict filter (empty = all,
  *        string = single tambon, array = multi-select for comparison)
+ * @param {string|number} [budgetYear] - Optional 4-digit Thai fiscal year
  */
-function getElderlyJson(sessionToken, tambon) {
+function getElderlyJson(sessionToken, tambon, budgetYear) {
   const user = requireAuth(sessionToken, ROLES.STAFF);
   if (!user) return { error: 'unauthorized' };
   const scope = getUserScope(user);
@@ -165,26 +267,28 @@ function getElderlyJson(sessionToken, tambon) {
   // PDPA: non-SUPER_ADMIN gets name fields masked in wait.records
   const opts = { maskNames: user.role !== ROLES.SUPER_ADMIN, tambonList: tambonList };
 
-  // Diagnostic: trace data-loss bugs (root cause of "ข้อมูลหาย" reports)
-  console.log({
-    step: "getElderlyJson auth",
-    role: user.role,
-    userTambon: user.tambon || '(none)',
-    scopeSize: scope.length,
-    scopeSample: scope.slice(0, 10),
-    scopingMode: 'tambon',
-  });
-
   try {
-    // ตรวจ CacheService ก่อน — key รวม scopeHash + cache version (Phase 3 §3.5)
+    const year = resolveDashboardBudgetYear_(budgetYear);
+    if (!year) return { error: 'invalid budgetYear' };
+
+    // Diagnostic: trace data-loss bugs (root cause of "ข้อมูลหาย" reports)
+    console.log({
+      step: "getElderlyJson auth",
+      budgetYear: year,
+      role: user.role,
+      userTambon: user.tambon || '(none)',
+      scopeSize: scope.length,
+      scopeSample: scope.slice(0, 10),
+      scopingMode: 'tambon',
+    });
+    // ตรวจ CacheService ก่อน — key รวม CACHE_VER + budgetYear + scopeHash + role + tambon
     // version ช่วยให้ invalidateElderlyCache ทำงานได้แม้มี scope-hashed keys หลายตัว
     // PDPA v5.4.3: key MUST include role to prevent cross-role cache collision.
     //   Bug scenario: SUPER_ADMIN with empty UNITS sheet (scope=[]) and UNIT_ADMIN
     //   with no unit_code (scope=[]) both produce hashScope='all' → shared cache
     //   → UNIT_ADMIN would receive SUPER_ADMIN's unmasked data. Critical PDPA leak.
     const cache = CacheService.getScriptCache();
-    // Phase E1: cache key includes tambon so each filter value gets its own slot.
-    const cacheKey = 'elderlyJson_v' + getCacheVer() + '_' + scopeHash + '_' + user.role + '_' + (tambonList.length > 0 ? tambonList.slice().sort().join(',') : '');
+    const cacheKey = 'elderlyJson_v' + getCacheVer() + '_' + year + '_' + scopeHash + '_' + user.role + '_' + (tambonList.length > 0 ? tambonList.slice().sort().join(',') : '');
     const cached = cache.get(cacheKey);
     if (cached) {
       console.log({step: "getElderlyJson", status: "cache HIT", key: cacheKey});
@@ -194,6 +298,10 @@ function getElderlyJson(sessionToken, tambon) {
 
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const meta = ss.getSheetByName(CONFIG.META_SHEET);
+    const waitSheetName = getSheetNameForYear(CONFIG.ELDERLY_WAIT_SHEET, year);
+    const waitMetaKey   = getMetaKeyForYear(CONFIG.ELDERLY_WAIT_KEY, year);
+    const okSheetName   = getSheetNameForYear(CONFIG.ELDERLY_OK_SHEET, year);
+    const okMetaKey     = getMetaKeyForYear(CONFIG.ELDERLY_OK_KEY, year);
 
     function getMetaTs(key) {
       if (!meta) return "-";
@@ -214,10 +322,10 @@ function getElderlyJson(sessionToken, tambon) {
     }
 
     // ── Wait records — filtered by unit scope ──
-    const waitResult = buildResponse(CONFIG.ELDERLY_WAIT_SHEET, CONFIG.ELDERLY_WAIT_KEY, scope, opts);
+    const waitResult = buildResponse(waitSheetName, waitMetaKey, scope, opts);
 
     // ── Screened: aggregate only (filtered by scope + tambon before aggregation) ──
-    const screenSheet = ss.getSheetByName(CONFIG.ELDERLY_OK_SHEET);
+    const screenSheet = ss.getSheetByName(okSheetName);
     let screenedResult;
     let allTambons = [];   // always full list (unfiltered) for dropdown
     if (!screenSheet || screenSheet.getLastRow() < 2) {
@@ -260,6 +368,7 @@ function getElderlyJson(sessionToken, tambon) {
         });
         console.log({
           step: "getElderlyJson screened filter",
+          budgetYear: year,
           beforeFilter: beforeFilter,
           afterFilter: rows.length,
           tambonFilter: tambonList.length > 0 ? tambonList.join(',') : '(all)',
@@ -275,18 +384,19 @@ function getElderlyJson(sessionToken, tambon) {
 
       screenedResult = {
         total:      rows.length,
-        updatedAt:  getMetaTs(CONFIG.ELDERLY_OK_KEY),
-        lastStatus: getMetaStatus(CONFIG.ELDERLY_OK_KEY),
+        updatedAt:  getMetaTs(okMetaKey),
+        lastStatus: getMetaStatus(okMetaKey),
         summary: { normal: agg.normalCount, risk: agg.riskCount, tambons: tambonArr, dimCounts: agg.dimCounts },
       };
     }
 
     const result = {
+      budgetYear: year,
       wait:       waitResult || { error: "ไม่มีข้อมูลรอคัดกรอง", records: [], total: 0, updatedAt: "-" },
       screened:   screenedResult,
       allTambons: allTambons,   // Phase E1: dropdown metadata (always unfiltered)
     };
-    // cache 10 นาที — key รวม scopeHash (Phase 3 §3.5: prevent cross-user leak)
+    // cache 10 นาที — key รวม CACHE_VER + budgetYear + scopeHash + role
     safeCachePut(cache, cacheKey, JSON.stringify(result), 600);
     return result;
   } catch(e) {
@@ -350,15 +460,17 @@ function formatBirthYear(v) {
 /**
  * Returns paginated screened records for elderly dashboard table.
  * Phase 3: requires STAFF role + filters by user's unit scope.
- * Cache 5 min per (sessionToken, page, tambon, resultFilter) combo.
+ * Multi-year: optional `budgetYear` (defaults to resolveDefaultBudgetYear()).
+ * Cache 5 min per (cacheVer, budgetYear, scopeHash, role, page, tambon, resultFilter) combo.
  *
  * @param {string} sessionToken - Token from frontend (FIRST arg — Phase 3)
  * @param {number} page - 1-based page number (PAGE_SIZE=50)
  * @param {string} [tambon] - Optional tambon filter (empty = all)
  * @param {string} [resultFilter] - Optional result filter ('ปกติ' | 'เสี่ยง' | empty = all)
- * @return {{records: Array.<{prefix,name,birth,tambon,screener}>, total: number, page: number, pages: number, error?: string}}
+ * @param {string|number} [budgetYear] - Optional 4-digit Thai fiscal year
+ * @return {{budgetYear?: string, records: Array.<{prefix,name,birth,tambon,screener}>, total: number, page: number, pages: number, error?: string}}
  */
-function getElderlyScreened(sessionToken, page, tambon, resultFilter) {
+function getElderlyScreened(sessionToken, page, tambon, resultFilter, budgetYear) {
   const user = requireAuth(sessionToken, ROLES.STAFF);
   if (!user) return { error: 'unauthorized', records: [], total: 0, page: 1, pages: 0 };
 
@@ -366,20 +478,21 @@ function getElderlyScreened(sessionToken, page, tambon, resultFilter) {
   const maskNames = user.role !== ROLES.SUPER_ADMIN;
 
   try {
+    const year = resolveDashboardBudgetYear_(budgetYear);
+    if (!year) return { error: 'invalid budgetYear', records: [], total: 0, page: 1, pages: 0 };
     const PAGE_SIZE = 50;
     const scope     = getUserScope(user);
     const scopeHash = hashScope(scope);
-    // PDPA v5.4.3: include role in cache key to prevent cross-role collision
-    // (same fix as getElderlyJson — see comment there for full bug analysis)
-    const cacheKey = 'eScr_v' + getCacheVer() + '_' + scopeHash + '_' + user.role + '_' + (page||1) + '_' + (tambon||'') + '_' + (resultFilter||'');
+    // PDPA v5.4.3 + multi-year: include CACHE_VER, budgetYear, scopeHash, and role in cache key
+    const cacheKey = 'eScr_v' + getCacheVer() + '_' + year + '_' + scopeHash + '_' + user.role + '_' + (page||1) + '_' + (tambon||'') + '_' + (resultFilter||'');
     const sCache   = CacheService.getScriptCache();
     const hit      = sCache.get(cacheKey);
     if (hit) { console.log({step: "getElderlyScreened cache HIT", key: cacheKey}); return JSON.parse(hit); }
 
     const ss    = SpreadsheetApp.getActiveSpreadsheet();
-    const sheet = ss.getSheetByName(CONFIG.ELDERLY_OK_SHEET);
+    const sheet = ss.getSheetByName(getSheetNameForYear(CONFIG.ELDERLY_OK_SHEET, year));
     if (!sheet || sheet.getLastRow() < 2)
-      return { records: [], total: 0, page: 1, pages: 0 };
+      return { budgetYear: year, records: [], total: 0, page: 1, pages: 0 };
 
     // อ่าน header row เพื่อ map ชื่อ → index
     const lastCol = sheet.getLastColumn();
@@ -458,8 +571,8 @@ function getElderlyScreened(sessionToken, page, tambon, resultFilter) {
       };
     });
 
-    const out = { records: records, total: total, page: p, pages: pages };
-    try { sCache.put(cacheKey, JSON.stringify(out), 300); } catch(ce) {}
+    const out = { budgetYear: year, records: records, total: total, page: p, pages: pages };
+    safeCachePut(sCache, cacheKey, JSON.stringify(out), 300);
     return out;
   } catch(e) {
     console.error(e);
