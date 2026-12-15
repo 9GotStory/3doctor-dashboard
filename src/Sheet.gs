@@ -4,6 +4,8 @@
 //  - updateMetaStatus: set _lastStatus / _lastRun / _updatedAt in META sheet
 //  - getMetaValue: read single value from META sheet
 //  - getLastUpdated: read _updatedAt timestamp from META
+//  - getBudgetYearsInfo: discover synced & available Thai fiscal years
+//  - resolveDefaultBudgetYear: choose smart default fiscal year for dashboard
 // ============================================================
 
 // ─────────────────────────────────────────────
@@ -116,6 +118,126 @@ function getLastUpdated(metaKey) {
     if (data[i][0] === metaKey + "_updatedAt") return (data[i][1] || "-");
   }
   return "-";
+}
+
+// ─────────────────────────────────────────────
+//  Multi-Year Fiscal Year Discovery
+// ─────────────────────────────────────────────
+
+/**
+ * getBudgetYearsInfo(now) — discover all synced and available Thai fiscal years
+ * across legacy data sheets, `<SHEET>_<YEAR>` partitioned sheets, and `META`.
+ * Retains every fiscal year with data; never auto-deletes historical years.
+ *
+ * @param {Date|string|number} [now] - Optional reference instant for currentBudgetYear
+ * @return {{currentBudgetYear: string, defaultBudgetYear: string, availableYears: Array.<string>, syncedYears: Array.<string>}}
+ */
+function getBudgetYearsInfo(now) {
+  const currentBudgetYear = getCurrentBudgetYear(now);
+  const syncedSet = {};
+  const availableSet = {};
+  availableSet[currentBudgetYear] = true;
+
+  const baseDataSheets = [
+    CONFIG.NCDS_SHEET_NAME,
+    CONFIG.CARB_SHEET_NAME,
+    CONFIG.ELDERLY_WAIT_SHEET,
+    CONFIG.ELDERLY_OK_SHEET,
+  ];
+  const baseMetaKeys = [
+    CONFIG.NCDS_META_KEY,
+    CONFIG.CARB_META_KEY,
+    CONFIG.ELDERLY_WAIT_KEY,
+    CONFIG.ELDERLY_OK_KEY,
+  ];
+  const suffixedSheetRe = new RegExp('^(' + baseDataSheets.join('|') + ')_(\\d{4})$');
+  const legacyMetaRe    = new RegExp('^(' + baseMetaKeys.join('|') + ')_(updatedAt|lastStatus|lastRun)$');
+  const suffixedMetaRe  = new RegExp('^(' + baseMetaKeys.join('|') + ')_(\\d{4})_(updatedAt|lastStatus|lastRun)$');
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (ss) {
+    // 1. Discover from legacy & suffixed data sheets
+    const sheets = ss.getSheets() || [];
+    sheets.forEach(function(sheet) {
+      const name = sheet.getName();
+      const hasData = sheet.getLastRow() >= 2;
+      if (baseDataSheets.indexOf(name) !== -1) {
+        if (hasData) {
+          syncedSet[CONFIG.LEGACY_BUDGET_YEAR] = true;
+          availableSet[CONFIG.LEGACY_BUDGET_YEAR] = true;
+        }
+        return;
+      }
+      const sm = name.match(suffixedSheetRe);
+      if (sm) {
+        const y = normalizeBudgetYear(sm[2]);
+        if (y) {
+          availableSet[y] = true;
+          if (hasData) syncedSet[y] = true;
+        }
+      }
+    });
+
+    // 2. Discover from META sheet entries
+    const meta = ss.getSheetByName(CONFIG.META_SHEET);
+    if (meta && meta.getLastRow() >= 1) {
+      const data = meta.getDataRange().getDisplayValues();
+      for (let i = 0; i < data.length; i++) {
+        const key = String(data[i][0] || '').trim();
+        const val = String(data[i][1] || '').trim();
+        if (!key || !val || val === '-') continue;
+
+        const lm = key.match(legacyMetaRe);
+        if (lm) {
+          const suffix = lm[2];
+          availableSet[CONFIG.LEGACY_BUDGET_YEAR] = true;
+          if (suffix === 'updatedAt' || (suffix === 'lastStatus' && val.indexOf('✅') === 0)) {
+            syncedSet[CONFIG.LEGACY_BUDGET_YEAR] = true;
+          }
+          continue;
+        }
+
+        const ym = key.match(suffixedMetaRe);
+        if (ym) {
+          const y = normalizeBudgetYear(ym[2]);
+          const suffix = ym[3];
+          if (y) {
+            availableSet[y] = true;
+            if (suffix === 'updatedAt' || (suffix === 'lastStatus' && val.indexOf('✅') === 0)) {
+              syncedSet[y] = true;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  const sortDesc = function(a, b) { return parseInt(b, 10) - parseInt(a, 10); };
+  const syncedYears    = Object.keys(syncedSet).sort(sortDesc);
+  const availableYears = Object.keys(availableSet).sort(sortDesc);
+
+  const defaultBudgetYear = syncedYears.indexOf(currentBudgetYear) !== -1
+    ? currentBudgetYear
+    : (syncedYears.length > 0 ? syncedYears[0] : currentBudgetYear);
+
+  return {
+    currentBudgetYear: currentBudgetYear,
+    defaultBudgetYear: defaultBudgetYear,
+    availableYears:    availableYears,
+    syncedYears:       syncedYears,
+  };
+}
+
+/**
+ * resolveDefaultBudgetYear(now) — returns the smart default fiscal year for dashboards.
+ * Prefers currentBudgetYear once synced; otherwise falls back to the newest synced year
+ * (keeping legacy 2569 data visible after Oct-1 rollover until 2570 syncs).
+ *
+ * @param {Date|string|number} [now] - Optional reference instant
+ * @return {string} 4-digit Thai fiscal year
+ */
+function resolveDefaultBudgetYear(now) {
+  return getBudgetYearsInfo(now).defaultBudgetYear;
 }
 
 // ─────────────────────────────────────────────

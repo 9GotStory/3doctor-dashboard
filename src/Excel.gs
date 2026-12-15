@@ -1,32 +1,183 @@
 // ============================================================
-//  Excel.gs — Phase 2 step 2.5 (extracted from code.gs)
-//  Excel fetch + parse pipeline
-//  - fetchExcel: 2-step (POST → JSON {filePath,fileName} → GET binary blob)
+//  Excel.gs — Excel fetch + CodeIgniter 4 CSRF refresh/rotation + parse pipeline
+//  - extractCsrfFromRefreshBody: parse CSRF token from /main/csrf/refresh response
+//  - appendCsrfToPayload: inject/replace csrf_test_name in form payload
+//  - refreshCsrfToken: GET /main/csrf/refresh + rotate cookies
+//  - fetchExcel: refresh CSRF → POST → JSON {filePath,fileName} → GET binary blob
 //  - parseAndStore: upload blob to Drive as Sheets → read values → writeToSheet → cleanup temp
 // ============================================================
 
 // ─────────────────────────────────────────────
-//  Step 2: Fetch Excel (2-step: POST→JSON → GET file)
+//  CodeIgniter 4 CSRF Helpers (pure)
 // ─────────────────────────────────────────────
 
 /**
- * Fetches an Excel file via the 3doctor export API.
- * 2-step process: POST → JSON {filePath, fileName}, then GET binary blob.
+ * extractCsrfFromRefreshBody(body) — extracts a CSRF token from `/main/csrf/refresh`
+ * JSON response (or bare token string), rejecting HTML error pages and empty inputs.
+ *
+ * @param {string|Object|null} body - Response body from GET /main/csrf/refresh
+ * @return {string} Extracted CSRF token, or "" if unavailable
+ */
+function extractCsrfFromRefreshBody(body) {
+  if (body === null || body === undefined) return '';
+  let parsed = null;
+  if (typeof body === 'object') {
+    parsed = body;
+  } else {
+    const text = String(body).trim();
+    if (!text) return '';
+    try {
+      parsed = JSON.parse(text);
+    } catch (e) {
+      if (/^[a-fA-F0-9_-]{16,128}$/.test(text)) {
+        return text;
+      }
+      return '';
+    }
+  }
+  if (typeof parsed === 'string') {
+    const s = parsed.trim();
+    return /^[a-fA-F0-9_-]{16,128}$/.test(s) ? s : '';
+  }
+  if (!parsed || typeof parsed !== 'object') return '';
+
+  const objectsToCheck = [parsed];
+  if (parsed.data && typeof parsed.data === 'object') {
+    objectsToCheck.push(parsed.data);
+  }
+  const keys = [
+    CONFIG.CSRF_FIELD_NAME,
+    'csrf_hash',
+    'csrfHash',
+    'csrf_token',
+    'csrfToken',
+    'token',
+    'hash',
+    'csrf',
+    'value',
+  ];
+  for (let oi = 0; oi < objectsToCheck.length; oi++) {
+    const obj = objectsToCheck[oi];
+    for (let ki = 0; ki < keys.length; ki++) {
+      const val = obj[keys[ki]];
+      if (typeof val === 'string' && val.trim()) {
+        return val.trim();
+      }
+    }
+  }
+  return '';
+}
+
+/**
+ * appendCsrfToPayload(payload, csrfToken, fieldName) — injects or replaces a CSRF
+ * form field in a URL-encoded POST payload.
+ *
+ * @param {string} payload - URL-encoded form payload
+ * @param {string} csrfToken - CSRF token value
+ * @param {string} [fieldName] - Field name (defaults to CONFIG.CSRF_FIELD_NAME)
+ * @return {string} Updated URL-encoded form payload
+ */
+function appendCsrfToPayload(payload, csrfToken, fieldName) {
+  const base = payload ? String(payload) : '';
+  const token = (csrfToken !== null && csrfToken !== undefined) ? String(csrfToken).trim() : '';
+  if (!token) return base;
+
+  const name = (fieldName && String(fieldName).trim())
+    ? String(fieldName).trim()
+    : CONFIG.CSRF_FIELD_NAME;
+  const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const encodedPair = encodeURIComponent(name) + '=' + encodeURIComponent(token);
+  const re = new RegExp('(^|&)' + escapedName + '=[^&]*');
+  if (re.test(base)) {
+    return base.replace(re, '$1' + encodedPair);
+  }
+  return (base ? base + '&' : '') + encodedPair;
+}
+
+/**
+ * refreshCsrfToken(session, refererPath, logFn) — calls GET /main/csrf/refresh,
+ * rotates Set-Cookie headers into `session`, and returns the latest CSRF token.
+ *
+ * @param {Object} session - Session object from doLogin()
+ * @param {string} [refererPath] - Referer path under /main/
+ * @param {function(string): void} [logFn] - Optional UI log callback (receives PII-masked diagnostics)
+ * @return {string} Latest CSRF token (from response body or rotated csrf_cookie_name), or ""
+ */
+function refreshCsrfToken(session, refererPath, logFn) {
+  const emit = typeof logFn === 'function' ? logFn : null;
+  const fallback = (session && (session.csrfCookie || (session.allCookies && session.allCookies[CONFIG.CSRF_COOKIE_NAME]))) || '';
+
+  let res;
+  try {
+    res = UrlFetchApp.fetch(CONFIG.CSRF_REFRESH_URL, {
+      method: "GET",
+      headers: {
+        "Cookie":           buildCookieHeader(session && session.allCookies ? session.allCookies : {}),
+        "User-Agent":       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "Accept":           "application/json, text/javascript, */*; q=0.01",
+        "Accept-Language":  "th-TH,th;q=0.9",
+        "X-Requested-With": "XMLHttpRequest",
+        "Referer":          CONFIG.BASE_URL + "/main/" + (refererPath || "rp-export-osm-ncds"),
+        "Origin":           CONFIG.BASE_URL,
+      },
+      muteHttpExceptions: true,
+      followRedirects:    true,
+      deadline:           30,
+    });
+  } catch (e) {
+    const safeErr = maskPII(e && e.message ? e.message : String(e));
+    console.warn({step: "refreshCsrfToken", error: safeErr});
+    if (emit) emit("⚠️ CSRF refresh exception: " + safeErr);
+    return fallback;
+  }
+
+  updateSessionCookies(session, res);
+  const status = res.getResponseCode();
+  const body   = res.getContentText() || "";
+  const bodyToken = extractCsrfFromRefreshBody(body);
+  const rotatedCookie = (session && (session.csrfCookie || (session.allCookies && session.allCookies[CONFIG.CSRF_COOKIE_NAME]))) || '';
+  const token = bodyToken || rotatedCookie || fallback;
+
+  if (status !== 200) {
+    const safeSnippet = maskPII(body.substring(0, 1000)).substring(0, 150);
+    console.warn({step: "refreshCsrfToken", status: status, snippet: safeSnippet});
+    if (emit) emit("⚠️ CSRF refresh HTTP " + status + (safeSnippet ? ": " + safeSnippet : ""));
+  } else if (!token) {
+    const safeSnippet = maskPII(body.substring(0, 1000)).substring(0, 150);
+    console.warn({step: "refreshCsrfToken", msg: "CSRF token empty after refresh", snippet: safeSnippet});
+    if (emit) emit("⚠️ ไม่พบ CSRF token จาก /main/csrf/refresh");
+  }
+
+  return token;
+}
+
+// ─────────────────────────────────────────────
+//  Step 2: Fetch Excel (refresh CSRF → POST→JSON → GET file)
+// ─────────────────────────────────────────────
+
+/**
+ * Fetches an Excel file via the 3doctor export API (CodeIgniter 4).
+ * 3-step process: GET /main/csrf/refresh → POST (with csrf_test_name) → JSON {filePath, fileName},
+ * then GET binary blob, rotating Set-Cookie headers after every response.
  *
  * @param {Object} session        - Session object from doLogin() {ciSession, csrfCookie, allCookies}
  * @param {string} exportUrl      - Export API endpoint URL
  * @param {string} exportPayload  - URL-encoded form payload for POST
  * @param {string} refererPath    - Referer path component (e.g. "rp-export-osm-ncds")
+ * @param {function(string): void} [logFn] - Optional UI log callback (receives PII-masked diagnostics)
  * @return {GoogleAppsScript.Base.Blob|null} Excel blob, or null if any step fails
  */
-function fetchExcel(session, exportUrl, exportPayload, refererPath) {
-  const cookieHeader = buildCookieHeader(session.allCookies);
-  const commonHeaders = {
-    "Cookie":          cookieHeader,
+function fetchExcel(session, exportUrl, exportPayload, refererPath, logFn) {
+  const emit = typeof logFn === 'function' ? logFn : null;
+  const baseHeaders = {
     "User-Agent":      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
     "Accept-Language": "th-TH,th;q=0.9",
     "Origin":          CONFIG.BASE_URL,
   };
+
+  // ── 2.0: Refresh CSRF token + rotate cookies before POST ──
+  const csrfToken = refreshCsrfToken(session, refererPath, emit);
+  const postPayload = appendCsrfToPayload(exportPayload, csrfToken, CONFIG.CSRF_FIELD_NAME);
 
   // ── 2a: POST → รับ JSON { filePath, fileName } ──
   console.log("→ POST " + exportUrl + " (รอ JSON path)...");
@@ -34,41 +185,57 @@ function fetchExcel(session, exportUrl, exportPayload, refererPath) {
   try {
     exportRes = UrlFetchApp.fetch(exportUrl, {
       method:  "POST",
-      headers: Object.assign({}, commonHeaders, {
-        "Content-Type":    "application/x-www-form-urlencoded; charset=UTF-8",
-        "Referer":         CONFIG.BASE_URL + "/main/" + refererPath,
-        "X-Requested-With":"XMLHttpRequest",
+      headers: Object.assign({}, baseHeaders, {
+        "Cookie":           buildCookieHeader(session.allCookies),
+        "Content-Type":     "application/x-www-form-urlencoded; charset=UTF-8",
+        "Referer":          CONFIG.BASE_URL + "/main/" + refererPath,
+        "X-Requested-With": "XMLHttpRequest",
       }),
-      payload:            exportPayload,
+      payload:            postPayload,
       muteHttpExceptions: true,
       followRedirects:    true,
       deadline:           60,
     });
   } catch (e) {
-    console.error(e);
-    console.error({step: "fetchExcel POST export", url: exportUrl});
+    const safeErr = maskPII(e && e.message ? e.message : String(e));
+    console.error({step: "fetchExcel POST export", url: exportUrl, error: safeErr});
+    if (emit) emit("❌ Export POST exception: " + safeErr);
     return null;
   }
 
-  const exportBody = exportRes.getContentText();
-  console.log({step: "fetchExcel POST export", status: exportRes.getResponseCode()});
+  // Rotate Set-Cookie headers immediately after POST
+  updateSessionCookies(session, exportRes);
+
+  const exportCode = exportRes.getResponseCode();
+  const exportBody = exportRes.getContentText() || "";
+  console.log({step: "fetchExcel POST export", status: exportCode});
+
+  if (exportCode !== 200) {
+    const safeSnippet = maskPII(exportBody.substring(0, 1000)).substring(0, 200);
+    console.error({step: "fetchExcel POST export", status: exportCode, bodyLength: exportBody.length, snippet: safeSnippet});
+    if (emit) emit("❌ Export POST HTTP " + exportCode + (safeSnippet ? ": " + safeSnippet : ""));
+    return null;
+  }
 
   // Parse JSON response
   let fileInfo;
   try {
     fileInfo = JSON.parse(exportBody);
   } catch (e) {
-    console.error(e);
-    console.error({step: "fetchExcel parse JSON", bodyLength: exportBody.length, bodyStartsWith: exportBody.substring(0, 50)});
+    const safeSnippet = maskPII(exportBody.substring(0, 1000)).substring(0, 150);
+    console.error({step: "fetchExcel parse JSON", bodyLength: exportBody.length, snippet: safeSnippet});
+    if (emit) emit("❌ Export response ไม่ใช่ JSON: " + safeSnippet);
     return null;
   }
 
-  if (!fileInfo.fileName && !fileInfo.filePath) {
-    console.error({step: "fetchExcel", msg: "fileName/filePath missing in response", bodyLength: exportBody.length, bodyStartsWith: exportBody.substring(0, 50)});
+  if (!fileInfo || (!fileInfo.fileName && !fileInfo.filePath)) {
+    const safeSnippet = maskPII(exportBody.substring(0, 1000)).substring(0, 150);
+    console.error({step: "fetchExcel", msg: "fileName/filePath missing in response", bodyLength: exportBody.length, snippet: safeSnippet});
+    if (emit) emit("❌ Export response ไม่มี filePath: " + safeSnippet);
     return null;
   }
 
-  // ── 2b: GET ไฟล์จริง ──
+  // ── 2b: GET ไฟล์จริง (ใช้ Cookie ที่ rotate ล่าสุดหลัง POST) ──
   const fileName    = fileInfo.fileName;
   const filePath    = fileInfo.filePath;
   const downloadUrl = CONFIG.BASE_URL + "/main/generate_excel?download=1&file=" + encodeURIComponent(filePath);
@@ -81,7 +248,8 @@ function fetchExcel(session, exportUrl, exportPayload, refererPath) {
   try {
     fileRes = UrlFetchApp.fetch(downloadUrl, {
       method:  "GET",
-      headers: Object.assign({}, commonHeaders, {
+      headers: Object.assign({}, baseHeaders, {
+        "Cookie":  buildCookieHeader(session.allCookies),
         "Referer": CONFIG.BASE_URL + "/main/" + (refererPath || "rp-export-osm-ncds"),
       }),
       muteHttpExceptions: true,
@@ -89,21 +257,32 @@ function fetchExcel(session, exportUrl, exportPayload, refererPath) {
       deadline:           60,
     });
   } catch (e) {
-    console.error(e);
-    console.error({step: "fetchExcel GET file", url: downloadUrl});
+    const safeErr = maskPII(e && e.message ? e.message : String(e));
+    console.error({step: "fetchExcel GET file", url: downloadUrl, error: safeErr});
+    if (emit) emit("❌ ดาวน์โหลดไฟล์ exception: " + safeErr);
     return null;
   }
 
+  // Rotate Set-Cookie headers immediately after GET
+  updateSessionCookies(session, fileRes);
+
   const fileCode        = fileRes.getResponseCode();
-  const fileContentType = (fileRes.getHeaders()["Content-Type"] || fileRes.getHeaders()["content-type"] || "").toLowerCase();
+  const fileHeaders     = fileRes.getHeaders();
+  const fileContentType = (fileHeaders["Content-Type"] || fileHeaders["content-type"] || "").toLowerCase();
   console.log({step: "fetchExcel GET file", status: fileCode, contentType: fileContentType});
 
   if (fileCode !== 200) {
-    console.error({step: "fetchExcel GET file", status: fileCode, bodyLength: fileRes.getContentText().length});
+    const fileBody = fileRes.getContentText() || "";
+    const safeSnippet = maskPII(fileBody.substring(0, 1000)).substring(0, 150);
+    console.error({step: "fetchExcel GET file", status: fileCode, bodyLength: fileBody.length, snippet: safeSnippet});
+    if (emit) emit("❌ ดาวน์โหลดไฟล์ HTTP " + fileCode + (safeSnippet ? ": " + safeSnippet : ""));
     return null;
   }
   if (fileContentType.includes("text/html")) {
-    console.error({step: "fetchExcel GET file", msg: "Got HTML instead of Excel", bodyLength: fileRes.getContentText().length});
+    const fileBody = fileRes.getContentText() || "";
+    const safeSnippet = maskPII(fileBody.substring(0, 1000)).substring(0, 150);
+    console.error({step: "fetchExcel GET file", msg: "Got HTML instead of Excel", bodyLength: fileBody.length, snippet: safeSnippet});
+    if (emit) emit("❌ ได้หน้า HTML แทนไฟล์ Excel: " + safeSnippet);
     return null;
   }
 
@@ -125,7 +304,7 @@ function fetchExcel(session, exportUrl, exportPayload, refererPath) {
 function parseAndStore(blob, sheetName, headerRows) {
   sheetName = sheetName || CONFIG.NCDS_SHEET_NAME;
   if (headerRows === undefined) {
-    headerRows = sheetName === CONFIG.ELDERLY_OK_SHEET ? 2 : 1;
+    headerRows = (sheetName === CONFIG.ELDERLY_OK_SHEET || sheetName.indexOf(CONFIG.ELDERLY_OK_SHEET + "_") === 0) ? 2 : 1;
   }
   console.log("→ แปลง Excel → Google Sheets (" + sheetName + ", headerRows=" + headerRows + ")...");
 

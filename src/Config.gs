@@ -12,9 +12,17 @@
 //  CONFIG  (แก้ค่าตรงนี้เท่านั้น) — frozen เพื่อป้องกัน accidental mutation
 // ─────────────────────────────────────────────
 const CONFIG = deepFreeze({
-  BASE_URL:   "https://3doctor.hss.moph.go.th",
-  LOGIN_PAGE: "https://3doctor.hss.moph.go.th/main/login",
-  LOGIN_URL:  "https://3doctor.hss.moph.go.th/main/checkLogin",
+  BASE_URL:         "https://3doctor.hss.moph.go.th",
+  LOGIN_PAGE:       "https://3doctor.hss.moph.go.th/main/login",
+  LOGIN_URL:        "https://3doctor.hss.moph.go.th/main/checkLogin",
+  CSRF_REFRESH_URL: "https://3doctor.hss.moph.go.th/main/csrf/refresh",
+  CSRF_FIELD_NAME:  "csrf_test_name",
+  CSRF_COOKIE_NAME: "csrf_cookie_name",
+
+  // Multi-year Thai fiscal year partitioning (zero-migration baseline = 2569)
+  LEGACY_BUDGET_YEAR: "2569",
+  MIN_BUDGET_YEAR:    2565,
+  MAX_BUDGET_YEAR:    2650,
 
   // Phase 5.x: fallback IP for DNS resolution issues (Google → Thailand routing)
   // If normal fetch fails, try via IP directly with Host header
@@ -56,10 +64,11 @@ const CONFIG = deepFreeze({
   META_SHEET:    "META",
 
   // Auto-retry: key เก็บ trigger ID ไว้ลบทีหลัง
-  RETRY_TRIGGER_KEY: "RETRY_TRIGGER_ID",
-  RETRY_DELAY_MIN:   10,   // ลองใหม่หลังจาก 10 นาที
-  RETRY_MAX:         5,    // ลองสูงสุด 5 ครั้ง (เว้นการ trigger ปกติทุก 6 ชม.)
-  RETRY_COUNT_KEY:   "RETRY_COUNT",
+  RETRY_TRIGGER_KEY:     "RETRY_TRIGGER_ID",
+  RETRY_DELAY_MIN:       10,   // ลองใหม่หลังจาก 10 นาที
+  RETRY_MAX:             5,    // ลองสูงสุด 5 ครั้ง (เว้นการ trigger ปกติทุก 6 ชม.)
+  RETRY_COUNT_KEY:       "RETRY_COUNT",
+  RETRY_BUDGET_YEAR_KEY: "RETRY_BUDGET_YEAR",
 
   // Per-module fetch tuning (single source of truth สำหรับ timing/retry)
   MODULE_MAX_RETRY:        2,     // retry ภายใน function ต่อ module
@@ -210,36 +219,40 @@ const OAUTH_STATE_TTL_SEC = 300;  // 5 min
 // ─────────────────────────────────────────────
 const MODULE_REGISTRY = deepFreeze({
   NCDS: {
-    key:        CONFIG.NCDS_META_KEY,
-    url:        CONFIG.NCDS_EXPORT_URL,
-    payload:    CONFIG.NCDS_EXPORT_PAYLOAD,
-    referer:    "rp-export-osm-ncds",
-    sheet:      CONFIG.NCDS_SHEET_NAME,
-    headerRows: 1,
+    key:             CONFIG.NCDS_META_KEY,
+    url:             CONFIG.NCDS_EXPORT_URL,
+    payload:         CONFIG.NCDS_EXPORT_PAYLOAD,
+    referer:         "rp-export-osm-ncds",
+    sheet:           CONFIG.NCDS_SHEET_NAME,
+    headerRows:      1,
+    budgetYearParam: "report_budget",
   },
   CARB: {
-    key:        CONFIG.CARB_META_KEY,
-    url:        CONFIG.CARB_EXPORT_URL,
-    payload:    CONFIG.CARB_EXPORT_PAYLOAD,
-    referer:    "rp-export-carb",
-    sheet:      CONFIG.CARB_SHEET_NAME,
-    headerRows: 1,
+    key:             CONFIG.CARB_META_KEY,
+    url:             CONFIG.CARB_EXPORT_URL,
+    payload:         CONFIG.CARB_EXPORT_PAYLOAD,
+    referer:         "rp-export-carb",
+    sheet:           CONFIG.CARB_SHEET_NAME,
+    headerRows:      1,
+    budgetYearParam: "report_budget",
   },
   ELDERLY_WAIT: {
-    key:        CONFIG.ELDERLY_WAIT_KEY,
-    url:        CONFIG.ELDERLY_WAIT_URL,
-    payload:    CONFIG.ELDERLY_WAIT_PAYLOAD,
-    referer:    "rp_export_elderly",
-    sheet:      CONFIG.ELDERLY_WAIT_SHEET,
-    headerRows: 1,  // row3=header, row4=empty → data starts row5
+    key:             CONFIG.ELDERLY_WAIT_KEY,
+    url:             CONFIG.ELDERLY_WAIT_URL,
+    payload:         CONFIG.ELDERLY_WAIT_PAYLOAD,
+    referer:         "rp_export_elderly",
+    sheet:           CONFIG.ELDERLY_WAIT_SHEET,
+    headerRows:      1,  // row3=header, row4=empty → data starts row5
+    budgetYearParam: "bgYear",
   },
   ELDERLY_OK: {
-    key:        CONFIG.ELDERLY_OK_KEY,
-    url:        CONFIG.ELDERLY_OK_URL,
-    payload:    CONFIG.ELDERLY_OK_PAYLOAD,
-    referer:    "rp_export_elderly",
-    sheet:      CONFIG.ELDERLY_OK_SHEET,
-    headerRows: 2,  // row3+row4 = 2-row merged header (9 ด้าน)
+    key:             CONFIG.ELDERLY_OK_KEY,
+    url:             CONFIG.ELDERLY_OK_URL,
+    payload:         CONFIG.ELDERLY_OK_PAYLOAD,
+    referer:         "rp_export_elderly",
+    sheet:           CONFIG.ELDERLY_OK_SHEET,
+    headerRows:      2,  // row3+row4 = 2-row merged header (9 ด้าน)
+    budgetYearParam: "bgYear",
   },
 });
 
@@ -281,23 +294,160 @@ function validateModuleRegistry() {
   }
 })();
 
+// ─────────────────────────────────────────────
+//  Multi-Year Thai Fiscal Year & Partitioning Helpers (pure)
+// ─────────────────────────────────────────────
+
 /**
- * resolveModules(moduleKey) — แปลง moduleKey → array of module config
+ * getCurrentBudgetYear(now) — pure UTC+7 (Asia/Bangkok) Thai fiscal year.
+ * Oct 1 00:00:00 ICT rolls over to the next Buddhist Era fiscal year:
+ *   - 2026-09-30 23:59:59 ICT -> "2569"
+ *   - 2026-10-01 00:00:00 ICT -> "2570"
+ *
+ * @param {Date|string|number} [now] - Optional instant (defaults to current time)
+ * @return {string} 4-digit Thai Buddhist Era fiscal year (e.g. "2570")
+ */
+function getCurrentBudgetYear(now) {
+  const d = now instanceof Date
+    ? now
+    : (now !== undefined && now !== null ? new Date(now) : new Date());
+  if (isNaN(d.getTime())) {
+    throw new Error("Invalid date passed to getCurrentBudgetYear");
+  }
+  // Thailand (Asia/Bangkok) is fixed UTC+7 with no DST
+  const bangkok = new Date(d.getTime() + 7 * 60 * 60 * 1000);
+  const ceYear  = bangkok.getUTCFullYear();
+  const month   = bangkok.getUTCMonth() + 1; // 1..12
+  const fiscalCeYear = month >= 10 ? ceYear + 1 : ceYear;
+  return String(fiscalCeYear + 543);
+}
+
+/**
+ * normalizeBudgetYear(budgetYear) — strict 4-digit Thai fiscal year validator.
+ * Accepts integer or trimmed 4-digit string in [CONFIG.MIN_BUDGET_YEAR, CONFIG.MAX_BUDGET_YEAR].
+ * Fails closed (returns null) on any malformed, out-of-range, or injection input.
+ *
+ * @param {*} budgetYear - Candidate fiscal year
+ * @return {string|null} Normalized 4-digit string (e.g. "2570"), or null if invalid
+ */
+function normalizeBudgetYear(budgetYear) {
+  if (budgetYear === null || budgetYear === undefined) return null;
+  if (typeof budgetYear !== 'string' && typeof budgetYear !== 'number') return null;
+  if (typeof budgetYear === 'number' && !Number.isInteger(budgetYear)) return null;
+  const trimmed = String(budgetYear).trim();
+  if (!/^\d{4}$/.test(trimmed)) return null;
+  const num = parseInt(trimmed, 10);
+  if (num < CONFIG.MIN_BUDGET_YEAR || num > CONFIG.MAX_BUDGET_YEAR) return null;
+  return trimmed;
+}
+
+/**
+ * getSheetNameForYear(baseSheetName, budgetYear) — zero-migration sheet partitioning.
+ * Legacy year ("2569") retains un-suffixed sheet names; all other years append `_<YEAR>`.
+ *
+ * @param {string} baseSheetName - Base sheet name (e.g. "NCDS_DATA")
+ * @param {string|number} budgetYear - 4-digit Thai fiscal year
+ * @return {string} Partitioned sheet name
+ */
+function getSheetNameForYear(baseSheetName, budgetYear) {
+  const base = typeof baseSheetName === 'string' ? baseSheetName.trim() : '';
+  if (!base) {
+    throw new Error("Invalid baseSheetName");
+  }
+  const year = normalizeBudgetYear(budgetYear);
+  if (!year) {
+    throw new Error("Invalid budgetYear: " + maskPII(String(budgetYear)).substring(0, 50));
+  }
+  return year === CONFIG.LEGACY_BUDGET_YEAR ? base : base + "_" + year;
+}
+
+/**
+ * getMetaKeyForYear(baseMetaKey, budgetYear) — zero-migration META prefix partitioning.
+ * Legacy year ("2569") retains un-suffixed META prefixes; all other years append `_<YEAR>`.
+ *
+ * @param {string} baseMetaKey - Base META prefix (e.g. "NCDS")
+ * @param {string|number} budgetYear - 4-digit Thai fiscal year
+ * @return {string} Partitioned META prefix
+ */
+function getMetaKeyForYear(baseMetaKey, budgetYear) {
+  const base = typeof baseMetaKey === 'string' ? baseMetaKey.trim() : '';
+  if (!base) {
+    throw new Error("Invalid baseMetaKey");
+  }
+  const year = normalizeBudgetYear(budgetYear);
+  if (!year) {
+    throw new Error("Invalid budgetYear: " + maskPII(String(budgetYear)).substring(0, 50));
+  }
+  return year === CONFIG.LEGACY_BUDGET_YEAR ? base : base + "_" + year;
+}
+
+/**
+ * buildModulePayload(moduleCfg, budgetYear) — build dynamic export POST payload.
+ * Uses `report_budget=<YEAR>` for NCDS and CARB; `bgYear=<YEAR>` for ELDERLY_WAIT and ELDERLY_OK.
+ *
+ * @param {Object} moduleCfg - Module config object with `payload` and optional `budgetYearParam`
+ * @param {string|number} [budgetYear] - Target fiscal year (defaults to getCurrentBudgetYear())
+ * @return {string} URL-encoded form payload with updated fiscal year parameter
+ */
+function buildModulePayload(moduleCfg, budgetYear) {
+  if (!moduleCfg || typeof moduleCfg.payload !== 'string') {
+    throw new Error("Invalid moduleCfg for buildModulePayload");
+  }
+  const year = (budgetYear === undefined || budgetYear === null || budgetYear === '')
+    ? getCurrentBudgetYear()
+    : normalizeBudgetYear(budgetYear);
+  if (!year) {
+    throw new Error("Invalid budgetYear: " + maskPII(String(budgetYear)).substring(0, 50));
+  }
+  const paramName = moduleCfg.budgetYearParam ||
+    ((moduleCfg.key === CONFIG.ELDERLY_WAIT_KEY || moduleCfg.key === CONFIG.ELDERLY_OK_KEY)
+      ? "bgYear"
+      : "report_budget");
+  const escapedParam = String(paramName).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const base = moduleCfg.payload;
+  const re = new RegExp("(^|&)" + escapedParam + "=[^&]*");
+  if (re.test(base)) {
+    return base.replace(re, "$1" + paramName + "=" + encodeURIComponent(year));
+  }
+  return (base ? base + "&" : "") + paramName + "=" + encodeURIComponent(year);
+}
+
+/**
+ * resolveModules(moduleKey, budgetYear) — แปลง moduleKey → array of year-partitioned module configs
  *
  * @param {string} moduleKey — key ใน MODULE_GROUPS (NCDS | CARB | ELDERLY_WAIT | ELDERLY_OK | ELDERLY | ALL)
- * @return {Array.<Object>|null} array ของ module config หรือ null ถ้าไม่ valid
- * @throws {Error} ถ้า moduleKey valid ใน GROUPS แต่บาง key ไม่อยู่ใน REGISTRY (config mismatch)
+ * @param {string|number} [budgetYear] — ปีงบประมาณ พ.ศ. (default: getCurrentBudgetYear())
+ * @return {Array.<Object>|null} array ของ module config หรือ null ถ้า moduleKey ไม่ valid
+ * @throws {Error} ถ้า budgetYear ไม่ valid หรือมี config mismatch ใน REGISTRY
  */
-function resolveModules(moduleKey) {
+function resolveModules(moduleKey, budgetYear) {
   const keys = MODULE_GROUPS[moduleKey];
   if (!keys) return null;
-  const modules = keys.map(function(k) {
+
+  const year = (budgetYear === undefined || budgetYear === null || budgetYear === '')
+    ? getCurrentBudgetYear()
+    : normalizeBudgetYear(budgetYear);
+  if (!year) {
+    throw new Error("Invalid budgetYear: " + maskPII(String(budgetYear)).substring(0, 50));
+  }
+
+  return keys.map(function(k) {
     const cfg = MODULE_REGISTRY[k];
     if (!cfg) {
       throw new Error("CONFIG MISMATCH: '" + k + "' อยู่ใน MODULE_GROUPS['" + moduleKey +
                       "'] แต่ไม่อยู่ใน MODULE_REGISTRY");
     }
-    return cfg;
+    return {
+      key:             cfg.key,
+      metaKey:         getMetaKeyForYear(cfg.key, year),
+      url:             cfg.url,
+      payload:         buildModulePayload(cfg, year),
+      referer:         cfg.referer,
+      sheet:           getSheetNameForYear(cfg.sheet, year),
+      baseSheet:       cfg.sheet,
+      headerRows:      cfg.headerRows,
+      budgetYearParam: cfg.budgetYearParam,
+      budgetYear:      year,
+    };
   });
-  return modules;
 }

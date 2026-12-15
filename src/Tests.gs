@@ -13,6 +13,10 @@
 //  - testValidateModuleRegistry, testLogEntry, testAggregateScreened
 //  - testNormalizeEmail, testHasRole, testFilterByTambon, testComputeUserScope
 //  - testBase64UrlEncodeBytes, testGenerateCodeVerifier, testComputeCodeChallenge
+//  - testGetCurrentBudgetYear, testNormalizeBudgetYear, testGetSheetNameForYear
+//  - testGetMetaKeyForYear, testBuildModulePayload, testGetSessionCookieValue
+//  - testExtractLoginCsrfFields, testUpdateSessionCookies
+//  - testExtractCsrfFromRefreshBody, testAppendCsrfToPayload
 // ============================================================
 
 // ─────────────────────────────────────────────
@@ -49,9 +53,19 @@ function runAllTests() {
     { name: 'testHasRole',                fn: testHasRole },
     { name: 'testFilterByTambon',         fn: testFilterByTambon },
     { name: 'testComputeUserScope',       fn: testComputeUserScope },
-    { name: 'testBase64UrlEncodeBytes',   fn: testBase64UrlEncodeBytes },
-    { name: 'testGenerateCodeVerifier',   fn: testGenerateCodeVerifier },
-    { name: 'testComputeCodeChallenge',   fn: testComputeCodeChallenge },
+    { name: 'testBase64UrlEncodeBytes',    fn: testBase64UrlEncodeBytes },
+    { name: 'testGenerateCodeVerifier',    fn: testGenerateCodeVerifier },
+    { name: 'testComputeCodeChallenge',    fn: testComputeCodeChallenge },
+    { name: 'testGetCurrentBudgetYear',    fn: testGetCurrentBudgetYear },
+    { name: 'testNormalizeBudgetYear',     fn: testNormalizeBudgetYear },
+    { name: 'testGetSheetNameForYear',     fn: testGetSheetNameForYear },
+    { name: 'testGetMetaKeyForYear',       fn: testGetMetaKeyForYear },
+    { name: 'testBuildModulePayload',      fn: testBuildModulePayload },
+    { name: 'testGetSessionCookieValue',   fn: testGetSessionCookieValue },
+    { name: 'testExtractLoginCsrfFields',  fn: testExtractLoginCsrfFields },
+    { name: 'testUpdateSessionCookies',    fn: testUpdateSessionCookies },
+    { name: 'testExtractCsrfFromRefreshBody', fn: testExtractCsrfFromRefreshBody },
+    { name: 'testAppendCsrfToPayload',     fn: testAppendCsrfToPayload },
   ];
 
   const results = [];
@@ -86,7 +100,12 @@ function coverageReport() {
   // Pure functions (no Apps Script service deps)
   const pureFuncs = [
     'extractCookies', 'buildCookieHeader',         // Auth
+    'getSessionCookieValue', 'extractLoginCsrfFields', 'updateSessionCookies', // Auth (CI4)
     'validateModuleRegistry', 'resolveModules',    // Config
+    'getCurrentBudgetYear', 'normalizeBudgetYear', // Config (multi-year)
+    'getSheetNameForYear', 'getMetaKeyForYear',    // Config (multi-year)
+    'buildModulePayload',                          // Config (multi-year)
+    'extractCsrfFromRefreshBody', 'appendCsrfToPayload', // Excel (CI4 CSRF)
     'logEntry',                                    // SyncApi
     'deepFreeze', 'maskPII', 'maskName',           // Utils
     'aggregateScreened',                           // ClientApi (§4.3)
@@ -100,7 +119,12 @@ function coverageReport() {
   // Test functions for pure helpers (excludes integration tests)
   const testFuncs = [
     'testExtractCookies', 'testBuildCookieHeader',
+    'testGetSessionCookieValue', 'testExtractLoginCsrfFields', 'testUpdateSessionCookies',
     'testValidateModuleRegistry', 'testResolveModules',
+    'testGetCurrentBudgetYear', 'testNormalizeBudgetYear',
+    'testGetSheetNameForYear', 'testGetMetaKeyForYear',
+    'testBuildModulePayload',
+    'testExtractCsrfFromRefreshBody', 'testAppendCsrfToPayload',
     'testLogEntry', 'testDeepFreeze', 'testMaskPII', 'testMaskName',
     'testAggregateScreened', 'testFormatBirthYear',
     'testNormalizeEmail', 'testHasRole', 'testFilterByTambon', 'testComputeUserScope',
@@ -262,6 +286,17 @@ function testResolveModules() {
   const invalid = resolveModules("XXX");
   assertNull(invalid, 'INVALID module returns null');
   console.log("INVALID: null ✓");
+
+  // Multi-year partitioning via budgetYear argument
+  const fy2569 = resolveModules("NCDS", "2569");
+  assertEquals('NCDS_DATA', fy2569[0].sheet, '2569 legacy sheet');
+  assertEquals('NCDS', fy2569[0].metaKey, '2569 legacy metaKey');
+  const fy2570 = resolveModules("CARB", "2570");
+  assertEquals('CARB_DATA_2570', fy2570[0].sheet, '2570 suffixed sheet');
+  assertEquals('CARB_2570', fy2570[0].metaKey, '2570 suffixed metaKey');
+  assertTrue(fy2570[0].payload.indexOf('report_budget=2570') !== -1, '2570 CARB payload');
+  assertThrows(function() { resolveModules("NCDS", "USERS"); }, 'invalid budgetYear throws');
+
   assertEquals(4, Object.keys(MODULE_REGISTRY).length, 'total modules in registry');
   console.log("=== total modules in registry: " + Object.keys(MODULE_REGISTRY).length + " ===");
 }
@@ -736,4 +771,216 @@ function testComputeCodeChallenge() {
   assertTrue(actual.indexOf('+') === -1, 'no + in challenge');
   assertTrue(actual.indexOf('/') === -1, 'no / in challenge');
   assertTrue(actual.indexOf('=') === -1, 'no padding in challenge');
+}
+
+// ─────────────────────────────────────────────
+//  Multi-Year Fiscal Year + CI4 CSRF pure tests (#8)
+// ─────────────────────────────────────────────
+
+/**
+ * testGetCurrentBudgetYear — pure UTC+7 (Asia/Bangkok) Oct-1 rollover.
+ */
+function testGetCurrentBudgetYear() {
+  // 2026-09-30 23:59:59 ICT (16:59:59 UTC) -> still FY 2569
+  assertEquals('2569', getCurrentBudgetYear(new Date('2026-09-30T16:59:59.000Z')), 'before Oct 1 ICT');
+  // 2026-10-01 00:00:00 ICT (17:00:00 UTC on Sep 30) -> rolls to FY 2570
+  assertEquals('2570', getCurrentBudgetYear(new Date('2026-09-30T17:00:00.000Z')), 'at Oct 1 00:00 ICT');
+  // Mid fiscal year (Jan 1, 2027 ICT -> still FY 2570)
+  assertEquals('2570', getCurrentBudgetYear(new Date('2026-12-31T17:00:00.000Z')), 'Jan 1 2027 ICT');
+  // Dec 31, 2026 ICT -> FY 2570
+  assertEquals('2570', getCurrentBudgetYear(new Date('2026-12-31T16:59:59.000Z')), 'Dec 31 2026 ICT');
+  // Invalid date throws fail-closed
+  assertThrows(function() { getCurrentBudgetYear(new Date('not-a-date')); }, 'invalid Date throws');
+}
+
+/**
+ * testNormalizeBudgetYear — strict 4-digit [2565, 2650], fail-closed null.
+ */
+function testNormalizeBudgetYear() {
+  assertEquals('2565', normalizeBudgetYear('2565'), 'min bound string');
+  assertEquals('2569', normalizeBudgetYear(2569), 'numeric year');
+  assertEquals('2570', normalizeBudgetYear(' 2570 '), 'trimmed string');
+  assertEquals('2650', normalizeBudgetYear('2650'), 'max bound string');
+
+  // Out of bounds / CE year / invalid / injection -> null
+  assertNull(normalizeBudgetYear('2564'), 'below min');
+  assertNull(normalizeBudgetYear('2651'), 'above max');
+  assertNull(normalizeBudgetYear('2026'), 'CE year rejected');
+  assertNull(normalizeBudgetYear('USERS'), 'sheet-name injection rejected');
+  assertNull(normalizeBudgetYear('../META'), 'path-like injection rejected');
+  assertNull(normalizeBudgetYear('2570_EXTRA'), 'trailing suffix rejected');
+  assertNull(normalizeBudgetYear(2569.5), 'float rejected');
+  assertNull(normalizeBudgetYear(''), 'empty string');
+  assertNull(normalizeBudgetYear(null), 'null');
+  assertNull(normalizeBudgetYear(undefined), 'undefined');
+  assertNull(normalizeBudgetYear({}), 'object rejected');
+}
+
+/**
+ * testGetSheetNameForYear — legacy 2569 un-suffixed; other years _<YEAR>.
+ */
+function testGetSheetNameForYear() {
+  assertEquals('NCDS_DATA', getSheetNameForYear('NCDS_DATA', '2569'), 'legacy 2569 un-suffixed');
+  assertEquals('NCDS_DATA', getSheetNameForYear('NCDS_DATA', 2569), 'legacy 2569 numeric');
+  assertEquals('NCDS_DATA_2570', getSheetNameForYear('NCDS_DATA', '2570'), '2570 suffixed');
+  assertEquals('ELDERLY_OK_2568', getSheetNameForYear('ELDERLY_OK', '2568'), '2568 suffixed');
+  assertThrows(function() { getSheetNameForYear('NCDS_DATA', 'USERS'); }, 'injection year throws');
+  assertThrows(function() { getSheetNameForYear('', '2570'); }, 'empty baseSheetName throws');
+}
+
+/**
+ * testGetMetaKeyForYear — legacy 2569 un-suffixed; other years _<YEAR>.
+ */
+function testGetMetaKeyForYear() {
+  assertEquals('NCDS', getMetaKeyForYear('NCDS', '2569'), 'legacy 2569 un-suffixed');
+  assertEquals('NCDS_2570', getMetaKeyForYear('NCDS', '2570'), '2570 suffixed');
+  assertEquals('ELDERLY_WAIT_2571', getMetaKeyForYear('ELDERLY_WAIT', 2571), '2571 suffixed');
+  assertThrows(function() { getMetaKeyForYear('NCDS', 'META'); }, 'invalid year throws');
+  assertThrows(function() { getMetaKeyForYear('', '2570'); }, 'empty baseMetaKey throws');
+}
+
+/**
+ * testBuildModulePayload — dynamic report_budget (NCDS/CARB) & bgYear (ELDERLY).
+ */
+function testBuildModulePayload() {
+  const ncds2570 = buildModulePayload(MODULE_REGISTRY.NCDS, '2570');
+  assertTrue(ncds2570.indexOf('report_budget=2570') !== -1, 'NCDS uses report_budget=2570');
+  assertTrue(ncds2570.indexOf('report_budget=2569') === -1, 'NCDS replaced 2569');
+
+  const carb2570 = buildModulePayload(MODULE_REGISTRY.CARB, '2570');
+  assertTrue(carb2570.indexOf('report_budget=2570') !== -1, 'CARB appends report_budget=2570');
+  // Idempotent replacement on already-built CARB payload
+  const carb2571 = buildModulePayload({ key: 'CARB', payload: carb2570, budgetYearParam: 'report_budget' }, '2571');
+  assertEquals(1, (carb2571.match(/report_budget=/g) || []).length, 'no duplicate report_budget');
+  assertTrue(carb2571.indexOf('report_budget=2571') !== -1, 'CARB updated to 2571');
+
+  const ew2570 = buildModulePayload(MODULE_REGISTRY.ELDERLY_WAIT, '2570');
+  assertTrue(ew2570.indexOf('bgYear=2570') !== -1, 'ELDERLY_WAIT uses bgYear=2570');
+  assertTrue(ew2570.indexOf('bgYear=2569') === -1, 'ELDERLY_WAIT replaced 2569');
+
+  const eo2568 = buildModulePayload(MODULE_REGISTRY.ELDERLY_OK, '2568');
+  assertTrue(eo2568.indexOf('bgYear=2568') !== -1, 'ELDERLY_OK uses bgYear=2568');
+
+  assertThrows(function() { buildModulePayload(MODULE_REGISTRY.NCDS, 'USERS'); }, 'invalid budgetYear throws');
+}
+
+/**
+ * testGetSessionCookieValue — CI4 3doctor_ci4_session > ci_session > *session*.
+ */
+function testGetSessionCookieValue() {
+  assertEquals('synth_ci4_01', getSessionCookieValue({
+    '3doctor_ci4_session': 'synth_ci4_01',
+    'ci_session': 'synth_ci3_01',
+    'app_session': 'synth_gen_01',
+  }), 'prefers 3doctor_ci4_session');
+
+  assertEquals('synth_ci3_01', getSessionCookieValue({
+    'ci_session': 'synth_ci3_01',
+    'app_session': 'synth_gen_01',
+  }), 'falls back to legacy ci_session');
+
+  assertEquals('synth_gen_01', getSessionCookieValue({
+    'csrf_cookie_name': 'synth_csrf_01',
+    'custom_Session_id': 'synth_gen_01',
+  }), 'falls back to *session* case-insensitive');
+
+  assertEquals('', getSessionCookieValue({ 'csrf_cookie_name': 'synth_csrf_01' }), 'no session cookie');
+  assertEquals('', getSessionCookieValue(null), 'null cookies');
+}
+
+/**
+ * testExtractLoginCsrfFields — csrf_token, csrf_test_name, hybrid forms, cookie fallback.
+ */
+function testExtractLoginCsrfFields() {
+  const htmlLegacy = '<form><input type="hidden" name="csrf_token" value="synth-tok-a"></form>';
+  assertEquals({ csrf_token: 'synth-tok-a' }, extractLoginCsrfFields(htmlLegacy, {}), 'legacy csrf_token');
+
+  const htmlCi4 = '<form><input value="synth-tok-b" name="csrf_test_name" type="hidden"></form>';
+  assertEquals({ csrf_test_name: 'synth-tok-b' }, extractLoginCsrfFields(htmlCi4, {}), 'CI4 csrf_test_name reversed attrs');
+
+  const htmlHybrid =
+    '<form><input type="hidden" name="csrf_token" value="synth-tok-a">' +
+    '<input type="hidden" name="csrf_test_name" value="synth-tok-b"></form>';
+  assertEquals(
+    { csrf_token: 'synth-tok-a', csrf_test_name: 'synth-tok-b' },
+    extractLoginCsrfFields(htmlHybrid, { csrf_cookie_name: 'synth-cookie-c' }),
+    'hybrid form prefers HTML inputs over cookie',
+  );
+
+  // Cookie fallback when HTML lacks csrf_test_name
+  assertEquals(
+    { csrf_token: 'synth-tok-a', csrf_test_name: 'synth-cookie-c' },
+    extractLoginCsrfFields(htmlLegacy, { csrf_cookie_name: 'synth-cookie-c' }),
+    'cookie fallback fills csrf_test_name alongside csrf_token',
+  );
+  assertEquals(
+    { csrf_test_name: 'synth-cookie-c' },
+    extractLoginCsrfFields('<html>no inputs</html>', { csrf_cookie_name: 'synth-cookie-c' }),
+    'cookie-only fallback',
+  );
+  assertEquals({}, extractLoginCsrfFields('<html>empty</html>', {}), 'no csrf anywhere');
+}
+
+/**
+ * testUpdateSessionCookies — rotates Set-Cookie headers into session state.
+ */
+function testUpdateSessionCookies() {
+  const session = {
+    ciSession: 'synth-sess-1',
+    csrfCookie: 'synth-csrf-1',
+    allCookies: {
+      '3doctor_ci4_session': 'synth-sess-1',
+      'csrf_cookie_name': 'synth-csrf-1',
+    },
+  };
+  const mockRes = {
+    getAllHeaders: function() {
+      return {
+        'Set-Cookie': [
+          'csrf_cookie_name=synth-csrf-2; Path=/; SameSite=Lax',
+          '3doctor_ci4_session=synth-sess-2; Path=/; HttpOnly',
+        ],
+      };
+    },
+  };
+  const updated = updateSessionCookies(session, mockRes);
+  assertEquals('synth-sess-2', updated.ciSession, 'ciSession rotated');
+  assertEquals('synth-csrf-2', updated.csrfCookie, 'csrfCookie rotated');
+  assertEquals('synth-csrf-2', updated.allCookies.csrf_cookie_name, 'allCookies updated');
+}
+
+/**
+ * testExtractCsrfFromRefreshBody — parses CI4 /main/csrf/refresh response shapes.
+ */
+function testExtractCsrfFromRefreshBody() {
+  assertEquals('synth-r1', extractCsrfFromRefreshBody('{"csrf_test_name":"synth-r1"}'), 'csrf_test_name key');
+  assertEquals('synth-r2', extractCsrfFromRefreshBody('{"csrf_hash":"synth-r2"}'), 'csrf_hash key');
+  assertEquals('synth-r3', extractCsrfFromRefreshBody('{"csrfToken":"synth-r3"}'), 'csrfToken key');
+  assertEquals('synth-r4', extractCsrfFromRefreshBody('{"token":"synth-r4"}'), 'token key');
+  assertEquals('synth-r5', extractCsrfFromRefreshBody('{"data":{"hash":"synth-r5"}}'), 'nested data.hash');
+  assertEquals('', extractCsrfFromRefreshBody('<html><body>403 Forbidden</body></html>'), 'HTML rejected');
+  assertEquals('', extractCsrfFromRefreshBody(''), 'empty string');
+  assertEquals('', extractCsrfFromRefreshBody(null), 'null');
+}
+
+/**
+ * testAppendCsrfToPayload — appends or replaces CSRF field in form payload.
+ */
+function testAppendCsrfToPayload() {
+  assertEquals(
+    'report_pv=54&csrf_test_name=synth-tok-1',
+    appendCsrfToPayload('report_pv=54', 'synth-tok-1'),
+    'appends default csrf_test_name',
+  );
+  assertEquals(
+    'report_pv=54&csrf_test_name=synth-tok-2&report_budget=2570',
+    appendCsrfToPayload('report_pv=54&csrf_test_name=synth-tok-1&report_budget=2570', 'synth-tok-2'),
+    'replaces existing csrf_test_name in place',
+  );
+  assertEquals(
+    'custom_csrf=a%2Bb',
+    appendCsrfToPayload('', 'a+b', 'custom_csrf'),
+    'custom fieldName + URL encoding on empty payload',
+  );
+  assertEquals('report_pv=54', appendCsrfToPayload('report_pv=54', ''), 'empty token leaves payload unchanged');
 }

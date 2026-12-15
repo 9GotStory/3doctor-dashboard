@@ -74,19 +74,24 @@ function checkModuleOk(metaKey) {
 }
 
 /**
- * scheduleRetry()
+ * scheduleRetry(budgetYear)
  * ตั้ง one-time trigger ให้ retryFetch() ทำงานใน 10 นาที
  * ถ้ามี retry trigger เดิมอยู่ → ลบก่อนแล้วตั้งใหม่
  * จะไม่ตั้งถ้า retry count เกิน MAX แล้ว
+ *
+ * @param {string|number} [budgetYear] - Target fiscal year to retry
  */
-function scheduleRetry() {
+function scheduleRetry(budgetYear) {
   const props      = PropertiesService.getScriptProperties();
-  const retryCount = parseInt(props.getProperty(CONFIG.RETRY_COUNT_KEY) || "0", 10);
+  const retryCount = parseInt(props.getProperty(CONFIG.RETRY_COUNT_KEY) || "0", 10) || 0;
+  const targetYear = normalizeBudgetYear(budgetYear)
+    || normalizeBudgetYear(props.getProperty(CONFIG.RETRY_BUDGET_YEAR_KEY))
+    || getCurrentBudgetYear();
 
   if (retryCount >= CONFIG.RETRY_MAX) {
-    console.error({step: "scheduleRetry", msg: "Max retries reached — system failing",
+    console.error({step: "scheduleRetry", budgetYear: targetYear, msg: "Max retries reached — system failing",
                    retryCount: retryCount, max: CONFIG.RETRY_MAX});
-    updateMetaStatus(CONFIG.NCDS_META_KEY, null,
+    updateMetaStatus(getMetaKeyForYear(CONFIG.NCDS_META_KEY, targetYear), null,
       "❌ หยุดลองใหม่แล้ว (เกิน " + CONFIG.RETRY_MAX + " ครั้ง) — โปรดตรวจสอบที่หน้า Sync");
     return;
   }
@@ -98,9 +103,10 @@ function scheduleRetry() {
     .after(CONFIG.RETRY_DELAY_MIN * 60 * 1000)
     .create();
 
-  props.setProperty(CONFIG.RETRY_TRIGGER_KEY, trigger.getUniqueId());
-  props.setProperty(CONFIG.RETRY_COUNT_KEY,   String(retryCount + 1));
-  console.log({step: "scheduleRetry", retryCount: retryCount + 1, max: CONFIG.RETRY_MAX,
+  props.setProperty(CONFIG.RETRY_TRIGGER_KEY,     trigger.getUniqueId());
+  props.setProperty(CONFIG.RETRY_COUNT_KEY,       String(retryCount + 1));
+  props.setProperty(CONFIG.RETRY_BUDGET_YEAR_KEY, targetYear);
+  console.log({step: "scheduleRetry", budgetYear: targetYear, retryCount: retryCount + 1, max: CONFIG.RETRY_MAX,
                delayMin: CONFIG.RETRY_DELAY_MIN, triggerId: trigger.getUniqueId()});
 }
 
