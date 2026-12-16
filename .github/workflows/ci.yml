@@ -23,30 +23,29 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
       - name: Setup Node.js 26 LTS (.nvmrc)
         uses: actions/setup-node@v4
         with:
           node-version-file: '.nvmrc'
-          cache: 'npm'
-          cache-dependency-path: 'frontend/package-lock.json'
+          cache: 'pnpm'
 
-      - name: Verify Node 26 and npm 11 toolchain
+      - name: Verify Node 26 and pnpm 12 toolchain
         run: |
           node -v
-          npm -v
+          pnpm -v
           node -e 'const [n] = process.versions.node.split(".").map(Number); if (n !== 26) process.exit(1);'
-          npm -v | grep -qE '^11\.'
+          pnpm -v | grep -qE '^12\.'
 
       # Strictly separated online step: dependency installation only
-      - name: Install frontend dependencies (online)
-        run: npm --prefix frontend ci
+      - name: Install dependencies (online)
+        run: pnpm install --frozen-lockfile
 
-      # Strictly separated offline verification gate (zero installs, zero deploy, zero GAS credentials)
+      # Strictly separated offline verification gate (zero installs, zero deploy, zero secrets)
       - name: Run unified offline verification gate
-        env:
-          NPM_CONFIG_OFFLINE: 'true'
-          VITE_API_URL: 'https://offline.invalid/exec'
-        run: npm run verify
+        run: pnpm verify
 
   secret-scan:
     name: Secret Scan (Gitleaks)

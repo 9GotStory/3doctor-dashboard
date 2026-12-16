@@ -1,66 +1,49 @@
-# ─────────────────────────────────────────────
-# Apps Script / clasp
-# ─────────────────────────────────────────────
-# Sensitive clasp project configs (scriptId) — keep local only
-.clasp*.json
-# Allow placeholder template to be tracked
-!.clasp.json.example
-# Clasp global/local auth credentials
-.clasprc*
-
-# clasp pull artifacts — clasp v3.x saves as .js (server stores SERVER_JS type)
-# We use .gs locally; pull creates duplicates if run accidentally
-code.js
-src/*.js
-
-# ─────────────────────────────────────────────
-# Backup files
-# ─────────────────────────────────────────────
-*.bak
-*.backup
-*.backup-pre-refactor
-
-# ─────────────────────────────────────────────
-# Node / npm
-# ─────────────────────────────────────────────
+# Dependencies
 node_modules/
-*.log
-npm-debug.log*
-# Note: package-lock.json IS tracked for frontend/ (best practice for reproducible builds)
-# Only ignore root-level lockfile if any (Apps Script doesn't use npm)
 
-# TypeScript build cache
-*.tsbuildinfo
-
-# ─────────────────────────────────────────────
-# Frontend (Vite + React)
-# ─────────────────────────────────────────────
+# Build & Cloudflare Worker runtime artifacts
+dist/
+.wrangler/
 frontend/dist/
 frontend/dist-ssr/
 
-# ─────────────────────────────────────────────
-# Secrets / Env files
-# ─────────────────────────────────────────────
-.env
-.env.local
-.env.*.local
-*.secret
-# Allow example files (templates) to be tracked
-!.env.example
-
-# ─────────────────────────────────────────────
-# Dev tools / Agent runtime artifacts / Caches
-# ─────────────────────────────────────────────
+# Local design & agent runtime artifacts
 .impeccable/
 .playwright-mcp/
 .claude/
 
-# ─────────────────────────────────────────────
-# OS / Editor
-# ─────────────────────────────────────────────
+# Local secrets (never commit real secrets)
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+.env
+.env.*
+!.env.example
+*.secret
+
+# Legacy local clasp files (keep untracked if still present locally)
+.clasp*.json
+.clasprc*
+code.js
+
+# Test & coverage artifacts
+.vitest/
+coverage/
+playwright-report/
+test-results/
+
+# Backup & log files
+*.bak
+*.backup
+*.backup-pre-refactor
+*.log
+npm-debug.log*
+
+# OS & editor files
 .DS_Store
 Thumbs.db
 .vscode/
 .idea/
 *.swp
 *.swo
+*.tsbuildinfo
