@@ -1,6 +1,6 @@
 # ADR-0005: Governance Isolation, Upload Manifest Hygiene & Fail-Closed Deployment Guards
 
-- **Status:** Accepted (Staged Rollout: `.claspignore` & Hygiene Active in T1; CI & Deploy Script Hardening Scheduled in T3 `#5`)
+- **Status:** Amended by [ADR-0007](0007-cloudflare-workers-d1-single-worker-migration.md) (`.claspignore` / `deploy.sh` / Pages Build Watch Paths replaced by `wrangler.jsonc` + `deployment-preflight.mjs` in v6.0.0; quality-only CI with `permissions: contents: read` and zero deploy secrets preserved)
 - **Date:** 2026-12-14
 - **Scope:** Deployment Safety, Cloudflare Pages, GAS `clasp`, CI/CD, Secrets Hygiene
 

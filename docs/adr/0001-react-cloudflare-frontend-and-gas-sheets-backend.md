@@ -1,6 +1,6 @@
 # ADR-0001: Decoupled React/Cloudflare Pages Frontend and GAS/Google Sheets Backend
 
-- **Status:** Accepted (As-Is Baseline)
+- **Status:** Superseded by [ADR-0007](0007-cloudflare-workers-d1-single-worker-migration.md) (GAS `@160` retained only for parallel rollback during v6.0.0 cutover)
 - **Date:** 2026-12-14
 - **Scope:** Frontend (`frontend/`), Backend (`src/*.gs`), Deployment Architecture
 

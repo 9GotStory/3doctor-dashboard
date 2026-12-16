@@ -96,12 +96,54 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
   - _Avoid_: `sync.html` (legacy retired HTML file), `admin panel` (when referring specifically to the Sync Console), `cron` (GAS uses `ScriptApp` time-based triggers), assuming legacy CI3 `ci_session`-only login without CSRF refresh.
 
 - **Verification Gate**
-  The unified offline quality gate (`npm run verify`) plus secret scan (`gitleaks dir . --redact=100`) that must pass before committing or deploying (`AGENTS.md`). Runs `verify:governance` (hygiene + separate `verify:pdpa`), `verify:claspignore` (14-file manifest), `verify:gas` (UTF-8/syntax + Node VM 4-seam harness), `verify:deploy-guards`, and `verify:frontend` (`oxlint`, `tsc -b --noEmit`, `vitest run`, offline `vite build`), strictly separated from online `npm --prefix frontend ci`.
-  - _Avoid_: using `clasp run runAllTests` or live GAS calls as an offline gate.
+  The unified offline quality gate (`npm run verify` on v5.7.0; `pnpm verify` on v6.0.0 per [ADR-0007](docs/adr/0007-cloudflare-workers-d1-single-worker-migration.md)) plus secret scan (`gitleaks dir . --redact=100`) that must pass before committing or deploying (`AGENTS.md`). Runs offline governance/PDPA hygiene, typechecking, linting, unit & backend integration tests (Node VM 4-seam harness in v5.7.0; `@cloudflare/vitest-plugin` Miniflare + D1 in v6.0.0), and offline production build — strictly separated from online dependency installation.
+  - _Avoid_: using `clasp run runAllTests`, live GAS calls, or remote Cloudflare credentials as an offline gate.
 
 ---
 
-## Sheet-to-Entity Mapping (4 Fixed Operational + 4 Per-Year Data Sheets)
+### Cloudflare Workers + D1 Migration Concepts ([ADR-0007](docs/adr/0007-cloudflare-workers-d1-single-worker-migration.md) / v6.0.0)
+
+- **Worker Proxy-Fetch (`POST /api/sync/fetch-raw`)**
+  Cloudflare Workers Free (`10ms` CPU limit) sync pattern where the Worker executes strictly I/O-bound CodeIgniter 4 login + `GET /main/csrf/refresh` + export `POST` + `GET /main/generate_excel` at **`colo: "BKK"`** using Worker Secrets (`LOGIN_PID`, `LOGIN_PASSWORD`) and streams raw `.xlsx` bytes back to the authenticated caller (`SUPER_ADMIN` browser or `TH Sync Runner`) without parsing `.xlsx` inside the Worker (`< 2ms` CPU).
+  - _Avoid_: parsing `.xlsx` inside a Workers Free isolate (risks Error 1102 `10ms` CPU timeout), or storing MOPH credentials outside Worker Secrets.
+
+- **TH Sync Runner (`scripts/th-sync-runner.mjs`)**
+  Headless Node.js CLI scheduled every 6 hours on a Thailand workstation/mini-PC/VPS to trigger automatic multi-year syncing (including Oct-1 `getCurrentBudgetYear()` rollover). Authenticates to `/api/sync/*` using a rotatable `SYNC_RUNNER_TOKEN` (`Authorization: Bearer`, verified via `crypto.subtle.timingSafeEqual`), ensuring Cloudflare Anycast routes outbound requests through **`colo: "BKK"`** without operating a proxy server or storing MOPH credentials on the cron host.
+  - _Avoid_: relying on Cloudflare Workers Cron Triggers (`scheduled()`) for direct `3doctor.hss.moph.go.th` requests (Cron does not guarantee Thailand `colo: "BKK"` and gets dropped by `uproxy-3`).
+
+- **Content-Hash Skip (`POST /api/sync/touch`)**
+  D1 Free Tier write-budget optimization (`100,000` row writes/day). Before staging chunks, the caller computes a deterministic SHA-256 `content_hash` of the canonicalized parsed dataset; when `content_hash` matches `sync_meta.content_hash`, `/api/sync/touch` updates only `last_run` and `last_status` (`1` D1 row write instead of rewriting thousands of unchanged rows).
+
+- **Atomic Staging Swap (`sync_run_id`)**
+  Zero-downtime chunked D1 ingest pattern (`POST /api/sync/stage` → `POST /api/sync/chunk` → `POST /api/sync/commit` / `POST /api/sync/abort`). New rows are written under a staged `sync_run_id`; read queries filter by `sync_meta.active_run_id`. On verified commit (`received_rows === expected_rows`), `sync_meta.active_run_id` flips atomically and older runs are pruned; on failure, active live data stays intact (preserving stale-data fallback).
+
+- **PDPA Data Minimization (`เลขบัตรประชาชน` Zero-Storage)**
+  Strict v6.0.0 privacy invariant in [ADR-0007](docs/adr/0007-cloudflare-workers-d1-single-worker-migration.md): `เลขบัตรประชาชน` (13-digit Thai national ID) in `ELDERLY_WAIT` is stripped in `src/shared/excel-parser.ts` and rejected/stripped by Worker ingest Zod schemas so raw citizen national IDs are never persisted in Cloudflare D1.
+  - _Avoid_: persisting raw `เลขบัตรประชาชน` in D1 or relying solely on client-side hiding.
+
+---
+
+## D1 Table-to-Entity Mapping ([ADR-0007](docs/adr/0007-cloudflare-workers-d1-single-worker-migration.md) / v6.0.0 Target — 11 Tables)
+
+Defined in `migrations/0001_init.sql` for Cloudflare D1 (`DB` binding). Replaces the legacy Google Sheets workbook once v6.0.0 cutover (`#20`) completes while preserving 100% of multi-year `budget_year` (`2565..2650`), Tambon Scoping, RBAC, and PDPA invariants:
+
+| D1 Table | Category | Primary Key / Partition | Purpose & Key Invariants |
+| --- | --- | --- | --- |
+| `users` | Fixed AuthZ Directory | `email` (normalized) | Authorized Google accounts (`tambon`, `role`, `active`, `unit_code` metadata, `added_at`, `notes`, `updated_at`). Joined live with `sessions` (`active = 1`) for instant revocation. |
+| `units` | Fixed Reference Registry | `code` (`TEXT`, preserves leading zeros) | Active `รพ.สต.` / service unit metadata (`name`, `tambon`, `active`). Never used for active row scoping. |
+| `audit_log` | Fixed Security & Ops Log | `id` (autoincrement) | Append-only event log (`timestamp_ict`, `email`, `scope`, `action`, PII-masked `details`). |
+| `oauth_states` | Auth Transient Store | `state` | One-shot OAuth 2.0 CSRF `state` + PKCE `code_verifier` (`expires_at`, 5-min TTL). Consumed atomically via `DELETE ... RETURNING`. |
+| `sessions` | Auth Session Store | `token_hash` (SHA-256 hex) | Server-side rolling 1-hour sessions (`user_email`, `expires_at`, `created_at`, `last_seen_at`). Raw opaque token lives only in `HttpOnly; Secure; SameSite=Lax` cookie. |
+| `sync_meta` | Multi-Year Sync Pointer | `(budget_year, module_key)` | Live `active_run_id`, `content_hash`, `row_count`, `updated_at`, `last_run`, `last_status`. |
+| `sync_runs` | Staging & Audit Ledger | `run_id` | Tracks `staged` / `committed` / `aborted` chunked ingest runs (`expected_rows`, `received_rows`, `actor_email`, `source`). |
+| `ncds_records` | Multi-Year Data (`NCDS`) | `id` + `(budget_year, sync_run_id, tambon)` | 1 row per **อสม.**; `record_json` stores native 3doctor columns; whitelisted name columns masked server-side for non-`SUPER_ADMIN`. |
+| `carb_records` | Multi-Year Data (`CARB`) | `id` + `(budget_year, sync_run_id, tambon)` | 1 row per **อสม.**; `record_json` stores native 3doctor columns; whitelisted name columns masked server-side for non-`SUPER_ADMIN`. |
+| `elderly_wait_records` | Multi-Year Data (`ELDERLY_WAIT`) | `id` + `(budget_year, sync_run_id, tambon)` | 1 row per awaiting elderly person; `เลขบัตรประชาชน` stripped/rejected before storage; names masked server-side for non-`SUPER_ADMIN`. |
+| `elderly_ok_records` | Multi-Year Data (`ELDERLY_OK`) | `id` + `(budget_year, sync_run_id, tambon, summary_result)` | Normalized relational columns (`prefix`, `full_name`, `birth_year_be`, `summary_result`, `screener`, `dim1`..`dim9`) for pure-SQL `aggregateScreened()` and 50/page pagination (`< 2ms` CPU). |
+
+---
+
+## Legacy Sheet-to-Entity Mapping (v5.7.0 Parallel-Run GAS `@160` Baseline — 4 Fixed + 4 Per-Year Sheets)
 
 All sheets live in the host Google Spreadsheet bound to the Apps Script project. Under [ADR-0006](docs/adr/0006-multi-year-fiscal-year-partitioning-and-ci4-sync.md), the workbook uses **4 fixed operational sheets** plus **4 per-year data sheets** (un-suffixed for legacy baseline `2569`, `<BASE_SHEET>_<YEAR>` for all other fiscal years; all synced years retained permanently). Verified directly against `src/Config.gs`, `src/Sheet.gs`, `src/Excel.gs`, `src/ClientApi.gs`, `src/SyncApi.gs`, and `src/UserAuth.gs`.
 
@@ -130,3 +172,5 @@ All sheets live in the host Google Spreadsheet bound to the Apps Script project.
 | Root `index.html` / `sync.html` | React SPA in `frontend/` (`/`, `/sync`) | Legacy v4.x HTML archived to `docs/archive/legacy-index.html`. |
 | CSV export | Excel (`.xlsx`) export via SheetJS | Replaced CSV to ensure native UTF-8 Thai support and auto-sized columns without BOM hacks. |
 | `.scratch/` local tracker | **GitHub Issues** (`9GotStory/3doctor-dashboard`) | GitHub Issues is the sole SSOT; no local markdown tracker fallback. |
+| GAS `ANYONE_ANONYMOUS` / `CacheService` / `text/plain` POST / `?token=` handoff | **Single Worker with Static Assets + `HttpOnly` Cookie + D1** ([ADR-0007](docs/adr/0007-cloudflare-workers-d1-single-worker-migration.md)) | Upstream `uproxy-3` Geo-IP firewall blocks GAS; same-origin Hono Worker eliminates CORS/cold-start workarounds and strengthens session security. |
+| Persisting `เลขบัตรประชาชน` in database | **PDPA Data Minimization (Zero-Storage)** ([ADR-0007](docs/adr/0007-cloudflare-workers-d1-single-worker-migration.md)) | Unused by dashboard UI/exports; stripped at parser and rejected at Worker ingest so raw citizen national IDs never enter D1. |

@@ -1,6 +1,6 @@
 # ADR-0002: OAuth 2.0 + PKCE, RBAC, Tambon Scoping, PDPA Masking & `ANYONE_ANONYMOUS` Rationale
 
-- **Status:** Accepted (As-Is Baseline)
+- **Status:** Amended by [ADR-0007](0007-cloudflare-workers-d1-single-worker-migration.md) (OAuth 2.0 + PKCE, RBAC, Tambon Scoping & PDPA Masking preserved 100%; GAS `ANYONE_ANONYMOUS` / `CacheService` / `USERS` Sheet replaced by Single Worker + `HttpOnly` Cookie + D1)
 - **Date:** 2026-12-14
 - **Scope:** Security, Authentication, Authorization, Privacy (PDPA)
 
