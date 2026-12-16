@@ -236,10 +236,12 @@ function verifyGovernanceHygiene(trackedFiles) {
 const ALLOWED_SYNTHETIC_EMAILS = new Set([
   'user@example.com',
   'user@gmail.com',
+  'user.name@gmail.com',
   'user+vip@gmail.com',
   'user+tag@gmail.com',
   'user@googlemail.com',
   'user+news@googlemail.com',
+  'user.name+tag@googlemail.com',
   'user+vip@yahoo.com',
   'user@hss.moph.go.th',
 ]);

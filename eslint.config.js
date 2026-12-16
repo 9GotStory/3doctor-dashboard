@@ -106,6 +106,18 @@ export default tseslint.config(
               ],
               message: 'Worker code must not import client/React modules.',
             },
+            {
+              group: [
+                'xlsx',
+                'xlsx/*',
+                '**/excel-parser',
+                '**/excel-parser.*',
+                '@shared/excel-parser',
+              ],
+              allowTypeImports: true,
+              message:
+                'ADR-0007: Worker must never import SheetJS/excel-parser runtime (10ms CPU Free Tier limit).',
+            },
           ],
         },
       ],
@@ -130,6 +142,49 @@ export default tseslint.config(
                 'hono',
                 'hono/*',
                 'cloudflare:*',
+                'node:*',
+              ],
+              message: 'Shared code must remain runtime-agnostic.',
+            },
+            {
+              group: [
+                'xlsx',
+                'xlsx/*',
+                './excel-parser',
+                '../excel-parser',
+                '**/excel-parser',
+                '**/excel-parser.*',
+                '@shared/excel-parser',
+              ],
+              allowTypeImports: true,
+              message:
+                'ADR-0007: Only src/shared/excel-parser.ts may import SheetJS runtime so Worker-shared modules never pull xlsx into Workers Free.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/shared/excel-parser.ts', 'src/shared/excel-parser.test.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: [
+                '**/client/**',
+                '**/worker/**',
+                '@/*',
+                'react',
+                'react/*',
+                'react-dom',
+                'react-dom/*',
+                'hono',
+                'hono/*',
+                'cloudflare:*',
+                'node:*',
               ],
               message: 'Shared code must remain runtime-agnostic.',
             },

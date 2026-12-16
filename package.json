@@ -41,6 +41,7 @@
     "react-dom": "^19.2.0",
     "react-router": "^8.5.0",
     "tailwind-merge": "^3.7.3",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "zod": "^4.3.6"
   },
   "devDependencies": {
