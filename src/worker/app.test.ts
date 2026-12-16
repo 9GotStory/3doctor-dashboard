@@ -1,6 +1,8 @@
 import { env } from 'cloudflare:workers';
+import { healthResponseSchema } from '@shared/index';
 import { describe, expect, it } from 'vitest';
 import { app } from './app';
+import type { WorkerBindings } from './types';
 
 const EXPECTED_TABLES = [
   'audit_log',
@@ -17,16 +19,57 @@ const EXPECTED_TABLES = [
 ];
 
 describe('Worker scaffold & D1 migration smoke tests', () => {
-  it('returns ok and database connected on GET /api/health', async () => {
-    const response = await app.request('/api/health', {}, env);
+  it('returns ok, env, database, and colo on GET /api/health without leaking secrets', async () => {
+    const testEnv: WorkerBindings = {
+      ...env,
+      OAUTH_CLIENT_SECRET: 'synthetic-secret-must-not-appear',
+      SYNC_RUNNER_TOKEN: 'synthetic-sync-token-must-not-appear',
+    };
+
+    const req = new Request('https://dashboard.example.test/api/health');
+    Object.defineProperty(req, 'cf', { value: { colo: 'BKK' } });
+
+    const response = await app.fetch(req, testEnv);
     expect(response.status).toBe(200);
 
-    const body = await response.json();
+    const rawText = await response.text();
+    expect(rawText).not.toContain('synthetic-secret-must-not-appear');
+    expect(rawText).not.toContain('synthetic-sync-token-must-not-appear');
+
+    const body = healthResponseSchema.parse(JSON.parse(rawText));
     expect(body).toEqual({
       ok: true,
       env: 'local',
       database: 'connected',
+      colo: 'BKK',
     });
+
+    // Falls back to "local" when cf metadata is absent in local dev
+    const localRes = await app.request('/api/health', {}, env);
+    expect(localRes.status).toBe(200);
+    expect(healthResponseSchema.parse(await localRes.json())).toEqual({
+      ok: true,
+      env: 'local',
+      database: 'connected',
+      colo: 'local',
+    });
+
+    // Returns 503 DATABASE_UNAVAILABLE when D1 throws
+    const brokenEnv: WorkerBindings = {
+      ...env,
+      DB: {
+        prepare: () => ({
+          first: async () => {
+            throw new Error('simulated D1 error');
+          },
+        }),
+      } as unknown as D1Database,
+    };
+    const brokenRes = await app.request('/api/health', {}, brokenEnv);
+    expect(brokenRes.status).toBe(503);
+    expect(((await brokenRes.json()) as { error: { code: string } }).error.code).toBe(
+      'DATABASE_UNAVAILABLE',
+    );
   });
 
   it('returns JSON 404 envelope for /api and unknown /api/* routes', async () => {

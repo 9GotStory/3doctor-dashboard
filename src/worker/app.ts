@@ -1,87 +1,104 @@
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { secureHeaders } from 'hono/secure-headers';
+import { createAuthRoutes } from './routes/auth';
+import type { WorkerAppEnv, WorkerAppOptions } from './types';
 
-type WorkerBindings = Cloudflare.Env;
-
-const baseApp = new Hono<{ Bindings: WorkerBindings }>();
-
-baseApp.use('/api/*', secureHeaders());
-
-baseApp.onError((err, c) => {
-  if (err instanceof HTTPException) {
-    return c.json(
-      {
-        error: {
-          code: err.status === 400 ? 'BAD_REQUEST' : 'HTTP_ERROR',
-          message: err.message || 'Request failed',
-        },
-      },
-      err.status,
-    );
+function resolveRequestColo(rawRequest: Request, appEnv: string | undefined): string {
+  const cf = (rawRequest as Request & { cf?: { colo?: unknown } }).cf;
+  if (typeof cf?.colo === 'string' && cf.colo.trim().length > 0) {
+    return cf.colo.trim();
   }
+  return appEnv === 'local' ? 'local' : 'unknown';
+}
 
-  return c.json(
-    {
-      error: {
-        code: 'INTERNAL_SERVER_ERROR',
-        message: 'An unexpected error occurred',
-      },
-    },
-    500,
-  );
-});
+export function createApp(options: WorkerAppOptions = {}) {
+  const baseApp = new Hono<WorkerAppEnv>();
 
-const apiRoutes = new Hono<{ Bindings: WorkerBindings }>().get('/health', async (c) => {
-  try {
-    const row = await c.env.DB.prepare('SELECT 1 AS ok').first<{ ok: number }>();
-    if (row?.ok !== 1) {
+  baseApp.use('/api/*', secureHeaders());
+
+  baseApp.onError((err, c) => {
+    if (err instanceof HTTPException) {
       return c.json(
         {
           error: {
-            code: 'DATABASE_UNAVAILABLE',
-            message: 'Database health check failed',
+            code: err.status === 400 ? 'BAD_REQUEST' : 'HTTP_ERROR',
+            message: err.message || 'Request failed',
           },
         },
-        503,
+        err.status,
       );
     }
 
-    return c.json({
-      ok: true as const,
-      env: c.env.APP_ENV,
-      database: 'connected' as const,
-    });
-  } catch {
     return c.json(
       {
         error: {
-          code: 'DATABASE_UNAVAILABLE',
-          message: 'Database health check failed',
+          code: 'INTERNAL_SERVER_ERROR',
+          message: 'An unexpected error occurred',
         },
       },
-      503,
+      500,
     );
-  }
-});
+  });
 
-const app = baseApp.route('/api', apiRoutes);
+  const apiRoutes = new Hono<WorkerAppEnv>()
+    .get('/health', async (c) => {
+      try {
+        const row = await c.env.DB.prepare('SELECT 1 AS ok').first<{ ok: number }>();
+        if (row?.ok !== 1) {
+          return c.json(
+            {
+              error: {
+                code: 'DATABASE_UNAVAILABLE',
+                message: 'Database health check failed',
+              },
+            },
+            503,
+          );
+        }
 
-app.notFound((c) => {
-  if (c.req.path === '/api' || c.req.path.startsWith('/api/')) {
-    return c.json(
-      {
-        error: {
-          code: 'NOT_FOUND',
-          message: `Route ${c.req.method} ${c.req.path} not found`,
+        return c.json({
+          ok: true as const,
+          env: c.env.APP_ENV,
+          database: 'connected' as const,
+          colo: resolveRequestColo(c.req.raw, c.env.APP_ENV),
+        });
+      } catch {
+        return c.json(
+          {
+            error: {
+              code: 'DATABASE_UNAVAILABLE',
+              message: 'Database health check failed',
+            },
+          },
+          503,
+        );
+      }
+    })
+    .route('/auth', createAuthRoutes(options));
+
+  const app = baseApp.route('/api', apiRoutes);
+
+  app.notFound((c) => {
+    if (c.req.path === '/api' || c.req.path.startsWith('/api/')) {
+      return c.json(
+        {
+          error: {
+            code: 'NOT_FOUND',
+            message: `Route ${c.req.method} ${c.req.path} not found`,
+          },
         },
-      },
-      404,
-    );
-  }
+        404,
+      );
+    }
 
-  return c.text('Not Found', 404);
-});
+    return c.text('Not Found', 404);
+  });
+
+  return app;
+}
+
+const app = createApp();
 
 export type AppType = typeof app;
 export { app };
