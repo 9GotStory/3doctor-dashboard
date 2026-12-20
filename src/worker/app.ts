@@ -1,17 +1,11 @@
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { secureHeaders } from 'hono/secure-headers';
+import { resolveRequestColo } from './lib/colo';
 import { createAuthRoutes } from './routes/auth';
 import { createDashboardRoutes } from './routes/dashboard';
+import { createSyncRoutes } from './routes/sync';
 import type { WorkerAppEnv, WorkerAppOptions } from './types';
-
-function resolveRequestColo(rawRequest: Request, appEnv: string | undefined): string {
-  const cf = (rawRequest as Request & { cf?: { colo?: unknown } }).cf;
-  if (typeof cf?.colo === 'string' && cf.colo.trim().length > 0) {
-    return cf.colo.trim();
-  }
-  return appEnv === 'local' ? 'local' : 'unknown';
-}
 
 export function createApp(options: WorkerAppOptions = {}) {
   const baseApp = new Hono<WorkerAppEnv>();
@@ -77,6 +71,7 @@ export function createApp(options: WorkerAppOptions = {}) {
       }
     })
     .route('/auth', createAuthRoutes(options))
+    .route('/sync', createSyncRoutes(options))
     .route('/', createDashboardRoutes(options));
 
   const app = baseApp.route('/api', apiRoutes);
