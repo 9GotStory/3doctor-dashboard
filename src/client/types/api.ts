@@ -1,0 +1,80 @@
+/**
+ * Client API types — re-exports canonical Zod-derived contracts from `@shared/index`
+ * alongside UI record shapes used by the feature dashboards and Sync Console.
+ */
+
+export type {
+  AuthLogoutResponse,
+  AuthStartResponse,
+  AuthUser,
+  BudgetYearsResponse,
+  DatasetModuleKey,
+  ElderlyScreenedListResponse,
+  ElderlyScreenedRecord,
+  ElderlyScreenedResponse,
+  ElderlyScreenedSummary,
+  MetaInfo,
+  ModuleGroupKey,
+  Role,
+  SyncAbortRequest,
+  SyncAbortResponse,
+  SyncChunkRequest,
+  SyncChunkResponse,
+  SyncCommitRequest,
+  SyncCommitResponse,
+  SyncFetchRawRequest,
+  SyncStageRequest,
+  SyncStageResponse,
+  SyncStatusResponse,
+  SyncTouchRequest,
+  SyncTouchResponse,
+  TambonsResponse,
+} from '@shared/index';
+
+import type { AuthUser, ElderlyScreenedResponse, ModuleGroupKey } from '@shared/index';
+
+export type User = AuthUser;
+
+export interface NcdsRecord {
+  unit_code?: string;
+  คำนำหน้า?: string;
+  'ชื่อ-นามสกุล': string;
+  ตำบล: string;
+  สังกัดหน่วยบริการ?: string;
+  [key: string]: string | number | boolean | null | undefined;
+}
+
+export interface NcdsResponse {
+  budgetYear?: string;
+  updatedAt: string;
+  lastStatus: string;
+  total: number;
+  records: NcdsRecord[];
+  error?: string;
+}
+
+export type CarbResponse = NcdsResponse;
+
+export interface ElderlyWaitResponse {
+  updatedAt: string;
+  lastStatus: string;
+  total: number;
+  records: NcdsRecord[];
+  error?: string;
+}
+
+export interface ElderlyJsonResponse {
+  budgetYear?: string;
+  wait: ElderlyWaitResponse | { error: string };
+  screened: ElderlyScreenedResponse;
+  /** Always-unfiltered list of tambon names — for dropdown population. */
+  allTambons?: string[];
+  error?: string;
+}
+
+export interface LogEntry {
+  time: string;
+  msg: string;
+}
+
+export type ModuleKey = ModuleGroupKey;

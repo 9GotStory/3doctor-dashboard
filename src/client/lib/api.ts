@@ -1,0 +1,282 @@
+/**
+ * Same-origin REST API client for the Cloudflare Worker `/api/*` backend.
+ *
+ * Security & Auth invariants (ADR-0007):
+ *   - Uses `credentials: 'same-origin'` so `HttpOnly; Secure; SameSite=Lax` session cookies
+ *     are automatically attached without exposing session tokens to JavaScript (`sessionStorage`
+ *     and `?token=` URL handoffs are eliminated).
+ *   - Sends `X-Requested-With: 3doctor-spa` + `Content-Type: application/json` on all
+ *     state-changing requests to satisfy Worker CSRF middleware (`requireCsrf()`).
+ *   - Dispatches `UNAUTHORIZED_EVENT` on HTTP 401 so `<UnauthorizedHandler>` clears
+ *     TanStack Query caches and navigates to `/login` cleanly via React Router.
+ */
+
+import type {
+  AuthLogoutResponse,
+  AuthStartResponse,
+  AuthUser,
+  BudgetYearsResponse,
+  CarbResponse,
+  ElderlyJsonResponse,
+  ElderlyScreenedListResponse,
+  NcdsResponse,
+  SyncStatusResponse,
+  TambonsResponse,
+  User,
+} from '@/types/api';
+
+/** CSRF header required by Worker `requireCsrf()` on all state-changing cookie requests. */
+export const CSRF_HEADER_NAME = 'X-Requested-With' as const;
+export const CSRF_HEADER_VALUE = '3doctor-spa' as const;
+
+/** Event name dispatched when an authenticated API call receives HTTP 401. */
+export const UNAUTHORIZED_EVENT = '3doctor:unauthorized';
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code?: string;
+
+  constructor(status: number, message: string, code?: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export function extractApiError(
+  data: unknown,
+  fallback: string,
+): { code?: string; message: string } {
+  if (typeof data === 'object' && data !== null && 'error' in data) {
+    const err = (data as { error?: unknown }).error;
+    if (typeof err === 'string' && err.trim().length > 0) {
+      return { message: err.trim() };
+    }
+    if (typeof err === 'object' && err !== null) {
+      const code =
+        'code' in err && typeof (err as { code?: unknown }).code === 'string'
+          ? (err as { code: string }).code
+          : undefined;
+      const message =
+        'message' in err && typeof (err as { message?: unknown }).message === 'string'
+          ? (err as { message: string }).message.trim()
+          : '';
+      if (message) {
+        return { code, message };
+      }
+    }
+  }
+  return { message: fallback };
+}
+
+export function dispatchUnauthorized(): void {
+  if (typeof window === 'undefined') return;
+  const path = window.location.pathname;
+  if (path !== '/login' && path !== '/auth/callback') {
+    window.dispatchEvent(new CustomEvent(UNAUTHORIZED_EVENT));
+  }
+}
+
+async function readJsonSafe(res: Response): Promise<unknown> {
+  try {
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+function buildApiUrl(path: string, params?: Record<string, string | undefined>): string {
+  const normalizedPath = path.startsWith('/api/')
+    ? path
+    : `/api${path.startsWith('/') ? path : `/${path}`}`;
+  if (!params) return normalizedPath;
+
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== '') {
+      search.set(key, value);
+    }
+  }
+  const qs = search.toString();
+  return qs ? `${normalizedPath}?${qs}` : normalizedPath;
+}
+
+interface RequestOptions {
+  skipUnauthorizedEvent?: boolean;
+}
+
+async function apiGet<T>(
+  path: string,
+  params?: Record<string, string | undefined>,
+  options?: RequestOptions,
+): Promise<T> {
+  const url = buildApiUrl(path, params);
+  const res = await fetch(url, {
+    method: 'GET',
+    credentials: 'same-origin',
+    headers: {
+      Accept: 'application/json',
+    },
+  });
+
+  const data = await readJsonSafe(res);
+
+  if (res.status === 401) {
+    if (!options?.skipUnauthorizedEvent) {
+      dispatchUnauthorized();
+    }
+    const { code, message } = extractApiError(data, `API GET ${path} HTTP 401`);
+    throw new ApiError(401, message, code ?? 'UNAUTHORIZED');
+  }
+
+  if (!res.ok) {
+    const { code, message } = extractApiError(data, `API GET ${path} HTTP ${res.status}`);
+    throw new ApiError(res.status, message, code);
+  }
+
+  return data as T;
+}
+
+export async function apiPost<T>(
+  path: string,
+  body: unknown,
+  options?: RequestOptions,
+): Promise<T> {
+  const url = buildApiUrl(path);
+  const res = await fetch(url, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
+    },
+    body: JSON.stringify(body),
+  });
+
+  const data = await readJsonSafe(res);
+
+  if (res.status === 401) {
+    if (!options?.skipUnauthorizedEvent) {
+      dispatchUnauthorized();
+    }
+    const { code, message } = extractApiError(data, `API POST ${path} HTTP 401`);
+    throw new ApiError(401, message, code ?? 'UNAUTHORIZED');
+  }
+
+  if (!res.ok) {
+    const { code, message } = extractApiError(data, `API POST ${path} HTTP ${res.status}`);
+    throw new ApiError(res.status, message, code);
+  }
+
+  return data as T;
+}
+
+/**
+ * Exchange Google OAuth authorization code + PKCE state for an HttpOnly session cookie.
+ * Called by `/auth/callback`. Returns `{ authorized: false, error }` on 400/401/403
+ * without dispatching `UNAUTHORIZED_EVENT` so the callback page can display the exact reason.
+ */
+export async function exchangeOAuthCode(code: string, state: string): Promise<AuthUser> {
+  const res = await fetch('/api/auth/exchange', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
+    },
+    body: JSON.stringify({ code, state }),
+  });
+
+  const data = await readJsonSafe(res);
+
+  if (res.ok && typeof data === 'object' && data !== null && 'authorized' in data) {
+    return data as AuthUser;
+  }
+
+  if (
+    (res.status === 400 || res.status === 401 || res.status === 403) &&
+    typeof data === 'object' &&
+    data !== null &&
+    'authorized' in data &&
+    (data as { authorized?: unknown }).authorized === false
+  ) {
+    return data as AuthUser;
+  }
+
+  const { code: errCode, message } = extractApiError(
+    data,
+    `API POST /auth/exchange HTTP ${res.status}`,
+  );
+  throw new ApiError(res.status, message, errCode);
+}
+
+/**
+ * Verify current cookie-backed session via `GET /api/auth/me`.
+ * Returns `{ authorized: false, error }` on HTTP 401 and dispatches `UNAUTHORIZED_EVENT`
+ * unless `silent: true` (used by route loaders that throw `redirect('/login')` directly).
+ */
+async function getMe(options?: { silent?: boolean }): Promise<User> {
+  const res = await fetch('/api/auth/me', {
+    method: 'GET',
+    credentials: 'same-origin',
+    headers: {
+      Accept: 'application/json',
+    },
+  });
+
+  const data = await readJsonSafe(res);
+
+  if (res.status === 401) {
+    if (!options?.silent) {
+      dispatchUnauthorized();
+    }
+    const { message } = extractApiError(data, 'unauthorized');
+    return { authorized: false, error: message };
+  }
+
+  if (!res.ok) {
+    const { code, message } = extractApiError(data, `API GET /auth/me HTTP ${res.status}`);
+    throw new ApiError(res.status, message, code);
+  }
+
+  return data as User;
+}
+
+/**
+ * Public same-origin REST API surface.
+ */
+export const api = {
+  // Auth
+  startOAuth: () => apiPost<AuthStartResponse>('/auth/start', {}, { skipUnauthorizedEvent: true }),
+  exchangeCode: (code: string, state: string) => exchangeOAuthCode(code, state),
+  getMe,
+  logout: () => apiPost<AuthLogoutResponse>('/auth/logout', {}, { skipUnauthorizedEvent: true }),
+
+  // Dashboard data
+  getBudgetYears: () => apiGet<BudgetYearsResponse>('/budget-years'),
+  getTambons: (budgetYear?: string) =>
+    apiGet<TambonsResponse>('/tambons', budgetYear ? { budgetYear } : undefined),
+  getNcdsJson: (budgetYear?: string) =>
+    apiGet<NcdsResponse>('/ncds', budgetYear ? { budgetYear } : undefined),
+  getCarbJson: (budgetYear?: string) =>
+    apiGet<CarbResponse>('/carb', budgetYear ? { budgetYear } : undefined),
+  getElderlyJson: (tambons?: string[], budgetYear?: string) =>
+    apiGet<ElderlyJsonResponse>('/elderly', {
+      ...(tambons && tambons.length > 0 ? { tambon: tambons.join(',') } : {}),
+      ...(budgetYear ? { budgetYear } : {}),
+    }),
+  getElderlyScreened: (page = 1, tambon = '', resultFilter = '', budgetYear?: string) =>
+    apiGet<ElderlyScreenedListResponse>('/elderly/screened', {
+      page: String(page),
+      ...(tambon ? { tambon } : {}),
+      ...(resultFilter ? { resultFilter } : {}),
+      ...(budgetYear ? { budgetYear } : {}),
+    }),
+
+  // Sync console metadata
+  getSyncStatus: (budgetYear?: string) =>
+    apiGet<SyncStatusResponse>('/sync/status', budgetYear ? { budgetYear } : undefined),
+};

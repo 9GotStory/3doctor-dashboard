@@ -13,7 +13,6 @@ export default tseslint.config(
       '.wrangler/**',
       '.vitest/**',
       'coverage/**',
-      'frontend/**',
       'worker-configuration.d.ts',
       '.agents/**',
       '.impeccable/**',
