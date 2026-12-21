@@ -1,6 +1,6 @@
 # ADR-0006: Multi-Year Fiscal Year Partitioning, Automatic Oct-1 Auto-Sync & CodeIgniter 4 CSRF Sync Pipeline
 
-- **Status:** Accepted
+- **Status:** Amended by [ADR-0007](0007-cloudflare-workers-d1-single-worker-migration.md) (Multi-year Thai fiscal year rules, permanent retention & CI4 CSRF protocol preserved 100%; per-year Google Sheets persistence replaced by Cloudflare D1 `budget_year` + `sync_run_id` tables in v6.0.0)
 - **Date:** 2026-12-15
 - **Scope:** Backend (`src/*.gs`), Frontend (`frontend/`), Data Persistence, Operations
 

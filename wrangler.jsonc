@@ -1,0 +1,55 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "3doctor-dashboard-local",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-04-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true,
+  },
+  "assets": {
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"],
+  },
+  "vars": {
+    "APP_ENV": "local",
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "3doctor-dashboard-db-local",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations",
+    },
+  ],
+  "env": {
+    "staging": {
+      "name": "3doctor-staging",
+      "vars": {
+        "APP_ENV": "staging",
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "3doctor-dashboard-db-staging",
+          "database_id": "5e23a999-16e4-4fe2-a1cb-df062cd1527a",
+          "migrations_dir": "migrations",
+        },
+      ],
+    },
+    "production": {
+      "name": "3doctor",
+      "vars": {
+        "APP_ENV": "production",
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "3doctor-dashboard-db-production",
+          "database_id": "e71bd534-1c4f-4dbb-aec5-8ac1bd95edb5",
+          "migrations_dir": "migrations",
+        },
+      ],
+    },
+  },
+}

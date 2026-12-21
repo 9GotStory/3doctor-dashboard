@@ -1,0 +1,85 @@
+import { redirect, type RouteObject } from 'react-router';
+import type { QueryClient } from '@tanstack/react-query';
+import { RouteHydrateFallback } from '@/components/route-fallback';
+import { authQueryOptions } from '@/features/auth/queries';
+import { api } from '@/lib/api';
+import type { User } from '@/types/api';
+
+/**
+ * Verifies the HttpOnly cookie session via `/api/auth/me` (silently so the
+ * loader owns the redirect cleanly without firing a duplicate UNAUTHORIZED_EVENT).
+ * Caches authorized user into TanStack Query so `useAuth()` resolves immediately.
+ */
+const AUTH_LOADER_STALE_MS = 5 * 60 * 1000;
+
+async function resolveAuthenticatedUser(queryClient: QueryClient): Promise<User | null> {
+  try {
+    const state = queryClient.getQueryState<User | null>(authQueryOptions.queryKey);
+    const isFresh =
+      state !== undefined &&
+      state.dataUpdatedAt > 0 &&
+      Date.now() - state.dataUpdatedAt < AUTH_LOADER_STALE_MS;
+    if (isFresh && state.data?.authorized) {
+      return state.data;
+    }
+
+    const me = await api.getMe({ silent: true });
+    if (me.authorized) {
+      queryClient.setQueryData(authQueryOptions.queryKey, me);
+      return me;
+    }
+  } catch {
+    // Fail-closed: network or unexpected server error treats user as unauthenticated
+  }
+
+  queryClient.removeQueries({ queryKey: authQueryOptions.queryKey });
+  return null;
+}
+
+export function createAppRoutes(queryClient: QueryClient): RouteObject[] {
+  async function authLoader() {
+    const user = await resolveAuthenticatedUser(queryClient);
+    if (!user) throw redirect('/login');
+    return null;
+  }
+
+  async function superAdminLoader() {
+    const user = await resolveAuthenticatedUser(queryClient);
+    if (!user) throw redirect('/login');
+    if (user.role !== 'SUPER_ADMIN') throw redirect('/');
+    return null;
+  }
+
+  return [
+    {
+      path: '/login',
+      HydrateFallback: RouteHydrateFallback,
+      lazy: () => import('@/pages/login-page').then((m) => ({ Component: m.LoginPage })),
+    },
+    {
+      // OAuth callback from Google — public route (no auth gate)
+      path: '/auth/callback',
+      HydrateFallback: RouteHydrateFallback,
+      lazy: () =>
+        import('@/pages/auth-callback-page').then((m) => ({ Component: m.AuthCallbackPage })),
+    },
+    {
+      path: '/',
+      loader: authLoader,
+      HydrateFallback: RouteHydrateFallback,
+      lazy: () => import('@/pages/dashboard-page').then((m) => ({ Component: m.DashboardPage })),
+    },
+    {
+      path: '/sync',
+      loader: superAdminLoader,
+      HydrateFallback: RouteHydrateFallback,
+      lazy: () =>
+        import('@/pages/sync-console-page').then((m) => ({ Component: m.SyncConsolePage })),
+    },
+    {
+      path: '*',
+      HydrateFallback: RouteHydrateFallback,
+      lazy: () => import('@/pages/not-found-page').then((m) => ({ Component: m.NotFoundPage })),
+    },
+  ];
+}

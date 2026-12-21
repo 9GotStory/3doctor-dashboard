@@ -1,0 +1,327 @@
+// @vitest-environment node
+import { spawn } from 'node:child_process';
+import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import * as XLSX from 'xlsx';
+import { afterEach, describe, expect, it } from 'vitest';
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const runnerScript = path.join(repoRoot, 'scripts', 'th-sync-runner.mjs');
+
+const activeServers: http.Server[] = [];
+
+afterEach(async () => {
+  while (activeServers.length > 0) {
+    const server = activeServers.pop();
+    if (server) {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  }
+});
+
+function buildSyntheticWorkbookBuffer(rows: unknown[][]): Buffer {
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
+  return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
+}
+
+function readBody(req: http.IncomingMessage): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (chunk: Buffer) => chunks.push(chunk));
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
+}
+
+async function startMockServer(
+  handler: (
+    req: http.IncomingMessage,
+    body: string,
+    res: http.ServerResponse,
+  ) => void | Promise<void>,
+): Promise<string> {
+  const server = http.createServer(async (req, res) => {
+    try {
+      const body = await readBody(req);
+      await handler(req, body, res);
+    } catch (err) {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: { code: 'ERR', message: String(err) } }));
+    }
+  });
+  activeServers.push(server);
+
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+  const addr = server.address();
+  if (!addr || typeof addr === 'string') {
+    throw new Error('Failed to bind mock HTTP server');
+  }
+  return `http://127.0.0.1:${addr.port}`;
+}
+
+function runRunnerCli(
+  args: string[],
+  envOverrides: Record<string, string>,
+): Promise<{ status: number | null; stdout: string; stderr: string }> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [runnerScript, ...args], {
+      cwd: repoRoot,
+      env: {
+        ...process.env,
+        WORKER_URL: '',
+        SYNC_RUNNER_TOKEN: '',
+        SYNC_NOW_ISO: '',
+        ...envOverrides,
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (d: Buffer) => {
+      stdout += d.toString('utf8');
+    });
+    child.stderr.on('data', (d: Buffer) => {
+      stderr += d.toString('utf8');
+    });
+    child.on('error', reject);
+    child.on('close', (code) => resolve({ status: code, stdout, stderr }));
+  });
+}
+
+describe('th-sync-runner.mjs', () => {
+  it('auto-detects Oct-1 Thai fiscal year rollover, strips เลขบัตรประชาชน, chunks rows, and commits', async () => {
+    const waitWorkbook = buildSyntheticWorkbookBuffer([
+      ['รายงานผู้สูงอายุรอคัดกรอง'],
+      [''],
+      ['ลำดับ', 'เลขบัตรประชาชน', 'คำนำหน้า', 'ชื่อ-นามสกุล', 'ตำบล', 'อสม.รับผิดชอบ'],
+      [1, '1234567890123', 'นาย', 'ทดสอบ หนึ่ง', 'บ้านกลาง', 'อสม. หนึ่ง'],
+      [2, '9876543210987', 'นาง', 'ทดสอบ สอง', 'บ้านหนุน', 'อสม. สอง'],
+      [3, '1111111111111', 'นาย', 'ทดสอบ สาม', 'เตาปูน', 'อสม. สาม'],
+    ]);
+
+    const seenCalls: Array<{ path: string; auth: string; json?: Record<string, unknown> }> = [];
+
+    const url = await startMockServer((req, body, res) => {
+      const reqPath = req.url ?? '/';
+      const auth = req.headers.authorization ?? '';
+      const json = body ? (JSON.parse(body) as Record<string, unknown>) : undefined;
+      seenCalls.push({ path: reqPath, auth, json });
+
+      if (reqPath === '/api/sync/fetch-raw') {
+        res.writeHead(200, {
+          'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          'X-CF-Colo': 'BKK',
+          'X-Upstream-FileName': 'elderly_wait_2570.xlsx',
+        });
+        res.end(waitWorkbook);
+        return;
+      }
+      if (reqPath === '/api/sync/touch') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ matched: false, skipped: false }));
+        return;
+      }
+      if (reqPath === '/api/sync/stage') {
+        res.writeHead(201, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ runId: 'run-wait-1', status: 'staged' }));
+        return;
+      }
+      if (reqPath === '/api/sync/chunk') {
+        const rows = (json?.rows as Array<{ record: Record<string, unknown> }>) ?? [];
+        // Assert เลขบัตรประชาชน was stripped before ever leaving the runner
+        for (const r of rows) {
+          if ('เลขบัตรประชาชน' in r.record) {
+            res.writeHead(400, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: { code: 'FORBIDDEN_PII_FIELD', message: 'PII' } }));
+            return;
+          }
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({ runId: 'run-wait-1', inserted: rows.length, receivedRows: rows.length }),
+        );
+        return;
+      }
+      if (reqPath === '/api/sync/commit') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({ runId: 'run-wait-1', rowCount: 3, updatedAt: '01/10/2570 00:05' }),
+        );
+        return;
+      }
+      res.writeHead(404).end();
+    });
+
+    const token = 'synthetic-cli-runner-secret';
+    const result = await runRunnerCli(
+      [
+        '--module',
+        'ELDERLY_WAIT',
+        '--chunk-size',
+        '2',
+        '--now',
+        '2026-10-01T00:05:00+07:00',
+        '--retry-delay-ms',
+        '0',
+        '--inter-module-delay-ms',
+        '0',
+      ],
+      {
+        WORKER_URL: url,
+        SYNC_RUNNER_TOKEN: token,
+      },
+    );
+
+    expect(result.status).toBe(0);
+    // Oct 1 2026 ICT -> Thai fiscal year 2570
+    expect(seenCalls[0]?.path).toBe('/api/sync/fetch-raw');
+    expect(seenCalls[0]?.auth).toBe(`Bearer ${token}`);
+    expect(seenCalls[0]?.json).toEqual({ moduleKey: 'ELDERLY_WAIT', budgetYear: '2570' });
+
+    // 3 rows with chunkSize=2 -> 2 chunk calls + 1 commit
+    const chunkCalls = seenCalls.filter((c) => c.path === '/api/sync/chunk');
+    expect(chunkCalls).toHaveLength(2);
+    expect(seenCalls.some((c) => c.path === '/api/sync/commit')).toBe(true);
+
+    // Logs must never contain the bearer token or national IDs
+    expect(result.stdout + result.stderr).not.toContain(token);
+    expect(result.stdout + result.stderr).not.toContain('1234567890123');
+  });
+
+  it('skips staging and chunking when /api/sync/touch matches contentHash', async () => {
+    const ncdsWorkbook = buildSyntheticWorkbookBuffer([
+      ['รายงาน NCDs'],
+      [''],
+      ['คำนำหน้า', 'ชื่อ-นามสกุล', 'ตำบล'],
+      ['นาง', 'ทดสอบ หนึ่ง', 'บ้านกลาง'],
+    ]);
+
+    const paths: string[] = [];
+    const url = await startMockServer((req, _body, res) => {
+      const reqPath = req.url ?? '/';
+      paths.push(reqPath);
+      if (reqPath === '/api/sync/fetch-raw') {
+        res.writeHead(200, {
+          'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          'X-CF-Colo': 'BKK',
+          'X-Upstream-FileName': 'ncds_2569.xlsx',
+        });
+        res.end(ncdsWorkbook);
+        return;
+      }
+      if (reqPath === '/api/sync/touch') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ matched: true, skipped: true }));
+        return;
+      }
+      res.writeHead(500).end();
+    });
+
+    const result = await runRunnerCli(
+      ['--module', 'NCDS', '--year', '2569', '--retry-delay-ms', '0'],
+      {
+        WORKER_URL: url,
+        SYNC_RUNNER_TOKEN: 'synthetic-token-touch',
+      },
+    );
+
+    expect(result.status).toBe(0);
+    expect(paths).toEqual(['/api/sync/fetch-raw', '/api/sync/touch']);
+  });
+
+  it('retries failed attempts, calls /api/sync/abort on chunk failure, and masks PII in error logs', async () => {
+    const ncdsWorkbook = buildSyntheticWorkbookBuffer([
+      ['รายงาน NCDs'],
+      [''],
+      ['คำนำหน้า', 'ชื่อ-นามสกุล', 'ตำบล'],
+      ['นาง', 'ทดสอบ หนึ่ง', 'บ้านกลาง'],
+    ]);
+
+    let attemptCount = 0;
+    let abortCalled = false;
+
+    const url = await startMockServer((req, _body, res) => {
+      const reqPath = req.url ?? '/';
+      if (reqPath === '/api/sync/fetch-raw') {
+        attemptCount += 1;
+        res.writeHead(200, {
+          'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          'X-CF-Colo': 'BKK',
+        });
+        res.end(ncdsWorkbook);
+        return;
+      }
+      if (reqPath === '/api/sync/touch') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ matched: false, skipped: false }));
+        return;
+      }
+      if (reqPath === '/api/sync/stage') {
+        res.writeHead(201, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ runId: `run-${attemptCount}`, status: 'staged' }));
+        return;
+      }
+      if (reqPath === '/api/sync/chunk') {
+        if (attemptCount === 1) {
+          res.writeHead(500, { 'Content-Type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              error: { code: 'ERR', message: 'Failure near 1234567890123 and 0812345678' },
+            }),
+          );
+          return;
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ runId: `run-${attemptCount}`, inserted: 1, receivedRows: 1 }));
+        return;
+      }
+      if (reqPath === '/api/sync/abort') {
+        abortCalled = true;
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ runId: 'run-1', status: 'aborted' }));
+        return;
+      }
+      if (reqPath === '/api/sync/commit') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            runId: `run-${attemptCount}`,
+            rowCount: 1,
+            updatedAt: '20/12/2569 18:00',
+          }),
+        );
+        return;
+      }
+      res.writeHead(404).end();
+    });
+
+    const result = await runRunnerCli(
+      ['--module', 'NCDS', '--year', '2569', '--max-retries', '2', '--retry-delay-ms', '0'],
+      {
+        WORKER_URL: url,
+        SYNC_RUNNER_TOKEN: 'synthetic-retry-token',
+      },
+    );
+
+    expect(result.status).toBe(0);
+    expect(attemptCount).toBe(2);
+    expect(abortCalled).toBe(true);
+    expect(result.stderr).not.toContain('1234567890123');
+    expect(result.stderr).not.toContain('0812345678');
+  });
+
+  it('fails closed when WORKER_URL, SYNC_RUNNER_TOKEN, or --year is invalid', async () => {
+    const missingEnv = await runRunnerCli(['--module', 'NCDS'], {});
+    expect(missingEnv.status).toBe(1);
+
+    const badYear = await runRunnerCli(['--module', 'NCDS', '--year', '2026'], {
+      WORKER_URL: 'https://worker.example.test',
+      SYNC_RUNNER_TOKEN: 'synthetic-token',
+    });
+    expect(badYear.status).toBe(1);
+    expect(badYear.stderr).toContain('Invalid --year');
+  });
+});

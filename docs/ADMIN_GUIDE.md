@@ -1,197 +1,181 @@
-# คู่มือ Admin — 3Doctor Dashboard
+# คู่มือ Admin — 3Doctor Dashboard (v6.0.0)
 
-คู่มือสำหรับ SUPER_ADMIN (เจ้าหน้าที่ สสอ.) สำหรับดูแลระบบ
+คู่มือสำหรับ `SUPER_ADMIN` (เจ้าหน้าที่ สสอ.สอง) สำหรับดูแลระบบ 3Doctor Dashboard บน **Cloudflare Workers + Static Assets + Cloudflare D1** ([ADR-0007](adr/0007-cloudflare-workers-d1-single-worker-migration.md))
+
+> **หมายเหตุ Parallel-Run:** ในช่วง 7 วันหลัง Production Cutover ระบบ GAS เดิม (`@160`, `gas-deployed/v5.7.0`) และ `https://3doctor-dashboard.pages.dev` ยังคงเปิดใช้งานแบบ read-only เพื่อสำรอง rollback ดูรายละเอียดการ deploy ที่ [docs/deployment.md](deployment.md)
 
 ## บทบาทของผู้ใช้ (Roles)
 
 | Role | สิทธิ์ | PDPA Name Masking | ใคร |
 |---|---|---|---|
 | `SUPER_ADMIN` | เห็นข้อมูลทุก `ตำบล` ทั่วอำเภอ + เข้า Sync Console (`/sync`) | ไม่ปกปิดชื่อ (เห็นชื่อเต็ม) | เจ้าหน้าที่ สสอ. |
-| `UNIT_ADMIN` | เห็นเฉพาะข้อมูล `ตำบล` ที่กำหนดใน `USERS.tambon` | ปกปิดชื่อฝั่งเซิร์ฟเวอร์ (`PDPA`) | หัวหน้า รพ.สต. |
-| `STAFF` | เห็นเฉพาะข้อมูล `ตำบล` ที่กำหนดใน `USERS.tambon` (เหมือน `UNIT_ADMIN`) | ปกปิดชื่อฝั่งเซิร์ฟเวอร์ (`PDPA`) | พนักงาน รพ.สต. / อสม. |
+| `UNIT_ADMIN` | เห็นเฉพาะข้อมูล `ตำบล` ที่กำหนดใน `users.tambon` | ปกปิดชื่อฝั่งเซิร์ฟเวอร์ (`PDPA`) | หัวหน้า รพ.สต. |
+| `STAFF` | เห็นเฉพาะข้อมูล `ตำบล` ที่กำหนดใน `users.tambon` (เหมือน `UNIT_ADMIN`) | ปกปิดชื่อฝั่งเซิร์ฟเวอร์ (`PDPA`) | พนักงาน รพ.สต. / อสม. |
 
 ---
 
-## 1. เพิ่ม user ใหม่
+## 1. เพิ่มหรือจัดการผู้ใช้ (ตาราง `users` ใน Cloudflare D1)
 
-### ขั้นตอนที่ 1 — เพิ่มใน USERS sheet
+> **Phase 1 Ops:** ปัจจุบันจัดการตาราง `users` และ `units` ผ่าน Wrangler CLI (ดูรายละเอียดเต็มใน [docs/deployment.md](deployment.md#8-phase-1-admin-cli-operations-users--units)) ส่วนหน้า `/admin` UI สำหรับ `SUPER_ADMIN` อยู่ใน Phase 2 แยกต่างหาก
 
-เปิด Spreadsheet host → sheet `USERS` → เพิ่ม row (ระบบ `readUsers()` อ่านตามชื่อคอลัมน์ header จึงรองรับลำดับคอลัมน์ที่ยืดหยุ่น; คอลัมน์ `unit_code` เป็น legacy เก็บไว้เพื่อ backward compatibility เท่านั้น):
+### ขั้นตอนที่ 1 — เพิ่ม/แก้ไขในตาราง `users` ของ D1
 
-| email | tambon | role | active | added_at | notes |
-|---|---|---|---|---|---|
-| unit-head@example.com | ป่าแดด | UNIT_ADMIN | true | 2026-07-19 | หัวหน้า รพ.สต.ป่าแดด |
-| staff1@example.com | บ้านหนุน,เตาปูน | STAFF | true | 2026-07-19 | เจ้าหน้าที่ รพ.สต. (รับผิดชอบหลายตำบล) |
+```bash
+pnpm exec wrangler d1 execute DB --remote --env production \
+  --command "INSERT INTO users (email, tambon, role, active, notes) VALUES ('unit-head@example.com', 'บ้านกลาง', 'UNIT_ADMIN', 1, 'หัวหน้า รพ.สต.บ้านกลาง') ON CONFLICT(email) DO UPDATE SET tambon=excluded.tambon, role=excluded.role, active=excluded.active, notes=excluded.notes;"
+```
 
-⚠ **ข้อควรระวังในการกรอก `USERS` sheet:**
-- **ห้ามใส่ email ผิด** — email ต้องเป็น Gmail ที่ user ใช้จริง ๆ
-  - กรอกตัวพิมพ์เล็ก/ใหญ่: ระบบ normalize ให้อัตโนมัติ
-  - กรอก `+tag@gmail.com` หรือ `@googlemail.com`: ระบบ normalize เป็น `@gmail.com` ให้อัตโนมัติ (preserve dots)
-- **ต้องกรอก `tambon` สำหรับ `UNIT_ADMIN` และ `STAFF`** — ใช้ชื่อตำบลที่ตรงกับคอลัมน์ `ตำบล` ใน data sheets (ถ้าดูแลหลายตำบลให้คั่นด้วยจุลภาค `,` เช่น `บ้านหนุน,เตาปูน`)
-- หากบัญชีที่ไม่ใช่ `SUPER_ADMIN` ปล่อย `tambon` ว่างไว้ ระบบจะใช้ fail-closed sentinel (`['__NO_TAMBON__']`) ทำให้เห็น **0 แถว** เพื่อป้องกันข้อมูลรั่วไหลข้ามพื้นที่
+⚠ **ข้อควรระวังในการกรอกข้อมูล `users`:**
+- **ห้ามใส่ email ผิด** — email ต้องเป็น Gmail ที่ user ใช้จริง ๆ (ระบบ normalize ตัวพิมพ์เล็ก/ใหญ่, `+tag@gmail.com` และ `@googlemail.com` เป็น `@gmail.com` อัตโนมัติ โดยคงจุด `.` ไว้)
+- **ต้องกรอก `tambon` สำหรับ `UNIT_ADMIN` และ `STAFF`** — ใช้ชื่อตำบลที่ตรงกับคอลัมน์ `ตำบล` ในข้อมูลจริง (หลายตำบลคั่นด้วยจุลภาค `,` เช่น `บ้านกลาง,บ้านหนุน`)
+- หากบัญชีที่ไม่ใช่ `SUPER_ADMIN` ปล่อย `tambon` ว่างไว้ ระบบจะ fail-closed ด้วย sentinel `['__NO_TAMBON__']` ทำให้เห็น **0 แถว** เพื่อป้องกันข้อมูลรั่วไหลข้ามพื้นที่
 - สำหรับ `SUPER_ADMIN` สามารถเว้น `tambon` ว่างไว้ได้ (เห็นทุกตำบลทั่วอำเภอ)
+
+### ปิดสิทธิ์ผู้ใช้อย่างเร่งด่วน (Instant Revocation)
+
+```bash
+pnpm exec wrangler d1 execute DB --remote --env production \
+  --command "UPDATE users SET active = 0 WHERE email = 'staff@example.com';"
+```
+
+เพราะทุก API request ตรวจสอบ `sessions INNER JOIN users ON users.email = sessions.user_email AND users.active = 1` การตั้ง `active = 0` จะมีผล **ทันทีใน request ถัดไป** โดยไม่ต้องรอ session หมดอายุ 1 ชั่วโมง
 
 ### ขั้นตอนที่ 2 — เพิ่ม email ใน Google Cloud Console
 
-**จำเป็น**: เพราะ App ยังอยู่ใน "Testing" mode → ต้อง add email เป็น Test user
+**จำเป็น** หาก App ยังอยู่ใน "Testing" mode → ต้อง add email เป็น Test user:
 
-1. เปิด [Google Cloud Console](https://console.cloud.google.com/)
-2. เลือก project `3doctor-song-auth` (หรือที่คุณสร้างไว้)
-3. เมนูซ้าย → **APIs & Services** → **OAuth consent screen**
-4. คลิก **"AUDIENCE"** → **"Test users"** → คลิก **"+ ADD USERS"**
-5. ใส่ email ของ user → Save
-
-⚠ **ไม่ต้องทำขั้นตอนนี้** ถ้า user อยู่ใน Test users แล้ว
+1. เปิด [Google Cloud Console](https://console.cloud.google.com/) → เลือก project
+2. เมนูซ้าย → **APIs & Services** → **OAuth consent screen** → **Audience** → **Test users** → **+ ADD USERS**
+3. ใส่ email ของ user → Save
 
 ### ขั้นตอนที่ 3 — แจ้ง user
 
-ส่ง URL dashboard ให้ user:
-```
-https://3doctor-dashboard.pages.dev
-```
-
-แนบคู่มือ: [docs/USER_GUIDE.md](USER_GUIDE.md)
+ส่ง Production Worker URL ให้ผู้ใช้พร้อมแนบคู่มือ [docs/USER_GUIDE.md](USER_GUIDE.md)
 
 ---
 
-## 2. จัดการ รพ.สต. (UNITS sheet)
+## 2. จัดการหน่วยบริการ (ตาราง `units` ใน Cloudflare D1)
 
-เปิด sheet `UNITS` (ทะเบียนอ้างอิงหน่วยบริการและตำบล — การจำกัดสิทธิ์ข้อมูลปัจจุบันใช้ `USERS.tambon` เทียบกับคอลัมน์ `ตำบล` ใน data sheets โดยตรง ไม่ได้ใช้ `unit_code` injection แล้ว):
+ตาราง `units` (`code`, `name`, `tambon`, `active`) เป็นทะเบียนอ้างอิงหน่วยบริการและตำบล (การจำกัดสิทธิ์ข้อมูลใช้ `users.tambon` เทียบกับคอลัมน์ `tambon` ใน SQL โดยตรง):
 
-| code | name | tambon | active |
-|---|---|---|---|
-| 10954 | รพ.สต.ป่าแดด | ป่าแดด | true |
-| 10955 | รพ.สต.ตูม | ตูม | true |
-| ... | ... | ... | ... |
+```bash
+# ดูรายการหน่วยบริการทั้งหมด
+pnpm exec wrangler d1 execute DB --remote --env production \
+  --command "SELECT code, name, tambon, active FROM units ORDER BY code;"
 
-### เพิ่ม รพ.สต. ใหม่
-เพิ่ม row ใหม่ใน `UNITS` sheet — `code` ต้องไม่ซ้ำ (หลังแก้ไข สามารถรัน `invalidateUnitsCache()` ใน Apps Script Editor เพื่อล้าง cache `unitsList`)
-
-### ปิดการใช้งาน รพ.สต.
-ตั้ง `active` = `false` ใน `UNITS` sheet เพื่อซ่อนหน่วยบริการจากรายการ `readUnits()` — หากต้องการปิดสิทธิ์การเข้าถึงของผู้ใช้ ให้ตั้ง `active = false` ใน `USERS` sheet
+# เพิ่มหรืออัปเดตหน่วยบริการ
+pnpm exec wrangler d1 execute DB --remote --env production \
+  --command "INSERT INTO units (code, name, tambon, active) VALUES ('00588', 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านกลาง', 'บ้านกลาง', 1) ON CONFLICT(code) DO UPDATE SET name=excluded.name, tambon=excluded.tambon, active=excluded.active;"
+```
 
 ---
 
-## 3. ดู audit log (AUDIT_LOG sheet)
+## 3. ดูประวัติการใช้งาน (ตาราง `audit_log` ใน D1)
 
-Sheet `AUDIT_LOG` เก็บประวัติการใช้งาน (คอลัมน์ที่ 3 คือ `scope` เก็บค่า `tambon` ของ user หรือ `ALL` สำหรับ `SUPER_ADMIN`):
+ตาราง `audit_log` เก็บประวัติการทำงาน (`timestamp_ict`, `email`, `scope`, `action`, `details`):
 
-| timestamp | email | scope | action | details |
-|---|---|---|---|---|
-| 2026-10-05 15:08:13 | admin@example.com | ALL | LOGIN_SUCCESS | role=SUPER_ADMIN |
-| 2026-10-05 15:24:10 | admin@example.com | ALL | VIEW_SYNC_STATUS | 2570 |
-| 2026-10-05 15:25:00 | admin@example.com | ALL | RUN_FETCH | NCDS [2570] |
-| 2026-10-05 15:30:00 | unit-head@example.com | ป่าแดด | LOGIN_DENIED | inactive |
+```bash
+pnpm exec wrangler d1 execute DB --remote --env production \
+  --command "SELECT timestamp_ict, email, scope, action, details FROM audit_log ORDER BY id DESC LIMIT 30;"
+```
 
 ### Action types
-- `LOGIN_SUCCESS` — user login สำเร็จ
-- `LOGIN_DENIED` — user login ไม่สำเร็จ (ดู `details` สำหรับเหตุผล)
-- `RUN_FETCH` — SUPER_ADMIN รัน sync ข้อมูล (`details` ระบุ `<moduleKey> [<budgetYear>]`)
-- `VIEW_SYNC_STATUS` — SUPER_ADMIN เปิด Sync Console (`details` ระบุ `<budgetYear>`)
+- `LOGIN_SUCCESS` — user login สำเร็จ (`details` ระบุ `role=<ROLE>`)
+- `LOGIN_DENIED` — user login ไม่สำเร็จ (`email not in users table` หรือ `inactive`)
+- `VIEW_SYNC_STATUS` — `SUPER_ADMIN` เปิด Sync Console (`details` ระบุ `<budgetYear>`)
+- `RUN_FETCH` — sync ข้อมูลลง D1 สำเร็จ (`details` ระบุ `<moduleKey> [<budgetYear>] rows=<N> source=<console|runner|import> colo=<COLO>`)
 
 ---
 
-## 4. รัน sync ข้อมูลและจัดการหลายปีงบประมาณ (SUPER_ADMIN เท่านั้น)
+## 4. รัน Sync ข้อมูลและจัดการหลายปีงบประมาณ (`SUPER_ADMIN` เท่านั้น)
 
-### ผ่านหน้าเว็บ (Sync Console)
-1. Login ที่ `https://3doctor-dashboard.pages.dev` ด้วยบัญชี `SUPER_ADMIN`
-2. คลิกปุ่ม **"Sync Console"** (ขวาบน — หรือเปิด `https://3doctor-dashboard.pages.dev/sync` มีเฉพาะ `SUPER_ADMIN`)
-3. เลือก **ปีงบประมาณ** จาก dropdown ด้านขวาบน (ค่าเริ่มต้นคือ **ปีงบประมาณปัจจุบัน** เช่น `2570` และเลือก backfill ย้อนหลังได้สูงสุด 2 ปี หรือเลือกปีที่มีข้อมูลเดิมอยู่แล้ว เช่น `2569`)
-4. เลือก module ที่จะ sync สำหรับปีงบประมาณที่เลือก:
-   - **NCDs** — ข้อมูลอสม. ต่อสู้โรค NCDs (`report_budget=<YEAR>`)
-   - **CARB** — ข้อมูลชวนนับคาร์บ (`report_budget=<YEAR>`)
-   - **ผู้สูงอายุ** — ข้อมูลผู้สูงอายุ รอคัดกรอง + คัดกรองแล้ว (`bgYear=<YEAR>`)
-   - **ทั้งหมด** — sync ทุก module ของปีงบประมาณที่เลือก
-5. ดู terminal log จนกว่าจะเสร็จ (ระบบรองรับ CodeIgniter 4 session `3doctor_ci4_session` + `GET /main/csrf/refresh` + `csrf_test_name` rotation อัตโนมัติ และแสดงข้อความวิเคราะห์ความผิดพลาดแบบปกปิด PII หากมีข้อผิดพลาด)
+### 4.1 ผ่านหน้าเว็บ Sync Console (`/sync` — Hybrid `colo: "BKK"`)
 
-### Sync อัตโนมัติ (Oct-1 Auto-Sync)
-- ระบบตั้ง trigger `fetchAll()` ดึงข้อมูลทุก **6 ชม.** อัตโนมัติ โดยคำนวณ **ปีงบประมาณปัจจุบัน** ตามเวลาไทย (`Asia/Bangkok`, UTC+7) และ **เปลี่ยนปีงบประมาณใหม่อัตโนมัติทุกวันที่ 1 ตุลาคม** (เช่น 1 ต.ค. 2569 → ปีงบประมาณ `2570`) โดยไม่ต้องแก้โค้ด
-- ทุกครั้งที่รอบปกติ (6 ชม.) เริ่มทำงาน ระบบจะรีเซ็ต `RETRY_COUNT` เดิมโดยอัตโนมัติ (ป้องกันการค้างที่สถานะ `หยุดลองใหม่แล้ว`)
-- หากมีบาง module ล้มเหลว ระบบจะตั้ง one-time trigger `retryFetch()` ใหม่ใน 10 นาที (สูงสุด 5 ครั้ง) เฉพาะปีงบประมาณนั้น (`RETRY_BUDGET_YEAR`) และล้าง cache (`CACHE_VER`) เสมอเมื่อจบการทำงาน
-- ดู trigger ได้ที่ Apps Script Editor → **Triggers** (รูปนาฬิกา)
+1. Login ด้วยบัญชี `SUPER_ADMIN` บนเครื่องที่อยู่ในประเทศไทย (Cloudflare Anycast จะ route request ผ่าน `colo: "BKK"` อัตโนมัติเพื่อผ่าน Geo-IP firewall ของ `3doctor.hss.moph.go.th`)
+2. คลิกปุ่ม **"Sync Console"** (หรือเข้า `/sync`)
+3. เลือก **ปีงบประมาณ** จาก dropdown ด้านขวาบน (ค่าเริ่มต้นคือ **ปีงบประมาณปัจจุบัน** เช่น `2570` และเลือก backfill ย้อนหลังได้ 2 ปี หรือเลือกปีที่มีข้อมูลเดิมเช่น `2569`)
+4. เลือกชุดข้อมูลที่ต้องการดึง:
+   - **NCDs** (`report_budget=<YEAR>`)
+   - **CARB** (`report_budget=<YEAR>`)
+   - **ผู้สูงอายุ** (`ELDERLY_WAIT` + `ELDERLY_OK`, `bgYear=<YEAR>`)
+   - **ทั้งหมด** (ครบทั้ง 4 ชุดข้อมูล)
+5. ขั้นตอนเบื้องหลัง (ADR-0007):
+   - Browser เรียก `POST /api/sync/fetch-raw` → Worker Proxy-Fetch ล็อกอิน CodeIgniter 4 + หมุน `csrf_test_name` และส่งไฟล์ `.xlsx` ดิบกลับมาพร้อม header `X-CF-Colo`
+   - Browser แปลง `.xlsx` ด้วย SheetJS (lazy-loaded), **ตัดคอลัมน์ `เลขบัตรประชาชน` ทิ้งก่อนส่งเสมอ** (PDPA Data Minimization) และคำนวณ SHA-256 `content_hash`
+   - ตรวจ `POST /api/sync/touch` → หากข้อมูลไม่เปลี่ยนจะข้ามการเขียน D1 ทันที (ประหยัด D1 write quota เหลือเพียง 1 row write)
+   - หากมีข้อมูลใหม่จะส่งแบบ `stage` → `chunk` (ทีละ 250 แถว) → `commit` แบบ atomic swap (`sync_meta.active_run_id`) และเรียก `abort` อัตโนมัติหากล้มเหลวกลางทาง (ข้อมูลเดิมไม่เสียหาย)
 
-### โครงสร้าง Google Sheets แบบแยกปีงบประมาณ (4 ชีทปฏิบัติการ + 4 ชีทข้อมูลต่อปี)
-- **4 ชีทปฏิบัติการคงที่:** `META`, `USERS`, `UNITS`, `AUDIT_LOG`
-- **4 ชีทข้อมูลแยกตามปีงบประมาณ (เก็บถาวรทุกปีที่เคย sync — ไม่ลบปีเก่าอัตโนมัติ):**
-  - **ปีงบประมาณ `2569` (legacy baseline — ไม่ต้องย้ายข้อมูล):** ใช้ชื่อชีทเดิม `NCDS_DATA`, `CARB_DATA`, `ELDERLY_WAIT`, `ELDERLY_OK` และ `META` prefix เดิม (`NCDS_*`, `CARB_*`, `ELDERLY_WAIT_*`, `ELDERLY_OK_*`)
-  - **ปีงบประมาณอื่น ๆ (`2570`, `2571`, ...):** สร้างชีทอัตโนมัติในรูปแบบ `<SHEET>_<YEAR>` (เช่น `NCDS_DATA_2570`, `CARB_DATA_2570`, `ELDERLY_WAIT_2570`, `ELDERLY_OK_2570`) และ `META` prefix `<KEY>_<YEAR>_*`
-- บนหน้า Dashboard ผู้ใช้สามารถสลับดูข้อมูลย้อนหลังได้จาก dropdown **`เลือกปีงบประมาณ`** (หลังเปลี่ยนปี 1 ต.ค. หากปีใหม่ยังไม่ได้ sync Dashboard จะแสดงปีล่าสุดที่มีข้อมูลไว้ก่อนอัตโนมัติ)
+### 4.2 Sync อัตโนมัติทุก 6 ชั่วโมง (`scripts/th-sync-runner.mjs` + Oct-1 Rollover)
+
+- รัน `node scripts/th-sync-runner.mjs --module ALL` ผ่าน OS cron บนเครื่องในประเทศไทย (ใช้ `SYNC_RUNNER_TOKEN` เท่านั้น — ไม่เก็บ `LOGIN_PID`/`LOGIN_PASSWORD` บนเครื่อง cron)
+- ระบบคำนวณ **ปีงบประมาณปัจจุบัน** ตามเวลาไทย (`Asia/Bangkok`, UTC+7) และ **เปลี่ยนปีงบประมาณใหม่อัตโนมัติทุกวันที่ 1 ตุลาคม** โดยไม่ต้องแก้โค้ด
+- ดูวิธีตั้งค่า cron ใน [docs/deployment.md](deployment.md#7-automated-6-hour-auto-sync-on-thailand-host-scriptsth-sync-runnermjs)
+
+### 4.3 โครงสร้างตาราง Cloudflare D1 (`migrations/0001_init.sql`)
+
+- **ตารางปฏิบัติการ (7 ตาราง):** `users`, `units`, `audit_log`, `oauth_states`, `sessions` (เก็บเฉพาะ SHA-256 `token_hash`), `sync_runs`, `sync_meta`
+- **ตารางข้อมูลแยกตาม `budget_year` และ `sync_run_id` (4 ตาราง, เก็บถาวรทุกปีตั้งแต่ `2565..2650` รวมถึง baseline `2569`):** `ncds_records`, `carb_records`, `elderly_wait_records` (มี SQL `CHECK` ห้ามมี `เลขบัตรประชาชน`), `elderly_ok_records` (normalized columns เพื่อ aggregate & paginate ใน SQL)
 
 ---
 
-## 5. ปัญหา user แจ้งมา + วิธีแก้
+## 5. ปัญหาที่พบบ่อย + วิธีแก้
 
 ### "User login ไม่ได้ — user not authorized"
-- ตรวจ `USERS` sheet → เพิ่ม email ถ้ายังไม่มี
-- ตรวจ email ตรงกับที่ user ใช้ไหม (Gmail ละ dots แต่ระบบ preserve dots ไว้)
+- ตรวจตาราง `users` ใน D1 → เพิ่ม email หากยังไม่มี
+
+### "User login ไม่ได้ — user inactive"
+- ตรวจคอลัมน์ `active` ในตาราง `users` → แก้เป็น `active = 1`
 
 ### "User login ไม่ได้ — Access blocked: App not verified"
 - ตรวจ Google Cloud Console → OAuth consent screen → Test users → เพิ่ม email
 
 ### "User login ผ่าน แต่ไม่เห็นข้อมูล"
-- ตรวจ **ปีงบประมาณ** ที่เลือกบน Dashboard — หากผู้ใช้สลับไปยังปีที่ยังไม่เคย sync ข้อมูลจะว่าง (ให้ `SUPER_ADMIN` กด sync ปีนั้นใน Sync Console หรือสลับกลับไปยังปีที่มีข้อมูล)
-- ตรวจ `USERS` sheet → `active=true`?
-- ตรวจ `USERS.tambon` → มีค่าที่ระบุไว้หรือไม่? (หากว่างและไม่ใช่ `SUPER_ADMIN` ระบบ fail-closed ด้วย `['__NO_TAMBON__']` จะคืน 0 แถว)
-- ตรวจว่าชื่อใน `USERS.tambon` สะกดตรงกับคอลัมน์ `ตำบล` ใน data sheets (`NCDS_DATA*` / `CARB_DATA*` / `ELDERLY_WAIT*` / `ELDERLY_OK*`) หรือไม่ (รองรับหลายตำบลคั่นด้วย `,` เช่น `บ้านหนุน,เตาปูน`)
-- หากเพิ่งเปลี่ยน `USERS.tambon` ให้ user logout แล้ว login ใหม่เพื่อสร้าง session ใหม่ (session cache เดิมมี TTL 1 ชม.)
+- ตรวจ **ปีงบประมาณ** ที่เลือกบน Dashboard — หากสลับไปยังปีที่ยังไม่เคย sync ข้อมูลจะว่าง
+- ตรวจ `users.tambon` — หากว่างและไม่ใช่ `SUPER_ADMIN` ระบบ fail-closed ด้วย `['__NO_TAMBON__']` (0 แถว)
+- ตรวจว่าชื่อใน `users.tambon` สะกดตรงกับคอลัมน์ `ตำบล` ในข้อมูลจริงหรือไม่
 
-### "Sync Console ล้มเหลว (Login / CSRF / Export HTTP 403 หรือ ไม่พบ session cookie)"
-- ตรวจ Terminal log ใน Sync Console (แสดง HTTP status และข้อความที่ผ่าน `maskPII()` แล้ว)
-- ตรวจ credentials ใน Apps Script (`LOGIN_PID` / `LOGIN_PASSWORD`) โดยรัน `setCredentials()` ใหม่หากรหัสผ่านเปลี่ยน
-- ตรวจว่าเว็บไซต์ `https://3doctor.hss.moph.go.th` เปิดใช้งานปกติหรือไม่ (หากระบบต้นทางเปลี่ยนชื่อ cookie/CSRF หรือปิดปรับปรุง ดูรายละเอียดที่ Apps Script Editor → **Executions**)
+### "Sync Console ล้มเหลว (`colo` ไม่ใช่ `BKK` หรือ timeout จาก 3doctor)"
+- ตรวจบรรทัด `colo=...` ใน Terminal log ของ `/sync`: หากไม่ใช่ `BKK` (เช่นเปิด VPN ไปต่างประเทศ) ให้ปิด VPN แล้วลองใหม่จากเครือข่ายในประเทศไทย
+- ตรวจ Worker Secrets (`LOGIN_PID`, `LOGIN_PASSWORD`) ด้วย `wrangler secret put` หากมีการเปลี่ยนรหัสผ่านระบบ 3doctor
+- ตรวจตาราง `sync_runs` เพื่อดูสถานะรอบล่าสุด:
+  ```bash
+  pnpm exec wrangler d1 execute DB --remote --env production \
+    --command "SELECT run_id, budget_year, module_key, status, received_rows, expected_rows, colo, error_message, started_at FROM sync_runs ORDER BY started_at DESC LIMIT 20;"
+  ```
 
-### "User login ไม่ได้ — script.google.com ปฏิเสธการเชื่อมต่อ"
-- มักเกิดจากการเปิดลิงก์ Apps Script `/exec` เก่าโดยตรงใน browser ที่มีหลาย Gmail accounts
-- แนะนำ user เข้าผ่าน **`https://3doctor-dashboard.pages.dev`** แทน หรือใช้ Incognito window
+### "403 CSRF_REJECTED"
+- ตรวจว่าผู้ใช้เปิดผ่าน origin ของ Worker โดยตรง (ไม่ใช่ iframe ข้ามโดเมน) และ reload หน้าเว็บให้ได้ bundle ล่าสุด
 
 ---
 
-## 6. ข้อจำกัดของระบบ
+## 6. ข้อจำกัดของระบบ (Cloudflare Free Tier)
 
 | ข้อจำกัด | ค่า | หมายเหตุ |
 |---|---|---|
-| Users สูงสุด | 100 | Google OAuth Testing mode limit — เกินนี้ต้อง verify app |
-| Session TTL | 1 ชม. | หลังจาช่วงไร้การใช้งาน — user ต้อง login ใหม่ |
-| Cache TTL | 5-10 นาที | ข้อมูล dashboard อัปเดตทุก 5-10 นาที |
-| Sync rate | ทุก 6 ชม. | Trigger อัตโนมัติ + กด manual ได้ |
+| Users สูงสุด (OAuth Testing mode) | 100 | เกินนี้ต้อง publish / verify Google OAuth app |
+| Session TTL | 1 ชม. (rolling) | Cookie แบบ `HttpOnly; Secure; SameSite=Lax`; ปิดบัญชีมีผลทันที |
+| Worker CPU / request | 10 ms (Free Tier) | แปลง `.xlsx` นอก Worker เสมอ (Browser / `th-sync-runner.mjs`) |
+| D1 writes / วัน | 100,000 rows (Free Tier) | มี `content_hash` skip (`/api/sync/touch`) ลดการเขียนซ้ำเหลือ 1 row |
+| Sync rate | ทุก 6 ชม. | `scripts/th-sync-runner.mjs` (Thailand cron) + Manual `/sync` |
 
 ---
 
-## 7. งาน admin ประจำ
+## 7. งาน Admin ประจำ
 
 ### รายสัปดาห์
-- ตรวจ AUDIT_LOG — ดู LOGIN_DENIED ผิดปกติ
-- ตรวจ sync status — ดู Meta sheet หรือ Sync Console
-- ตรวจว่ามี user ใหม่ขอเพิ่มไหม
+- ตรวจ `audit_log` (ดู `LOGIN_DENIED` ผิดปกติ) และ `sync_runs` (ดู `status = 'aborted'` หรือ `colo != 'BKK'`)
+- ตรวจคำขอเพิ่มผู้ใช้ใหม่ใน `users` และ Google Cloud Console Test users
 
 ### รายเดือน
-- สำรองข้อมูล Spreadsheet (File → Make a copy)
-- ตรวจ Test users list — ล้าง user ที่ไม่ใช้แล้ว
-- อัปเดต UNITS sheet ถ้ามี รพ.สต. เปลี่ยน
+- สำรองข้อมูล D1 ด้วย `pnpm exec wrangler d1 export DB --remote --env production --output /tmp/backup-$(date +%F).sql` (เก็บนอก Git เท่านั้น)
+- ล้างผู้ใช้ที่ไม่ใช้งานแล้ว (`active = 0` และลบออกจาก Test users)
 
 ---
 
-## 8. Setup ครั้งแรก (สำหรับ deployer)
+## เอกสารที่เกี่ยวข้อง
 
-ถ้าต้อง setup ใหม่บน Apps Script project ใหม่ ดูเอกสาร SSOT ต่อไปนี้:
-- [README.md](../README.md) — ภาพรวมโครงสร้าง ขั้นตอน offline verification และ fail-closed deploy
-- [PRODUCT.md](../PRODUCT.md) — As-Is Product Truth & Core Modules
-- [GLOSSARY.md](../GLOSSARY.md) — โครงสร้าง Google Sheets แบบแยกปีงบประมาณ (4 ชีทปฏิบัติการ + 4 ชีทข้อมูลต่อปี) และ Domain Vocabulary
-- [DESIGN.md](../DESIGN.md) — As-Is Design System Snapshot
-- [AGENTS.md](../AGENTS.md) และ [docs/agent-workflow.md](agent-workflow.md) — Governance & Multi-Agent Rules
-- [docs/adr/](adr/) — Architecture Decision Records (`0001`–`0006`)
-- [docs/archive/README.md](archive/README.md) — ดัชนีเอกสารประวัติศาสตร์ v4.x (รวม `SYSTEM_REVIEW.md` historical snapshot)
-- **ลำดับการ Deploy (GAS-First Deployment Order):** เมื่อมีการอัปเดต API หรือโครงสร้างหลายปีงบประมาณ ให้ deploy **GAS Backend** (`./deploy.sh` หรือ `./deploy.ps1`) **ก่อน** deploy **Cloudflare Pages Frontend** เสมอ เพื่อให้ endpoint `getBudgetYears` และพารามิเตอร์ `budgetYear` พร้อมใช้งานบนเซิร์ฟเวอร์ก่อนที่หน้าเว็บจะเรียกใช้
-- Script properties ที่ต้องตั้ง (Apps Script Editor → Project Settings → Script properties):
-  - `OAUTH_CLIENT_ID` — Google Cloud Console OAuth Client ID
-  - `OAUTH_CLIENT_SECRET` — Google Cloud Console Client Secret
-  - `FRONTEND_URL` — Cloudflare Pages Production URL (default `https://3doctor-dashboard.pages.dev`; ต้องใส่ `https://3doctor-dashboard.pages.dev/auth/callback` ใน Authorized redirect URIs ของ Google Cloud Console)
-  - `OAUTH_REDIRECT_URI` — URL `/exec` ของ Apps Script (legacy/fallback)
-  - `LOGIN_PID` + `LOGIN_PASSWORD` — credentials สำหรับ 3doctor API (ตั้งผ่าน `setCredentials()`)
-
----
-
-## ติดต่อเมื่อมีปัญหาเทคนิค
-
-- ดู Stackdriver logs: Apps Script Editor → **Executions** (รูปเครื่องหมาย >)
-- หรือดู **Stackdriver Error Reporting** ใน Google Cloud Console
+- [docs/deployment.md](deployment.md) — คู่มือ Provision D1, Secrets, Import `2569`, Deploy และ Cron
+- [scripts/rollout-wizard.sh](../scripts/rollout-wizard.sh) — Interactive Rollout Wizard
+- [docs/USER_GUIDE.md](USER_GUIDE.md) — คู่มือสำหรับผู้ใช้งานทั่วไป
+- [docs/MANUAL_TEST_PLAN.md](MANUAL_TEST_PLAN.md) — แผนการทดสอบอัตโนมัติและ Manual QA
+- [PRODUCT.md](../PRODUCT.md) | [DESIGN.md](../DESIGN.md) | [GLOSSARY.md](../GLOSSARY.md) | [ADR-0007](adr/0007-cloudflare-workers-d1-single-worker-migration.md)

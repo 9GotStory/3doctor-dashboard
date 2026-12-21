@@ -1,0 +1,9 @@
+# Local Cloudflare Worker secrets (NEVER commit `.dev.vars`).
+# Copy to `.dev.vars` only when developing locally against real services.
+# `pnpm verify` runs 100% offline without creating `.dev.vars`.
+#
+# LOGIN_PID=YOUR_MOPH_LOGIN_PID
+# LOGIN_PASSWORD=YOUR_MOPH_LOGIN_PASSWORD
+# OAUTH_CLIENT_ID=YOUR_GOOGLE_OAUTH_CLIENT_ID
+# OAUTH_CLIENT_SECRET=YOUR_GOOGLE_OAUTH_CLIENT_SECRET
+# SYNC_RUNNER_TOKEN=YOUR_SYNC_RUNNER_TOKEN

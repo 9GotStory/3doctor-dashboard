@@ -1,6 +1,6 @@
 # ADR-0003: Offline Verification Gate and GAS 4-Seam Testing Strategy
 
-- **Status:** Accepted (Staged Rollout: T1–T2 Active Checks; T3 `#5` Target Architecture)
+- **Status:** Superseded by [ADR-0007](0007-cloudflare-workers-d1-single-worker-migration.md) (GAS 4-Seam Node VM harness replaced by `@cloudflare/vitest-plugin` Miniflare + D1 in v6.0.0; Offline Independence & 100% Synthetic Fixtures invariants preserved)
 - **Date:** 2026-12-14
 - **Scope:** Testing, Quality Assurance, GAS Backend (`src/*.gs`), Frontend (`frontend/`)
 
