@@ -617,17 +617,27 @@ export async function fetchModuleRawExcel(
     fileRes = await fetchWithTransientRetry(
       fetchFn,
       downloadUrl,
-      () => ({
-        method: 'GET',
-        headers: {
-          'User-Agent': BROWSER_USER_AGENT,
-          'Accept-Language': 'th-TH,th;q=0.9',
-          Cookie: buildCookieHeader(session.allCookies),
-          Referer: `${UPSTREAM_BASE_URL}/main/${cfg.referer}`,
-        },
-        redirect: 'follow',
-        signal: createTimeoutSignal(EXPORT_TIMEOUT_MS),
-      }),
+      () =>
+        ({
+          method: 'GET',
+          headers: {
+            'User-Agent': BROWSER_USER_AGENT,
+            Accept: '*/*',
+            'Accept-Language': 'th-TH,th;q=0.9',
+            'Cache-Control': 'no-cache, no-store',
+            Pragma: 'no-cache',
+            Cookie: buildCookieHeader(session.allCookies),
+            Referer: `${UPSTREAM_BASE_URL}/main/${cfg.referer}`,
+          },
+          redirect: 'follow',
+          signal: createTimeoutSignal(EXPORT_TIMEOUT_MS),
+          // Force Cloudflare Workers to bypass GET cache/tiered-cache routing for .xlsx downloads
+          // so the request egresses directly from the Thailand BKK PoP instead of an upper-tier colo.
+          cf: {
+            cacheTtl: -1,
+            cacheEverything: false,
+          },
+        }) as RequestInit,
       { maxAttempts: 3, retryDelayMs },
     );
   } catch (err) {
