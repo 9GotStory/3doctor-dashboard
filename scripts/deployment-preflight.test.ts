@@ -41,13 +41,11 @@ describe('deployment-preflight.mjs', () => {
     expect(result.stderr).toContain('Usage: node scripts/deployment-preflight.mjs');
   });
 
-  it('fails closed on repository wrangler.jsonc placeholder staging and production D1 bindings', () => {
+  it('passes on repository wrangler.jsonc provisioned staging and production D1 bindings', () => {
     for (const env of ['staging', 'production']) {
       const result = runPreflight([env], repoRoot);
-      expect(result.status).toBe(1);
-      expect(result.stderr).toContain(`Deployment Preflight failed for "${env}"`);
-      expect(result.stderr).toContain('still contains a placeholder');
-      expect(result.stderr).toContain('not bound to a real D1 database');
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(`Deployment Preflight passed for "${env}"`);
     }
   });
 

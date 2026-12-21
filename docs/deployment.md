@@ -100,7 +100,8 @@ node scripts/import-legacy-sheets.mjs \
   --execute-remote \
   --confirm-remote
 
-pnpm exec wrangler deploy --env staging
+CLOUDFLARE_ENV=staging pnpm build
+pnpm exec wrangler deploy
 ```
 
 ### Live Staging Verification Checklist
@@ -142,7 +143,8 @@ node scripts/import-legacy-sheets.mjs \
   --env production \
   --execute-remote \
   --confirm-remote
-pnpm exec wrangler deploy --env production
+CLOUDFLARE_ENV=production pnpm build
+pnpm exec wrangler deploy
 curl -fsS https://<production-worker-domain>/api/health
 ```
 

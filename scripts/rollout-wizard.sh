@@ -186,8 +186,9 @@ deploy_and_verify_env() {
     fi
   fi
 
-  if confirm "Deploy Cloudflare Worker + Static Assets to ${target_env} (wrangler deploy --env ${target_env})?"; then
-    pnpm exec wrangler deploy --env "$target_env"
+  if confirm "Build & deploy Cloudflare Worker + Static Assets to ${target_env} (CLOUDFLARE_ENV=${target_env} pnpm build && wrangler deploy)?"; then
+    CLOUDFLARE_ENV="$target_env" pnpm build
+    pnpm exec wrangler deploy
     ok "Deployed ${target_env}"
   fi
 
