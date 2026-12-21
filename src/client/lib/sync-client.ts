@@ -35,6 +35,9 @@ import {
 } from './api';
 
 export const DEFAULT_SYNC_CHUNK_SIZE = 250;
+const DEFAULT_MAX_FETCH_RETRIES = 2;
+const DEFAULT_FETCH_RETRY_DELAY_MS = 2000;
+const RETRYABLE_FETCH_STATUSES = new Set([502, 503, 504]);
 
 export type SyncPhase =
   | 'fetching'
@@ -80,6 +83,8 @@ export interface RunBrowserSyncOptions {
   moduleKey: ModuleKey;
   budgetYear: string;
   chunkSize?: number;
+  maxFetchRetries?: number;
+  retryDelayMs?: number;
   onLog?: (entry: LogEntry) => void;
   onProgress?: (progress: SyncProgress) => void;
   fetchFn?: typeof fetch;
@@ -132,6 +137,10 @@ async function postSyncJson<T>(fetchFn: typeof fetch, path: string, body: unknow
   return data as T;
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 async function syncSingleModule(params: {
   fetchFn: typeof fetch;
   moduleKey: DatasetModuleKey;
@@ -139,43 +148,88 @@ async function syncSingleModule(params: {
   moduleIndex: number;
   moduleTotal: number;
   chunkSize: number;
+  maxFetchRetries: number;
+  retryDelayMs: number;
   emit: (msg: string) => void;
   onProgress?: (progress: SyncProgress) => void;
 }): Promise<SyncModuleOutcome> {
-  const { fetchFn, moduleKey, budgetYear, moduleIndex, moduleTotal, chunkSize, emit, onProgress } =
-    params;
+  const {
+    fetchFn,
+    moduleKey,
+    budgetYear,
+    moduleIndex,
+    moduleTotal,
+    chunkSize,
+    maxFetchRetries,
+    retryDelayMs,
+    emit,
+    onProgress,
+  } = params;
 
   emit(`── [${moduleKey}] ปีงบประมาณ ${budgetYear} (${moduleIndex}/${moduleTotal}) ──`);
   onProgress?.({ moduleKey, moduleIndex, moduleTotal, phase: 'fetching' });
 
-  // 1. Fetch raw .xlsx bytes through Worker Proxy-Fetch (colo: "BKK")
-  const rawRes = await fetchFn('/api/sync/fetch-raw', {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: {
-      'Content-Type': 'application/json',
-      [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
-    },
-    body: JSON.stringify({ moduleKey, budgetYear }),
-  });
+  // 1. Fetch raw .xlsx bytes through Worker Proxy-Fetch (colo: "BKK") with transient 502/503/504 retry
+  let rawRes: Response | null = null;
+  let colo = 'unknown';
+  let fileName = 'export.xlsx';
 
-  const colo = (rawRes.headers.get('X-CF-Colo')?.trim() || 'unknown').slice(0, 16);
-  const fileName = rawRes.headers.get('X-Upstream-FileName')?.trim() || 'export.xlsx';
+  for (let attempt = 1; attempt <= maxFetchRetries; attempt++) {
+    try {
+      rawRes = await fetchFn('/api/sync/fetch-raw', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json',
+          [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE,
+        },
+        body: JSON.stringify({ moduleKey, budgetYear }),
+      });
+    } catch (err) {
+      if (attempt < maxFetchRetries) {
+        const errMsg = maskPII(err instanceof Error ? err.message : String(err)).slice(0, 200);
+        emit(
+          `⚠️ [${moduleKey}] การเชื่อมต่อขัดข้อง (${errMsg}) — ลองใหม่ครั้งที่ ${attempt + 1}/${maxFetchRetries}...`,
+        );
+        if (retryDelayMs > 0) await sleep(retryDelayMs);
+        continue;
+      }
+      throw err;
+    }
 
-  if (rawRes.status === 401) {
-    const data = await readJsonSafe(rawRes);
-    dispatchUnauthorized();
-    const { code, message } = extractApiError(data, 'Session expired');
-    throw new ApiError(401, message, code ?? 'UNAUTHORIZED');
-  }
+    colo = (rawRes.headers.get('X-CF-Colo')?.trim() || 'unknown').slice(0, 16);
+    fileName = rawRes.headers.get('X-Upstream-FileName')?.trim() || 'export.xlsx';
 
-  if (!rawRes.ok) {
+    if (rawRes.status === 401) {
+      const data = await readJsonSafe(rawRes);
+      dispatchUnauthorized();
+      const { code, message } = extractApiError(data, 'Session expired');
+      throw new ApiError(401, message, code ?? 'UNAUTHORIZED');
+    }
+
+    if (rawRes.ok) {
+      break;
+    }
+
     const data = await readJsonSafe(rawRes);
     const { message } = extractApiError(data, `fetch-raw HTTP ${rawRes.status}`);
     const safeMsg = maskPII(message).slice(0, 200);
+
+    if (RETRYABLE_FETCH_STATUSES.has(rawRes.status) && attempt < maxFetchRetries) {
+      emit(
+        `⚠️ [${moduleKey}] ดึงไฟล์ไม่สำเร็จ HTTP ${rawRes.status} (colo=${colo}): ${safeMsg} — ลองใหม่ครั้งที่ ${attempt + 1}/${maxFetchRetries}...`,
+      );
+      if (retryDelayMs > 0) await sleep(retryDelayMs);
+      continue;
+    }
+
     emit(`❌ [${moduleKey}] ดึงไฟล์ไม่สำเร็จ HTTP ${rawRes.status} (colo=${colo}): ${safeMsg}`);
     onProgress?.({ moduleKey, moduleIndex, moduleTotal, phase: 'error', colo });
     return { moduleKey, status: 'failed', colo, error: safeMsg };
+  }
+
+  if (!rawRes) {
+    throw new Error(`fetch-raw failed for ${moduleKey}`);
   }
 
   if (colo !== 'BKK' && colo !== 'local') {
@@ -359,6 +413,11 @@ export async function runBrowserSync(options: RunBrowserSyncOptions): Promise<Sy
   const chunkSize = Number.isFinite(requestedChunk)
     ? Math.max(1, Math.min(MAX_SYNC_CHUNK_ROWS, Math.floor(requestedChunk)))
     : DEFAULT_SYNC_CHUNK_SIZE;
+  const requestedRetries = options.maxFetchRetries ?? DEFAULT_MAX_FETCH_RETRIES;
+  const maxFetchRetries = Number.isFinite(requestedRetries)
+    ? Math.max(1, Math.min(5, Math.floor(requestedRetries)))
+    : DEFAULT_MAX_FETCH_RETRIES;
+  const retryDelayMs = options.retryDelayMs ?? (options.fetchFn ? 0 : DEFAULT_FETCH_RETRY_DELAY_MS);
   const fetchFn = options.fetchFn ?? fetch;
   const getNow = options.now ?? (() => new Date());
 
@@ -387,6 +446,8 @@ export async function runBrowserSync(options: RunBrowserSyncOptions): Promise<Sy
         moduleIndex: i + 1,
         moduleTotal: modules.length,
         chunkSize,
+        maxFetchRetries,
+        retryDelayMs,
         emit,
         onProgress: options.onProgress,
       });

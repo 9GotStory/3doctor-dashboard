@@ -370,4 +370,56 @@ describe('fetchModuleRawExcel (mocked CI4 CSRF rotation & streaming download)', 
     expect(result.message).not.toContain('1234567890123');
     expect(result.message).not.toContain('synthetic-password');
   });
+
+  it('retries GET /main/generate_excel on transient Cloudflare HTTP 522 without re-running login or export', async () => {
+    let downloadAttempts = 0;
+    let exportCalls = 0;
+    const fakeXlsxBytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04]);
+
+    const mockFetch: typeof fetch = async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url.endsWith('/main/login')) {
+        return makeMultiCookieResponse('<input name="csrf_test_name" value="c1" />', 200, {}, [
+          '3doctor_ci4_session=s1; Path=/',
+        ]);
+      }
+      if (url.endsWith('/main/checkLogin')) {
+        return makeMultiCookieResponse('{"status":true}', 200, {}, [
+          '3doctor_ci4_session=s2; Path=/',
+        ]);
+      }
+      if (url.endsWith('/main/csrf/refresh')) {
+        return makeMultiCookieResponse('{"csrf_test_name":"c2"}', 200, {});
+      }
+      if (url.includes('/main/export-')) {
+        exportCalls += 1;
+        return makeMultiCookieResponse(
+          '{"filePath":"ncds_2570.xlsx","fileName":"ncds_2570.xlsx"}',
+          200,
+          {},
+        );
+      }
+      downloadAttempts += 1;
+      if (downloadAttempts === 1) {
+        return makeMultiCookieResponse('error code: 522', 522, { 'Content-Type': 'text/plain' });
+      }
+      return makeMultiCookieResponse(fakeXlsxBytes, 200, {
+        'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      });
+    };
+
+    const result = await fetchModuleRawExcel({
+      moduleKey: 'NCDS',
+      budgetYear: '2570',
+      pid: '1234567890123',
+      password: 'synthetic-password',
+      fetchFn: mockFetch,
+      downloadDelayMs: 0,
+      retryDelayMs: 0,
+    });
+
+    expect(result.ok).toBe(true);
+    expect(exportCalls).toBe(1);
+    expect(downloadAttempts).toBe(2);
+  });
 });

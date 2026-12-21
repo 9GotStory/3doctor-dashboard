@@ -17,9 +17,11 @@ export const CSRF_COOKIE_NAME = 'csrf_cookie_name' as const;
 const XLSX_MIME_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' as const;
 const BROWSER_USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
-const DEFAULT_DOWNLOAD_SETTLE_DELAY_MS = 1000;
+const DEFAULT_DOWNLOAD_SETTLE_DELAY_MS = 1500;
+const DEFAULT_TRANSIENT_RETRY_DELAY_MS = 1500;
 const LOGIN_TIMEOUT_MS = 15_000;
-const EXPORT_TIMEOUT_MS = 30_000;
+const EXPORT_TIMEOUT_MS = 60_000;
+const TRANSIENT_UPSTREAM_STATUSES = new Set([502, 503, 504, 520, 521, 522, 523, 524]);
 
 function createTimeoutSignal(ms: number): AbortSignal | undefined {
   if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
@@ -42,6 +44,8 @@ export interface FetchModuleRawExcelOptions {
   fetchFn?: typeof fetch;
   /** Optional settle delay (ms) between export POST and generate_excel GET (0ms CPU). */
   downloadDelayMs?: number;
+  /** Optional delay (ms) before retrying transient upstream 522/5xx download errors. */
+  retryDelayMs?: number;
 }
 
 export type FetchModuleRawExcelResult =
@@ -304,24 +308,59 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+async function fetchWithTransientRetry(
+  fetchFn: typeof fetch,
+  url: string,
+  createInit: () => RequestInit,
+  options: { maxAttempts: number; retryDelayMs: number },
+): Promise<Response> {
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= options.maxAttempts; attempt++) {
+    try {
+      const res = await fetchFn(url, createInit());
+      if (!TRANSIENT_UPSTREAM_STATUSES.has(res.status) || attempt === options.maxAttempts) {
+        return res;
+      }
+      // Drain transient error body to release the upstream socket before retrying
+      await res.text().catch(() => '');
+    } catch (err) {
+      lastError = err;
+      if (attempt === options.maxAttempts) {
+        throw err;
+      }
+    }
+
+    if (options.retryDelayMs > 0) {
+      await sleep(options.retryDelayMs);
+    }
+  }
+  throw lastError ?? new Error('Upstream request failed after retries');
+}
+
 async function loginToMoph(
   pid: string,
   password: string,
   fetchFn: typeof fetch,
+  retryDelayMs: number,
 ): Promise<{ ok: true; session: MophSession } | { ok: false; message: string }> {
   const secrets = [pid, password];
 
-  // Step 1a: GET login page for initial cookies & CSRF hidden inputs
+  // Step 1a: GET login page for initial cookies & CSRF hidden inputs (retry once on transient 522/5xx)
   let loginPageRes: Response;
   try {
-    loginPageRes = await fetchFn(LOGIN_PAGE_URL, {
-      method: 'GET',
-      headers: {
-        'User-Agent': 'Mozilla/5.0',
-      },
-      redirect: 'follow',
-      signal: createTimeoutSignal(LOGIN_TIMEOUT_MS),
-    });
+    loginPageRes = await fetchWithTransientRetry(
+      fetchFn,
+      LOGIN_PAGE_URL,
+      () => ({
+        method: 'GET',
+        headers: {
+          'User-Agent': 'Mozilla/5.0',
+        },
+        redirect: 'follow',
+        signal: createTimeoutSignal(LOGIN_TIMEOUT_MS),
+      }),
+      { maxAttempts: 2, retryDelayMs },
+    );
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     return {
@@ -476,11 +515,13 @@ export async function fetchModuleRawExcel(
   const fetchFn = options.fetchFn ?? fetch;
   const downloadDelayMs =
     options.downloadDelayMs ?? (options.fetchFn ? 0 : DEFAULT_DOWNLOAD_SETTLE_DELAY_MS);
+  const retryDelayMs =
+    options.retryDelayMs ?? (options.fetchFn ? 0 : DEFAULT_TRANSIENT_RETRY_DELAY_MS);
   const secrets = [options.pid, options.password];
   const cfg = MODULE_CONFIG[options.moduleKey];
 
   // Step 1: Login to 3doctor.hss.moph.go.th
-  const login = await loginToMoph(options.pid, options.password, fetchFn);
+  const login = await loginToMoph(options.pid, options.password, fetchFn, retryDelayMs);
   if (!login.ok) {
     return {
       ok: false,
@@ -573,16 +614,22 @@ export async function fetchModuleRawExcel(
   const downloadUrl = `${GENERATE_EXCEL_URL}?download=1&file=${encodeURIComponent(fileTarget)}`;
   let fileRes: Response;
   try {
-    fileRes = await fetchFn(downloadUrl, {
-      method: 'GET',
-      headers: {
-        ...baseHeaders,
-        Cookie: buildCookieHeader(session.allCookies),
-        Referer: `${UPSTREAM_BASE_URL}/main/${cfg.referer}`,
-      },
-      redirect: 'follow',
-      signal: createTimeoutSignal(EXPORT_TIMEOUT_MS),
-    });
+    fileRes = await fetchWithTransientRetry(
+      fetchFn,
+      downloadUrl,
+      () => ({
+        method: 'GET',
+        headers: {
+          'User-Agent': BROWSER_USER_AGENT,
+          'Accept-Language': 'th-TH,th;q=0.9',
+          Cookie: buildCookieHeader(session.allCookies),
+          Referer: `${UPSTREAM_BASE_URL}/main/${cfg.referer}`,
+        },
+        redirect: 'follow',
+        signal: createTimeoutSignal(EXPORT_TIMEOUT_MS),
+      }),
+      { maxAttempts: 3, retryDelayMs },
+    );
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     return {

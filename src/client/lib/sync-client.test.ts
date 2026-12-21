@@ -290,4 +290,54 @@ describe('runBrowserSync (Sync Console client orchestrator)', () => {
       window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
     }
   });
+
+  it('retries POST /api/sync/fetch-raw once on transient HTTP 502 before succeeding', async () => {
+    const xlsxBytes = makeElderlyOkWorkbook();
+    let fetchRawAttempts = 0;
+    const logs: LogEntry[] = [];
+
+    const fetchMock = vi.fn<typeof fetch>(async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url === '/api/sync/fetch-raw') {
+        fetchRawAttempts += 1;
+        if (fetchRawAttempts === 1) {
+          return new Response(
+            JSON.stringify({
+              error: {
+                code: 'UPSTREAM_DOWNLOAD_FAILED',
+                message: 'Upstream Excel download HTTP 522: error code: 522',
+              },
+            }),
+            { status: 502, headers: { 'Content-Type': 'application/json', 'X-CF-Colo': 'BKK' } },
+          );
+        }
+        return new Response(xlsxBytes, {
+          status: 200,
+          headers: { 'X-CF-Colo': 'BKK', 'X-Upstream-FileName': 'elderly-ok.xlsx' },
+        });
+      }
+      if (url === '/api/sync/touch') {
+        return jsonResponse({
+          matched: true,
+          skipped: true,
+          budgetYear: '2570',
+          moduleKey: 'ELDERLY_OK',
+          activeContentHash: 'd'.repeat(64),
+        });
+      }
+      return jsonResponse({}, 404);
+    });
+
+    const result = await runBrowserSync({
+      moduleKey: 'ELDERLY_OK',
+      budgetYear: '2570',
+      fetchFn: fetchMock,
+      retryDelayMs: 0,
+      onLog: (entry) => logs.push(entry),
+    });
+
+    expect(result.success).toBe(true);
+    expect(fetchRawAttempts).toBe(2);
+    expect(logs.some((l) => l.msg.includes('ลองใหม่ครั้งที่ 2/2'))).toBe(true);
+  });
 });
