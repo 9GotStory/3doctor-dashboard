@@ -1,0 +1,207 @@
+# Deployment & Rollout Runbook — 3Doctor Dashboard v6.0.0
+
+> **Architecture:** Single Cloudflare Worker with Static Assets + Cloudflare D1 ([ADR-0007](adr/0007-cloudflare-workers-d1-single-worker-migration.md))
+> **Rollback Baseline:** GAS `@160` (`git tag gas-deployed/v5.7.0`) + `https://3doctor-dashboard.pages.dev` (kept read-only for 7 days after Production cutover)
+
+---
+
+## 1. Security & CI Invariants
+
+- **Quality-Only CI:** `.github/workflows/ci.yml` runs strictly with `permissions: contents: read` and **zero** Cloudflare deploy tokens or remote D1 secrets.
+- **Manual Human-Authorized Deployments:** Staging and Production D1 provisioning, remote migrations, secret rotation, and `wrangler deploy` are executed manually from a maintainer workstation.
+- **Secrets Hygiene:** Never place `OAUTH_CLIENT_ID`, `OAUTH_CLIENT_SECRET`, `LOGIN_PID`, `LOGIN_PASSWORD`, or `SYNC_RUNNER_TOKEN` in `wrangler.jsonc`, Git, or CI secrets. Use `wrangler secret put --env <env>` (and ignored `.dev.vars` for optional local real-service dev).
+- **Interactive Wizard:** Run `bash scripts/rollout-wizard.sh` to step through Phases 0–4 interactively with `[y/N]` confirmation gates before every remote action.
+
+---
+
+## 2. Prerequisites
+
+- **Node.js 26** (`.nvmrc`) and **pnpm 12+** (`packageManager` in [package.json](../package.json))
+- **Cloudflare account** (Free Tier is sufficient) authenticated via `pnpm exec wrangler login`
+- **Google Cloud Console** access to the `3doctor` OAuth 2.0 Client (`Authorized redirect URIs` & `Test users`)
+- **Gitleaks** installed locally (`gitleaks dir . --redact=100` / `gitleaks git . --redact=100`)
+
+Install dependencies and run the offline gate before touching Cloudflare:
+
+```bash
+pnpm install --frozen-lockfile
+pnpm verify
+gitleaks dir . --redact=100
+```
+
+---
+
+## 3. Provisioning Staging & Production D1 Databases
+
+1. Create both D1 databases via Wrangler:
+
+   ```bash
+   pnpm exec wrangler d1 create 3doctor-dashboard-db-staging
+   pnpm exec wrangler d1 create 3doctor-dashboard-db-production
+   ```
+
+2. Copy each returned `database_name` and `database_id` into [wrangler.jsonc](../wrangler.jsonc) under `env.staging.d1_databases[0]` and `env.production.d1_databases[0]`. Keep the top-level local dummy ID (`00000000-0000-0000-0000-000000000000`) untouched.
+
+3. Verify fail-closed preflight checks pass (rejects placeholders, dummy UUIDs, or mismatched `APP_ENV`):
+
+   ```bash
+   pnpm preflight:staging
+   pnpm preflight:production
+   ```
+
+---
+
+## 4. Configuring Worker Secrets
+
+Generate distinct 256-bit `SYNC_RUNNER_TOKEN` values per environment (`openssl rand -hex 32`) and upload all 5 secrets via Wrangler:
+
+```bash
+for key in OAUTH_CLIENT_ID OAUTH_CLIENT_SECRET LOGIN_PID LOGIN_PASSWORD SYNC_RUNNER_TOKEN; do
+  pnpm exec wrangler secret put "$key" --env staging
+done
+
+for key in OAUTH_CLIENT_ID OAUTH_CLIENT_SECRET LOGIN_PID LOGIN_PASSWORD SYNC_RUNNER_TOKEN; do
+  pnpm exec wrangler secret put "$key" --env production
+done
+```
+
+> **Note:** `OAUTH_REDIRECT_URI` is optional — when omitted, the Worker derives `${requestOrigin}/auth/callback` automatically. Set it only if using a custom domain behind a reverse proxy.
+
+---
+
+## 5. Google Cloud Console OAuth (Parallel-Run Coexistence)
+
+In **Google Cloud Console → APIs & Services → Credentials → OAuth 2.0 Client ID**:
+
+- **Add** the new Worker callback URLs:
+  - `https://<staging-worker-domain>/auth/callback`
+  - `https://<production-worker-domain>/auth/callback`
+- **Keep** the existing legacy callback URL during the 7-day rollback window:
+  - `https://3doctor-dashboard.pages.dev/auth/callback`
+
+---
+
+## 6. Remote D1 Migrations, Legacy `2569` Import & Deploy
+
+### Staging
+
+```bash
+pnpm verify
+pnpm preflight:staging
+pnpm exec wrangler d1 migrations apply DB --remote --env staging
+
+# Import USERS, UNITS, and historical 2569 baseline from a local Google Sheets .xlsx export
+# (stored OUTSIDE this Git repo, e.g. /tmp/legacy-2569.xlsx — strips เลขบัตรประชาชน automatically)
+node scripts/import-legacy-sheets.mjs \
+  --workbook /tmp/legacy-2569.xlsx \
+  --year 2569 \
+  --db 3doctor-dashboard-db-staging \
+  --env staging \
+  --execute-remote \
+  --confirm-remote
+
+pnpm exec wrangler deploy --env staging
+```
+
+### Live Staging Verification Checklist
+
+1. **Health & Thailand Edge PoP (`colo: "BKK"`):**
+   ```bash
+   curl -fsS https://<staging-worker-domain>/api/health
+   # Expected: {"ok":true,"env":"staging","database":"connected","colo":"BKK"}
+   ```
+2. **OAuth PKCE & RBAC:**
+   - Login as `SUPER_ADMIN` → verify `/` (full unmasked district-wide data) and `/sync`.
+   - Login as `UNIT_ADMIN` / `STAFF` → verify Tambon scoping, `PDPA` header badge, server-masked names (`maskName`), and `/sync` redirect back to `/`.
+3. **Instant Revocation:** Set `active = 0` for a test user in Staging D1 → next API request must immediately return HTTP `401` and redirect to `/login` (without waiting for the 1-hour session TTL).
+4. **PDPA Data Minimization:** Confirm zero raw `เลขบัตรประชาชน` exist in D1:
+   ```bash
+   pnpm exec wrangler d1 execute DB --remote --env staging \
+     --command "SELECT COUNT(*) AS forbidden_count FROM elderly_wait_records WHERE instr(record_json, 'เลขบัตรประชาชน') > 0;"
+   ```
+5. **Live `colo: "BKK"` Manual Sync & TH Sync Runner:**
+   - Trigger `NCDs` (or `ALL`) from `/sync` for the current fiscal year (`2570`) → verify `Terminal` shows `colo=BKK` and commits rows; click again to confirm `/api/sync/touch` skip.
+   - Run headless runner test from Thailand:
+     ```bash
+     WORKER_URL=https://<staging-worker-domain> SYNC_RUNNER_TOKEN=<staging-token> \
+       node scripts/th-sync-runner.mjs --module ALL
+     ```
+
+### Production Cutover
+
+Once Staging passes 100%, repeat the exact gated sequence for `production`:
+
+```bash
+pnpm verify
+pnpm preflight:production
+pnpm exec wrangler d1 migrations apply DB --remote --env production
+node scripts/import-legacy-sheets.mjs \
+  --workbook /tmp/legacy-2569.xlsx \
+  --year 2569 \
+  --db 3doctor-dashboard-db-production \
+  --env production \
+  --execute-remote \
+  --confirm-remote
+pnpm exec wrangler deploy --env production
+curl -fsS https://<production-worker-domain>/api/health
+```
+
+---
+
+## 7. Automated 6-Hour Auto-Sync on Thailand Host (`scripts/th-sync-runner.mjs`)
+
+Because `https://3doctor.hss.moph.go.th` enforces a Thailand-only Geo-IP firewall (`uproxy-3`) and Workers Cron Triggers do not guarantee `colo: "BKK"`, automated 6-hour syncing runs from a Thailand workstation/mini-PC/VPS calling the Production Worker over HTTPS (Cloudflare Anycast routes Thailand traffic to `colo: "BKK"` automatically; MOPH credentials remain strictly inside Cloudflare Worker Secrets).
+
+1. Create a `0600` environment file **outside** the repository:
+
+   ```bash
+   mkdir -p ~/.config/3doctor-sync
+   cat <<'ENV' > ~/.config/3doctor-sync/prod.env
+   WORKER_URL=https://<production-worker-domain>
+   SYNC_RUNNER_TOKEN=<production-sync-runner-token>
+   ENV
+   chmod 600 ~/.config/3doctor-sync/prod.env
+   ```
+
+2. Add a 6-hour cron job (`crontab -e`):
+
+   ```cron
+   0 */6 * * * bash -lc 'set -a; source ~/.config/3doctor-sync/prod.env; set +a; cd /path/to/3doctor-dashboard && node scripts/th-sync-runner.mjs --module ALL' >> ~/.config/3doctor-sync/sync.log 2>&1
+   ```
+
+The runner automatically computes the current Thai fiscal year (`Asia/Bangkok`, UTC+7) and rolls over on **October 1 00:00:00 ICT** (`2569` → `2570` → `2571`, ...).
+
+---
+
+## 8. Phase 1 Admin CLI Operations (`users` & `units`)
+
+Until Phase 2 delivers a `SUPER_ADMIN`-only `/admin` UI (separate spec after Tier 2 PO Design Approval), manage `users` and `units` in D1 using Wrangler CLI:
+
+```bash
+# List active users
+pnpm exec wrangler d1 execute DB --remote --env production \
+  --command "SELECT email, role, tambon, active, notes FROM users ORDER BY role, email;"
+
+# Add or update a user (email must be normalized lowercase; Gmail +tag/googlemail normalized)
+pnpm exec wrangler d1 execute DB --remote --env production \
+  --command "INSERT INTO users (email, tambon, role, active, notes) VALUES ('staff@example.com', 'บ้านกลาง,บ้านหนุน', 'STAFF', 1, 'รพ.สต.บ้านกลาง') ON CONFLICT(email) DO UPDATE SET tambon=excluded.tambon, role=excluded.role, active=excluded.active, notes=excluded.notes;"
+
+# Immediately revoke a user (takes effect on their very next API request)
+pnpm exec wrangler d1 execute DB --remote --env production \
+  --command "UPDATE users SET active = 0 WHERE email = 'staff@example.com';"
+
+# View latest audit trail entries
+pnpm exec wrangler d1 execute DB --remote --env production \
+  --command "SELECT timestamp_ict, email, scope, action, details FROM audit_log ORDER BY id DESC LIMIT 30;"
+```
+
+---
+
+## 9. Rollback Procedure (7-Day Parallel-Run Window)
+
+During the first 7 days after Production cutover, legacy GAS `@160` (`git tag gas-deployed/v5.7.0`) and `https://3doctor-dashboard.pages.dev` remain untouched in read-only mode:
+
+1. Direct staff back to `https://3doctor-dashboard.pages.dev` (whose OAuth Redirect URI stays active in Google Cloud Console).
+2. Pause the Thailand host cron job (`crontab -e`) while diagnosing any Worker/D1 issue.
+3. Inspect Cloudflare Workers Observability logs and D1 `sync_runs` (`SELECT * FROM sync_runs ORDER BY started_at DESC LIMIT 20;`).
+4. Note: `sync_run_id` atomic staging guarantees that any mid-sync failure leaves previously committed D1 data 100% intact.

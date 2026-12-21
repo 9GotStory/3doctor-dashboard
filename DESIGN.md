@@ -2,7 +2,7 @@
 
 > **As-Is Baseline Snapshot — Mandatory PO Design Approval Gate**
 >
-> This document follows the **Open `DESIGN.md` Spec** and records the **As-Is** design system extracted directly from the live production frontend (`frontend/`). **No UI redesign, token replacement, or new visual direction is permitted without explicit Product Owner (PO) Design Approval** per [docs/agent-workflow.md](docs/agent-workflow.md).
+> This document follows the **Open `DESIGN.md` Spec** and records the **As-Is** design system extracted directly from the live production frontend (`src/client/`, migrated verbatim from `frontend/src/` in `#19`). **No UI redesign, token replacement, or new visual direction is permitted without explicit Product Owner (PO) Design Approval** per [docs/agent-workflow.md](docs/agent-workflow.md).
 
 ---
 
@@ -17,7 +17,7 @@
 
 ## 2. Color Palette & Tokens
 
-### 2.1 Core CSS Custom Properties (`frontend/src/index.css`)
+### 2.1 Core CSS Custom Properties (`src/client/index.css`)
 
 Defined on `:root` and mapped via Tailwind CSS v4 `@theme inline`:
 
@@ -45,7 +45,7 @@ Defined on `:root` and mapped via Tailwind CSS v4 `@theme inline`:
 
 ### 2.2 Semantic Role, PDPA & Status Badges
 
-Extracted from `frontend/src/components/layout/header.tsx`, `ncds-table.tsx`, and `carb-table.tsx`:
+Extracted from `src/client/components/layout/header.tsx`, `ncds-table.tsx`, and `carb-table.tsx`:
 
 | Surface / Concept | Tailwind Classes | Notes |
 | --- | --- | --- |
@@ -57,7 +57,7 @@ Extracted from `frontend/src/components/layout/header.tsx`, `ncds-table.tsx`, an
 | Status Pending chip | `bg-amber-50 text-amber-700` | Truncated pill (`max-w-[80px] truncate`, full text in `title`) |
 | Empty cell placeholder | `text-muted-foreground/30` | Em-dash (`—`) |
 
-### 2.3 Dark Sync Console Surface (`frontend/src/pages/sync-console-page.tsx`, `terminal.tsx`, `features/sync/utils.ts`)
+### 2.3 Dark Sync Console Surface (`src/client/pages/sync-console-page.tsx`, `terminal.tsx`, `features/sync/utils.ts`)
 
 | Element | Classes | Notes |
 | --- | --- | --- |
@@ -81,7 +81,7 @@ Extracted from `frontend/src/components/layout/header.tsx`, `ncds-table.tsx`, an
 
 ## 3. Typography & Numeric Formatting
 
-Loaded via Google Fonts in `frontend/index.html` (`<html lang="th">`) and mapped in `frontend/src/index.css`:
+Loaded via Google Fonts in `index.html` (`<html lang="th">`) and mapped in `src/client/index.css`:
 
 | Role | Font Stack | Loaded Weights | Usage |
 | --- | --- | --- | --- |
@@ -117,9 +117,9 @@ Loaded via Google Fonts in `frontend/index.html` (`<html lang="th">`) and mapped
 
 ## 5. Component System & UI Patterns
 
-Configured in `frontend/components.json`: **shadcn/ui `new-york`** (`rsc: false`, `baseColor: slate`, `cssVariables: true`) + **Radix UI** primitives + **`lucide-react`** icons + **Sonner** (`<Toaster position="top-right" richColors />`).
+Configured in `components.json`: **shadcn/ui `new-york`** (`rsc: false`, `baseColor: slate`, `cssVariables: true`) + **Radix UI** primitives + **`lucide-react`** icons + **Sonner** (`<Toaster position="top-right" richColors />`).
 
-### 5.1 Core Primitives (`frontend/src/components/ui/`)
+### 5.1 Core Primitives (`src/client/components/ui/`)
 - `Button` (`default`, `destructive`, `outline`, `secondary`, `ghost`, `link`; sizes `default` `h-9`, `sm` `h-8`, `lg` `h-10`, `icon` `size-9`).
 - `Input` (`h-9`, `text-base md:text-sm`, focus-visible 3px ring).
 - `Card`, `Badge`, `Label`, `Progress`, `Table`, `Tabs`, `Skeleton` (`card-skeleton.tsx`).
@@ -141,7 +141,7 @@ Configured in `frontend/components.json`: **shadcn/ui `new-york`** (`rsc: false`
 
 ## 6. Responsive & Mobile Strategy
 
-Primary mobile breakpoint: **`useIsMobile()` → `(max-width: 767px)`** (`frontend/src/hooks/use-media-query.ts`, lazy `matchMedia` initialization to avoid first-render layout flash).
+Primary mobile breakpoint: **`useIsMobile()` → `(max-width: 767px)`** (`src/client/hooks/use-media-query.ts`, lazy `matchMedia` initialization to avoid first-render layout flash).
 
 - **Wide Tables → Card List (`MobileCardList`, `md:hidden`):** Used by `NcdsTable` (9 columns) and `CarbTable` (5 columns). Below `768px`, rows swap to stacked `bg-card border rounded-xl p-3` cards showing name, `ตำบล`, row `#`, and wrapped status chips, plus a centered touch-friendly pagination footer.
 - **Narrow Tables → Sticky Name Column + Horizontal Scroll:** Used by `ElderlyWaitTable` and `ElderlyScreenedTable` (`min-w-[640px]`, sticky first data column `ชื่อ-นามสกุล` — col 2 after `#` — using `sticky left-0 z-10 bg-card group-hover:bg-muted/50`).
@@ -163,4 +163,4 @@ Primary mobile breakpoint: **`useIsMobile()` → `(max-width: 767px)`** (`fronte
   - Comparison charts expose `role="img"` and textual `aria-label` summaries; heatmap cells expose keyboard focus (`tabIndex={0}`) and full Thai `aria-label` counts.
 - **Reduced Motion:**
   - Loading spinners apply `animate-spin motion-reduce:animate-none` (`header.tsx`, `sync-console-page.tsx`, `elderly-wait-table.tsx`, `ncds-excel-export.tsx`, `carb-excel-export.tsx`).
-  - `useAnimatedLogs` (`frontend/src/hooks/use-animated-logs.ts`) checks `window.matchMedia('(prefers-reduced-motion: reduce)').matches` and reveals all terminal log entries immediately without staggered timers when reduced motion is preferred.
+  - `useAnimatedLogs` (`src/client/hooks/use-animated-logs.ts`) checks `window.matchMedia('(prefers-reduced-motion: reduce)').matches` and reveals all terminal log entries immediately without staggered timers when reduced motion is preferred.
