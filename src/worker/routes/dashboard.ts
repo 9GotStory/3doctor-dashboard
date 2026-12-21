@@ -1,4 +1,4 @@
-import { computeUserScope, ROLES } from '@shared/index';
+import { computeUserScope, hasRole, ROLES } from '@shared/index';
 import { Hono, type Context } from 'hono';
 import { getAuthUser, requireAuth } from '../middleware/auth';
 import {
@@ -120,7 +120,7 @@ export function createDashboardRoutes(options: WorkerAppOptions = {}) {
       }
 
       const scope = computeUserScope(user);
-      const maskNames = user.role !== ROLES.SUPER_ADMIN;
+      const maskNames = !hasRole(user, ROLES.ADMIN);
       const result = await queryGenericDataset(c.env.DB, 'NCDS', budgetYear, scope, { maskNames });
       return c.json(result, 200);
     })
@@ -136,7 +136,7 @@ export function createDashboardRoutes(options: WorkerAppOptions = {}) {
       }
 
       const scope = computeUserScope(user);
-      const maskNames = user.role !== ROLES.SUPER_ADMIN;
+      const maskNames = !hasRole(user, ROLES.ADMIN);
       const result = await queryGenericDataset(c.env.DB, 'CARB', budgetYear, scope, { maskNames });
       return c.json(result, 200);
     })
@@ -157,7 +157,7 @@ export function createDashboardRoutes(options: WorkerAppOptions = {}) {
       }
 
       const scope = computeUserScope(user);
-      const maskNames = user.role !== ROLES.SUPER_ADMIN;
+      const maskNames = !hasRole(user, ROLES.ADMIN);
       const result = await queryElderlyOverview(c.env.DB, budgetYear, scope, {
         maskNames,
         tambonFilter: parsedTambons.value,
@@ -191,7 +191,7 @@ export function createDashboardRoutes(options: WorkerAppOptions = {}) {
       }
 
       const scope = computeUserScope(user);
-      const maskNames = user.role !== ROLES.SUPER_ADMIN;
+      const maskNames = !hasRole(user, ROLES.ADMIN);
       const result = await queryElderlyScreenedPage(c.env.DB, budgetYear, scope, {
         page: parsedPage.value,
         tambonFilter: parsedTambons.value,

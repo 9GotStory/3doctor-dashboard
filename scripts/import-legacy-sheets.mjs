@@ -221,7 +221,7 @@ function parseUsersMatrix(matrix, shared) {
     const role = asTrimmedString(row[roleIdx]).toUpperCase();
     if (!validRoles.has(role)) {
       throw new Error(
-        `Invalid role "${role}" in USERS row ${r + 1} (expected SUPER_ADMIN, UNIT_ADMIN, or STAFF)`,
+        `Invalid role "${role}" in USERS row ${r + 1} (expected SUPER_ADMIN, ADMIN, UNIT_ADMIN, or STAFF)`,
       );
     }
 

@@ -1,3 +1,4 @@
+import { isDistrictRole, ROLES } from '@shared/index';
 import { redirect, type RouteObject } from 'react-router';
 import type { QueryClient } from '@tanstack/react-query';
 import { RouteHydrateFallback } from '@/components/route-fallback';
@@ -46,7 +47,14 @@ export function createAppRoutes(queryClient: QueryClient): RouteObject[] {
   async function superAdminLoader() {
     const user = await resolveAuthenticatedUser(queryClient);
     if (!user) throw redirect('/login');
-    if (user.role !== 'SUPER_ADMIN') throw redirect('/');
+    if (user.role !== ROLES.SUPER_ADMIN) throw redirect('/');
+    return null;
+  }
+
+  async function districtAdminLoader() {
+    const user = await resolveAuthenticatedUser(queryClient);
+    if (!user) throw redirect('/login');
+    if (!isDistrictRole(user)) throw redirect('/');
     return null;
   }
 
@@ -68,6 +76,12 @@ export function createAppRoutes(queryClient: QueryClient): RouteObject[] {
       loader: authLoader,
       HydrateFallback: RouteHydrateFallback,
       lazy: () => import('@/pages/dashboard-page').then((m) => ({ Component: m.DashboardPage })),
+    },
+    {
+      path: '/personal',
+      loader: districtAdminLoader,
+      HydrateFallback: RouteHydrateFallback,
+      lazy: () => import('@/pages/personal-page').then((m) => ({ Component: m.PersonalPage })),
     },
     {
       path: '/sync',

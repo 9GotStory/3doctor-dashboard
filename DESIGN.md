@@ -10,7 +10,7 @@
 
 3Doctor Dashboard uses a dual-surface clinical design language tailored for Thai public health staff (สำนักงานสาธารณสุขอำเภอสอง — สสอ.สอง):
 
-- **Light Clinical Theme (Default — `/`, `/login`, `/auth/callback`, `*`):** Cool clinical slate canvas (`oklch(0.98 0.01 240)`) paired with crisp white cards (`oklch(1 0 0)`), subtle 1px slate borders (`oklch(0.90 0.01 240)`), and a restrained teal primary accent (`oklch(0.45 0.10 200)`). High legibility for dense Thai tables, KPI progress bars, and multi-module health charts on both desktop monitors and mobile screens.
+- **Light Clinical Theme (Default — `/`, `/personal`, `/login`, `/auth/callback`, `*`):** Cool clinical slate canvas (`oklch(0.98 0.01 240)`) paired with crisp white cards (`oklch(1 0 0)`), subtle 1px slate borders (`oklch(0.90 0.01 240)`), and a restrained teal primary accent (`oklch(0.45 0.10 200)`). High legibility for dense Thai tables, KPI progress bars, and multi-module health charts on both desktop monitors and mobile screens.
 - **Dark Operational Surface (Exception — `/sync` Sync Console):** Scoped via the `.dark` wrapper (`@custom-variant dark (&:is(.dark *))`) using `bg-zinc-900`, `border-zinc-800`, and a pure-black `bg-black` monospace `Terminal` log viewer to clearly distinguish privileged `SUPER_ADMIN` ingestion operations from routine analytics views.
 
 ---
@@ -49,10 +49,11 @@ Extracted from `src/client/components/layout/header.tsx`, `ncds-table.tsx`, and 
 
 | Surface / Concept | Tailwind Classes | Notes |
 | --- | --- | --- |
-| `SUPER_ADMIN` badge (`Admin`) | `bg-violet-100 text-violet-700 hover:bg-violet-100` | `aria-label="Admin (ผู้ดูแลระบบ)"` |
+| `SUPER_ADMIN` badge (`Super Admin`) | `bg-violet-100 text-violet-700 hover:bg-violet-100` | `aria-label="Super Admin (ผู้ดูแลระบบ สสอ.สอง)"` |
+| `ADMIN` badge (`Admin`) | `bg-indigo-100 text-indigo-700 hover:bg-indigo-100` | `aria-label="Admin (เจ้าหน้าที่ สสอ.สอง)"` |
 | `UNIT_ADMIN` badge (`หัวหน้า`) | `bg-blue-100 text-blue-700 hover:bg-blue-100` | `aria-label="หัวหน้า (หัวหน้าหน่วย)"` |
 | `STAFF` badge (`เจ้าหน้าที่`) | `bg-emerald-100 text-emerald-700 hover:bg-emerald-100` | `aria-label="เจ้าหน้าที่"` |
-| `PDPA` indicator badge | `bg-amber-100 text-amber-700 hover:bg-amber-100 gap-1` | Shown only when `user && !isSuperAdmin` with `ShieldCheck` (`size-3`) |
+| `PDPA` indicator badge | `bg-amber-100 text-amber-700 hover:bg-amber-100 gap-1` | Shown only when `user && !isDistrictRole(user)` (`UNIT_ADMIN`/`STAFF`) with `ShieldCheck` (`size-3`) |
 | Status Done chip (`✓` / `✓ N คน`) | `bg-emerald-100 text-emerald-700` / `text-emerald-600` | Rounded pill (`rounded-full`) |
 | Status Pending chip | `bg-amber-50 text-amber-700` | Truncated pill (`max-w-[80px] truncate`, full text in `title`) |
 | Empty cell placeholder | `text-muted-foreground/30` | Em-dash (`—`) |
@@ -155,7 +156,7 @@ Primary mobile breakpoint: **`useIsMobile()` → `(max-width: 767px)`** (`src/cl
 
 ## 7. Accessibility & Motion Guidelines
 
-- **WCAG 2.5.3 Label in Name:** Role badges in `Header` include the visible label prefix inside `aria-label` (e.g., `Admin (ผู้ดูแลระบบ)`, `หัวหน้า (หัวหน้าหน่วย)`).
+- **WCAG 2.5.3 Label in Name:** Role badges in `Header` include the visible label prefix inside `aria-label` (e.g., `Super Admin (ผู้ดูแลระบบ สสอ.สอง)`, `Admin (เจ้าหน้าที่ สสอ.สอง)`, `หัวหน้า (หัวหน้าหน่วย)`).
 - **WAI-ARIA Patterns:**
   - Fiscal year `<select>` controls carry explicit Thai `aria-label` attributes (`เลือกปีงบประมาณ` on Dashboard, `เลือกปีงบประมาณสำหรับ Sync` on Sync Console), while accompanying `Calendar` and `Clock` icons are marked `aria-hidden="true"`.
   - `TambonMultiSelect` uses the disclosure pattern (`aria-expanded`, `role="group"`, Escape-to-close, click-outside-to-close, auto-focus first checkbox).

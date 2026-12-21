@@ -1,12 +1,16 @@
 /**
  * Isomorphic RBAC, email normalization, and fail-closed Tambon Scoping helpers.
  *
- * Ported from legacy GAS `src/Config.gs` and `src/UserAuth.gs` with 100%
- * security invariant parity (ADR-0002 / ADR-0007).
+ * Four-tier RBAC hierarchy (ADR-0008):
+ * - `SUPER_ADMIN` (4): สสอ.สอง system admin & operator (Dashboard unmasked + /personal + /sync)
+ * - `ADMIN`       (3): สสอ.สอง district staff user (Dashboard unmasked + /personal, no /sync)
+ * - `UNIT_ADMIN`  (2): รพ.สต. unit head (Tambon-scoped + PDPA masked Dashboard only)
+ * - `STAFF`       (1): รพ.สต. / อสม. staff (Tambon-scoped + PDPA masked Dashboard only)
  */
 
 export const ROLES = Object.freeze({
   SUPER_ADMIN: 'SUPER_ADMIN',
+  ADMIN: 'ADMIN',
   UNIT_ADMIN: 'UNIT_ADMIN',
   STAFF: 'STAFF',
 } as const);
@@ -16,7 +20,8 @@ export type Role = (typeof ROLES)[keyof typeof ROLES];
 export const ROLE_RANK: Readonly<Record<Role, number>> = Object.freeze({
   STAFF: 1,
   UNIT_ADMIN: 2,
-  SUPER_ADMIN: 3,
+  ADMIN: 3,
+  SUPER_ADMIN: 4,
 });
 
 /** Fail-closed sentinel returned when a non-admin user has no assigned tambon(s). */
@@ -64,14 +69,23 @@ export function normalizeEmail(email: unknown): string {
 }
 
 /**
+ * Returns true if the user holds a district-level role (`SUPER_ADMIN` or `ADMIN`).
+ * District-level roles receive unrestricted Tambon scope, unmasked Dashboard names,
+ * and read-only access to `/personal`.
+ */
+export function isDistrictRole(user: RoleBearingUser | null | undefined): boolean {
+  return hasRole(user, ROLES.ADMIN);
+}
+
+/**
  * Computes the list of tambon names visible to a user.
- * - `SUPER_ADMIN` -> `[]` (unrestricted district-wide access)
+ * - `SUPER_ADMIN` / `ADMIN` -> `[]` (unrestricted district-wide access)
  * - `UNIT_ADMIN` / `STAFF` with non-empty comma-separated `tambon` -> trimmed tambon array
  * - null/undefined user or missing/empty `tambon` -> `['__NO_TAMBON__']` (fail-closed)
  */
 export function computeUserScope(user: ScopedUser | null | undefined): string[] {
   if (!user || !isKnownRole(user.role)) return [NO_TAMBON_SENTINEL];
-  if (user.role === ROLES.SUPER_ADMIN) return [];
+  if (hasRole(user, ROLES.ADMIN)) return [];
 
   if (typeof user.tambon === 'string') {
     const tambons = user.tambon

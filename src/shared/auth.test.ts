@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   computeUserScope,
   hasRole,
+  isDistrictRole,
   NO_TAMBON_SENTINEL,
   normalizeEmail,
   ROLE_RANK,
@@ -9,40 +10,54 @@ import {
 } from './auth';
 
 describe('ROLES and ROLE_RANK', () => {
-  it('freezes ROLES and ROLE_RANK with expected three-tier hierarchy', () => {
+  it('freezes ROLES and ROLE_RANK with expected four-tier hierarchy', () => {
     expect(Object.isFrozen(ROLES)).toBe(true);
     expect(Object.isFrozen(ROLE_RANK)).toBe(true);
     expect(ROLES).toEqual({
       SUPER_ADMIN: 'SUPER_ADMIN',
+      ADMIN: 'ADMIN',
       UNIT_ADMIN: 'UNIT_ADMIN',
       STAFF: 'STAFF',
     });
     expect(ROLE_RANK).toEqual({
       STAFF: 1,
       UNIT_ADMIN: 2,
-      SUPER_ADMIN: 3,
+      ADMIN: 3,
+      SUPER_ADMIN: 4,
     });
   });
 });
 
-describe('hasRole', () => {
+describe('hasRole and isDistrictRole', () => {
   const superAdmin = { role: ROLES.SUPER_ADMIN };
+  const admin = { role: ROLES.ADMIN };
   const unitAdmin = { role: ROLES.UNIT_ADMIN };
   const staff = { role: ROLES.STAFF };
 
   it('allows equal and higher roles', () => {
     expect(hasRole(staff, ROLES.STAFF)).toBe(true);
     expect(hasRole(unitAdmin, ROLES.UNIT_ADMIN)).toBe(true);
+    expect(hasRole(admin, ROLES.ADMIN)).toBe(true);
     expect(hasRole(superAdmin, ROLES.SUPER_ADMIN)).toBe(true);
     expect(hasRole(unitAdmin, ROLES.STAFF)).toBe(true);
+    expect(hasRole(admin, ROLES.STAFF)).toBe(true);
+    expect(hasRole(admin, ROLES.UNIT_ADMIN)).toBe(true);
     expect(hasRole(superAdmin, ROLES.STAFF)).toBe(true);
     expect(hasRole(superAdmin, ROLES.UNIT_ADMIN)).toBe(true);
+    expect(hasRole(superAdmin, ROLES.ADMIN)).toBe(true);
+    expect(isDistrictRole(superAdmin)).toBe(true);
+    expect(isDistrictRole(admin)).toBe(true);
   });
 
   it('rejects lower roles', () => {
     expect(hasRole(staff, ROLES.UNIT_ADMIN)).toBe(false);
+    expect(hasRole(staff, ROLES.ADMIN)).toBe(false);
     expect(hasRole(staff, ROLES.SUPER_ADMIN)).toBe(false);
+    expect(hasRole(unitAdmin, ROLES.ADMIN)).toBe(false);
     expect(hasRole(unitAdmin, ROLES.SUPER_ADMIN)).toBe(false);
+    expect(hasRole(admin, ROLES.SUPER_ADMIN)).toBe(false);
+    expect(isDistrictRole(unitAdmin)).toBe(false);
+    expect(isDistrictRole(staff)).toBe(false);
   });
 
   it('fails closed on null, missing, or unknown roles', () => {
@@ -85,9 +100,11 @@ describe('normalizeEmail', () => {
 });
 
 describe('computeUserScope', () => {
-  it('returns empty array (unrestricted) for SUPER_ADMIN', () => {
+  it('returns empty array (unrestricted) for SUPER_ADMIN and ADMIN', () => {
     expect(computeUserScope({ role: ROLES.SUPER_ADMIN, tambon: '' })).toEqual([]);
     expect(computeUserScope({ role: ROLES.SUPER_ADMIN, tambon: 'บ้านกลาง' })).toEqual([]);
+    expect(computeUserScope({ role: ROLES.ADMIN, tambon: '' })).toEqual([]);
+    expect(computeUserScope({ role: ROLES.ADMIN, tambon: 'บ้านกลาง' })).toEqual([]);
   });
 
   it('splits and trims single and multi-tambon strings for non-admin users', () => {

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { normalizeBudgetYear } from '../budget-year';
 import { FORBIDDEN_PII_HEADERS } from '../pdpa';
 
-export const roleSchema = z.enum(['SUPER_ADMIN', 'UNIT_ADMIN', 'STAFF']);
+export const roleSchema = z.enum(['SUPER_ADMIN', 'ADMIN', 'UNIT_ADMIN', 'STAFF']);
 
 export const datasetModuleKeySchema = z.enum(['NCDS', 'CARB', 'ELDERLY_WAIT', 'ELDERLY_OK']);
 

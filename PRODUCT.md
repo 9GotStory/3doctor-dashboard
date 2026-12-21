@@ -9,7 +9,7 @@
 - **Single Worker + Static Assets (`wrangler.jsonc`):**
   - **Client SPA (`src/client/`):** React 19 + Vite 8 + TypeScript + Tailwind CSS v4 + shadcn/ui + TanStack Query v5 + React Router v8 + Recharts 3 + lazy-loaded SheetJS, served as Static Assets (`not_found_handling: "single-page-application"`).
   - **API Backend (`src/worker/`):** Hono 4 + Zod v4 JSON API mounted under `/api/*` (`assets.run_worker_first: ["/api/*"]`), sharing isomorphic domain/schema modules in `src/shared/`.
-- **Database (`migrations/0001_init.sql`):** **11 Cloudflare D1 tables** — 7 operational tables (`users`, `units`, `audit_log`, `oauth_states`, `sessions`, `sync_runs`, `sync_meta`) + 4 year- and run-partitioned dataset tables (`ncds_records`, `carb_records`, `elderly_wait_records`, `elderly_ok_records`).
+- **Database (`migrations/0001_init.sql`, `migrations/0002_personal_registry_and_four_tier_rbac.sql`):** **13 Cloudflare D1 tables** — 7 operational tables (`users`, `units` with optional `hospcode9`, `audit_log`, `oauth_states`, `sessions`, `sync_runs`, `sync_meta`) + 4 year- and run-partitioned dataset tables (`ncds_records`, `carb_records`, `elderly_wait_records`, `elderly_ok_records`) + 2 non-fiscal-year Master Personal Registry tables (`personal_records`, `personal_sync_meta`).
 - **Rollback Baseline:** Legacy GAS `@160` (`gas-deployed/v5.7.0`) + `https://3doctor-dashboard.pages.dev` remain untouched in read-only parallel-run mode for 7 days after Production cutover.
 
 ---
@@ -22,11 +22,12 @@ Authentication uses **same-origin Google OAuth 2.0 Authorization Code + PKCE (S2
 - **Instant Revocation:** Every authenticated request joins `sessions` live against `users.active = 1` so deactivating a user revokes access immediately.
 - **CSRF Protection:** All state-changing cookie requests require matching same-origin `Origin`/`Referer` plus `X-Requested-With: 3doctor-spa`.
 
-| Role | UI Badge | Audience | Data Visibility | PDPA Name Masking | Sync Console (`/sync`) |
-| --- | --- | --- | --- | --- | --- |
-| `SUPER_ADMIN` | `Admin` | เจ้าหน้าที่ สสอ.สอง | All subdistricts (`ตำบล`) district-wide | **Unmasked** (full names + name search) | **Allowed** (`/api/sync/*`) |
-| `UNIT_ADMIN` | `หัวหน้า` | หัวหน้า รพ.สต. | Assigned `ตำบล` only (`users.tambon`) | **Masked server-side** + `PDPA` header badge | Denied (redirected to `/`, API `403`) |
-| `STAFF` | `เจ้าหน้าที่` | เจ้าหน้าที่ รพ.สต. / อสม. | Assigned `ตำบล` only (`users.tambon`) | **Masked server-side** + `PDPA` header badge | Denied (redirected to `/`, API `403`) |
+| Role | UI Badge | Audience | Dashboard (`/`) Visibility | PDPA Name Masking | ทะเบียนประชากร (`/personal`) | Sync Console (`/sync`) |
+| --- | --- | --- | --- | --- | --- | --- |
+| `SUPER_ADMIN` | `Super Admin` | ผู้ดูแลระบบ สสอ.สอง | All subdistricts (`ตำบล`) district-wide | **Unmasked** | **Allowed** (read-only) | **Allowed** (`/api/sync/*`) |
+| `ADMIN` | `Admin` | เจ้าหน้าที่ สสอ.สอง | All subdistricts (`ตำบล`) district-wide | **Unmasked** | **Allowed** (read-only) | Denied (redirected to `/`, API `403`) |
+| `UNIT_ADMIN` | `หัวหน้า` | หัวหน้า รพ.สต. | Assigned `ตำบล` only (`users.tambon`) | **Masked server-side** + `PDPA` header badge | Denied (redirected to `/`, API `403`) | Denied (redirected to `/`, API `403`) |
+| `STAFF` | `เจ้าหน้าที่` | เจ้าหน้าที่ รพ.สต. / อสม. | Assigned `ตำบล` only (`users.tambon`) | **Masked server-side** + `PDPA` header badge | Denied (redirected to `/`, API `403`) | Denied (redirected to `/`, API `403`) |
 
 ---
 
@@ -58,6 +59,12 @@ All client-side Excel exports include the active fiscal year in the filename (`<
   - **Manual Sync (`src/client/lib/sync-client.ts`):** `SUPER_ADMIN` browser in Thailand calls `POST /api/sync/fetch-raw` (Worker Proxy-Fetch executes CI4 login + CSRF refresh + Excel export using Worker Secrets and streams raw `.xlsx` + `X-CF-Colo` back in `< 2ms` CPU). The browser lazy-loads `@shared/excel-parser` (SheetJS), strips `เลขบัตรประชาชน`, computes deterministic SHA-256 `contentHash`, calls `POST /api/sync/touch` (1-row D1 skip if unchanged), or runs `stage` → chunked `chunk` (250 rows) → atomic `commit` (`sync_meta.active_run_id` swap + automatic `abort` on failure).
   - **Automated 6-Hour Sync (`scripts/th-sync-runner.mjs`):** Runs on a Thailand host via OS cron authenticating with `Authorization: Bearer <SYNC_RUNNER_TOKEN>` (timing-safe SHA-256 comparison), targeting `getCurrentBudgetYear()` automatically (Oct-1 rollover in `Asia/Bangkok`).
 - **Observability:** Year-specific 4-module `sync_meta` status cards (`NCDS`, `CARB`, `ELDERLY_WAIT`, `ELDERLY_OK`), live elapsed timer, chunk progress + `X-CF-Colo` banner, Sonner toasts, and color-coded `Terminal` log output.
+
+### 3.5 `ทะเบียนประชากร 3หมอ` (`/personal`, `SUPER_ADMIN` & `ADMIN` only, Read-Only — [ADR-0008](docs/adr/0008-personal-registry-and-four-tier-rbac.md))
+- **Excluded from `/` Dashboard:** Never appears in the 3 general Dashboard tabs and inaccessible to `UNIT_ADMIN` / `STAFF` (`403`).
+- **2-Stage Incremental Resumable Sync:** `SUPER_ADMIN` (via `/sync` or `scripts/th-sync-runner.mjs --module PERSONAL`) runs Stage 1 (`POST /api/sync/personal/sync-list-batch` scanning `fetch_personal`) and Stage 2 (`POST /api/sync/personal/sync-detail-batch` enriching up to 20 `modalPersonal` records per call with resumable cursor and optional `--refresh-older-than-days`).
+- **Encrypted National IDs:** Citizen and อสม. national IDs are encrypted inside the Worker using AES-256-GCM (`PERSONAL_PII_KEY` Worker Secret) with `cid_hmac` blind indexing for exact 13-digit lookup; table lists display `cid_masked` only, while the read-only Detail Modal (`GET /api/personal/:personalId`) decrypts full national IDs and records `VIEW_PERSONAL_DETAIL` (`personal_id` only) in `audit_log`.
+- **Filters & Read-Only Presentation:** Primary filter by `สังกัดหน่วยบริการ` (`hospcode` 9-digit + optional `units.hospcode9` Thai unit name + `ยังไม่ดึงรายละเอียด / ไม่ระบุสังกัด`), `ตำบล`, status, elderly group, อสค. status, 7 chronic disease groups, detail sync state, active/inactive state, and search (including exact 13-digit CID via `cid_hmac`). No edit, delete, or bulk Excel export actions.
 
 ---
 

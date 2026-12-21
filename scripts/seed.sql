@@ -3,15 +3,16 @@
 
 INSERT OR IGNORE INTO users (email, tambon, role, active, unit_code, notes) VALUES
   ('admin@example.test', '', 'SUPER_ADMIN', 1, '00000', 'Synthetic SUPER_ADMIN fixture'),
+  ('district-admin@example.test', '', 'ADMIN', 1, '00000', 'Synthetic district ADMIN fixture'),
   ('unit-head@example.test', 'บ้านกลาง', 'UNIT_ADMIN', 1, '00588', 'Synthetic UNIT_ADMIN fixture'),
   ('staff@example.test', 'บ้านกลาง,บ้านหนุน', 'STAFF', 1, '00588', 'Synthetic multi-tambon STAFF fixture'),
   ('unscoped@example.test', '', 'STAFF', 1, '', 'Synthetic fail-closed no-tambon STAFF fixture'),
   ('inactive@example.test', 'บ้านกลาง', 'STAFF', 0, '00588', 'Synthetic disabled user fixture');
 
-INSERT OR IGNORE INTO units (code, name, tambon, active) VALUES
-  ('00588', 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านกลาง', 'บ้านกลาง', 1),
-  ('00589', 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านหนุน', 'บ้านหนุน', 1),
-  ('00590', 'สถานีอนามัยเฉลิมพระเกียรติตำบลเตาปูน', 'เตาปูน', 1);
+INSERT OR IGNORE INTO units (code, name, tambon, hospcode9, active) VALUES
+  ('00588', 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านกลาง', 'บ้านกลาง', 'GA0000588', 1),
+  ('00589', 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านหนุน', 'บ้านหนุน', 'GA0000589', 1),
+  ('00590', 'สถานีอนามัยเฉลิมพระเกียรติตำบลเตาปูน', 'เตาปูน', 'GA0000590', 1);
 
 INSERT OR IGNORE INTO sync_runs (
   run_id, budget_year, module_key, status, content_hash,

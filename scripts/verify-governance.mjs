@@ -168,6 +168,7 @@ function verifyGovernanceHygiene(trackedFiles) {
       'LOGIN_PASSWORD',
       'OAUTH_CLIENT_SECRET',
       'SYNC_RUNNER_TOKEN',
+      'PERSONAL_PII_KEY',
     ];
     const varMaps = [
       ['vars', wrangler.vars],
@@ -397,7 +398,9 @@ function verifyPdpaAndSyntheticCompliance(trackedFiles) {
       failures.push('migrations/0001_init.sql sessions table must key on SHA-256 token_hash');
     }
 
-    // Scan all SQL migrations to ensure no column ever persists Thai national IDs
+    // Scan all SQL migrations to ensure no column ever persists plaintext Thai national IDs
+    // (ADR-0007 zero-storage on elderly_wait_records; ADR-0008 allows only cid_encrypted,
+    // cid_masked, cid_hmac, and doctor1_cid_encrypted in personal_records)
     const sqlFiles = fs
       .readdirSync(migrationsDir)
       .filter((f) => f.endsWith('.sql'))
@@ -407,9 +410,13 @@ function verifyPdpaAndSyntheticCompliance(trackedFiles) {
       const strippedSql = content
         .replace(/--[^\n]*/g, '')
         .replace(/CHECK\s*\([^)]*instr\s*\([^)]*"เลขบัตรประชาชน"[^)]*\)[^)]*\)/gi, '');
-      if (/(?:เลขบัตรประชาชน|\bnational_id\b|\bid_card\b|\bcid\b)/i.test(strippedSql)) {
+      if (
+        /(?:เลขบัตรประชาชน|\bnational_id\b|\bid_card\b|\bcid\b|\bcitizen_cid\b|\bdoctor1_cid\b)/i.test(
+          strippedSql,
+        )
+      ) {
         failures.push(
-          `migrations/${file} must NOT declare any Thai national ID column (PDPA Data Minimization)`,
+          `migrations/${file} must NOT declare any plaintext Thai national ID column (PDPA Data Minimization)`,
         );
       }
     }

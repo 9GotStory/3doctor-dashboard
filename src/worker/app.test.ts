@@ -11,6 +11,8 @@ const EXPECTED_TABLES = [
   'elderly_wait_records',
   'ncds_records',
   'oauth_states',
+  'personal_records',
+  'personal_sync_meta',
   'sessions',
   'sync_meta',
   'sync_runs',
@@ -82,7 +84,7 @@ describe('Worker scaffold & D1 migration smoke tests', () => {
     }
   });
 
-  it('applies 0001_init.sql and provisions all 11 D1 tables and composite indexes', async () => {
+  it('applies migrations and provisions all 13 D1 tables and composite indexes', async () => {
     const tablesResult = await env.DB.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name != 'd1_migrations' ORDER BY name",
     ).all<{ name: string }>();
@@ -101,14 +103,22 @@ describe('Worker scaffold & D1 migration smoke tests', () => {
     expect(indexNames.has('idx_elderly_ok_year_run_tambon_summary')).toBe(true);
     expect(indexNames.has('idx_sessions_user_email')).toBe(true);
     expect(indexNames.has('idx_sync_meta_active')).toBe(true);
+    expect(indexNames.has('idx_units_hospcode9')).toBe(true);
+    expect(indexNames.has('idx_personal_active_hospcode')).toBe(true);
+    expect(indexNames.has('idx_personal_active_detail_pending')).toBe(true);
+    expect(indexNames.has('idx_personal_cid_hmac')).toBe(true);
   });
 
   it('enforces RBAC role, SHA-256 token_hash, PDPA zero-storage, and fiscal year CHECK constraints', async () => {
     await expect(
       env.DB.prepare("INSERT INTO users (email, tambon, role) VALUES (?, '', ?)")
-        .bind('bad-role@example.test', 'ADMIN')
+        .bind('bad-role@example.test', 'GUEST')
         .run(),
     ).rejects.toThrow();
+
+    await env.DB.prepare(
+      "INSERT OR REPLACE INTO users (email, tambon, role, active) VALUES ('district-admin-check@example.test', '', 'ADMIN', 1)",
+    ).run();
 
     await env.DB.prepare(
       "INSERT OR REPLACE INTO users (email, tambon, role, active) VALUES ('check@example.test', 'บ้านกลาง', 'STAFF', 1)",

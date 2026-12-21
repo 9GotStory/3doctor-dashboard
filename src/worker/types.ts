@@ -7,6 +7,7 @@ export interface WorkerBindings extends Cloudflare.Env {
   SYNC_RUNNER_TOKEN?: string;
   LOGIN_PID?: string;
   LOGIN_PASSWORD?: string;
+  PERSONAL_PII_KEY?: string;
 }
 
 export type AuthMethod = 'session' | 'sync_runner';

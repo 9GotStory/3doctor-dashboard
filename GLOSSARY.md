@@ -11,7 +11,7 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
 ### Organization & Service Units
 
 - **สสอ.** *(สำนักงานสาธารณสุขอำเภอ — District Public Health Office)*
-  District-level health administration office. In this project, specifically **สสอ.สอง** (อำเภอสอง จังหวัดแพร่, province code `54-แพร่`, district code `5406-สอง`). Staff at สสอ.สอง operate the dashboard with `SUPER_ADMIN` access. Formatted as `สสอ.` by `formatUnitName()` (`frontend/src/lib/unit.ts`).
+  District-level health administration office. In this project, specifically **สสอ.สอง** (อำเภอสอง จังหวัดแพร่, province code `54-แพร่`, district code `5406-สอง`). District staff operate with `SUPER_ADMIN` or `ADMIN` access (see [ADR-0008](docs/adr/0008-personal-registry-and-four-tier-rbac.md)). Formatted as `สสอ.` by `formatUnitName()` (`src/client/lib/unit.ts`).
   - _Avoid_: `DHO`, `district office`, `HQ` (when naming Thai organizational units in user-facing or domain contexts).
 
 - **รพ.สต.** *(โรงพยาบาลส่งเสริมสุขภาพตำบล — Subdistrict Health Promoting Hospital)*
@@ -72,21 +72,26 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
 
 ### Access Control, Privacy & Operations
 
-- **RBAC Roles** *(Three-Tier Role-Based Access Control)*
-  Frozen role enum `ROLES` and numeric hierarchy `ROLE_RANK` in `src/Config.gs`, enforced by `hasRole()` and `requireAuth()` in `src/UserAuth.gs`:
-  - `SUPER_ADMIN` (rank `3`, UI badge `Admin`) — สสอ.สอง administrators; unrestricted district-wide view (`scope = []`), unmasked names, exclusive access to Sync Console (`getSyncStatus`, `runFetch`).
-  - `UNIT_ADMIN` (rank `2`, UI badge `หัวหน้า`) — รพ.สต. unit heads; Tambon-scoped data view and server-side PDPA name masking.
-  - `STAFF` (rank `1`, UI badge `เจ้าหน้าที่`) — รพ.สต. / อสม. staff; same runtime scope and masking as `UNIT_ADMIN`, reserved as a distinct role tier for auditing and future permission refinement.
-  - _Avoid_: `ADMIN`, `USER`, `VIEWER`, `MANAGER`, `OWNER` (use exact enum names `SUPER_ADMIN`, `UNIT_ADMIN`, `STAFF`).
+- **RBAC Roles** *(Four-Tier Role-Based Access Control — [ADR-0008](docs/adr/0008-personal-registry-and-four-tier-rbac.md))*
+  Frozen role enum `ROLES` and numeric hierarchy `ROLE_RANK` in `src/shared/auth.ts`, enforced by `hasRole()` and `requireAuth()` in `src/worker/middleware/auth.ts`:
+  - `SUPER_ADMIN` (rank `4`, UI badge `Super Admin`) — สสอ.สอง system administrators & operators; unrestricted district-wide view (`scope = []`), unmasked names, full access to **ทะเบียนประชากร (`/personal`)**, and exclusive access to **Sync Console (`/sync`, `/api/sync/*`)**.
+  - `ADMIN` (rank `3`, UI badge `Admin`) — สสอ.สอง district staff users; unrestricted district-wide view (`scope = []`), unmasked names, and read-only access to **ทะเบียนประชากร (`/personal`)**, without Sync Console access (`403`).
+  - `UNIT_ADMIN` (rank `2`, UI badge `หัวหน้า`) — รพ.สต. unit heads; Tambon-scoped Dashboard view and server-side PDPA name masking. Denied `/personal` and `/sync` (`403`).
+  - `STAFF` (rank `1`, UI badge `เจ้าหน้าที่`) — รพ.สต. / อสม. staff; same runtime scope and masking as `UNIT_ADMIN`, reserved as a distinct role tier for auditing and future permission refinement. Denied `/personal` and `/sync` (`403`).
+  - _Avoid_: `USER`, `VIEWER`, `MANAGER`, `OWNER` (use exact enum names `SUPER_ADMIN`, `ADMIN`, `UNIT_ADMIN`, `STAFF`).
+
+- **ทะเบียนประชากร (`Personal Registry` / `PERSONAL`)** *([ADR-0008](docs/adr/0008-personal-registry-and-four-tier-rbac.md))*
+  Master non-fiscal-year citizen registry (`personal_records` + `personal_sync_meta`) synced via a **2-Stage Incremental Resumable Sync** from `3doctor.hss.moph.go.th` (`PersonalController/fetch_personal` + `PersonalController/modalPersonal`). Keyed by upstream `personal_id`, enriched with 9-digit `hospcode` (`สังกัดหน่วยบริการ`, optionally mapped via `units.hospcode9`), 3-doctor assignments, elderly dependency group, อสค. status, and 7 chronic disease groups. Accessible strictly read-only at `/personal` (`/api/personal/*`) for **`SUPER_ADMIN`** and **`ADMIN`** only (excluded from `/` Dashboard and non-district roles).
+  - _Avoid_: `patient registry`, `population dashboard`, storing plaintext `เลขบัตรประชาชน` in D1, or exposing personal registry rows to `UNIT_ADMIN`/`STAFF`.
 
 - **Tambon Scoping** *(Row-Level Access Scoping)*
-  Server-side data isolation enforced on every dashboard endpoint (`getNcdsJson`, `getCarbJson`, `getElderlyJson`, `getElderlyScreened`, `getTambons`). `computeUserScope(user)` returns `[]` for `SUPER_ADMIN`, splits comma-separated `user.tambon` for `UNIT_ADMIN`/`STAFF`, and returns the **fail-closed sentinel** `['__NO_TAMBON__']` when a non-admin has no `tambon` configured (preventing accidental district-wide exposure). `filterByTambon(rows, headers, visibleTambons)` filters sheet rows against the native `ตำบล` column.
+  Server-side data isolation enforced on every dashboard endpoint (`/api/ncds`, `/api/carb`, `/api/elderly`, `/api/elderly/screened`, `/api/tambons`). `computeUserScope(user)` returns `[]` for district-level roles (`SUPER_ADMIN`, `ADMIN`), splits comma-separated `user.tambon` for `UNIT_ADMIN`/`STAFF`, and returns the **fail-closed sentinel** `['__NO_TAMBON__']` when a non-district user has no `tambon` configured (preventing accidental district-wide exposure).
   - _Avoid_: `unit_code scoping`, `filterByUnits`, `injectUnit` (all retired in v5.5+ in favor of Tambon Scoping), client-only filtering (scoping is always enforced server-side first; the UI `TambonMultiSelect` only narrows within the user's already-scoped data).
 
 - **PDPA Name Masking** *(Server-Side Personal Data Masking)*
   In-transit and display privacy control complying with Thailand's Personal Data Protection Act (PDPA):
   - **`maskName(name)`** (`src/Utils.gs`): length-based adaptive masking applied per whitespace-separated word (`len === 1` unchanged; `len 2–3` keeps 1 char + `*`; `len 4–6` keeps 2 chars + `**`; `len 7+` keeps 3 chars + `(len - 3)` stars).
-  - Applied **server-side** in `ClientApi.gs` whenever `user.role !== ROLES.SUPER_ADMIN` across the exact whitelisted columns `ชื่อ-นามสกุล`, `ชื่อ`, `ผู้คัดกรอง`, and `อสม.รับผิดชอบ` (while keeping `คำนำหน้า` unmasked for readability).
+  - Applied **server-side** whenever `!isDistrictRole(user)` (`UNIT_ADMIN` / `STAFF`) across the exact whitelisted columns `ชื่อ-นามสกุล`, `ชื่อ`, `ผู้คัดกรอง`, and `อสม.รับผิดชอบ` (while keeping `คำนำหน้า` unmasked for readability).
   - Cache isolation: `CacheService` keys for `getElderlyJson`, `getElderlyScreened`, and `getTambons` include `CACHE_VER`, `budgetYear`, `scopeHash`, and `user.role` to prevent cross-year and cross-role cache collisions (unmasked `SUPER_ADMIN` payloads leaking to non-admin roles).
   - **`maskPII(text)`** (`src/Utils.gs`): defense-in-depth log redaction utility scrubbing 13-digit Thai national IDs (plain or dashed), Thai mobile numbers (`06`/`08`/`09`, `+66`), and sensitive JSON keys (`tel`, `phone`, `mobile`, `ชื่อ-นามสกุล`, `fullName`, `name`, `เลขบัตรประชาชน`, `idCard`, `pid`).
   - _Avoid_: client-side-only masking, wildcard substring header matching (`indexOf('ชื่อ')`), logging raw citizen PII/PIDs.
@@ -117,20 +122,22 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
 - **Atomic Staging Swap (`sync_run_id`)**
   Zero-downtime chunked D1 ingest pattern (`POST /api/sync/stage` → `POST /api/sync/chunk` → `POST /api/sync/commit` / `POST /api/sync/abort`). New rows are written under a staged `sync_run_id`; read queries filter by `sync_meta.active_run_id`. On verified commit (`received_rows === expected_rows`), `sync_meta.active_run_id` flips atomically and older runs are pruned; on failure, active live data stays intact (preserving stale-data fallback).
 
-- **PDPA Data Minimization (`เลขบัตรประชาชน` Zero-Storage)**
-  Strict v6.0.0 privacy invariant in [ADR-0007](docs/adr/0007-cloudflare-workers-d1-single-worker-migration.md): `เลขบัตรประชาชน` (13-digit Thai national ID) in `ELDERLY_WAIT` is stripped in `src/shared/excel-parser.ts` and rejected/stripped by Worker ingest Zod schemas so raw citizen national IDs are never persisted in Cloudflare D1.
-  - _Avoid_: persisting raw `เลขบัตรประชาชน` in D1 or relying solely on client-side hiding.
+- **PDPA Data Minimization & Encrypted National ID Storage**
+  Strict privacy invariants across [ADR-0007](docs/adr/0007-cloudflare-workers-d1-single-worker-migration.md) and [ADR-0008](docs/adr/0008-personal-registry-and-four-tier-rbac.md):
+  - **`ELDERLY_WAIT` (Zero-Storage):** `เลขบัตรประชาชน` is stripped in `src/shared/excel-parser.ts` and rejected by Worker ingest Zod schemas & D1 `CHECK` constraint so citizen national IDs never enter `elderly_wait_records`.
+  - **`ทะเบียนประชากร` (`personal_records`, Encrypted-at-Rest):** National IDs (`citizen_cid`, `doctor1_cid`) are encrypted inside the Worker using **AES-256-GCM** (`PERSONAL_PII_KEY` Worker Secret) with `cid_masked` (`X-XXXX-XXXXX-XX-X`) for table display and `cid_hmac` (HMAC-SHA-256 blind index) for exact 13-digit lookup — zero plaintext national IDs are stored in D1. Full decryption is restricted to `SUPER_ADMIN` / `ADMIN` on `GET /api/personal/:personalId` with `VIEW_PERSONAL_DETAIL` audit logging (`personal_id` only).
+  - _Avoid_: persisting plaintext `เลขบัตรประชาชน` in D1, logging raw national IDs, or relying solely on client-side hiding.
 
 ---
 
-## D1 Table-to-Entity Mapping ([ADR-0007](docs/adr/0007-cloudflare-workers-d1-single-worker-migration.md) / v6.0.0 Target — 11 Tables)
+## D1 Table-to-Entity Mapping ([ADR-0007](docs/adr/0007-cloudflare-workers-d1-single-worker-migration.md) / [ADR-0008](docs/adr/0008-personal-registry-and-four-tier-rbac.md) — 13 Tables)
 
-Defined in `migrations/0001_init.sql` for Cloudflare D1 (`DB` binding). Replaces the legacy Google Sheets workbook once v6.0.0 cutover (`#20`) completes while preserving 100% of multi-year `budget_year` (`2565..2650`), Tambon Scoping, RBAC, and PDPA invariants:
+Defined in `migrations/0001_init.sql` and `migrations/0002_personal_registry_and_four_tier_rbac.sql` for Cloudflare D1 (`DB` binding). Preserves 100% of multi-year `budget_year` (`2565..2650`), Tambon Scoping, four-tier RBAC, and PDPA invariants:
 
 | D1 Table | Category | Primary Key / Partition | Purpose & Key Invariants |
 | --- | --- | --- | --- |
 | `users` | Fixed AuthZ Directory | `email` (normalized) | Authorized Google accounts (`tambon`, `role`, `active`, `unit_code` metadata, `added_at`, `notes`, `updated_at`). Joined live with `sessions` (`active = 1`) for instant revocation. |
-| `units` | Fixed Reference Registry | `code` (`TEXT`, preserves leading zeros) | Active `รพ.สต.` / service unit metadata (`name`, `tambon`, `active`). Never used for active row scoping. |
+| `units` | Fixed Reference Registry | `code` (`TEXT`, preserves leading zeros) | Active `รพ.สต.` / service unit metadata (`name`, `tambon`, `hospcode9`, `active`). `hospcode9` optionally maps 3doctor 9-digit `hospcode` to Thai unit names for `personal_records`. Never used for Dashboard row scoping. |
 | `audit_log` | Fixed Security & Ops Log | `id` (autoincrement) | Append-only event log (`timestamp_ict`, `email`, `scope`, `action`, PII-masked `details`). |
 | `oauth_states` | Auth Transient Store | `state` | One-shot OAuth 2.0 CSRF `state` + PKCE `code_verifier` (`expires_at`, 5-min TTL). Consumed atomically via `DELETE ... RETURNING`. |
 | `sessions` | Auth Session Store | `token_hash` (SHA-256 hex) | Server-side rolling 1-hour sessions (`user_email`, `expires_at`, `created_at`, `last_seen_at`). Raw opaque token lives only in `HttpOnly; Secure; SameSite=Lax` cookie. |
@@ -140,6 +147,8 @@ Defined in `migrations/0001_init.sql` for Cloudflare D1 (`DB` binding). Replaces
 | `carb_records` | Multi-Year Data (`CARB`) | `id` + `(budget_year, sync_run_id, tambon)` | 1 row per **อสม.**; `record_json` stores native 3doctor columns; whitelisted name columns masked server-side for non-`SUPER_ADMIN`. |
 | `elderly_wait_records` | Multi-Year Data (`ELDERLY_WAIT`) | `id` + `(budget_year, sync_run_id, tambon)` | 1 row per awaiting elderly person; `เลขบัตรประชาชน` stripped/rejected before storage; names masked server-side for non-`SUPER_ADMIN`. |
 | `elderly_ok_records` | Multi-Year Data (`ELDERLY_OK`) | `id` + `(budget_year, sync_run_id, tambon, summary_result)` | Normalized relational columns (`prefix`, `full_name`, `birth_year_be`, `summary_result`, `screener`, `dim1`..`dim9`) for pure-SQL `aggregateScreened()` and 50/page pagination (`< 2ms` CPU). |
+| `personal_records` | Master Registry (`PERSONAL`) | `personal_id` (`TEXT PRIMARY KEY`) | Non-fiscal-year citizen master registry (`hospcode`, profile, address, phone, 3 doctors, elderly group, อสค., 7 diseases, `cid_masked`, AES-256-GCM `cid_encrypted`/`doctor1_cid_encrypted`, `cid_hmac`, `is_active`). Strictly `SUPER_ADMIN` / `ADMIN` read-only. |
+| `personal_sync_meta` | Master Sync Status (`PERSONAL`) | `id = 1` | Tracks latest Stage 1/Stage 2 counts (`records_total`, `active_count`, `detail_synced_count`), timestamps, status, and `last_colo`. |
 
 ---
 
@@ -173,4 +182,4 @@ All sheets live in the host Google Spreadsheet bound to the Apps Script project.
 | CSV export | Excel (`.xlsx`) export via SheetJS | Replaced CSV to ensure native UTF-8 Thai support and auto-sized columns without BOM hacks. |
 | `.scratch/` local tracker | **GitHub Issues** (`9GotStory/3doctor-dashboard`) | GitHub Issues is the sole SSOT; no local markdown tracker fallback. |
 | GAS `ANYONE_ANONYMOUS` / `CacheService` / `text/plain` POST / `?token=` handoff | **Single Worker with Static Assets + `HttpOnly` Cookie + D1** ([ADR-0007](docs/adr/0007-cloudflare-workers-d1-single-worker-migration.md)) | Upstream `uproxy-3` Geo-IP firewall blocks GAS; same-origin Hono Worker eliminates CORS/cold-start workarounds and strengthens session security. |
-| Persisting `เลขบัตรประชาชน` in database | **PDPA Data Minimization (Zero-Storage)** ([ADR-0007](docs/adr/0007-cloudflare-workers-d1-single-worker-migration.md)) | Unused by dashboard UI/exports; stripped at parser and rejected at Worker ingest so raw citizen national IDs never enter D1. |
+| Persisting plaintext `เลขบัตรประชาชน` in database | **Zero-Storage (`ELDERLY_WAIT`) / AES-256-GCM + HMAC (`personal_records`)** ([ADR-0007](docs/adr/0007-cloudflare-workers-d1-single-worker-migration.md), [ADR-0008](docs/adr/0008-personal-registry-and-four-tier-rbac.md)) | Plaintext Thai national IDs must never be stored in D1; `elderly_wait_records` stores none, while `personal_records` stores only AES-256-GCM ciphertext + masked display + HMAC blind index. |

@@ -1,5 +1,11 @@
 import { zValidator } from '@hono/zod-validator';
-import { authExchangeRequestSchema, computeUserScope, ROLES, type Role } from '@shared/index';
+import {
+  authExchangeRequestSchema,
+  computeUserScope,
+  hasRole,
+  ROLES,
+  type Role,
+} from '@shared/index';
 import { Hono } from 'hono';
 import { requireCsrf } from '../middleware/auth';
 import { appendAudit } from '../services/audit';
@@ -33,7 +39,7 @@ function resolveRedirectUri(requestUrl: string, override?: string): string {
 }
 
 function formatAuditScope(user: Pick<UserRecordRow, 'role' | 'tambon'>): string {
-  if (user.role === ROLES.SUPER_ADMIN) return 'ALL';
+  if (hasRole(user, ROLES.ADMIN)) return 'ALL';
   return computeUserScope(user).join(',');
 }
 
