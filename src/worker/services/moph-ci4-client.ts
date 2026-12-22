@@ -50,6 +50,8 @@ export interface FetchModuleRawExcelOptions {
   budgetYear: string;
   pid: string;
   password: string;
+  /** Optional pre-authenticated MOPH CI4 session to reuse instead of logging in fresh. */
+  existingSession?: MophSession;
   fetchFn?: typeof fetch;
   /** Optional settle delay (ms) between export POST and generate_excel GET (0ms CPU). */
   downloadDelayMs?: number;
@@ -64,6 +66,7 @@ export type FetchModuleRawExcelResult =
       contentType: string;
       contentLength: string | null;
       fileName: string;
+      session: MophSession;
     }
   | {
       ok: false;
@@ -73,7 +76,35 @@ export type FetchModuleRawExcelResult =
         | 'UPSTREAM_DOWNLOAD_FAILED'
         | 'UPSTREAM_INVALID_FILE';
       message: string;
+      sessionExpired?: boolean;
     };
+
+const LOGIN_URL_PATTERN = /\/(?:login|checkLogin)(?:\b|\?|#|$)/i;
+
+/**
+ * Detects whether an upstream 3doctor response indicates an expired/invalidated CI4 session
+ * (HTTP 401/403, redirect/Location to `/login`, or login-form HTML body).
+ */
+export function isUpstreamSessionExpiredSignal(
+  status: number,
+  finalUrl: string,
+  body: string,
+  locationHeader = '',
+): boolean {
+  if (status === 401 || status === 403) return true;
+  if (status >= 300 && status < 400 && locationHeader && LOGIN_URL_PATTERN.test(locationHeader)) {
+    return true;
+  }
+  if (finalUrl && LOGIN_URL_PATTERN.test(finalUrl)) return true;
+  if (
+    body &&
+    (/\/main\/checkLogin/i.test(body) ||
+      (/\bname\s*=\s*["']pid["']/i.test(body) && /\bname\s*=\s*["']password["']/i.test(body)))
+  ) {
+    return true;
+  }
+  return false;
+}
 
 /**
  * Resolves the active session cookie value with CodeIgniter 4 priority:
@@ -483,7 +514,7 @@ async function refreshCsrfToken(
   session: MophSession,
   refererPath: string,
   fetchFn: typeof fetch,
-): Promise<string> {
+): Promise<{ ok: true; csrfToken: string } | { ok: false; sessionExpired: true; message: string }> {
   const fallback = session.csrfCookie || session.allCookies[CSRF_COOKIE_NAME] || '';
 
   let res: Response;
@@ -503,14 +534,31 @@ async function refreshCsrfToken(
       signal: createTimeoutSignal(LOGIN_TIMEOUT_MS),
     });
   } catch {
-    return fallback;
+    return { ok: true, csrfToken: fallback };
   }
 
-  updateSessionCookies(session, res);
   const body = await res.text();
+  if (
+    isUpstreamSessionExpiredSignal(
+      res.status,
+      res.url ?? '',
+      body,
+      res.headers.get('location') ?? '',
+    )
+  ) {
+    return {
+      ok: false,
+      sessionExpired: true,
+      message: `Upstream CSRF refresh indicated expired session (HTTP ${res.status})`,
+    };
+  }
+
+  if (res.status === 200) {
+    updateSessionCookies(session, res);
+  }
   const bodyToken = extractCsrfFromRefreshBody(body);
   const rotatedCookie = session.csrfCookie || session.allCookies[CSRF_COOKIE_NAME] || '';
-  return bodyToken || rotatedCookie || fallback;
+  return { ok: true, csrfToken: bodyToken || rotatedCookie || fallback };
 }
 
 /**
@@ -529,17 +577,26 @@ export async function fetchModuleRawExcel(
   const secrets = [options.pid, options.password];
   const cfg = MODULE_CONFIG[options.moduleKey];
 
-  // Step 1: Login to 3doctor.hss.moph.go.th
-  const login = await loginToMoph(options.pid, options.password, fetchFn, retryDelayMs);
-  if (!login.ok) {
-    return {
-      ok: false,
-      code: 'UPSTREAM_LOGIN_FAILED',
-      message: login.message,
+  // Step 1: Reuse pre-authenticated session when provided, otherwise login fresh
+  let session: MophSession;
+  if (options.existingSession) {
+    session = {
+      ciSession: options.existingSession.ciSession,
+      csrfCookie: options.existingSession.csrfCookie,
+      allCookies: { ...options.existingSession.allCookies },
     };
+  } else {
+    const login = await loginToMoph(options.pid, options.password, fetchFn, retryDelayMs);
+    if (!login.ok) {
+      return {
+        ok: false,
+        code: 'UPSTREAM_LOGIN_FAILED',
+        message: login.message,
+      };
+    }
+    session = login.session;
   }
 
-  const { session } = login;
   const baseHeaders: Record<string, string> = {
     'User-Agent': BROWSER_USER_AGENT,
     'Accept-Language': 'th-TH,th;q=0.9',
@@ -547,10 +604,18 @@ export async function fetchModuleRawExcel(
   };
 
   // Step 2: Refresh CSRF token & rotate cookies before export POST
-  const csrfToken = await refreshCsrfToken(session, cfg.referer, fetchFn);
+  const csrfRefresh = await refreshCsrfToken(session, cfg.referer, fetchFn);
+  if (!csrfRefresh.ok) {
+    return {
+      ok: false,
+      code: 'UPSTREAM_EXPORT_FAILED',
+      message: csrfRefresh.message,
+      sessionExpired: true,
+    };
+  }
   const exportPayload = appendCsrfToPayload(
     buildModulePayload(options.moduleKey, options.budgetYear),
-    csrfToken,
+    csrfRefresh.csrfToken,
     CSRF_FIELD_NAME,
   );
 
@@ -579,13 +644,19 @@ export async function fetchModuleRawExcel(
     };
   }
 
-  updateSessionCookies(session, exportRes);
   const exportBody = await exportRes.text();
+  const exportLocation = exportRes.headers.get('location') ?? '';
   if (exportRes.status !== 200) {
     return {
       ok: false,
       code: 'UPSTREAM_EXPORT_FAILED',
       message: `Upstream export POST HTTP ${exportRes.status}: ${sanitizeErrorSnippet(exportBody, secrets)}`,
+      sessionExpired: isUpstreamSessionExpiredSignal(
+        exportRes.status,
+        exportRes.url ?? '',
+        exportBody,
+        exportLocation,
+      ),
     };
   }
 
@@ -597,12 +668,23 @@ export async function fetchModuleRawExcel(
     }
     fileInfo = parsed as Record<string, unknown>;
   } catch {
+    const looksLikeHtml = /^\s*</.test(exportBody);
     return {
       ok: false,
       code: 'UPSTREAM_EXPORT_FAILED',
       message: `Upstream export did not return JSON: ${sanitizeErrorSnippet(exportBody, secrets, 150)}`,
+      sessionExpired:
+        isUpstreamSessionExpiredSignal(
+          exportRes.status,
+          exportRes.url ?? '',
+          exportBody,
+          exportLocation,
+        ) ||
+        (Boolean(options.existingSession) && looksLikeHtml),
     };
   }
+
+  updateSessionCookies(session, exportRes);
 
   const rawFilePath = typeof fileInfo.filePath === 'string' ? fileInfo.filePath.trim() : '';
   const rawFileName = typeof fileInfo.fileName === 'string' ? fileInfo.fileName.trim() : '';
@@ -658,19 +740,25 @@ export async function fetchModuleRawExcel(
     };
   }
 
-  updateSessionCookies(session, fileRes);
-
   const rawContentType = (fileRes.headers.get('content-type') ?? '').toLowerCase();
+  const fileLocation = fileRes.headers.get('location') ?? '';
   if (fileRes.status !== 200) {
     const errBody = await fileRes.text();
     return {
       ok: false,
       code: 'UPSTREAM_DOWNLOAD_FAILED',
       message: `Upstream Excel download HTTP ${fileRes.status}: ${sanitizeErrorSnippet(errBody, secrets, 150)}`,
+      sessionExpired: isUpstreamSessionExpiredSignal(
+        fileRes.status,
+        fileRes.url ?? '',
+        errBody,
+        fileLocation,
+      ),
     };
   }
 
   if (
+    LOGIN_URL_PATTERN.test(fileRes.url ?? '') ||
     rawContentType.includes('text/html') ||
     rawContentType.includes('application/json') ||
     rawContentType.includes('text/xml') ||
@@ -680,9 +768,14 @@ export async function fetchModuleRawExcel(
     return {
       ok: false,
       code: 'UPSTREAM_INVALID_FILE',
-      message: `Upstream returned non-Excel response (${rawContentType}): ${sanitizeErrorSnippet(errBody, secrets, 150)}`,
+      message: `Upstream returned non-Excel response (${rawContentType || 'login-redirect'}): ${sanitizeErrorSnippet(errBody, secrets, 150)}`,
+      sessionExpired:
+        isUpstreamSessionExpiredSignal(fileRes.status, fileRes.url ?? '', errBody, fileLocation) ||
+        (Boolean(options.existingSession) && rawContentType.includes('text/html')),
     };
   }
+
+  updateSessionCookies(session, fileRes);
 
   const stream =
     fileRes.body ??
@@ -703,6 +796,7 @@ export async function fetchModuleRawExcel(
     contentType,
     contentLength: fileRes.headers.get('content-length'),
     fileName: sanitizeUpstreamFileName(rawFileName || rawFilePath),
+    session,
   };
 }
 
@@ -775,7 +869,7 @@ export async function fetchPersonalListPage(
   options: FetchPersonalListPageOptions,
 ): Promise<
   | { ok: true; page: ParsedPersonalListPage }
-  | { ok: false; code: 'UPSTREAM_PERSONAL_LIST_FAILED'; message: string }
+  | { ok: false; code: 'UPSTREAM_PERSONAL_LIST_FAILED'; message: string; sessionExpired?: boolean }
 > {
   const fetchFn = options.fetchFn ?? fetch;
   const retryDelayMs =
@@ -825,26 +919,37 @@ export async function fetchPersonalListPage(
     };
   }
 
-  updateSessionCookies(options.session, res);
   const bodyText = await res.text();
+  const listLocation = res.headers.get('location') ?? '';
   if (res.status !== 200) {
     return {
       ok: false,
       code: 'UPSTREAM_PERSONAL_LIST_FAILED',
       message: `Upstream fetch_personal HTTP ${res.status}: ${sanitizeErrorSnippet(bodyText, secrets)}`,
+      sessionExpired: isUpstreamSessionExpiredSignal(
+        res.status,
+        res.url ?? '',
+        bodyText,
+        listLocation,
+      ),
     };
   }
 
   try {
     const parsedJson = JSON.parse(bodyText);
     const page = await parsePersonalListResponse(parsedJson);
+    updateSessionCookies(options.session, res);
     return { ok: true, page };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
+    const looksLikeHtml = /^\s*</.test(bodyText);
     return {
       ok: false,
       code: 'UPSTREAM_PERSONAL_LIST_FAILED',
       message: `Upstream fetch_personal invalid JSON: ${sanitizeErrorSnippet(msg, secrets)}`,
+      sessionExpired:
+        isUpstreamSessionExpiredSignal(res.status, res.url ?? '', bodyText, listLocation) ||
+        looksLikeHtml,
     };
   }
 }
@@ -859,11 +964,14 @@ export interface FetchPersonalModalDetailOptions {
   secrets?: readonly string[];
 }
 
-export async function fetchPersonalModalDetail(
-  options: FetchPersonalModalDetailOptions,
-): Promise<
-  | { ok: true; detail: ParsedPersonalModalDetail }
-  | { ok: false; code: 'UPSTREAM_PERSONAL_DETAIL_FAILED'; message: string }
+export async function fetchPersonalModalDetail(options: FetchPersonalModalDetailOptions): Promise<
+  | { ok: true; detail: ParsedPersonalModalDetail; rotatedCookies: Record<string, string> }
+  | {
+      ok: false;
+      code: 'UPSTREAM_PERSONAL_DETAIL_FAILED';
+      message: string;
+      sessionExpired?: boolean;
+    }
 > {
   const fetchFn = options.fetchFn ?? fetch;
   const retryDelayMs =
@@ -912,25 +1020,38 @@ export async function fetchPersonalModalDetail(
     };
   }
 
-  updateSessionCookies(options.session, res);
   const html = await res.text();
+  const modalLocation = res.headers.get('location') ?? '';
   if (res.status !== 200) {
     return {
       ok: false,
       code: 'UPSTREAM_PERSONAL_DETAIL_FAILED',
       message: `Upstream modalPersonal HTTP ${res.status} for id=${options.personalId}`,
+      sessionExpired: isUpstreamSessionExpiredSignal(
+        res.status,
+        res.url ?? '',
+        html,
+        modalLocation,
+      ),
     };
   }
 
   try {
     const detail = await parsePersonalModalHtml(html, options.personalId);
-    return { ok: true, detail };
+    return { ok: true, detail, rotatedCookies: extractCookiesFromResponse(res) };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
+    const looksLikeUnexpectedHtml =
+      /<html|<form|<script/i.test(html) &&
+      !html.includes('id="formPersonal"') &&
+      !html.includes('id="myForm"');
     return {
       ok: false,
       code: 'UPSTREAM_PERSONAL_DETAIL_FAILED',
       message: `Upstream modalPersonal parse error for id=${options.personalId}: ${sanitizeErrorSnippet(msg, secrets)}`,
+      sessionExpired:
+        isUpstreamSessionExpiredSignal(res.status, res.url ?? '', html, modalLocation) ||
+        looksLikeUnexpectedHtml,
     };
   }
 }

@@ -89,15 +89,24 @@ async function importHkdfMasterKey(keyHex: string): Promise<CryptoKey> {
   return crypto.subtle.importKey('raw', keyBytes, 'HKDF', false, ['deriveKey']);
 }
 
-async function deriveAesKey(keyHex: string): Promise<CryptoKey> {
-  const masterKey = await importHkdfMasterKey(keyHex);
+const RESERVED_HKDF_DOMAIN_INFOS = new Set(['aes-256-gcm', 'hmac-sha-256']);
+
+async function deriveAesKeyForInfo(
+  masterKey: CryptoKey,
+  info: Uint8Array<ArrayBuffer>,
+): Promise<CryptoKey> {
   return crypto.subtle.deriveKey(
-    { name: 'HKDF', hash: 'SHA-256', salt: HKDF_SALT, info: AES_INFO },
+    { name: 'HKDF', hash: 'SHA-256', salt: HKDF_SALT, info },
     masterKey,
     { name: 'AES-GCM', length: 256 },
     false,
     ['encrypt', 'decrypt'],
   );
+}
+
+async function deriveAesKey(keyHex: string): Promise<CryptoKey> {
+  const masterKey = await importHkdfMasterKey(keyHex);
+  return deriveAesKeyForInfo(masterKey, AES_INFO);
 }
 
 async function deriveHmacKey(keyHex: string): Promise<CryptoKey> {
@@ -123,13 +132,7 @@ export interface DerivedPersonalPiiKeys {
 export async function derivePersonalPiiKeys(keyHex: string): Promise<DerivedPersonalPiiKeys> {
   const masterKey = await importHkdfMasterKey(keyHex);
   const [aesKey, hmacKey] = await Promise.all([
-    crypto.subtle.deriveKey(
-      { name: 'HKDF', hash: 'SHA-256', salt: HKDF_SALT, info: AES_INFO },
-      masterKey,
-      { name: 'AES-GCM', length: 256 },
-      false,
-      ['encrypt', 'decrypt'],
-    ),
+    deriveAesKeyForInfo(masterKey, AES_INFO),
     crypto.subtle.deriveKey(
       { name: 'HKDF', hash: 'SHA-256', salt: HKDF_SALT, info: HMAC_INFO },
       masterKey,
@@ -209,6 +212,19 @@ export async function decryptPersonalPii(ciphertext: string, keyHex: string): Pr
   if (!clean) return '';
   const aesKey = await deriveAesKey(keyHex);
   return decryptPersonalPiiWithKey(clean, aesKey);
+}
+
+/**
+ * Derives an isolated AES-256-GCM CryptoKey for a custom HKDF domain `info` string
+ * (e.g. `moph-upstream-session-v1`), keeping keys cryptographically separated from CID keys.
+ */
+export async function deriveDomainAesKey(keyHex: string, domainInfo: string): Promise<CryptoKey> {
+  const normalizedInfo = domainInfo.trim();
+  if (!normalizedInfo || RESERVED_HKDF_DOMAIN_INFOS.has(normalizedInfo)) {
+    throw new Error('domainInfo must be a non-empty, non-reserved HKDF domain string');
+  }
+  const masterKey = await importHkdfMasterKey(keyHex);
+  return deriveAesKeyForInfo(masterKey, new TextEncoder().encode(normalizedInfo));
 }
 
 /**
