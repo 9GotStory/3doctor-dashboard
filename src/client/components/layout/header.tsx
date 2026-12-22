@@ -1,5 +1,15 @@
+import { isDistrictRole, ROLES } from '@shared/index';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Building2, Loader2, LogIn, LogOut, RefreshCw, ShieldCheck } from 'lucide-react';
+import {
+  ArrowLeft,
+  Building2,
+  Loader2,
+  LogIn,
+  LogOut,
+  RefreshCw,
+  ShieldCheck,
+  Users,
+} from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -10,9 +20,14 @@ import { getCurrentBudgetYear } from '@/lib/budget-year';
 const ROLE_CONFIG: Record<string, { label: string; ariaLabel: string; className: string }> = {
   // aria-label includes visible text + Thai context — WCAG 2.5.3 Label in Name compliance
   SUPER_ADMIN: {
-    label: 'Admin',
-    ariaLabel: 'Admin (ผู้ดูแลระบบ)',
+    label: 'Super Admin',
+    ariaLabel: 'Super Admin (ผู้ดูแลระบบ สสอ.สอง)',
     className: 'bg-violet-100 text-violet-700 hover:bg-violet-100',
+  },
+  ADMIN: {
+    label: 'Admin',
+    ariaLabel: 'Admin (เจ้าหน้าที่ สสอ.สอง)',
+    className: 'bg-indigo-100 text-indigo-700 hover:bg-indigo-100',
   },
   UNIT_ADMIN: {
     label: 'หัวหน้า',
@@ -31,14 +46,20 @@ export function Header({ budgetYear }: { budgetYear?: string } = {}) {
   const navigate = useNavigate();
   const location = useLocation();
   const qc = useQueryClient();
-  const isSuperAdmin = user?.role === 'SUPER_ADMIN';
+  const isSuperAdmin = user?.role === ROLES.SUPER_ADMIN;
+  const canViewPersonal = isDistrictRole(user);
   const roleConfig = user?.role ? ROLE_CONFIG[user.role] : null;
   const displayBudgetYear = budgetYear || getCurrentBudgetYear();
 
   // Route-aware navigation: avoid showing nav to the page user is already on
   const onSyncPage = location.pathname === '/sync';
+  const onPersonalPage = location.pathname === '/personal';
   const onDashboard = location.pathname === '/';
-  const pageTitle = onSyncPage ? 'Sync Console' : 'Dashboard อสม.';
+  const pageTitle = onSyncPage
+    ? 'Sync Console'
+    : onPersonalPage
+      ? 'ทะเบียนประชากร 3หมอ'
+      : 'Dashboard อสม.';
 
   const logoutMutation = useMutation({
     mutationFn: () => api.logout(),
@@ -56,15 +77,22 @@ export function Header({ budgetYear }: { budgetYear?: string } = {}) {
       <header className="flex items-start justify-between gap-2 sm:gap-3 mb-4 sm:mb-6 flex-wrap">
         <div className="min-w-0">
           <div className="flex items-center gap-2 mb-1.5">
-            <Building2 className="size-4 text-primary flex-shrink-0" />
+            <Building2 className="size-4 text-primary flex-shrink-0" aria-hidden="true" />
             <span className="text-xs sm:text-sm font-bold text-primary tracking-wider font-mono truncate">
               สำนักงานสาธารณสุขอำเภอสอง
             </span>
           </div>
-          <h1 className="text-xl sm:text-3xl font-extrabold leading-snug">{pageTitle}</h1>
+          <h1 className="text-xl sm:text-3xl font-extrabold leading-snug text-balance">
+            {pageTitle}
+          </h1>
           {onDashboard && (
             <p className="hidden sm:block text-base text-muted-foreground mt-1">
               อำเภอสอง จังหวัดแพร่ • ปีงบประมาณ {displayBudgetYear}
+            </p>
+          )}
+          {onPersonalPage && (
+            <p className="hidden sm:block text-base text-muted-foreground mt-1">
+              อำเภอสอง จังหวัดแพร่ • สำหรับเจ้าหน้าที่ สสอ.สอง (อ่านอย่างเดียว)
             </p>
           )}
         </div>
@@ -76,11 +104,11 @@ export function Header({ budgetYear }: { budgetYear?: string } = {}) {
             </Badge>
           )}
 
-          {user && !isSuperAdmin && (
+          {user && !canViewPersonal && (
             <Badge
               className="bg-amber-100 text-amber-700 hover:bg-amber-100 gap-1"
               aria-label="PDPA: ข้อมูลส่วนบุคคลถูก mask เพื่อความเป็นส่วนตัว (กฎหมาย PDPA)"
-              title="ข้อมูลส่วนบุคคล (ชื่อ-นามสกุล) ถูก mask เพื่อ PDPA compliance — ติดต่อ SUPER_ADMIN หากต้องการข้อมูลเต็ม"
+              title="ข้อมูลส่วนบุคคล (ชื่อ-นามสกุล) ถูก mask เพื่อ PDPA compliance — ติดต่อเจ้าหน้าที่ สสอ.สอง หากต้องการข้อมูลเต็ม"
             >
               <ShieldCheck className="size-3" aria-hidden="true" />
               <span>PDPA</span>
@@ -96,19 +124,27 @@ export function Header({ budgetYear }: { budgetYear?: string } = {}) {
             </span>
           )}
 
-          {user && onSyncPage && (
+          {user && (onSyncPage || onPersonalPage) && (
             <Button variant="default" size="sm" asChild className="gap-1.5">
               <Link to="/">
-                <ArrowLeft className="size-4" />
-                <span className="hidden sm:inline">กลับหน้าแรก</span>
+                <ArrowLeft className="size-4" aria-hidden="true" />
+                <span className="sr-only sm:not-sr-only">กลับหน้าแรก</span>
               </Link>
             </Button>
           )}
-          {user && isSuperAdmin && onDashboard && (
+          {user && canViewPersonal && !onPersonalPage && (
+            <Button variant="outline" size="sm" asChild className="gap-1.5">
+              <Link to="/personal">
+                <Users className="size-4" aria-hidden="true" />
+                <span className="sr-only sm:not-sr-only">ข้อมูลประชากร</span>
+              </Link>
+            </Button>
+          )}
+          {user && isSuperAdmin && !onSyncPage && (
             <Button variant="default" size="sm" asChild className="gap-1.5">
               <Link to="/sync">
-                <RefreshCw className="size-4" />
-                <span className="hidden sm:inline">Sync Console</span>
+                <RefreshCw className="size-4" aria-hidden="true" />
+                <span className="sr-only sm:not-sr-only">Sync Console</span>
               </Link>
             </Button>
           )}
@@ -123,18 +159,21 @@ export function Header({ budgetYear }: { budgetYear?: string } = {}) {
               title="ออกจากระบบ"
             >
               {logoutMutation.isPending ? (
-                <Loader2 className="size-4 animate-spin motion-reduce:animate-none" />
+                <Loader2
+                  className="size-4 animate-spin motion-reduce:animate-none"
+                  aria-hidden="true"
+                />
               ) : (
-                <LogOut className="size-4" />
+                <LogOut className="size-4" aria-hidden="true" />
               )}
-              <span className="hidden sm:inline">
-                {logoutMutation.isPending ? 'กำลังออก...' : 'ออกจากระบบ'}
+              <span className="sr-only sm:not-sr-only">
+                {logoutMutation.isPending ? 'กำลังออก…' : 'ออกจากระบบ'}
               </span>
             </Button>
           ) : (
             <Button variant="default" size="sm" asChild className="gap-1.5">
               <Link to="/login">
-                <LogIn className="size-4" />
+                <LogIn className="size-4" aria-hidden="true" />
                 <span>ลงชื่อเข้าใช้</span>
               </Link>
             </Button>

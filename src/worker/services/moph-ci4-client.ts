@@ -2,14 +2,23 @@ import {
   buildModulePayload,
   maskPII,
   MODULE_CONFIG,
+  parsePersonalListResponse,
+  parsePersonalModalHtml,
   UPSTREAM_BASE_URL,
   type DatasetModuleKey,
+  type ParsedPersonalListPage,
+  type ParsedPersonalModalDetail,
 } from '@shared/index';
 
 export const LOGIN_PAGE_URL = `${UPSTREAM_BASE_URL}/main/login` as const;
 export const LOGIN_POST_URL = `${UPSTREAM_BASE_URL}/main/checkLogin` as const;
 export const CSRF_REFRESH_URL = `${UPSTREAM_BASE_URL}/main/csrf/refresh` as const;
 export const GENERATE_EXCEL_URL = `${UPSTREAM_BASE_URL}/main/generate_excel` as const;
+export const PERSONAL_FETCH_URL =
+  `${UPSTREAM_BASE_URL}/main/PersonalController/fetch_personal` as const;
+export const PERSONAL_MODAL_URL =
+  `${UPSTREAM_BASE_URL}/main/PersonalController/modalPersonal` as const;
+export const PERSONAL_REFERER_URL = `${UPSTREAM_BASE_URL}/main/personal` as const;
 
 export const CSRF_FIELD_NAME = 'csrf_test_name' as const;
 export const CSRF_COOKIE_NAME = 'csrf_cookie_name' as const;
@@ -695,4 +704,233 @@ export async function fetchModuleRawExcel(
     contentLength: fileRes.headers.get('content-length'),
     fileName: sanitizeUpstreamFileName(rawFileName || rawFilePath),
   };
+}
+
+export interface CreateMophSessionOptions {
+  pid: string;
+  password: string;
+  fetchFn?: typeof fetch;
+  retryDelayMs?: number;
+}
+
+/**
+ * Authenticates once against `3doctor.hss.moph.go.th` and returns a reusable CI4 session
+ * cookie jar for multi-page Personal Registry requests within a single Worker invocation.
+ */
+export async function createMophSession(
+  options: CreateMophSessionOptions,
+): Promise<{ ok: true; session: MophSession } | { ok: false; message: string }> {
+  const fetchFn = options.fetchFn ?? fetch;
+  const retryDelayMs =
+    options.retryDelayMs ?? (options.fetchFn ? 0 : DEFAULT_TRANSIENT_RETRY_DELAY_MS);
+  return loginToMoph(options.pid, options.password, fetchFn, retryDelayMs);
+}
+
+/**
+ * Builds the DataTables server-side query URL for `PersonalController/fetch_personal`.
+ */
+export function buildPersonalListUrl(params: {
+  start: number;
+  length: number;
+  draw?: number;
+  status?: string;
+  typeSearch?: string;
+  textSearch?: string;
+  timestampMs?: number;
+}): string {
+  const qs = new URLSearchParams();
+  qs.set('draw', String(params.draw ?? 1));
+  for (let i = 0; i < 10; i++) {
+    qs.set(`columns[${i}][data]`, String(i));
+    qs.set(`columns[${i}][name]`, '');
+    qs.set(`columns[${i}][searchable]`, 'true');
+    qs.set(`columns[${i}][orderable]`, 'false');
+    qs.set(`columns[${i}][search][value]`, '');
+    qs.set(`columns[${i}][search][regex]`, 'false');
+  }
+  qs.set('start', String(Math.max(0, Math.trunc(params.start))));
+  qs.set('length', String(Math.max(1, Math.trunc(params.length))));
+  qs.set('search[value]', '');
+  qs.set('search[regex]', 'false');
+  qs.set('typeSearch', params.typeSearch ?? '');
+  qs.set('textSearch', params.textSearch ?? '');
+  qs.set('status', params.status ?? '');
+  qs.set('_', String(params.timestampMs ?? Date.now()));
+  return `${PERSONAL_FETCH_URL}?${qs.toString()}`;
+}
+
+export interface FetchPersonalListPageOptions {
+  session: MophSession;
+  start: number;
+  length: number;
+  draw?: number;
+  fetchFn?: typeof fetch;
+  retryDelayMs?: number;
+  maxAttempts?: number;
+  secrets?: readonly string[];
+  timestampMs?: number;
+}
+
+export async function fetchPersonalListPage(
+  options: FetchPersonalListPageOptions,
+): Promise<
+  | { ok: true; page: ParsedPersonalListPage }
+  | { ok: false; code: 'UPSTREAM_PERSONAL_LIST_FAILED'; message: string }
+> {
+  const fetchFn = options.fetchFn ?? fetch;
+  const retryDelayMs =
+    options.retryDelayMs ?? (options.fetchFn ? 0 : DEFAULT_TRANSIENT_RETRY_DELAY_MS);
+  const secrets = options.secrets ?? [];
+  const url = buildPersonalListUrl({
+    start: options.start,
+    length: options.length,
+    draw: options.draw,
+    timestampMs: options.timestampMs,
+  });
+
+  let res: Response;
+  try {
+    res = await fetchWithTransientRetry(
+      fetchFn,
+      url,
+      () =>
+        ({
+          method: 'GET',
+          headers: {
+            'User-Agent': BROWSER_USER_AGENT,
+            Accept: 'application/json, text/javascript, */*; q=0.01',
+            'Accept-Language': 'th-TH,th;q=0.9',
+            'Cache-Control': 'no-cache, no-store',
+            Pragma: 'no-cache',
+            'X-Requested-With': 'XMLHttpRequest',
+            Cookie: buildCookieHeader(options.session.allCookies),
+            Referer: PERSONAL_REFERER_URL,
+            Origin: UPSTREAM_BASE_URL,
+          },
+          redirect: 'follow',
+          signal: createTimeoutSignal(EXPORT_TIMEOUT_MS),
+          cf: {
+            cacheTtl: -1,
+            cacheEverything: false,
+          },
+        }) as RequestInit,
+      { maxAttempts: options.maxAttempts ?? 2, retryDelayMs },
+    );
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return {
+      ok: false,
+      code: 'UPSTREAM_PERSONAL_LIST_FAILED',
+      message: `Upstream fetch_personal failed: ${sanitizeErrorSnippet(msg, secrets)}`,
+    };
+  }
+
+  updateSessionCookies(options.session, res);
+  const bodyText = await res.text();
+  if (res.status !== 200) {
+    return {
+      ok: false,
+      code: 'UPSTREAM_PERSONAL_LIST_FAILED',
+      message: `Upstream fetch_personal HTTP ${res.status}: ${sanitizeErrorSnippet(bodyText, secrets)}`,
+    };
+  }
+
+  try {
+    const parsedJson = JSON.parse(bodyText);
+    const page = await parsePersonalListResponse(parsedJson);
+    return { ok: true, page };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return {
+      ok: false,
+      code: 'UPSTREAM_PERSONAL_LIST_FAILED',
+      message: `Upstream fetch_personal invalid JSON: ${sanitizeErrorSnippet(msg, secrets)}`,
+    };
+  }
+}
+
+export interface FetchPersonalModalDetailOptions {
+  session: MophSession;
+  personalId: string;
+  rawCid: string;
+  fetchFn?: typeof fetch;
+  retryDelayMs?: number;
+  maxAttempts?: number;
+  secrets?: readonly string[];
+}
+
+export async function fetchPersonalModalDetail(
+  options: FetchPersonalModalDetailOptions,
+): Promise<
+  | { ok: true; detail: ParsedPersonalModalDetail }
+  | { ok: false; code: 'UPSTREAM_PERSONAL_DETAIL_FAILED'; message: string }
+> {
+  const fetchFn = options.fetchFn ?? fetch;
+  const retryDelayMs =
+    options.retryDelayMs ?? (options.fetchFn ? 0 : DEFAULT_TRANSIENT_RETRY_DELAY_MS);
+  const secrets = [...(options.secrets ?? []), options.rawCid].filter(Boolean);
+  const qs = new URLSearchParams({
+    id: options.personalId,
+    cid: options.rawCid,
+  });
+  const url = `${PERSONAL_MODAL_URL}?${qs.toString()}`;
+
+  let res: Response;
+  try {
+    res = await fetchWithTransientRetry(
+      fetchFn,
+      url,
+      () =>
+        ({
+          method: 'GET',
+          headers: {
+            'User-Agent': BROWSER_USER_AGENT,
+            Accept: 'text/html, */*; q=0.01',
+            'Accept-Language': 'th-TH,th;q=0.9',
+            'Cache-Control': 'no-cache, no-store',
+            Pragma: 'no-cache',
+            'X-Requested-With': 'XMLHttpRequest',
+            Cookie: buildCookieHeader(options.session.allCookies),
+            Referer: PERSONAL_REFERER_URL,
+            Origin: UPSTREAM_BASE_URL,
+          },
+          redirect: 'follow',
+          signal: createTimeoutSignal(LOGIN_TIMEOUT_MS),
+          cf: {
+            cacheTtl: -1,
+            cacheEverything: false,
+          },
+        }) as RequestInit,
+      { maxAttempts: options.maxAttempts ?? 1, retryDelayMs },
+    );
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return {
+      ok: false,
+      code: 'UPSTREAM_PERSONAL_DETAIL_FAILED',
+      message: `Upstream modalPersonal failed for id=${options.personalId}: ${sanitizeErrorSnippet(msg, secrets)}`,
+    };
+  }
+
+  updateSessionCookies(options.session, res);
+  const html = await res.text();
+  if (res.status !== 200) {
+    return {
+      ok: false,
+      code: 'UPSTREAM_PERSONAL_DETAIL_FAILED',
+      message: `Upstream modalPersonal HTTP ${res.status} for id=${options.personalId}`,
+    };
+  }
+
+  try {
+    const detail = await parsePersonalModalHtml(html, options.personalId);
+    return { ok: true, detail };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return {
+      ok: false,
+      code: 'UPSTREAM_PERSONAL_DETAIL_FAILED',
+      message: `Upstream modalPersonal parse error for id=${options.personalId}: ${sanitizeErrorSnippet(msg, secrets)}`,
+    };
+  }
 }

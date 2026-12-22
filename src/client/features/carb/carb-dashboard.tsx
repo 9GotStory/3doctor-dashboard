@@ -1,3 +1,4 @@
+import { isDistrictRole } from '@shared/index';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Salad } from 'lucide-react';
@@ -118,7 +119,7 @@ export function CarbDashboard({ tambons, budgetYear }: { tambons: string[]; budg
         statusFilter={statusFilter}
         onStatusFilterChange={setStatusFilter}
         resultCount={filtered.length}
-        isSuperAdmin={user?.role === 'SUPER_ADMIN'}
+        isSuperAdmin={isDistrictRole(user)}
       />
       <div className="flex justify-end">
         <CarbExcelExport records={filtered} budgetYear={budgetYear} />

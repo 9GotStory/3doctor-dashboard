@@ -313,6 +313,148 @@ describe('th-sync-runner.mjs', () => {
     expect(result.stderr).not.toContain('0812345678');
   });
 
+  it('runs --module PERSONAL 2-stage resumable list + detail sync with detail-limit and rolling refresh flags', async () => {
+    const seen: Array<{ path: string; body: Record<string, unknown> }> = [];
+    let listCall = 0;
+    let detailCall = 0;
+
+    const url = await startMockServer((req, body, res) => {
+      const reqPath = req.url ?? '/';
+      const parsed = body ? (JSON.parse(body) as Record<string, unknown>) : {};
+      seen.push({ path: reqPath, body: parsed });
+
+      if (reqPath === '/api/sync/personal/sync-list-batch') {
+        listCall += 1;
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            scanId: 'scan-test-1',
+            start: parsed.start,
+            nextStart: listCall === 1 ? 500 : 800,
+            recordsTotal: 800,
+            pagesFetched: 1,
+            rowsScanned: listCall === 1 ? 500 : 300,
+            rowsWritten: 10,
+            rowsSkipped: listCall === 1 ? 490 : 290,
+            deactivatedCount: listCall === 2 ? 2 : 0,
+            completed: listCall === 2,
+            hasMore: listCall === 1,
+            colo: 'BKK',
+          }),
+        );
+        return;
+      }
+
+      if (reqPath === '/api/sync/personal/sync-detail-batch') {
+        detailCall += 1;
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            start: parsed.start,
+            nextStart: detailCall === 1 ? 15 : 25,
+            recordsTotal: 800,
+            listPagesScanned: 1,
+            rowsScanned: 15,
+            enrichedCount: Number(parsed.maxModals ?? 10),
+            writtenCount: Number(parsed.maxModals ?? 10),
+            skippedCount: 0,
+            failedCount: 0,
+            hasMore: true,
+            colo: 'BKK',
+          }),
+        );
+        return;
+      }
+
+      res.writeHead(404).end();
+    });
+
+    const result = await runRunnerCli(
+      [
+        '--module',
+        'PERSONAL',
+        '--detail-batch-size',
+        '15',
+        '--detail-limit',
+        '25',
+        '--refresh-older-than-days',
+        '30',
+        '--batch-delay-ms',
+        '0',
+      ],
+      {
+        WORKER_URL: url,
+        SYNC_RUNNER_TOKEN: 'synthetic-personal-cli-token',
+      },
+    );
+
+    expect(result.status).toBe(0);
+    expect(listCall).toBe(2);
+    expect(detailCall).toBe(2);
+    // Second list batch carries scanId from first batch
+    expect(seen[1]?.body.scanId).toBe('scan-test-1');
+    // Second detail batch caps maxModals to remaining allowance (25 - 15 = 10)
+    expect(seen[2]?.body.refreshOlderThanDays).toBe(30);
+    expect(seen[3]?.body.maxModals).toBe(10);
+    expect(result.stdout).toContain('Reached --detail-limit=25');
+  });
+
+  it('supports --module PERSONAL_LIST --list-limit for quota-safe multi-day backfill with fullScan=false', async () => {
+    const calls: Array<Record<string, unknown>> = [];
+
+    const url = await startMockServer((req, body, res) => {
+      if (req.url === '/api/sync/personal/sync-list-batch') {
+        const parsed = body ? (JSON.parse(body) as Record<string, unknown>) : {};
+        calls.push(parsed);
+        const start = Number(parsed.start ?? 0);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            scanId: 'scan-chunked',
+            start,
+            nextStart: start + 500,
+            recordsTotal: 32669,
+            pagesFetched: 1,
+            rowsScanned: 500,
+            rowsWritten: 500,
+            rowsSkipped: 0,
+            deactivatedCount: 0,
+            completed: false,
+            hasMore: true,
+            colo: 'BKK',
+          }),
+        );
+        return;
+      }
+      res.writeHead(404).end();
+    });
+
+    const result = await runRunnerCli(
+      [
+        '--module',
+        'PERSONAL_LIST',
+        '--list-limit',
+        '1000',
+        '--page-length',
+        '500',
+        '--batch-delay-ms',
+        '0',
+      ],
+      {
+        WORKER_URL: url,
+        SYNC_RUNNER_TOKEN: 'synthetic-personal-list-limit-token',
+      },
+    );
+
+    expect(result.status).toBe(0);
+    expect(calls).toHaveLength(2);
+    expect(calls[0]?.fullScan).toBe(false);
+    expect(calls[1]?.fullScan).toBe(false);
+    expect(calls[1]?.start).toBe(500);
+    expect(result.stdout).toContain('Reached --list-limit=1000');
+    expect(result.stdout).toContain('--start-offset 1000');
+  });
+
   it('fails closed when WORKER_URL, SYNC_RUNNER_TOKEN, or --year is invalid', async () => {
     const missingEnv = await runRunnerCli(['--module', 'NCDS'], {});
     expect(missingEnv.status).toBe(1);

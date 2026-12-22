@@ -1,5 +1,8 @@
 import { zValidator } from '@hono/zod-validator';
 import {
+  isValidPersonalPiiKey,
+  personalSyncDetailBatchRequestSchema,
+  personalSyncListBatchRequestSchema,
   ROLES,
   syncAbortRequestSchema,
   syncChunkRequestSchema,
@@ -7,11 +10,19 @@ import {
   syncFetchRawRequestSchema,
   syncStageRequestSchema,
   syncTouchRequestSchema,
+  type ParsedPersonalModalDetail,
 } from '@shared/index';
 import { Hono, type Context } from 'hono';
 import { resolveRequestColo } from '../lib/colo';
 import { getAuthUser, requireAuth } from '../middleware/auth';
 import { resolveTargetBudgetYear } from '../repositories/dashboard';
+import {
+  filterPersonalIdsNeedingDetail,
+  finalizePersonalListScan,
+  queryPersonalSyncStatus,
+  upsertPersonalDetailBatch,
+  upsertPersonalListBatch,
+} from '../repositories/personal';
 import {
   abortSyncRun,
   commitSyncRun,
@@ -21,8 +32,86 @@ import {
   touchSyncMeta,
 } from '../repositories/sync';
 import { appendAudit } from '../services/audit';
-import { fetchModuleRawExcel } from '../services/moph-ci4-client';
+import {
+  createMophSession,
+  fetchModuleRawExcel,
+  fetchPersonalListPage,
+  fetchPersonalModalDetail,
+  type MophSession,
+} from '../services/moph-ci4-client';
 import type { WorkerAppEnv, WorkerAppOptions } from '../types';
+
+const DETAIL_FETCH_CONCURRENCY = 4;
+
+async function initPersonalSyncSession(
+  c: Context<WorkerAppEnv>,
+  fetchFn?: typeof fetch,
+): Promise<
+  | {
+      ok: true;
+      colo: string;
+      pid: string;
+      password: string;
+      piiKey: string;
+      session: MophSession;
+    }
+  | { ok: false; response: Response }
+> {
+  const colo = resolveRequestColo(c.req.raw, c.env.APP_ENV);
+  const pid = c.env.LOGIN_PID?.trim();
+  const password = c.env.LOGIN_PASSWORD?.trim();
+  if (!pid || !password) {
+    c.header('X-CF-Colo', colo);
+    return {
+      ok: false,
+      response: c.json(
+        {
+          error: {
+            code: 'MOPH_CREDENTIALS_NOT_CONFIGURED',
+            message: 'Upstream MOPH credentials are not configured',
+          },
+        },
+        503,
+      ),
+    };
+  }
+
+  const piiKey = c.env.PERSONAL_PII_KEY?.trim();
+  if (!isValidPersonalPiiKey(piiKey)) {
+    c.header('X-CF-Colo', colo);
+    return {
+      ok: false,
+      response: c.json(
+        {
+          error: {
+            code: 'PERSONAL_PII_KEY_NOT_CONFIGURED',
+            message: 'Personal PII encryption key is not configured',
+          },
+        },
+        503,
+      ),
+    };
+  }
+
+  const login = await createMophSession({ pid, password, fetchFn });
+  if (!login.ok) {
+    c.header('X-CF-Colo', colo);
+    return {
+      ok: false,
+      response: c.json(
+        {
+          error: {
+            code: 'UPSTREAM_LOGIN_FAILED',
+            message: login.message,
+          },
+        },
+        502,
+      ),
+    };
+  }
+
+  return { ok: true, colo, pid, password, piiKey, session: login.session };
+}
 
 function formatZodError(issues: readonly { message?: string }[]): string {
   const first = issues[0]?.message?.trim();
@@ -263,6 +352,300 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
         }
 
         return c.json(aborted.data, 200);
+      },
+    )
+    .get('/personal/status', syncAuth, async (c) => {
+      const status = await queryPersonalSyncStatus(c.env.DB);
+      return c.json(status, 200);
+    })
+    .post(
+      '/personal/sync-list-batch',
+      syncAuth,
+      zValidator('json', personalSyncListBatchRequestSchema, (result, c) => {
+        if (!result.success) {
+          return badRequest(c, formatZodError(result.error.issues));
+        }
+      }),
+      async (c) => {
+        const user = getAuthUser(c);
+        const nowMs = getNowMs();
+        const body = c.req.valid('json');
+        const init = await initPersonalSyncSession(c, options.fetchFn);
+        if (!init.ok) return init.response;
+        const { colo, pid, password, piiKey, session } = init;
+
+        const scanId = body.scanId?.trim() || crypto.randomUUID();
+        // A full scan (eligible for soft-deactivation) requires fullScan=true AND either
+        // starting at offset 0 or continuing an existing scanId.
+        const isFullScan = body.fullScan && (body.start === 0 || Boolean(body.scanId));
+        let cursor = body.start;
+        let recordsTotal = 0;
+        let pagesFetched = 0;
+        let rowsScanned = 0;
+        let rowsWritten = 0;
+        let rowsSkipped = 0;
+        let reachedEnd = false;
+
+        for (let pageIdx = 0; pageIdx < body.maxPages; pageIdx++) {
+          const fetched = await fetchPersonalListPage({
+            session,
+            start: cursor,
+            length: body.length,
+            draw: pageIdx + 1,
+            fetchFn: options.fetchFn,
+            secrets: [pid, password],
+            timestampMs: nowMs + pageIdx,
+          });
+
+          if (!fetched.ok) {
+            c.header('X-CF-Colo', colo);
+            return c.json(
+              {
+                error: {
+                  code: fetched.code,
+                  message: fetched.message,
+                },
+              },
+              502,
+            );
+          }
+
+          pagesFetched += 1;
+          recordsTotal = fetched.page.recordsTotal;
+          const returnedCount = fetched.page.rawRowCount;
+
+          if (returnedCount === 0) {
+            reachedEnd = true;
+            break;
+          }
+
+          const upserted = await upsertPersonalListBatch(c.env.DB, fetched.page.rows, {
+            scanId,
+            piiKeyHex: piiKey,
+            nowMs,
+            fullScan: isFullScan,
+          });
+
+          rowsScanned += fetched.page.rows.length;
+          rowsWritten += upserted.written;
+          rowsSkipped += upserted.skipped;
+          cursor += returnedCount;
+
+          if (recordsTotal > 0 && cursor >= recordsTotal) {
+            reachedEnd = true;
+            break;
+          }
+        }
+
+        let deactivatedCount = 0;
+        const completed = reachedEnd && pagesFetched > 0;
+        if (completed) {
+          const allowDeactivate = isFullScan && recordsTotal > 0 && cursor >= recordsTotal;
+          const finalized = await finalizePersonalListScan(c.env.DB, {
+            scanId,
+            recordsTotal,
+            colo,
+            nowMs,
+            allowDeactivate,
+          });
+          deactivatedCount = finalized.deactivatedCount;
+
+          await appendAudit(c.env.DB, {
+            email: user.email,
+            scope: 'ALL',
+            action: 'RUN_FETCH',
+            details: `PERSONAL_LIST total=${recordsTotal} active=${finalized.activeCount} deactivated=${deactivatedCount} colo=${colo}`,
+            now: new Date(nowMs),
+          });
+        }
+
+        c.header('X-CF-Colo', colo);
+        return c.json(
+          {
+            scanId,
+            start: body.start,
+            nextStart: cursor,
+            recordsTotal,
+            pagesFetched,
+            rowsScanned,
+            rowsWritten,
+            rowsSkipped,
+            deactivatedCount,
+            completed,
+            hasMore: !completed,
+            colo,
+          },
+          200,
+        );
+      },
+    )
+    .post(
+      '/personal/sync-detail-batch',
+      syncAuth,
+      zValidator('json', personalSyncDetailBatchRequestSchema, (result, c) => {
+        if (!result.success) {
+          return badRequest(c, formatZodError(result.error.issues));
+        }
+      }),
+      async (c) => {
+        const user = getAuthUser(c);
+        const nowMs = getNowMs();
+        const body = c.req.valid('json');
+        const init = await initPersonalSyncSession(c, options.fetchFn);
+        if (!init.ok) return init.response;
+        const { colo, pid, password, piiKey, session } = init;
+
+        const refreshBeforeIso = body.refreshOlderThanDays
+          ? new Date(nowMs - body.refreshOlderThanDays * 86_400_000).toISOString()
+          : undefined;
+
+        let cursor = body.start;
+        let recordsTotal = 0;
+        let listPagesScanned = 0;
+        let rowsScanned = 0;
+        let skippedCount = 0;
+        let hasMore = true;
+
+        const targets: Array<{ personalId: string; rawCid: string; listStatus: string }> = [];
+
+        for (let pageIdx = 0; pageIdx < body.maxListPages; pageIdx++) {
+          if (targets.length >= body.maxModals) break;
+
+          const fetched = await fetchPersonalListPage({
+            session,
+            start: cursor,
+            length: body.length,
+            draw: pageIdx + 1,
+            fetchFn: options.fetchFn,
+            maxAttempts: 2,
+            secrets: [pid, password],
+            timestampMs: nowMs + pageIdx,
+          });
+
+          if (!fetched.ok) {
+            c.header('X-CF-Colo', colo);
+            return c.json(
+              {
+                error: {
+                  code: fetched.code,
+                  message: fetched.message,
+                },
+              },
+              502,
+            );
+          }
+
+          listPagesScanned += 1;
+          recordsTotal = fetched.page.recordsTotal;
+          const returnedCount = fetched.page.rawRowCount;
+
+          if (returnedCount === 0) {
+            hasMore = false;
+            break;
+          }
+
+          const neededIds = await filterPersonalIdsNeedingDetail(
+            c.env.DB,
+            fetched.page.rows.map((r) => r.personalId),
+            { forceRefresh: body.forceRefresh, refreshBeforeIso },
+          );
+
+          let consumedRows = 0;
+          for (const row of fetched.page.rows) {
+            consumedRows += 1;
+            rowsScanned += 1;
+            if (!neededIds.has(row.personalId)) {
+              skippedCount += 1;
+              continue;
+            }
+            targets.push({
+              personalId: row.personalId,
+              rawCid: row.rawCid,
+              listStatus: row.listStatus,
+            });
+            if (targets.length >= body.maxModals) {
+              break;
+            }
+          }
+
+          // Advance cursor strictly by rows actually inspected so remaining rows in a partial
+          // page are visited on the next resumable batch call.
+          if (targets.length >= body.maxModals && consumedRows < fetched.page.rows.length) {
+            cursor += consumedRows;
+          } else {
+            cursor += returnedCount;
+          }
+
+          if (recordsTotal > 0 && cursor >= recordsTotal) {
+            hasMore = false;
+            break;
+          }
+        }
+
+        const fetchedDetails: Array<{ detail: ParsedPersonalModalDetail; listStatus: string }> = [];
+        let failedCount = 0;
+
+        for (let i = 0; i < targets.length; i += DETAIL_FETCH_CONCURRENCY) {
+          const wave = targets.slice(i, i + DETAIL_FETCH_CONCURRENCY);
+          const waveResults = await Promise.all(
+            wave.map(async (target) => {
+              const res = await fetchPersonalModalDetail({
+                session,
+                personalId: target.personalId,
+                rawCid: target.rawCid,
+                fetchFn: options.fetchFn,
+                maxAttempts: 1,
+                secrets: [pid, password],
+              });
+              return { target, res };
+            }),
+          );
+
+          for (const { target, res } of waveResults) {
+            if (res.ok) {
+              fetchedDetails.push({ detail: res.detail, listStatus: target.listStatus });
+            } else {
+              failedCount += 1;
+            }
+          }
+        }
+
+        let writtenCount = 0;
+        if (fetchedDetails.length > 0) {
+          const upserted = await upsertPersonalDetailBatch(c.env.DB, fetchedDetails, {
+            piiKeyHex: piiKey,
+            colo,
+            recordsTotal,
+            nowMs,
+          });
+          writtenCount = upserted.written;
+
+          await appendAudit(c.env.DB, {
+            email: user.email,
+            scope: 'ALL',
+            action: 'RUN_FETCH',
+            details: `PERSONAL_DETAIL enriched=${fetchedDetails.length} written=${writtenCount} failed=${failedCount} nextStart=${cursor} colo=${colo}`,
+            now: new Date(nowMs),
+          });
+        }
+
+        c.header('X-CF-Colo', colo);
+        return c.json(
+          {
+            start: body.start,
+            nextStart: cursor,
+            recordsTotal,
+            listPagesScanned,
+            rowsScanned,
+            enrichedCount: fetchedDetails.length,
+            writtenCount,
+            skippedCount,
+            failedCount,
+            hasMore,
+            colo,
+          },
+          200,
+        );
       },
     );
 }

@@ -35,7 +35,8 @@ const SYNTH_HASH = 'a'.repeat(64);
 describe('common & auth schemas', () => {
   it('validates roles, budget years, health, and error envelopes', () => {
     expect(roleSchema.parse('SUPER_ADMIN')).toBe('SUPER_ADMIN');
-    expect(roleSchema.safeParse('ADMIN').success).toBe(false);
+    expect(roleSchema.parse('ADMIN')).toBe('ADMIN');
+    expect(roleSchema.safeParse('GUEST').success).toBe(false);
 
     expect(budgetYearInputSchema.parse(2570)).toBe('2570');
     expect(budgetYearInputSchema.parse(' 2569 ')).toBe('2569');

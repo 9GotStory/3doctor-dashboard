@@ -31,7 +31,13 @@ const MAX_CHUNK_SIZE = 500;
 const DEFAULT_MAX_RETRIES = 2;
 const DEFAULT_RETRY_DELAY_MS = 5000;
 const DEFAULT_INTER_MODULE_DELAY_MS = 2000;
+const DEFAULT_PERSONAL_PAGE_LENGTH = 500;
+const DEFAULT_PERSONAL_LIST_PAGES = 3;
+const DEFAULT_PERSONAL_DETAIL_BATCH = 15;
+const DEFAULT_PERSONAL_BATCH_DELAY_MS = 1000;
 const REQUEST_TIMEOUT_MS = 60_000;
+
+const PERSONAL_MODULE_MODES = new Set(['PERSONAL', 'PERSONAL_LIST', 'PERSONAL_DETAIL']);
 
 function createTimeoutSignal(ms) {
   if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
@@ -77,6 +83,15 @@ export function parseCliArgs(argv, env = process.env) {
     maxRetries: DEFAULT_MAX_RETRIES,
     retryDelayMs: DEFAULT_RETRY_DELAY_MS,
     interModuleDelayMs: DEFAULT_INTER_MODULE_DELAY_MS,
+    pageLength: DEFAULT_PERSONAL_PAGE_LENGTH,
+    listPagesPerBatch: DEFAULT_PERSONAL_LIST_PAGES,
+    listLimit: 0,
+    detailBatchSize: DEFAULT_PERSONAL_DETAIL_BATCH,
+    detailLimit: 0,
+    startOffset: 0,
+    refreshOlderThanDays: 0,
+    forceRefresh: false,
+    batchDelayMs: DEFAULT_PERSONAL_BATCH_DELAY_MS,
     dryRun: false,
     nowIso: (env.SYNC_NOW_ISO ?? '').trim(),
     help: false,
@@ -121,6 +136,48 @@ export function parseCliArgs(argv, env = process.env) {
           min: 0,
           max: 300_000,
         });
+        break;
+      case '--page-length':
+        opts.pageLength = parsePositiveInt(next(), '--page-length', { min: 25, max: 1000 });
+        break;
+      case '--list-pages-per-batch':
+        opts.listPagesPerBatch = parsePositiveInt(next(), '--list-pages-per-batch', {
+          min: 1,
+          max: 5,
+        });
+        break;
+      case '--list-limit':
+        opts.listLimit = parsePositiveInt(next(), '--list-limit', {
+          min: 0,
+          max: 1_000_000,
+        });
+        break;
+      case '--detail-batch-size':
+        opts.detailBatchSize = parsePositiveInt(next(), '--detail-batch-size', { min: 1, max: 20 });
+        break;
+      case '--detail-limit':
+        opts.detailLimit = parsePositiveInt(next(), '--detail-limit', {
+          min: 0,
+          max: 1_000_000,
+        });
+        break;
+      case '--start-offset':
+        opts.startOffset = parsePositiveInt(next(), '--start-offset', {
+          min: 0,
+          max: 10_000_000,
+        });
+        break;
+      case '--refresh-older-than-days':
+        opts.refreshOlderThanDays = parsePositiveInt(next(), '--refresh-older-than-days', {
+          min: 1,
+          max: 3650,
+        });
+        break;
+      case '--force-refresh':
+        opts.forceRefresh = true;
+        break;
+      case '--batch-delay-ms':
+        opts.batchDelayMs = parsePositiveInt(next(), '--batch-delay-ms', { min: 0, max: 300_000 });
         break;
       case '--dry-run':
         opts.dryRun = true;
@@ -327,6 +384,209 @@ async function syncSingleModuleOnce({
   }
 }
 
+async function postJsonWithRetry({
+  fetchFn,
+  url,
+  token,
+  payload,
+  maskPII,
+  maxRetries,
+  retryDelayMs,
+  log,
+  label,
+}) {
+  let lastErr;
+  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    try {
+      return await postJson(fetchFn, url, token, payload, maskPII);
+    } catch (err) {
+      lastErr = err;
+      const msg = err instanceof Error ? err.message : String(err);
+      log.warn(`⚠️ [${label}] attempt ${attempt}/${maxRetries} failed: ${msg}`);
+      if (attempt < maxRetries && retryDelayMs > 0) {
+        await sleep(retryDelayMs);
+      }
+    }
+  }
+  throw lastErr;
+}
+
+async function runPersonalRegistrySync({ opts, fetchFn, shared, log }) {
+  const { maskPII } = shared;
+  const runStage1 = opts.moduleArg === 'PERSONAL' || opts.moduleArg === 'PERSONAL_LIST';
+  const runStage2 = opts.moduleArg === 'PERSONAL' || opts.moduleArg === 'PERSONAL_DETAIL';
+
+  if (opts.dryRun) {
+    log.info(
+      `🧪 [${opts.moduleArg}] Dry-run mode — skipping live Worker mutations (pageLength=${opts.pageLength}, detailBatchSize=${opts.detailBatchSize})`,
+    );
+    return { ok: true, results: [{ moduleKey: opts.moduleArg, status: 'dry-run' }] };
+  }
+
+  const results = [];
+
+  if (runStage1) {
+    let cursor = opts.startOffset;
+    let scanId;
+    let totalScanned = 0;
+    let totalWritten = 0;
+    let totalSkipped = 0;
+    let deactivatedCount = 0;
+    let recordsTotal = 0;
+    let batchNum = 0;
+
+    const isFullScan = opts.startOffset === 0 && opts.listLimit === 0;
+
+    log.info(
+      `▶ [PERSONAL_LIST] Starting Stage 1 list sync (start=${cursor}, length=${opts.pageLength}, maxPages=${opts.listPagesPerBatch}, listLimit=${opts.listLimit || 'unlimited'}, fullScan=${isFullScan})`,
+    );
+
+    while (true) {
+      if (opts.listLimit > 0 && totalScanned >= opts.listLimit) {
+        log.info(
+          `⏹️ [PERSONAL_LIST] Reached --list-limit=${opts.listLimit}. Resume with --module PERSONAL_LIST --start-offset ${cursor}`,
+        );
+        break;
+      }
+
+      batchNum += 1;
+      const remainingRows = opts.listLimit > 0 ? opts.listLimit - totalScanned : 0;
+      const effectiveLength =
+        remainingRows > 0
+          ? Math.max(25, Math.min(opts.pageLength, remainingRows))
+          : opts.pageLength;
+      const effectiveMaxPages =
+        remainingRows > 0
+          ? Math.max(
+              1,
+              Math.min(opts.listPagesPerBatch, Math.ceil(remainingRows / effectiveLength)),
+            )
+          : opts.listPagesPerBatch;
+
+      const res = await postJsonWithRetry({
+        fetchFn,
+        url: `${opts.workerUrl}/api/sync/personal/sync-list-batch`,
+        token: opts.token,
+        payload: {
+          start: cursor,
+          length: effectiveLength,
+          maxPages: effectiveMaxPages,
+          fullScan: isFullScan,
+          ...(scanId ? { scanId } : {}),
+        },
+        maskPII,
+        maxRetries: opts.maxRetries,
+        retryDelayMs: opts.retryDelayMs,
+        log,
+        label: `PERSONAL_LIST#${batchNum}`,
+      });
+
+      scanId = res.scanId;
+      recordsTotal = res.recordsTotal ?? recordsTotal;
+      totalScanned += res.rowsScanned ?? 0;
+      totalWritten += res.rowsWritten ?? 0;
+      totalSkipped += res.rowsSkipped ?? 0;
+      deactivatedCount += res.deactivatedCount ?? 0;
+      cursor = res.nextStart;
+
+      log.info(
+        `   ↳ [PERSONAL_LIST] batch #${batchNum}: nextStart=${cursor}/${recordsTotal} (+${res.rowsWritten} written, ${res.rowsSkipped} skipped, colo=${res.colo})`,
+      );
+
+      if (!res.hasMore || res.completed) break;
+      if (opts.batchDelayMs > 0) await sleep(opts.batchDelayMs);
+    }
+
+    log.info(
+      `✅ [PERSONAL_LIST] Completed: scanned=${totalScanned}, written=${totalWritten}, skipped=${totalSkipped}, deactivated=${deactivatedCount}`,
+    );
+    results.push({
+      moduleKey: 'PERSONAL_LIST',
+      status: 'committed',
+      rowCount: totalScanned,
+      writtenCount: totalWritten,
+      deactivatedCount,
+    });
+  }
+
+  if (runStage2) {
+    let cursor = runStage1 ? 0 : opts.startOffset;
+    let totalEnriched = 0;
+    let totalWritten = 0;
+    let totalSkipped = 0;
+    let totalFailed = 0;
+    let recordsTotal = 0;
+    let batchNum = 0;
+
+    log.info(
+      `▶ [PERSONAL_DETAIL] Starting Stage 2 incremental detail sync (start=${cursor}, batchSize=${opts.detailBatchSize}, detailLimit=${opts.detailLimit || 'unlimited'}, refreshOlderThanDays=${opts.refreshOlderThanDays || 'off'})`,
+    );
+
+    while (true) {
+      if (opts.detailLimit > 0 && totalEnriched >= opts.detailLimit) {
+        log.info(
+          `⏹️ [PERSONAL_DETAIL] Reached --detail-limit=${opts.detailLimit}. Resume with --module PERSONAL_DETAIL --start-offset ${cursor}`,
+        );
+        break;
+      }
+
+      batchNum += 1;
+      const remainingAllowance =
+        opts.detailLimit > 0
+          ? Math.min(opts.detailBatchSize, opts.detailLimit - totalEnriched)
+          : opts.detailBatchSize;
+
+      const res = await postJsonWithRetry({
+        fetchFn,
+        url: `${opts.workerUrl}/api/sync/personal/sync-detail-batch`,
+        token: opts.token,
+        payload: {
+          start: cursor,
+          length: opts.pageLength,
+          maxModals: Math.max(1, remainingAllowance),
+          forceRefresh: opts.forceRefresh,
+          ...(opts.refreshOlderThanDays > 0
+            ? { refreshOlderThanDays: opts.refreshOlderThanDays }
+            : {}),
+        },
+        maskPII,
+        maxRetries: opts.maxRetries,
+        retryDelayMs: opts.retryDelayMs,
+        log,
+        label: `PERSONAL_DETAIL#${batchNum}`,
+      });
+
+      recordsTotal = res.recordsTotal ?? recordsTotal;
+      totalEnriched += res.enrichedCount ?? 0;
+      totalWritten += res.writtenCount ?? 0;
+      totalSkipped += res.skippedCount ?? 0;
+      totalFailed += res.failedCount ?? 0;
+      cursor = res.nextStart;
+
+      log.info(
+        `   ↳ [PERSONAL_DETAIL] batch #${batchNum}: nextStart=${cursor}/${recordsTotal} (enriched=${totalEnriched}, skipped=${totalSkipped}, failed=${totalFailed}, colo=${res.colo})`,
+      );
+
+      if (!res.hasMore) break;
+      if (opts.batchDelayMs > 0) await sleep(opts.batchDelayMs);
+    }
+
+    log.info(
+      `✅ [PERSONAL_DETAIL] Finished: enriched=${totalEnriched}, written=${totalWritten}, skipped=${totalSkipped}, failed=${totalFailed}, nextStart=${cursor}`,
+    );
+    results.push({
+      moduleKey: 'PERSONAL_DETAIL',
+      status: 'committed',
+      enrichedCount: totalEnriched,
+      writtenCount: totalWritten,
+      failedCount: totalFailed,
+      nextStart: cursor,
+    });
+  }
+
+  return { ok: true, results };
+}
+
 export async function runSyncRunner(
   argv,
   { env = process.env, fetchFn = fetch, logStream = console } = {},
@@ -342,12 +602,21 @@ export async function runSyncRunner(
         '',
         'Options:',
         '  --url <origin>                 Worker origin (or WORKER_URL env)',
-        '  --module <key>                 ALL | NCDS | CARB | ELDERLY_WAIT | ELDERLY_OK | ELDERLY (default: ALL)',
+        '  --module <key>                 ALL | NCDS | CARB | ELDERLY_WAIT | ELDERLY_OK | ELDERLY | PERSONAL | PERSONAL_LIST | PERSONAL_DETAIL (default: ALL)',
         '  --year <YYYY_BE>               4-digit Thai fiscal year 2565..2650 (default: Oct-1 ICT auto-detect)',
         '  --chunk-size <N>               Rows per /api/sync/chunk request (1..500, default: 250)',
-        '  --max-retries <N>              Attempts per module (default: 2)',
+        '  --max-retries <N>              Attempts per module/batch (default: 2)',
         '  --retry-delay-ms <ms>          Delay between retries (default: 5000)',
         '  --inter-module-delay-ms <ms>   Delay between modules (default: 2000)',
+        '  --page-length <N>              Personal list page size (25..1000, default: 500)',
+        '  --list-pages-per-batch <N>     Personal list pages per Worker call (1..5, default: 3)',
+        '  --list-limit <N>               Stop Stage 1 after scanning N rows (0 = unlimited; disables fullScan deactivation)',
+        '  --detail-batch-size <N>        Personal detail modals per Worker call (1..20, default: 15)',
+        '  --detail-limit <N>             Stop Stage 2 after enriching N records (0 = unlimited)',
+        '  --start-offset <N>             Resume cursor for PERSONAL_LIST / PERSONAL_DETAIL (default: 0)',
+        '  --refresh-older-than-days <N>  Rolling Stage 2 refresh for details older than N days',
+        '  --force-refresh                Force Stage 2 re-fetch even if detail already synced',
+        '  --batch-delay-ms <ms>          Delay between Personal Worker batches (default: 1000)',
         '  --dry-run                      Fetch, parse, and check /api/sync/touch without committing',
         '  --now <ISO>                    Override clock for fiscal year rollover testing',
       ].join('\n'),
@@ -370,10 +639,14 @@ export async function runSyncRunner(
     throw new Error('Missing SYNC_RUNNER_TOKEN environment variable');
   }
 
+  if (PERSONAL_MODULE_MODES.has(opts.moduleArg)) {
+    return runPersonalRegistrySync({ opts, fetchFn, shared, log });
+  }
+
   const modules = resolveModuleKeys(opts.moduleArg);
   if (!modules) {
     throw new Error(
-      `Invalid --module "${opts.moduleArg}" (expected ALL, NCDS, CARB, ELDERLY_WAIT, ELDERLY_OK, or ELDERLY)`,
+      `Invalid --module "${opts.moduleArg}" (expected ALL, NCDS, CARB, ELDERLY_WAIT, ELDERLY_OK, ELDERLY, PERSONAL, PERSONAL_LIST, or PERSONAL_DETAIL)`,
     );
   }
 

@@ -20,6 +20,14 @@ import type {
   ElderlyJsonResponse,
   ElderlyScreenedListResponse,
   NcdsResponse,
+  PersonalDetailResponse,
+  PersonalListResponse,
+  PersonalSummaryResponse,
+  PersonalSyncDetailBatchRequest,
+  PersonalSyncDetailBatchResponse,
+  PersonalSyncListBatchRequest,
+  PersonalSyncListBatchResponse,
+  PersonalSyncStatusResponse,
   SyncStatusResponse,
   TambonsResponse,
   User,
@@ -279,4 +287,38 @@ export const api = {
   // Sync console metadata
   getSyncStatus: (budgetYear?: string) =>
     apiGet<SyncStatusResponse>('/sync/status', budgetYear ? { budgetYear } : undefined),
+  getPersonalSyncStatus: () => apiGet<PersonalSyncStatusResponse>('/sync/personal/status'),
+  syncPersonalListBatch: (body: Partial<PersonalSyncListBatchRequest>) =>
+    apiPost<PersonalSyncListBatchResponse>('/sync/personal/sync-list-batch', body),
+  syncPersonalDetailBatch: (body: Partial<PersonalSyncDetailBatchRequest>) =>
+    apiPost<PersonalSyncDetailBatchResponse>('/sync/personal/sync-detail-batch', body),
+
+  // Personal Registry (SUPER_ADMIN / ADMIN read-only)
+  getPersonalSummary: () => apiGet<PersonalSummaryResponse>('/personal/summary'),
+  getPersonalList: (params: {
+    page?: number;
+    hospcode?: string;
+    tambon?: string;
+    status?: string;
+    elderlyGroup?: string;
+    oskStatus?: string;
+    disease?: string;
+    detailState?: 'all' | 'synced' | 'pending';
+    activeState?: 'active' | 'inactive' | 'all';
+    search?: string;
+  }) =>
+    apiGet<PersonalListResponse>('/personal', {
+      page: params.page ? String(params.page) : undefined,
+      hospcode: params.hospcode,
+      tambon: params.tambon,
+      status: params.status,
+      elderlyGroup: params.elderlyGroup,
+      oskStatus: params.oskStatus,
+      disease: params.disease,
+      detailState: params.detailState,
+      activeState: params.activeState,
+      search: params.search,
+    }),
+  getPersonalDetail: (personalId: string) =>
+    apiGet<PersonalDetailResponse>(`/personal/${encodeURIComponent(personalId)}`),
 };

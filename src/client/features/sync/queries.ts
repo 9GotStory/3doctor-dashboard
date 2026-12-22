@@ -14,3 +14,9 @@ export const syncStatusQueryOptions = (budgetYear?: string) =>
     queryFn: () => api.getSyncStatus(budgetYear),
     refetchInterval: 30_000, // auto-refresh every 30s while on sync console
   });
+
+export const personalSyncStatusQueryOptions = queryOptions({
+  queryKey: ['personalSyncStatus'] as const,
+  queryFn: () => api.getPersonalSyncStatus(),
+  refetchInterval: 30_000,
+});
