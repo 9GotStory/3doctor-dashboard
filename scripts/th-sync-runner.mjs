@@ -85,6 +85,7 @@ export function parseCliArgs(argv, env = process.env) {
     interModuleDelayMs: DEFAULT_INTER_MODULE_DELAY_MS,
     pageLength: DEFAULT_PERSONAL_PAGE_LENGTH,
     listPagesPerBatch: DEFAULT_PERSONAL_LIST_PAGES,
+    listLimit: 0,
     detailBatchSize: DEFAULT_PERSONAL_DETAIL_BATCH,
     detailLimit: 0,
     startOffset: 0,
@@ -143,6 +144,12 @@ export function parseCliArgs(argv, env = process.env) {
         opts.listPagesPerBatch = parsePositiveInt(next(), '--list-pages-per-batch', {
           min: 1,
           max: 5,
+        });
+        break;
+      case '--list-limit':
+        opts.listLimit = parsePositiveInt(next(), '--list-limit', {
+          min: 0,
+          max: 1_000_000,
         });
         break;
       case '--detail-batch-size':
@@ -428,21 +435,43 @@ async function runPersonalRegistrySync({ opts, fetchFn, shared, log }) {
     let recordsTotal = 0;
     let batchNum = 0;
 
+    const isFullScan = opts.startOffset === 0 && opts.listLimit === 0;
+
     log.info(
-      `▶ [PERSONAL_LIST] Starting Stage 1 list sync (start=${cursor}, length=${opts.pageLength}, maxPages=${opts.listPagesPerBatch})`,
+      `▶ [PERSONAL_LIST] Starting Stage 1 list sync (start=${cursor}, length=${opts.pageLength}, maxPages=${opts.listPagesPerBatch}, listLimit=${opts.listLimit || 'unlimited'}, fullScan=${isFullScan})`,
     );
 
     while (true) {
+      if (opts.listLimit > 0 && totalScanned >= opts.listLimit) {
+        log.info(
+          `⏹️ [PERSONAL_LIST] Reached --list-limit=${opts.listLimit}. Resume with --module PERSONAL_LIST --start-offset ${cursor}`,
+        );
+        break;
+      }
+
       batchNum += 1;
+      const remainingRows = opts.listLimit > 0 ? opts.listLimit - totalScanned : 0;
+      const effectiveLength =
+        remainingRows > 0
+          ? Math.max(25, Math.min(opts.pageLength, remainingRows))
+          : opts.pageLength;
+      const effectiveMaxPages =
+        remainingRows > 0
+          ? Math.max(
+              1,
+              Math.min(opts.listPagesPerBatch, Math.ceil(remainingRows / effectiveLength)),
+            )
+          : opts.listPagesPerBatch;
+
       const res = await postJsonWithRetry({
         fetchFn,
         url: `${opts.workerUrl}/api/sync/personal/sync-list-batch`,
         token: opts.token,
         payload: {
           start: cursor,
-          length: opts.pageLength,
-          maxPages: opts.listPagesPerBatch,
-          fullScan: opts.startOffset === 0,
+          length: effectiveLength,
+          maxPages: effectiveMaxPages,
+          fullScan: isFullScan,
           ...(scanId ? { scanId } : {}),
         },
         maskPII,
@@ -581,6 +610,7 @@ export async function runSyncRunner(
         '  --inter-module-delay-ms <ms>   Delay between modules (default: 2000)',
         '  --page-length <N>              Personal list page size (25..1000, default: 500)',
         '  --list-pages-per-batch <N>     Personal list pages per Worker call (1..5, default: 3)',
+        '  --list-limit <N>               Stop Stage 1 after scanning N rows (0 = unlimited; disables fullScan deactivation)',
         '  --detail-batch-size <N>        Personal detail modals per Worker call (1..20, default: 15)',
         '  --detail-limit <N>             Stop Stage 2 after enriching N records (0 = unlimited)',
         '  --start-offset <N>             Resume cursor for PERSONAL_LIST / PERSONAL_DETAIL (default: 0)',

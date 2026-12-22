@@ -105,8 +105,10 @@ describe('Worker scaffold & D1 migration smoke tests', () => {
     expect(indexNames.has('idx_sync_meta_active')).toBe(true);
     expect(indexNames.has('idx_units_hospcode9')).toBe(true);
     expect(indexNames.has('idx_personal_active_hospcode')).toBe(true);
-    expect(indexNames.has('idx_personal_active_detail_pending')).toBe(true);
     expect(indexNames.has('idx_personal_cid_hmac')).toBe(true);
+    // 0003_optimize_personal_indexes.sql drops the 5 lower-selectivity indexes to save D1 write quota
+    expect(indexNames.has('idx_personal_active_detail_pending')).toBe(false);
+    expect(indexNames.has('idx_personal_active_scan')).toBe(false);
   });
 
   it('enforces RBAC role, SHA-256 token_hash, PDPA zero-storage, and fiscal year CHECK constraints', async () => {
