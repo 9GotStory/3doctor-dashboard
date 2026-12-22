@@ -356,7 +356,7 @@ export function SyncConsolePage() {
               <div className="flex items-center gap-2 text-zinc-300">
                 <Clock className="size-3.5 text-sky-400 flex-shrink-0" aria-hidden="true" />
                 <span>
-                  Auto-Sync ทุก 6 ชม. ดึงข้อมูล{' '}
+                  Auto-Sync ทุกวัน (08:00 น.) ดึงข้อมูล{' '}
                   <strong className="text-zinc-100 font-semibold">
                     ปีงบประมาณ {resolvedCurrentYear}
                   </strong>{' '}

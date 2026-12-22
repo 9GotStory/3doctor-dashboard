@@ -105,11 +105,11 @@ pnpm exec wrangler d1 execute DB --remote --env production \
    - ตรวจ `POST /api/sync/touch` → หากข้อมูลไม่เปลี่ยนจะข้ามการเขียน D1 ทันที (ประหยัด D1 write quota เหลือเพียง 1 row write)
    - หากมีข้อมูลใหม่จะส่งแบบ `stage` → `chunk` (ทีละ 250 แถว) → `commit` แบบ atomic swap (`sync_meta.active_run_id`) และเรียก `abort` อัตโนมัติหากล้มเหลวกลางทาง (ข้อมูลเดิมไม่เสียหาย)
 
-### 4.2 Sync อัตโนมัติทุก 6 ชั่วโมง (`scripts/th-sync-runner.mjs` + Oct-1 Rollover)
+### 4.2 Sync อัตโนมัติทุกวัน (`scripts/th-sync-runner.mjs` + Oct-1 Rollover)
 
-- รัน `node scripts/th-sync-runner.mjs --module ALL` ผ่าน OS cron บนเครื่องในประเทศไทย (ใช้ `SYNC_RUNNER_TOKEN` เท่านั้น — ไม่เก็บ `LOGIN_PID`/`LOGIN_PASSWORD` บนเครื่อง cron)
+- รัน `node scripts/th-sync-runner.mjs --module ALL` ผ่าน OS cron วันละ 1 ครั้ง (แนะนำ `08:00 น.` หลังโควตา D1 Free รีเซ็ตตอน `07:00 น.`) บนเครื่องในประเทศไทย (ใช้ `SYNC_RUNNER_TOKEN` เท่านั้น — ไม่เก็บ `LOGIN_PID`/`LOGIN_PASSWORD` บนเครื่อง cron)
 - ระบบคำนวณ **ปีงบประมาณปัจจุบัน** ตามเวลาไทย (`Asia/Bangkok`, UTC+7) และ **เปลี่ยนปีงบประมาณใหม่อัตโนมัติทุกวันที่ 1 ตุลาคม** โดยไม่ต้องแก้โค้ด
-- ดูวิธีตั้งค่า cron ใน [docs/deployment.md](deployment.md#7-automated-6-hour-auto-sync-on-thailand-host-scriptsth-sync-runnermjs)
+- ดูวิธีตั้งค่า cron ใน [docs/deployment.md](deployment.md#7-automated-daily-auto-sync-on-thailand-host-scriptsth-sync-runnermjs)
 
 ### 4.3 โครงสร้างตาราง Cloudflare D1 (`migrations/0001_init.sql`)
 
@@ -156,7 +156,7 @@ pnpm exec wrangler d1 execute DB --remote --env production \
 | Session TTL | 1 ชม. (rolling) | Cookie แบบ `HttpOnly; Secure; SameSite=Lax`; ปิดบัญชีมีผลทันที |
 | Worker CPU / request | 10 ms (Free Tier) | แปลง `.xlsx` นอก Worker เสมอ (Browser / `th-sync-runner.mjs`) |
 | D1 writes / วัน | 100,000 rows (Free Tier) | มี `content_hash` skip (`/api/sync/touch`) ลดการเขียนซ้ำเหลือ 1 row |
-| Sync rate | ทุก 6 ชม. | `scripts/th-sync-runner.mjs` (Thailand cron) + Manual `/sync` |
+| Sync rate | ทุกวัน (08:00 น.) | `scripts/th-sync-runner.mjs` (Thailand cron) + Manual `/sync` |
 
 ---
 

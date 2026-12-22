@@ -113,7 +113,7 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
   - _Avoid_: parsing `.xlsx` inside a Workers Free isolate (risks Error 1102 `10ms` CPU timeout), or storing MOPH credentials outside Worker Secrets.
 
 - **TH Sync Runner (`scripts/th-sync-runner.mjs`)**
-  Headless Node.js CLI scheduled every 6 hours on a Thailand workstation/mini-PC/VPS to trigger automatic multi-year syncing (including Oct-1 `getCurrentBudgetYear()` rollover). Authenticates to `/api/sync/*` using a rotatable `SYNC_RUNNER_TOKEN` (`Authorization: Bearer`, verified via `crypto.subtle.timingSafeEqual`), ensuring Cloudflare Anycast routes outbound requests through **`colo: "BKK"`** without operating a proxy server or storing MOPH credentials on the cron host.
+  Headless Node.js CLI scheduled daily (`08:00 ICT`) on a Thailand workstation/mini-PC/VPS to trigger automatic multi-year syncing (including Oct-1 `getCurrentBudgetYear()` rollover). Authenticates to `/api/sync/*` using a rotatable `SYNC_RUNNER_TOKEN` (`Authorization: Bearer`, verified via `crypto.subtle.timingSafeEqual`), ensuring Cloudflare Anycast routes outbound requests through **`colo: "BKK"`** without operating a proxy server or storing MOPH credentials on the cron host.
   - _Avoid_: relying on Cloudflare Workers Cron Triggers (`scheduled()`) for direct `3doctor.hss.moph.go.th` requests (Cron does not guarantee Thailand `colo: "BKK"` and gets dropped by `uproxy-3`).
 
 - **Content-Hash Skip (`POST /api/sync/touch`)**

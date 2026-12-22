@@ -4,7 +4,7 @@
 # Guides a human operator step-by-step through Cloudflare D1 provisioning,
 # Worker Secret configuration, Google Cloud Console OAuth parallel-run setup,
 # legacy 2569 Sheets import, Staging live QA, Production cutover, and Thailand
-# 6-hour cron configuration.
+# daily cron configuration.
 #
 # Safety invariants:
 #   - Every remote/mutating action requires explicit [y/N] confirmation.
@@ -231,10 +231,10 @@ deploy_and_verify_env() {
 }
 
 print_cron_and_closeout() {
-  header "Phase 4: Thailand Host 6-Hour Auto-Sync & Cutover Closeout"
+  header "Phase 4: Thailand Host Daily Auto-Sync & Cutover Closeout"
 
   cat <<'EOF'
-1) Configure 6-hour Auto-Sync on your Thailand workstation / mini-PC / VPS:
+1) Configure daily Auto-Sync on your Thailand workstation / mini-PC / VPS:
 
    Create a restricted env file (0600, OUTSIDE this git repository):
      mkdir -p ~/.config/3doctor-sync
@@ -244,8 +244,8 @@ print_cron_and_closeout() {
      ENV
      chmod 600 ~/.config/3doctor-sync/prod.env
 
-   Add a cron entry (`crontab -e`) running every 6 hours (ICT):
-     0 */6 * * * bash -lc 'set -a; source ~/.config/3doctor-sync/prod.env; set +a; cd /path/to/3doctor-dashboard && node scripts/th-sync-runner.mjs --module ALL' >> ~/.config/3doctor-sync/sync.log 2>&1
+   Add a daily cron entry (`crontab -e`) running at 08:00 ICT (after 00:00 UTC D1 quota reset):
+     0 8 * * * bash -lc 'set -a; source ~/.config/3doctor-sync/prod.env; set +a; cd /path/to/3doctor-dashboard && node scripts/th-sync-runner.mjs --module ALL' >> ~/.config/3doctor-sync/sync.log 2>&1
 
 2) Parallel-Run Rollback Window (7 days):
    - Keep legacy GAS @160 (`gas-deployed/v5.7.0`) and `https://3doctor-dashboard.pages.dev`

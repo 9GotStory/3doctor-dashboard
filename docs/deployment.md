@@ -150,9 +150,9 @@ curl -fsS https://<production-worker-domain>/api/health
 
 ---
 
-## 7. Automated 6-Hour Auto-Sync on Thailand Host (`scripts/th-sync-runner.mjs`)
+## 7. Automated Daily Auto-Sync on Thailand Host (`scripts/th-sync-runner.mjs`)
 
-Because `https://3doctor.hss.moph.go.th` enforces a Thailand-only Geo-IP firewall (`uproxy-3`) and Workers Cron Triggers do not guarantee `colo: "BKK"`, automated 6-hour syncing runs from a Thailand workstation/mini-PC/VPS calling the Production Worker over HTTPS (Cloudflare Anycast routes Thailand traffic to `colo: "BKK"` automatically; MOPH credentials remain strictly inside Cloudflare Worker Secrets).
+Because `https://3doctor.hss.moph.go.th` enforces a Thailand-only Geo-IP firewall (`uproxy-3`) and Workers Cron Triggers do not guarantee `colo: "BKK"`, automated daily syncing runs from a Thailand workstation/mini-PC/VPS calling the Production Worker over HTTPS (Cloudflare Anycast routes Thailand traffic to `colo: "BKK"` automatically; MOPH credentials remain strictly inside Cloudflare Worker Secrets).
 
 1. Create a `0600` environment file **outside** the repository:
 
@@ -165,10 +165,14 @@ Because `https://3doctor.hss.moph.go.th` enforces a Thailand-only Geo-IP firewal
    chmod 600 ~/.config/3doctor-sync/prod.env
    ```
 
-2. Add a 6-hour cron job (`crontab -e`):
+2. Add a daily cron job (`crontab -e`) at `08:00 ICT` (after Cloudflare D1 Free's `00:00 UTC` / `07:00 ICT` daily write-quota reset):
 
    ```cron
-   0 */6 * * * bash -lc 'set -a; source ~/.config/3doctor-sync/prod.env; set +a; cd /path/to/3doctor-dashboard && node scripts/th-sync-runner.mjs --module ALL' >> ~/.config/3doctor-sync/sync.log 2>&1
+   # Dashboard 4 modules (NCDS, CARB, ELDERLY_WAIT, ELDERLY_OK) — daily 08:00 ICT
+   0 8 * * * bash -lc 'set -a; source ~/.config/3doctor-sync/prod.env; set +a; cd /path/to/3doctor-dashboard && node scripts/th-sync-runner.mjs --module ALL' >> ~/.config/3doctor-sync/sync.log 2>&1
+
+   # Optional: Personal Registry incremental refresh (after initial 32,669 backfill) — daily 08:30 ICT
+   # 30 8 * * * bash -lc 'set -a; source ~/.config/3doctor-sync/prod.env; set +a; cd /path/to/3doctor-dashboard && node scripts/th-sync-runner.mjs --module PERSONAL --detail-limit 1000 --refresh-older-than-days 30' >> ~/.config/3doctor-sync/personal-sync.log 2>&1
    ```
 
 The runner automatically computes the current Thai fiscal year (`Asia/Bangkok`, UTC+7) and rolls over on **October 1 00:00:00 ICT** (`2569` → `2570` → `2571`, ...).

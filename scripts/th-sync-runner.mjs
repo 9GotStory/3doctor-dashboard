@@ -2,7 +2,7 @@
 /**
  * 3Doctor Dashboard v6.0.0 — Headless Thailand Sync Runner (ADR-0007)
  *
- * Intended to run on a 6-hour OS schedule (cron / systemd timer / Task Scheduler)
+ * Intended to run on a daily OS schedule (cron / systemd timer / Task Scheduler)
  * from a Thailand network host so Cloudflare Anycast routes `/api/sync/fetch-raw`
  * through `colo: "BKK"` automatically without storing MOPH credentials on the cron host.
  *
