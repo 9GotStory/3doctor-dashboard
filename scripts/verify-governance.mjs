@@ -163,6 +163,18 @@ function verifyGovernanceHygiene(trackedFiles) {
     if (wrangler.assets?.not_found_handling !== 'single-page-application') {
       failures.push('wrangler.jsonc assets.not_found_handling must be "single-page-application"');
     }
+    // `observability` is inherited by named environments unless they override it as a whole
+    const observabilityConfigs = [
+      ['observability', wrangler.observability],
+      ...Object.entries(wrangler.env ?? {})
+        .filter(([, cfg]) => cfg?.observability !== undefined)
+        .map(([envName, cfg]) => [`env.${envName}.observability`, cfg.observability]),
+    ];
+    for (const [label, observability] of observabilityConfigs) {
+      if (observability?.redact_query_string !== true) {
+        failures.push(`wrangler.jsonc ${label}.redact_query_string must be true`);
+      }
+    }
     const secretVarNames = [
       'LOGIN_PID',
       'LOGIN_PASSWORD',
