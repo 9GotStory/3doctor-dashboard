@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { ChevronDown, Check } from 'lucide-react';
 
 interface Props {
@@ -8,25 +8,17 @@ interface Props {
 }
 
 /**
- * TambonMultiSelect — checkbox dropdown for multi-tambon comparison.
- *
- * Self-contained (no Popover dependency). Click-outside closes via mousedown
- * listener. Keyboard: button toggles via Enter/Space; on open, focus moves to
- * the first checkbox (Tab + Space to toggle). Escape closes.
- *
- * Accessibility: uses disclosure pattern (NOT listbox — listbox expects arrow
- * key navigation, checkboxes use Tab+Space). role="group" on the dropdown
- * + aria-expanded on the trigger per WAI-ARIA disclosure pattern.
- *
- * Label shows selected count or names (up to 2, then count) to keep compact.
+ * TambonMultiSelect — accessible checkbox disclosure dropdown for multi-tambon comparison.
  */
 export function TambonMultiSelect({ options, selected, onChange }: Props) {
   const [open, setOpen] = useState(false);
+  const panelId = useId();
   const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const firstCheckboxRef = useRef<HTMLInputElement>(null);
 
-  // Click-outside to close
   useEffect(() => {
+    if (!open) return;
     function handler(e: MouseEvent) {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         setOpen(false);
@@ -34,15 +26,18 @@ export function TambonMultiSelect({ options, selected, onChange }: Props) {
     }
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
-  }, []);
+  }, [open]);
 
-  // Focus first checkbox when opened + Escape to close
   useEffect(() => {
-    if (open && firstCheckboxRef.current) {
+    if (!open) return;
+    if (firstCheckboxRef.current) {
       firstCheckboxRef.current.focus();
     }
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape' && open) setOpen(false);
+      if (e.key === 'Escape') {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
     }
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
@@ -62,29 +57,38 @@ export function TambonMultiSelect({ options, selected, onChange }: Props) {
   return (
     <div ref={containerRef} className="relative">
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setOpen(!open)}
-        className="flex items-center gap-2 h-8 px-3 rounded-md border border-input bg-background text-sm shadow-xs hover:bg-accent"
+        className="flex items-center gap-2 h-10 sm:h-9 px-3 rounded-md border border-input bg-background text-sm shadow-xs hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         aria-expanded={open}
+        aria-controls={panelId}
         aria-label={`ตำบล: ${label}`}
       >
         <span className="text-muted-foreground">ตำบล:</span>
         <span className="font-medium max-w-[180px] truncate">{label}</span>
         <ChevronDown
-          className={`size-4 text-muted-foreground transition-transform ${open ? 'rotate-180' : ''}`}
+          className={`size-4 text-muted-foreground transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`}
+          aria-hidden="true"
         />
       </button>
 
       {open && (
         <div
+          id={panelId}
           role="group"
           aria-label="เลือกตำบล"
-          className="absolute z-50 mt-1 left-0 bg-background border rounded-md shadow-lg max-h-72 overflow-auto w-64 max-w-[calc(100vw-2rem)]"
+          className="absolute z-50 mt-1 left-0 bg-popover text-popover-foreground border rounded-md shadow-lg max-h-72 overflow-auto overscroll-contain w-64 max-w-[calc(100vw-2rem)]"
         >
-          {/* "ทุกตำบล" — clears selection */}
-          <label className="flex items-center gap-2 px-3 py-2 hover:bg-accent cursor-pointer border-b sticky top-0 bg-background">
-            <span className="size-4 flex items-center justify-center rounded border border-input">
-              {selected.length === 0 && <Check className="size-3" />}
+          <label className="flex items-center gap-2 min-h-10 sm:min-h-0 px-3 py-2 hover:bg-accent focus-within:bg-accent has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-inset cursor-pointer border-b sticky top-0 bg-popover">
+            <span
+              className={`size-4 flex items-center justify-center rounded border flex-shrink-0 ${
+                selected.length === 0
+                  ? 'bg-primary text-primary-foreground border-primary'
+                  : 'border-input bg-background'
+              }`}
+            >
+              {selected.length === 0 && <Check className="size-3" aria-hidden="true" />}
             </span>
             <input
               ref={firstCheckboxRef}
@@ -101,10 +105,16 @@ export function TambonMultiSelect({ options, selected, onChange }: Props) {
             return (
               <label
                 key={t}
-                className="flex items-center gap-2 px-3 py-2 hover:bg-accent cursor-pointer"
+                className="flex items-center gap-2 min-h-10 sm:min-h-0 px-3 py-2 hover:bg-accent focus-within:bg-accent has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-inset cursor-pointer"
               >
-                <span className="size-4 flex items-center justify-center rounded border border-input">
-                  {isSelected && <Check className="size-3" />}
+                <span
+                  className={`size-4 flex items-center justify-center rounded border flex-shrink-0 ${
+                    isSelected
+                      ? 'bg-primary text-primary-foreground border-primary'
+                      : 'border-input bg-background'
+                  }`}
+                >
+                  {isSelected && <Check className="size-3" aria-hidden="true" />}
                 </span>
                 <input
                   type="checkbox"

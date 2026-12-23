@@ -33,26 +33,30 @@ Authentication uses **same-origin Google OAuth 2.0 Authorization Code + PKCE (S2
 
 ## 3. Core Product Modules
 
-All three dashboard tabs share a **Global Filter Bar (`GlobalFilterBar`)** combining:
+All dashboard tabs share a **Global Filter Bar (`GlobalFilterBar`)** combining:
 - **Fiscal Year Selector (`เลือกปีงบประมาณ`):** Backed by `GET /api/budget-years`, displaying all fiscal years with data (`availableYears`) plus `currentBudgetYear`, defaulting to `defaultBudgetYear` (`currentBudgetYear` once synced; otherwise newest synced year), and dynamically updating the page header (`อำเภอสอง จังหวัดแพร่ • ปีงบประมาณ {budgetYear}`) and all module queries.
-- **Global Tambon Multi-Select (`TambonMultiSelect`):** Backed by `GET /api/tambons?budgetYear=...`, allowing single- or multi-subdistrict filtering within the user's permitted scope, plus side-by-side comparison charts when 2 or more `ตำบล` are selected.
+- **Cascading Tambon & Service-Unit Multi-Selects (`TambonMultiSelect` + `UnitMultiSelect`):** Backed by `GET /api/dashboard/units?budgetYear=...` ([ADR-0010](docs/adr/0010-dashboard-unit-analytics-and-executive-overview.md)), allowing district officers and multi-unit users to filter across subdistricts and/or service units (`18` รพ.สต./รพ.) simultaneously across all tabs. Single-unit `UNIT_ADMIN`/`STAFF` display a compact scoped-unit badge instead.
 
 All client-side Excel exports include the active fiscal year in the filename (`<module>_<budgetYear>_YYYY-MM-DD.xlsx`).
 
+### 3.0 `ภาพรวมหน่วยบริการ` (`GET /api/dashboard/overview`, District & Multi-Unit Default Tab — [ADR-0010](docs/adr/0010-dashboard-unit-analytics-and-executive-overview.md))
+- **Executive Summary Matrix:** Pure-SQL aggregation across all four active datasets (`NCDS`, `CARB`, `ELDERLY_WAIT`, `ELDERLY_OK`) displaying 4 KPI cards and a sticky-column per-unit intensity heatmap (`18` units + trailing `ยังไม่ระบุหน่วยบริการ` row for district roles when unmapped rows exist so sums equal KPI totals 100%).
+- **Drill-Down & Export:** One-click drill-down buttons jump directly from any unit row into `NCDs`, `นับคาร์บ`, or `คัดกรองผู้สูงอายุ` pre-filtered to that unit, plus aggregate-only `.xlsx` export (`overview_<budgetYear>_YYYY-MM-DD.xlsx`, zero PII) and `MobileCardList` on `<768px`.
+
 ### 3.1 `5 บทบาท NCDs` (`GET /api/ncds`, `ncds_records`)
 - **KPI Grid:** 6 completion KPI cards covering self-screening (`คัดกรองตนเอง`) + 5 NCDs volunteer roles (`คัดกรองปชช.`, `ให้คำแนะนำ`, `สร้าง อสค.`, `เยี่ยมบ้าน`, `รณรงค์ NCDs`) with pass/pending counts and percentages.
-- **Charts & Heatmaps:** Role completion bar chart (`NcdsStatusChart`), service-unit performance executive heatmap (`NcdsUnitPerformanceChart`, grouped by `สังกัดหน่วยบริการ`, sorted low-to-high average coverage with no pass/fail grade), and multi-tambon comparison chart (`NcdsComparisonChart`, shown when ≥ 2 tambons selected).
+- **Charts & Heatmaps:** Role completion bar chart (`NcdsStatusChart`), service-unit performance executive heatmap (`NcdsUnitPerformanceChart`, automatically hidden when scoped to a single unit), and multi-unit / multi-tambon comparison chart (`NcdsComparisonChart`, shown when `≥ 2` units or `≥ 2` tambons selected).
 - **Table & Export:** Search, status filter (`ทุกสถานะ` / `ครบทุกบทบาท` / `มีรอดำเนินการ`), Thai-locale sorting (`ชื่อ-นามสกุล`, `ตำบล`), 50-row pagination (`MobileCardList` on `<768px`), and client-side `.xlsx` export (`ncds_<budgetYear>_YYYY-MM-DD.xlsx`) via lazy-loaded SheetJS.
 
 ### 3.2 `นับคาร์บ` (`GET /api/carb`, `carb_records`)
 - **KPI Grid:** 2 completion KPI cards (`นับคาร์บตนเอง`, `นับคาร์บประชาชน`).
-- **Charts & Heatmaps:** Status bar chart (`CarbStatusChart`), service-unit performance executive heatmap (`CarbUnitPerformanceChart`), and multi-tambon comparison chart (`CarbComparisonChart`, when ≥ 2 tambons selected).
+- **Charts & Heatmaps:** Status bar chart (`CarbStatusChart`), service-unit performance executive heatmap (`CarbUnitPerformanceChart`, hidden when scoped to a single unit), and multi-unit / multi-tambon comparison chart (`CarbComparisonChart`, when `≥ 2` units or `≥ 2` tambons selected).
 - **Table & Export:** Search, status filter, Thai-locale sorting, 50-row pagination (`MobileCardList` on `<768px`), and `.xlsx` export (`carb_<budgetYear>_YYYY-MM-DD.xlsx`).
 
 ### 3.3 `คัดกรองผู้สูงอายุ` (`GET /api/elderly` + `GET /api/elderly/screened`, `elderly_wait_records` + `elderly_ok_records`)
-- **ภาพรวม (Overview):** Pure SQL aggregation (`elderly_ok_records` normalized columns) driving 4 KPI cards (`คัดกรองแล้ว`, `รอคัดกรอง`, `ผลปกติ`, `ผลเสี่ยง`), result distribution donut chart (`ElderlyResultChart`), per-tambon stacked bar chart (`ElderlyTambonChart`), and 9-dimension risk bar chart (`ElderlyDimChart`, sorted highest risk first with `%` / `จำนวน` toggle).
-- **รอคัดกรอง (Waiting List):** Client-side search, sort, sticky name-column (`ชื่อ-นามสกุล`) horizontal-scroll table (50/page), and `.xlsx` export (`elderly_wait_<budgetYear>_YYYY-MM-DD.xlsx`).
-- **คัดกรองแล้ว (Screened List):** Server-paginated SQL table (50/page, year-aware) with sticky `ชื่อ-นามสกุล` column, server-side `ปกติ`/`เสี่ยง` filter, Buddhist Era (`พ.ศ.`) birth year display (`formatBirthYear`), in-page search, and multi-page `.xlsx` export (`elderly_screened_<budgetYear>_YYYY-MM-DD.xlsx`).
+- **ภาพรวม (Overview):** Pure SQL aggregation (`elderly_ok_records` normalized columns + `elderly_wait_records` unit counts) driving 4 KPI cards (`คัดกรองแล้ว`, `รอคัดกรอง`, `ผลปกติ`, `ผลเสี่ยง`), result distribution donut chart (`ElderlyResultChart`), toggleable per-tambon / per-unit stacked bar chart (`ElderlyTambonChart`), per-unit coverage & risk summary heatmap (`ElderlyUnitPerformanceChart` with aggregate-only `.xlsx` export `elderly_units_<budgetYear>_YYYY-MM-DD.xlsx` and trailing `ยังไม่ระบุหน่วยบริการ` row when applicable), and 9-dimension risk bar chart (`ElderlyDimChart`, sorted highest risk first with `%` / `จำนวน` toggle).
+- **รอคัดกรอง (Waiting List):** Client-side search, village dropdown filter (`หมู่ที่ / หมู่บ้าน` resolved from `villages`), sort, sticky name-column (`ชื่อ-นามสกุล`) horizontal-scroll table showing `หน่วยบริการ` and `หมู่บ้าน` (50/page), and `.xlsx` export (`elderly_wait_<budgetYear>_YYYY-MM-DD.xlsx`).
+- **คัดกรองแล้ว (Screened List):** Server-paginated SQL table (50/page, year-, multi-tambon-, and multi-unit-aware) with sticky `ชื่อ-นามสกุล` column, `หน่วยบริการ` column, server-side `ปกติ`/`เสี่ยง` filter, Buddhist Era (`พ.ศ.`) birth year display (`formatBirthYear`), in-page search, and multi-page `.xlsx` export (`elderly_screened_<budgetYear>_YYYY-MM-DD.xlsx`).
 
 ### 3.4 Sync Console (`/sync`, `SUPER_ADMIN` only) & Thailand Auto-Sync Runner
 - **Hybrid `colo: "BKK"` Pipeline (ADR-0007):**

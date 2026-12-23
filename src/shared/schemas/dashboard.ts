@@ -42,10 +42,80 @@ export const elderlyWaitResponseSchema = z.object({
   error: z.string().optional(),
 });
 
+export const dashboardUnitOptionSchema = z.object({
+  code: z.string(),
+  name: z.string(),
+  tambon: z.string(),
+  coveredTambons: z.array(z.string()),
+  villageCount: z.number().int().nonnegative(),
+});
+
+export const dashboardUnitsResponseSchema = z.object({
+  budgetYear: budgetYearSchema.optional(),
+  tambons: z.array(z.string()),
+  units: z.array(dashboardUnitOptionSchema),
+  error: z.string().optional(),
+});
+
+export const dashboardOverviewUnitRowSchema = z.object({
+  unitCode: z.string(),
+  unitName: z.string(),
+  tambon: z.string(),
+  coveredTambons: z.array(z.string()),
+  villageCount: z.number().int().nonnegative(),
+  ncdsTotal: z.number().int().nonnegative(),
+  ncdsAvgPercent: z.number().min(0).max(100),
+  carbTotal: z.number().int().nonnegative(),
+  carbAvgPercent: z.number().min(0).max(100),
+  elderlyScreened: z.number().int().nonnegative(),
+  elderlyNormal: z.number().int().nonnegative(),
+  elderlyRisk: z.number().int().nonnegative(),
+  elderlyWait: z.number().int().nonnegative(),
+  elderlyCoveragePercent: z.number().min(0).max(100),
+  elderlyRiskPercent: z.number().min(0).max(100),
+  isUnmapped: z.boolean().optional(),
+});
+
+export const dashboardOverviewTotalsSchema = z.object({
+  unitCount: z.number().int().nonnegative(),
+  villageCount: z.number().int().nonnegative(),
+  ncdsTotal: z.number().int().nonnegative(),
+  ncdsAvgPercent: z.number().min(0).max(100),
+  carbTotal: z.number().int().nonnegative(),
+  carbAvgPercent: z.number().min(0).max(100),
+  elderlyScreened: z.number().int().nonnegative(),
+  elderlyNormal: z.number().int().nonnegative(),
+  elderlyRisk: z.number().int().nonnegative(),
+  elderlyWait: z.number().int().nonnegative(),
+  elderlyCoveragePercent: z.number().min(0).max(100),
+  elderlyRiskPercent: z.number().min(0).max(100),
+});
+
+export const dashboardOverviewResponseSchema = z.object({
+  budgetYear: budgetYearSchema,
+  updatedAt: z.string(),
+  totals: dashboardOverviewTotalsSchema,
+  units: z.array(dashboardOverviewUnitRowSchema),
+  error: z.string().optional(),
+});
+
 export const elderlyScreenedTambonStatSchema = z.object({
   name: z.string(),
   normal: z.number().int().nonnegative(),
   risk: z.number().int().nonnegative(),
+});
+
+export const elderlyScreenedUnitStatSchema = z.object({
+  unitCode: z.string(),
+  unitName: z.string(),
+  tambon: z.string(),
+  screened: z.number().int().nonnegative(),
+  normal: z.number().int().nonnegative(),
+  risk: z.number().int().nonnegative(),
+  wait: z.number().int().nonnegative(),
+  coveragePercent: z.number().min(0).max(100),
+  riskPercent: z.number().min(0).max(100),
+  isUnmapped: z.boolean().optional(),
 });
 
 export const elderlyScreenedDimCountSchema = z.object({
@@ -57,6 +127,7 @@ export const elderlyScreenedSummarySchema = z.object({
   normal: z.number().int().nonnegative(),
   risk: z.number().int().nonnegative(),
   tambons: z.array(elderlyScreenedTambonStatSchema),
+  units: z.array(elderlyScreenedUnitStatSchema).optional(),
   dimCounts: z.record(z.string(), elderlyScreenedDimCountSchema),
 });
 
@@ -82,6 +153,8 @@ export const elderlyScreenedRecordSchema = z.object({
   birth: z.string(),
   tambon: z.string(),
   screener: z.string(),
+  unitCode: z.string().optional(),
+  unitName: z.string().optional(),
 });
 
 export const elderlyScreenedListResponseSchema = z.object({
@@ -96,9 +169,15 @@ export const elderlyScreenedListResponseSchema = z.object({
 export type MetaInfo = z.infer<typeof metaInfoSchema>;
 export type BudgetYearsResponse = z.infer<typeof budgetYearsResponseSchema>;
 export type TambonsResponse = z.infer<typeof tambonsResponseSchema>;
+export type DashboardUnitOption = z.infer<typeof dashboardUnitOptionSchema>;
+export type DashboardUnitsResponse = z.infer<typeof dashboardUnitsResponseSchema>;
+export type DashboardOverviewUnitRow = z.infer<typeof dashboardOverviewUnitRowSchema>;
+export type DashboardOverviewTotals = z.infer<typeof dashboardOverviewTotalsSchema>;
+export type DashboardOverviewResponse = z.infer<typeof dashboardOverviewResponseSchema>;
 export type NcdsResponse = z.infer<typeof ncdsResponseSchema>;
 export type CarbResponse = z.infer<typeof carbResponseSchema>;
 export type ElderlyWaitResponse = z.infer<typeof elderlyWaitResponseSchema>;
+export type ElderlyScreenedUnitStat = z.infer<typeof elderlyScreenedUnitStatSchema>;
 export type ElderlyScreenedSummary = z.infer<typeof elderlyScreenedSummarySchema>;
 export type ElderlyScreenedResponse = z.infer<typeof elderlyScreenedResponseSchema>;
 export type ElderlyJsonResponse = z.infer<typeof elderlyJsonResponseSchema>;

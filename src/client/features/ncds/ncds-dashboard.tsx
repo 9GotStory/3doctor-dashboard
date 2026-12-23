@@ -5,6 +5,8 @@ import { Activity } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/card-skeleton';
 import { useAuth } from '@/hooks/use-auth';
+import { formatUnitName } from '@/lib/unit';
+import type { DashboardUnitOption } from '@/types/api';
 import { ncdsQueryOptions } from './queries';
 import { NCDS_PAGE_SIZE, type NcdsFilters, type NcdsSort, type NcdsRecord } from './types';
 import {
@@ -22,24 +24,30 @@ import { NcdsFilters as NcdsFiltersBar } from './components/ncds-filters';
 import { NcdsTable } from './components/ncds-table';
 import { NcdsExcelExport } from './components/ncds-excel-export';
 
-// NOTE: previously used select-based derivation for kpis/chartData, but `select`
-// can't access the tambon prop. Switched to useMemo over tambon-scoped records
-// so KPIs + chart reflect the global tambon filter dynamically.
-
-// Stable empty array ref — avoids creating new [] each render when data is
-// undefined (loading), which would invalidate useMemo dependencies.
 const EMPTY_RECORDS: NcdsRecord[] = [];
+const EMPTY_STRING_ARRAY: string[] = [];
+const EMPTY_UNIT_OPTIONS: DashboardUnitOption[] = [];
 
-export function NcdsDashboard({ tambons, budgetYear }: { tambons: string[]; budgetYear?: string }) {
-  // ─── Data: one underlying query ───
+export function NcdsDashboard({
+  tambons,
+  units = EMPTY_STRING_ARRAY,
+  unitOptions = EMPTY_UNIT_OPTIONS,
+  unitLabels = EMPTY_STRING_ARRAY,
+  budgetYear,
+}: {
+  tambons: string[];
+  units?: string[];
+  unitOptions?: DashboardUnitOption[];
+  unitLabels?: string[];
+  budgetYear?: string;
+}) {
   const { data: user } = useAuth();
   const { data, isLoading, error } = useQuery(ncdsQueryOptions(budgetYear));
 
-  // ─── UI state ───
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<NcdsFilters['statusFilter']>('all');
   const [sort, setSort] = useState<NcdsSort | null>(null);
-  const filterKey = `${search}|${tambons.join(',')}|${statusFilter}|${budgetYear ?? ''}`;
+  const filterKey = `${search}|${tambons.join(',')}|${units.join(',')}|${statusFilter}|${budgetYear ?? ''}`;
   const [pageState, setPageState] = useState<{ key: string; page: number }>({
     key: filterKey,
     page: 1,
@@ -47,16 +55,34 @@ export function NcdsDashboard({ tambons, budgetYear }: { tambons: string[]; budg
   const page = pageState.key === filterKey ? pageState.page : 1;
   const setPage = (nextPage: number) => setPageState({ key: filterKey, page: nextPage });
 
-  // ─── Derived data ───
-  // scoped = records matching ANY selected tambon (multi-select OR logic)
+  const selectedUnitOptions = useMemo(() => {
+    if (units.length === 0) return EMPTY_UNIT_OPTIONS;
+    const set = new Set(units);
+    return unitOptions.filter((u) => set.has(u.code));
+  }, [units, unitOptions]);
+
   const records = (data?.records ?? EMPTY_RECORDS) as NcdsRecord[];
-  const scoped = useMemo(
-    () =>
-      tambons.length > 0
-        ? records.filter((r) => tambons.includes(String(r['ตำบล'] ?? '').trim()))
-        : records,
-    [records, tambons],
-  );
+  const scoped = useMemo(() => {
+    const unitCodeSet = units.length > 0 ? new Set(units) : null;
+    const unitNameSet =
+      selectedUnitOptions.length > 0 ? new Set(selectedUnitOptions.map((u) => u.name)) : null;
+
+    return records.filter((r) => {
+      if (tambons.length > 0 && !tambons.includes(String(r['ตำบล'] ?? '').trim())) {
+        return false;
+      }
+      if (unitCodeSet) {
+        const recCode = String(r.unit_code ?? '').trim();
+        const recUnitName = String(r['สังกัดหน่วยบริการ'] ?? '').trim();
+        const matchesCode = recCode !== '' && unitCodeSet.has(recCode);
+        const matchesName =
+          unitNameSet !== null && recUnitName !== '' && unitNameSet.has(recUnitName);
+        if (!matchesCode && !matchesName) return false;
+      }
+      return true;
+    });
+  }, [records, tambons, units, selectedUnitOptions]);
+
   const kpis = useMemo(() => computeKpis(scoped), [scoped]);
   const chartData = useMemo(() => computeChartData(scoped), [scoped]);
   const unitPerformance = useMemo(() => computeUnitPerformance(scoped), [scoped]);
@@ -75,7 +101,6 @@ export function NcdsDashboard({ tambons, budgetYear }: { tambons: string[]; budg
     [sorted, effectivePage],
   );
 
-  // ─── Loading state ───
   if (isLoading) {
     return (
       <div className="space-y-4">
@@ -90,10 +115,9 @@ export function NcdsDashboard({ tambons, budgetYear }: { tambons: string[]; budg
     );
   }
 
-  // ─── Error state ───
   if (error || data?.error) {
     return (
-      <Card>
+      <Card role="alert">
         <CardContent className="py-8 text-center text-muted-foreground">
           {data?.error ?? (error instanceof Error ? error.message : 'เกิดข้อผิดพลาด')}
         </CardContent>
@@ -101,19 +125,35 @@ export function NcdsDashboard({ tambons, budgetYear }: { tambons: string[]; budg
     );
   }
 
-  // ─── Success render ───
+  const filterLabelParts: string[] = [];
+  if (tambons.length > 0) filterLabelParts.push(`ตำบล: ${tambons.join(', ')}`);
+  if (unitLabels.length > 0) {
+    filterLabelParts.push(`หน่วย: ${unitLabels.join(', ')}`);
+  } else if (selectedUnitOptions.length > 0) {
+    filterLabelParts.push(
+      `หน่วย: ${selectedUnitOptions.map((u) => formatUnitName(u.name)).join(', ')}`,
+    );
+  } else if (units.length > 0) {
+    filterLabelParts.push(`หน่วย: ${units.join(', ')}`);
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-xl font-bold flex items-center gap-2">
-            <Activity className="size-5 text-[#0d9488]" />
+            <Activity className="size-5 text-teal-700" aria-hidden="true" />
             ต่อสู้โรค NCDs
           </h2>
-          <p className="text-sm text-muted-foreground mt-1">
-            อสม. ทั้งหมด {data?.total ?? 0} ราย · อัปเดต: {data?.updatedAt ?? '—'}
-            {tambons.length > 0 && (
-              <span className="ml-2 text-[#0d9488] font-medium">· กรอง: {tambons.join(', ')}</span>
+          <p className="text-sm text-muted-foreground mt-1 tabular-nums">
+            อสม. {scoped.length.toLocaleString('th-TH')} ราย
+            {scoped.length !== (data?.total ?? 0) &&
+              ` (จากทั้งหมด ${(data?.total ?? 0).toLocaleString('th-TH')} ราย)`}{' '}
+            · อัปเดต: {data?.updatedAt ?? '—'}
+            {filterLabelParts.length > 0 && (
+              <span className="ml-2 text-teal-700 font-medium">
+                · กรอง: {filterLabelParts.join(' | ')}
+              </span>
             )}
           </p>
         </div>
@@ -123,9 +163,11 @@ export function NcdsDashboard({ tambons, budgetYear }: { tambons: string[]; budg
 
       {chartData && <NcdsStatusChart data={chartData} />}
 
-      {unitPerformance.length > 0 && <NcdsUnitPerformanceChart data={unitPerformance} />}
+      {unitPerformance.length >= 2 && <NcdsUnitPerformanceChart data={unitPerformance} />}
 
-      {tambons.length >= 2 && <NcdsComparisonChart records={scoped} tambons={tambons} />}
+      {(selectedUnitOptions.length >= 2 || tambons.length >= 2) && (
+        <NcdsComparisonChart records={scoped} tambons={tambons} units={selectedUnitOptions} />
+      )}
 
       <NcdsFiltersBar
         search={search}

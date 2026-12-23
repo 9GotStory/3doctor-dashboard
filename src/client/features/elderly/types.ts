@@ -15,9 +15,13 @@ export const ELDERLY_DIMS = [
   'ด้านที่ 9',
 ] as const;
 
+import type { ElderlyScreenedUnitStat } from '@/types/api';
+
 /** One row of ELDERLY_WAIT sheet (ผู้สูงอายุที่รอคัดกรอง). */
 export interface ElderlyWaitRecord {
-  unit_code?: string; // legacy
+  unit_code?: string;
+  หน่วยบริการ?: string;
+  ชื่อหมู่บ้าน?: string;
   ลำดับ?: number;
   เลขบัตรประชาชน?: string;
   คำนำหน้า?: string;
@@ -39,6 +43,8 @@ export interface ElderlyScreenedRecord {
   birth: string;
   tambon: string;
   screener: string;
+  unitCode?: string;
+  unitName?: string;
 }
 
 /** Pre-aggregated screened summary from server (aggregateScreened). */
@@ -46,6 +52,7 @@ export interface ElderlyScreenedSummary {
   normal: number;
   risk: number;
   tambons: Array<{ name: string; normal: number; risk: number }>;
+  units?: ElderlyScreenedUnitStat[];
   dimCounts: Record<string, { total: number; risk: number }>;
 }
 

@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react';
-// useState still needed for activeTab (sub-tab state, not filter)
 import { useQuery } from '@tanstack/react-query';
 import { HeartPulse } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
@@ -12,35 +11,37 @@ import { ElderlyKpiCards } from './components/elderly-kpi-cards';
 import { ElderlyResultChart } from './components/elderly-result-chart';
 import { ElderlyDimChart } from './components/elderly-dim-chart';
 import { ElderlyTambonChart } from './components/elderly-tambon-chart';
+import { ElderlyUnitPerformanceChart } from './components/elderly-unit-performance-chart';
 import { ElderlyWaitTable } from './components/elderly-wait-table';
 import { ElderlyScreenedTable } from './components/elderly-screened-table';
-import type { ElderlyJsonResponse } from '@/types/api';
+import type { ElderlyJsonResponse, ElderlyScreenedUnitStat } from '@/types/api';
 
-// Stable empty array ref — keeps useMemo deps stable when data is undefined.
 const EMPTY_WAIT: ElderlyWaitRecord[] = [];
+const EMPTY_UNITS: string[] = [];
+const EMPTY_UNIT_STATS: ElderlyScreenedUnitStat[] = [];
 
 export function ElderlyDashboard({
   tambons,
+  units = EMPTY_UNITS,
+  unitLabels = EMPTY_UNITS,
   budgetYear,
 }: {
   tambons: string[];
+  units?: string[];
+  unitLabels?: string[];
   budgetYear?: string;
 }) {
-  // Tambon filter is global — lives in DashboardPage above the 3-tab nav.
-  // Accepts array (multi-select) for comparison. Query sorts internally for
-  // order-independent cache hits (see queries.ts).
-  const { data, isLoading, error } = useQuery(elderlyQueryOptions(tambons, budgetYear));
+  const { data, isLoading, error } = useQuery(elderlyQueryOptions(tambons, budgetYear, units));
   const [activeTab, setActiveTab] = useState('overview');
 
-  // ─── Extract data safely (handle partial errors) ───
   const rawResponse = data as ElderlyJsonResponse | undefined;
   const waitData = rawResponse?.wait && 'records' in rawResponse.wait ? rawResponse.wait : null;
   const screenedData = rawResponse?.screened;
   const summary = screenedData?.summary as ElderlyScreenedSummary | null;
 
   const waitRecords = (waitData?.records ?? EMPTY_WAIT) as ElderlyWaitRecord[];
+  const unitStats = summary?.units ?? EMPTY_UNIT_STATS;
 
-  // ─── Chart data (useMemo — depends on summary) ───
   const dimChartData = useMemo(() => (summary ? computeDimChartData(summary) : []), [summary]);
   const tambonChartData = useMemo(
     () => (summary ? computeTambonChartData(summary) : []),
@@ -51,7 +52,6 @@ export function ElderlyDashboard({
     [summary],
   );
 
-  // ─── Loading ───
   if (isLoading) {
     return (
       <div className="space-y-4">
@@ -66,10 +66,9 @@ export function ElderlyDashboard({
     );
   }
 
-  // ─── Error ───
   if (error || rawResponse?.error || (!waitData && !screenedData)) {
     return (
-      <Card>
+      <Card role="alert">
         <CardContent className="py-8 text-center text-muted-foreground">
           {rawResponse?.error ??
             (error instanceof Error ? error.message : 'ไม่มีข้อมูลผู้สูงอายุ หรือยังไม่ได้ sync')}
@@ -78,33 +77,48 @@ export function ElderlyDashboard({
     );
   }
 
+  const filterLabelParts: string[] = [];
+  if (tambons.length > 0) filterLabelParts.push(`ตำบล: ${tambons.join(', ')}`);
+  if (unitLabels.length > 0) filterLabelParts.push(`หน่วย: ${unitLabels.join(', ')}`);
+
   return (
     <div className="space-y-6">
       <div>
         <h2 className="text-xl font-bold flex items-center gap-2">
-          <HeartPulse className="size-5 text-violet-600" />
+          <HeartPulse className="size-5 text-violet-700" aria-hidden="true" />
           ผู้สูงอายุ
         </h2>
-        <p className="text-sm text-muted-foreground mt-1">
-          {screenedData?.total ?? 0} คนคัดกรองแล้ว · {waitData?.total ?? 0} คนรอคัดกรอง · อัปเดต:{' '}
+        <p className="text-sm text-muted-foreground mt-1 tabular-nums">
+          {(screenedData?.total ?? 0).toLocaleString('th-TH')} คนคัดกรองแล้ว ·{' '}
+          {(waitData?.total ?? 0).toLocaleString('th-TH')} คนรอคัดกรอง · อัปเดต:{' '}
           {screenedData?.updatedAt ?? waitData?.updatedAt ?? '—'}
-          {tambons.length > 0 && (
-            <span className="ml-2 text-violet-600 font-medium">· กรอง: {tambons.join(', ')}</span>
+          {filterLabelParts.length > 0 && (
+            <span className="ml-2 text-violet-700 font-medium">
+              · กรอง: {filterLabelParts.join(' | ')}
+            </span>
           )}
         </p>
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <div className="overflow-x-auto">
-          <TabsList className="flex w-max">
+          <TabsList className="flex w-max h-10 sm:h-9">
             <TabsTrigger value="overview">ภาพรวม</TabsTrigger>
             <TabsTrigger value="wait">
-              <span className="sm:hidden">รอ ({waitData?.total ?? 0})</span>
-              <span className="hidden sm:inline">รอคัดกรอง ({waitData?.total ?? 0})</span>
+              <span className="sm:hidden tabular-nums">
+                รอ ({(waitData?.total ?? 0).toLocaleString('th-TH')})
+              </span>
+              <span className="hidden sm:inline tabular-nums">
+                รอคัดกรอง ({(waitData?.total ?? 0).toLocaleString('th-TH')})
+              </span>
             </TabsTrigger>
             <TabsTrigger value="screened">
-              <span className="sm:hidden">แล้ว ({screenedData?.total ?? 0})</span>
-              <span className="hidden sm:inline">คัดกรองแล้ว ({screenedData?.total ?? 0})</span>
+              <span className="sm:hidden tabular-nums">
+                แล้ว ({(screenedData?.total ?? 0).toLocaleString('th-TH')})
+              </span>
+              <span className="hidden sm:inline tabular-nums">
+                คัดกรองแล้ว ({(screenedData?.total ?? 0).toLocaleString('th-TH')})
+              </span>
             </TabsTrigger>
           </TabsList>
         </div>
@@ -120,8 +134,12 @@ export function ElderlyDashboard({
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <ElderlyResultChart data={resultChartData} />
-            <ElderlyTambonChart data={tambonChartData} />
+            <ElderlyTambonChart data={tambonChartData} unitData={unitStats} />
           </div>
+
+          {unitStats.length >= 2 && (
+            <ElderlyUnitPerformanceChart data={unitStats} budgetYear={budgetYear} />
+          )}
 
           <ElderlyDimChart data={dimChartData} />
         </TabsContent>
@@ -143,7 +161,8 @@ export function ElderlyDashboard({
         <TabsContent value="screened" className="mt-4">
           <ElderlyScreenedTable
             active={activeTab === 'screened'}
-            tambon={tambons.length === 1 ? (tambons[0] ?? '') : ''}
+            tambons={tambons}
+            units={units}
             budgetYear={budgetYear}
           />
         </TabsContent>

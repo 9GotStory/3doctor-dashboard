@@ -3,7 +3,10 @@ import { Hono, type Context } from 'hono';
 import { getAuthUser, requireAuth } from '../middleware/auth';
 import {
   MAX_TAMBON_FILTER_COUNT,
+  MAX_UNIT_FILTER_COUNT,
   queryBudgetYears,
+  queryDashboardOverview,
+  queryDashboardUnits,
   queryElderlyOverview,
   queryElderlyScreenedPage,
   queryGenericDataset,
@@ -26,33 +29,43 @@ function badRequest(c: Context<WorkerAppEnv>, message: string) {
   );
 }
 
-function parseTambonQuery(
+function parseCsvQueryList(
   rawValues: string[] | undefined,
+  paramName: string,
+  maxCount: number,
 ): { ok: true; value: string[] } | { ok: false; message: string } {
   if (!rawValues || rawValues.length === 0) {
     return { ok: true, value: [] };
   }
 
   const seen = new Set<string>();
-  const tambons: string[] = [];
+  const values: string[] = [];
   for (const raw of rawValues) {
     for (const part of raw.split(',')) {
       const trimmed = part.trim();
       if (trimmed.length > 0 && !seen.has(trimmed)) {
         seen.add(trimmed);
-        tambons.push(trimmed);
+        values.push(trimmed);
       }
     }
   }
 
-  if (tambons.length > MAX_TAMBON_FILTER_COUNT) {
+  if (values.length > maxCount) {
     return {
       ok: false,
-      message: `tambon filter may contain at most ${MAX_TAMBON_FILTER_COUNT} values`,
+      message: `${paramName} filter may contain at most ${maxCount} values`,
     };
   }
 
-  return { ok: true, value: tambons };
+  return { ok: true, value: values };
+}
+
+function parseTambonQuery(rawValues: string[] | undefined) {
+  return parseCsvQueryList(rawValues, 'tambon', MAX_TAMBON_FILTER_COUNT);
+}
+
+function parseUnitQuery(rawValues: string[] | undefined) {
+  return parseCsvQueryList(rawValues, 'unit', MAX_UNIT_FILTER_COUNT);
 }
 
 function parsePageQuery(
@@ -109,7 +122,7 @@ export function createDashboardRoutes(options: WorkerAppOptions = {}) {
       const result = await queryTambons(c.env.DB, budgetYear, access.tambonScope, access.unitScope);
       return c.json(result, 200);
     })
-    .get('/ncds', staffAuth, async (c) => {
+    .get('/dashboard/units', staffAuth, async (c) => {
       const user = getAuthUser(c);
       const budgetYear = await resolveTargetBudgetYear(
         c.env.DB,
@@ -121,10 +134,71 @@ export function createDashboardRoutes(options: WorkerAppOptions = {}) {
       }
 
       const access = await resolveUserAccessScope(c.env.DB, user);
+      const result = await queryDashboardUnits(
+        c.env.DB,
+        budgetYear,
+        access.tambonScope,
+        access.unitScope,
+      );
+      return c.json(result, 200);
+    })
+    .get('/dashboard/overview', staffAuth, async (c) => {
+      const user = getAuthUser(c);
+      const budgetYear = await resolveTargetBudgetYear(
+        c.env.DB,
+        c.req.query('budgetYear'),
+        getNowMs(),
+      );
+      if (!budgetYear) {
+        return badRequest(c, 'budgetYear must be a 4-digit Thai fiscal year in 2565..2650');
+      }
+
+      const parsedTambons = parseTambonQuery(c.req.queries('tambon'));
+      if (!parsedTambons.ok) {
+        return badRequest(c, parsedTambons.message);
+      }
+
+      const parsedUnits = parseUnitQuery(c.req.queries('unit'));
+      if (!parsedUnits.ok) {
+        return badRequest(c, parsedUnits.message);
+      }
+
+      const access = await resolveUserAccessScope(c.env.DB, user);
+      const result = await queryDashboardOverview(c.env.DB, budgetYear, access.tambonScope, {
+        tambonFilter: parsedTambons.value,
+        unitScope: access.unitScope,
+        unitFilter: parsedUnits.value,
+      });
+      return c.json(result, 200);
+    })
+    .get('/ncds', staffAuth, async (c) => {
+      const user = getAuthUser(c);
+      const budgetYear = await resolveTargetBudgetYear(
+        c.env.DB,
+        c.req.query('budgetYear'),
+        getNowMs(),
+      );
+      if (!budgetYear) {
+        return badRequest(c, 'budgetYear must be a 4-digit Thai fiscal year in 2565..2650');
+      }
+
+      const parsedTambons = parseTambonQuery(c.req.queries('tambon'));
+      if (!parsedTambons.ok) {
+        return badRequest(c, parsedTambons.message);
+      }
+
+      const parsedUnits = parseUnitQuery(c.req.queries('unit'));
+      if (!parsedUnits.ok) {
+        return badRequest(c, parsedUnits.message);
+      }
+
+      const access = await resolveUserAccessScope(c.env.DB, user);
       const maskNames = !hasRole(user, ROLES.ADMIN);
       const result = await queryGenericDataset(c.env.DB, 'NCDS', budgetYear, access.tambonScope, {
         maskNames,
+        tambonFilter: parsedTambons.value,
         unitScope: access.unitScope,
+        unitFilter: parsedUnits.value,
       });
       return c.json(result, 200);
     })
@@ -139,11 +213,23 @@ export function createDashboardRoutes(options: WorkerAppOptions = {}) {
         return badRequest(c, 'budgetYear must be a 4-digit Thai fiscal year in 2565..2650');
       }
 
+      const parsedTambons = parseTambonQuery(c.req.queries('tambon'));
+      if (!parsedTambons.ok) {
+        return badRequest(c, parsedTambons.message);
+      }
+
+      const parsedUnits = parseUnitQuery(c.req.queries('unit'));
+      if (!parsedUnits.ok) {
+        return badRequest(c, parsedUnits.message);
+      }
+
       const access = await resolveUserAccessScope(c.env.DB, user);
       const maskNames = !hasRole(user, ROLES.ADMIN);
       const result = await queryGenericDataset(c.env.DB, 'CARB', budgetYear, access.tambonScope, {
         maskNames,
+        tambonFilter: parsedTambons.value,
         unitScope: access.unitScope,
+        unitFilter: parsedUnits.value,
       });
       return c.json(result, 200);
     })
@@ -163,12 +249,18 @@ export function createDashboardRoutes(options: WorkerAppOptions = {}) {
         return badRequest(c, parsedTambons.message);
       }
 
+      const parsedUnits = parseUnitQuery(c.req.queries('unit'));
+      if (!parsedUnits.ok) {
+        return badRequest(c, parsedUnits.message);
+      }
+
       const access = await resolveUserAccessScope(c.env.DB, user);
       const maskNames = !hasRole(user, ROLES.ADMIN);
       const result = await queryElderlyOverview(c.env.DB, budgetYear, access.tambonScope, {
         maskNames,
         tambonFilter: parsedTambons.value,
         unitScope: access.unitScope,
+        unitFilter: parsedUnits.value,
       });
       return c.json(result, 200);
     })
@@ -193,6 +285,11 @@ export function createDashboardRoutes(options: WorkerAppOptions = {}) {
         return badRequest(c, parsedTambons.message);
       }
 
+      const parsedUnits = parseUnitQuery(c.req.queries('unit'));
+      if (!parsedUnits.ok) {
+        return badRequest(c, parsedUnits.message);
+      }
+
       const parsedResult = parseResultFilterQuery(c.req.query('resultFilter'));
       if (!parsedResult.ok) {
         return badRequest(c, parsedResult.message);
@@ -206,6 +303,7 @@ export function createDashboardRoutes(options: WorkerAppOptions = {}) {
         resultFilter: parsedResult.value,
         maskNames,
         unitScope: access.unitScope,
+        unitFilter: parsedUnits.value,
       });
       return c.json(result, 200);
     });
