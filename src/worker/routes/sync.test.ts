@@ -331,6 +331,43 @@ describe('Worker Sync API routes (/api/sync/*)', () => {
     expect(missingCredsRes.headers.get('X-CF-Colo')).toBe('BKK');
   });
 
+  it('refuses to commit when one rowIndex was ingested under two tambons', async () => {
+    const app = createApp({ now: () => FIXED_NOW_MS });
+    const post = (path: string, body: unknown) =>
+      app.fetch(
+        new Request(`${HTTPS_ORIGIN}${path}`, {
+          method: 'POST',
+          headers: { ...runnerHeaders(), 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        }),
+        testEnv,
+      );
+
+    const stage = syncStageResponseSchema.parse(
+      await (
+        await post('/api/sync/stage', {
+          moduleKey: 'NCDS',
+          budgetYear: '2569',
+          contentHash: HASH_V1,
+          expectedRows: 1,
+        })
+      ).json(),
+    );
+
+    for (const tambon of ['บ้านกลาง', 'บ้านหนุน']) {
+      const chunk = await post('/api/sync/chunk', {
+        runId: stage.runId,
+        moduleKey: 'NCDS',
+        rows: [{ rowIndex: 0, tambon, record: { ตำบล: tambon } }],
+      });
+      expect(chunk.status).toBe(200);
+    }
+
+    const commit = await post('/api/sync/commit', { runId: stage.runId });
+    expect(commit.status).toBe(409);
+    expect(apiErrorEnvelopeSchema.parse(await commit.json()).error.code).toBe('ROW_COUNT_MISMATCH');
+  });
+
   it('supports atomic staging swap, content-hash skip (0 data row writes), old run pruning, and RUN_FETCH audit', async () => {
     let nowMs = FIXED_NOW_MS;
     const app = createApp({ now: () => nowMs });
@@ -462,11 +499,11 @@ describe('Worker Sync API routes (/api/sync/*)', () => {
     expect(runFetchAudit?.details).toContain('NCDS [2569]');
 
     // 6. Content-hash skip via /api/sync/touch (0 data row writes, updatedAt preserved)
-    const idsBeforeTouch = await env.DB.prepare(
-      'SELECT id, sync_run_id FROM ncds_records WHERE budget_year = ? ORDER BY row_index ASC',
+    const rowsBeforeTouch = await env.DB.prepare(
+      'SELECT row_index, sync_run_id FROM ncds_records WHERE budget_year = ? ORDER BY row_index ASC',
     )
       .bind('2569')
-      .all<{ id: number; sync_run_id: string }>();
+      .all<{ row_index: number; sync_run_id: string }>();
 
     nowMs += 60_000;
     const touchHit = await app.fetch(
@@ -484,12 +521,12 @@ describe('Worker Sync API routes (/api/sync/*)', () => {
     expect(touchData.updatedAt).toBe(commit1.updatedAt);
     expect(touchData.lastRun).not.toBe(commit1.lastRun);
 
-    const idsAfterTouch = await env.DB.prepare(
-      'SELECT id, sync_run_id FROM ncds_records WHERE budget_year = ? ORDER BY row_index ASC',
+    const rowsAfterTouch = await env.DB.prepare(
+      'SELECT row_index, sync_run_id FROM ncds_records WHERE budget_year = ? ORDER BY row_index ASC',
     )
       .bind('2569')
-      .all<{ id: number; sync_run_id: string }>();
-    expect(idsAfterTouch.results).toEqual(idsBeforeTouch.results);
+      .all<{ row_index: number; sync_run_id: string }>();
+    expect(rowsAfterTouch.results).toEqual(rowsBeforeTouch.results);
 
     // 7. Commit v2 -> swaps active_run_id and prunes v1 rows & v1 sync_runs record
     nowMs += 60_000;
