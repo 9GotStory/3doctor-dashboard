@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as excelLib from '@/lib/excel';
 import { createAppRoutes } from '../router';
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -40,6 +41,7 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
     fetchMock.mockReset();
   });
@@ -297,5 +299,190 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
     expect(await screen.findByRole('link', { name: /ข้อมูลประชากร/ })).toBeInTheDocument();
     expect(screen.queryByText(/^PDPA$/)).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Sync Console/ })).not.toBeInTheDocument();
+  });
+
+  it('loads /api/personal/analytics lazily on Tab 2, supports unit/tambon toggle, Zero-PII Excel export, and drill-down with doctorGap (ADR-0013, #36)', async () => {
+    const requestedUrls: string[] = [];
+    const downloadSpy = vi.spyOn(excelLib, 'downloadExcel').mockResolvedValue(undefined);
+
+    fetchMock.mockImplementation((input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      requestedUrls.push(url);
+
+      if (url.startsWith('/api/auth/me')) {
+        return Promise.resolve(
+          jsonResponse({
+            authorized: true,
+            email: 'district-admin@example.test',
+            role: 'ADMIN',
+            tambon: '',
+          }),
+        );
+      }
+      if (url === '/api/personal/summary') {
+        return Promise.resolve(
+          jsonResponse({
+            syncMeta: {
+              recordsTotal: 4,
+              activeCount: 4,
+              inactiveCount: 0,
+              detailSyncedCount: 3,
+              detailPendingCount: 1,
+              hospcodeCount: 2,
+              lastListSyncAt: '23/12/2569 08:00:00',
+              lastDetailSyncAt: '23/12/2569 08:30:00',
+              lastStatus: '✅ ดึงรายละเอียดแล้ว 3/4 ราย',
+              lastColo: 'BKK',
+            },
+            hospcodes: [
+              {
+                hospcode: 'GA0000588',
+                unitName: 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านกลาง',
+                count: 2,
+              },
+            ],
+            unassignedHospcodeCount: 1,
+            tambons: [
+              { value: 'บ้านกลาง', count: 3 },
+              { value: 'หัวเมือง', count: 1 },
+            ],
+            statuses: [{ value: 'ดำเนินการแล้ว', count: 4 }],
+            elderlyGroups: [
+              { value: 'กลุ่มติดเตียง', count: 1 },
+              { value: 'กลุ่มติดบ้าน', count: 1 },
+              { value: 'กลุ่มติดสังคม', count: 1 },
+            ],
+            oskStatuses: [{ value: 'เป็นสมาชิก', count: 2 }],
+          }),
+        );
+      }
+      if (url === '/api/personal/analytics') {
+        return Promise.resolve(
+          jsonResponse({
+            totals: {
+              activeTotal: 4,
+              detailSyncedTotal: 3,
+              detailPendingTotal: 1,
+              detailCoveragePercent: 75,
+              elderlySocial: 1,
+              elderlyHome: 1,
+              elderlyBedridden: 1,
+              elderlyUnspecified: 0,
+              oskMember: 2,
+              oskNonMember: 1,
+              withChronicDisease: 2,
+              missingDoctor1: 1,
+              missingDoctor2: 1,
+              missingDoctor3: 1,
+              missingAnyDoctor: 3,
+            },
+            diseases: [
+              { code: 'dise7', label: 'โรคเบาหวาน', count: 2, percent: 66.7 },
+              { code: 'dise8', label: 'โรคความดันโลหิตสูง', count: 1, percent: 33.3 },
+              { code: 'dise_no', label: 'ไม่ทราบ / ไม่ระบุ', count: 1, percent: 33.3 },
+            ],
+            byUnit: [
+              {
+                key: 'GA0000588',
+                label: 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านกลาง',
+                hospcode: 'GA0000588',
+                total: 2,
+                elderlySocial: 0,
+                elderlyHome: 1,
+                elderlyBedridden: 1,
+                oskMember: 1,
+                withChronicDisease: 2,
+                missingDoctor1: 1,
+                missingDoctor2: 1,
+                missingDoctor3: 0,
+                missingAnyDoctor: 2,
+              },
+            ],
+            byTambon: [
+              {
+                key: 'บ้านกลาง',
+                label: 'บ้านกลาง',
+                total: 2,
+                elderlySocial: 0,
+                elderlyHome: 1,
+                elderlyBedridden: 1,
+                oskMember: 1,
+                withChronicDisease: 2,
+                missingDoctor1: 1,
+                missingDoctor2: 1,
+                missingDoctor3: 0,
+                missingAnyDoctor: 2,
+              },
+              {
+                key: 'หัวเมือง',
+                label: 'หัวเมือง',
+                total: 1,
+                elderlySocial: 1,
+                elderlyHome: 0,
+                elderlyBedridden: 0,
+                oskMember: 1,
+                withChronicDisease: 0,
+                missingDoctor1: 0,
+                missingDoctor2: 0,
+                missingDoctor3: 1,
+                missingAnyDoctor: 1,
+              },
+            ],
+          }),
+        );
+      }
+      if (url.startsWith('/api/personal')) {
+        return Promise.resolve(
+          jsonResponse({
+            records: [],
+            total: 0,
+            page: 1,
+            pages: 0,
+            pageSize: 50,
+          }),
+        );
+      }
+      return Promise.resolve(jsonResponse({}, 404));
+    });
+
+    const user = userEvent.setup();
+    renderAtPath('/personal');
+
+    // Initial Tab 1 load MUST NOT fetch /api/personal/analytics
+    expect(await screen.findByRole('tab', { name: /ทะเบียนรายชื่อ/ })).toBeInTheDocument();
+    expect(requestedUrls.some((u) => u === '/api/personal/analytics')).toBe(false);
+
+    // Switch to Tab 2 -> lazily fetches /api/personal/analytics
+    await user.click(screen.getByRole('tab', { name: /วิเคราะห์กลุ่มเปราะบาง/ }));
+
+    await waitFor(
+      () => {
+        expect(requestedUrls.some((u) => u === '/api/personal/analytics')).toBe(true);
+      },
+      { timeout: 5000 },
+    );
+
+    // Coverage banner rendered when detailPendingTotal > 0
+    expect(await screen.findByText(/วิเคราะห์จากประชากรที่ดึงรายละเอียดแล้ว/)).toBeInTheDocument();
+
+    // Toggle unit -> tambon view
+    await user.click(screen.getByRole('button', { name: 'รายตำบล' }));
+    expect((await screen.findAllByText(/หัวเมือง/)).length).toBeGreaterThan(0);
+
+    // Aggregate-only Excel export (Zero PII)
+    await user.click(screen.getByRole('button', { name: /ส่งออก Excel/ }));
+    await waitFor(() => {
+      expect(downloadSpy).toHaveBeenCalledTimes(1);
+    });
+    const [exportedRows, filename] = downloadSpy.mock.calls[0]!;
+    expect(filename).toMatch(/^personal_analytics_tambon_\d{4}-\d{2}-\d{2}\.xlsx$/);
+    expect(JSON.stringify(exportedRows)).not.toMatch(/cid|เลขบัตร/i);
+
+    // Drill down from "ขาดหมอคนที่ 1 (อสม.)" card -> switches back to Tab 1 with doctorGap=missing_doctor1
+    await user.click(screen.getByRole('button', { name: /ขาดหมอคนที่ 1/ }));
+    await waitFor(() => {
+      expect(requestedUrls.some((u) => u.includes('doctorGap=missing_doctor1'))).toBe(true);
+    });
+    expect(screen.getByLabelText('กรองตามช่องว่าง 3 หมอ')).toHaveValue('missing_doctor1');
   });
 });

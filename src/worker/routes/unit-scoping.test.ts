@@ -426,4 +426,181 @@ describe('Service-Unit Scoping & Inline unit_code Resolution (ADR-0009, #28)', (
     expect(meW.unitCode).toBe('6415');
     expect(meW.unitNames).toEqual(['โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านวังดิน']);
   });
+
+  it('resolves unmapped ELDERLY_OK rows via personal_records doctor1_name + hospcode fallback fail-closed (ADR-0013, #36)', async () => {
+    // Re-sync NCDS with an ambiguous screener spanning BOTH 11170 & 6415 to verify NCDS ambiguity
+    // stays fail-closed even when partially-backfilled personal_records lists only 6415.
+    await syncModule(
+      'NCDS',
+      [
+        {
+          rowIndex: 0,
+          tambon: 'บ้านกลาง',
+          record: {
+            คำนำหน้า: 'นาง',
+            'ชื่อ-นามสกุล': 'อสม ซ้ำในเอ็นซีดี',
+            ตำบล: 'บ้านกลาง',
+            สังกัดหน่วยบริการ: 'โรงพยาบาลสอง',
+          },
+        },
+        {
+          rowIndex: 1,
+          tambon: 'บ้านกลาง',
+          record: {
+            คำนำหน้า: 'นาง',
+            'ชื่อ-นามสกุล': 'อสม ซ้ำในเอ็นซีดี',
+            ตำบล: 'บ้านกลาง',
+            สังกัดหน่วยบริการ: 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านวังดิน',
+          },
+        },
+      ],
+      '6',
+    );
+
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM personal_records'),
+      env.DB.prepare(
+        `INSERT INTO personal_records (
+           personal_id, hospcode, tambon, doctor1_name, is_active, detail_synced_at
+         ) VALUES
+         ('700001', 'GA0006415', 'บ้านกลาง', 'นางอสม ทะเบียนบ้านวังดิน', 1, '2026-12-23T01:00:00Z'),
+         ('700002', 'EA0011170', 'บ้านกลาง', 'นายอสม ซ้ำสองหน่วย', 1, '2026-12-23T01:00:00Z'),
+         ('700003', 'GA0006415', 'บ้านกลาง', 'นายอสม ซ้ำสองหน่วย', 1, '2026-12-23T01:00:00Z'),
+         ('700004', 'GA0009999', 'บ้านกลาง', 'นายอสม หน่วยปิด', 1, '2026-12-23T01:00:00Z'),
+         ('700005', 'GA0006415', 'บ้านกลาง', 'นางอสม ซ้ำในเอ็นซีดี', 1, '2026-12-23T01:00:00Z')`,
+      ),
+    ]);
+
+    await syncModule(
+      'ELDERLY_OK',
+      [
+        {
+          // Matches personal_records doctor1_name exactly -> 6415
+          rowIndex: 0,
+          tambon: 'บ้านกลาง',
+          prefix: 'นาย',
+          full_name: 'คัดกรอง ผ่านทะเบียนตรง',
+          birth_year_be: '2495',
+          summary_result: 'ปกติ',
+          screener: 'นางอสม ทะเบียนบ้านวังดิน',
+          dim1: 'ปกติ',
+          dim2: 'ปกติ',
+          dim3: 'ปกติ',
+          dim4: 'ปกติ',
+          dim5: 'ปกติ',
+          dim6: 'ปกติ',
+          dim7: 'ปกติ',
+          dim8: 'ปกติ',
+          dim9: 'ปกติ',
+        },
+        {
+          // Matches personal_records doctor1_name after Thai prefix stripping -> 6415
+          rowIndex: 1,
+          tambon: 'บ้านกลาง',
+          prefix: 'นาง',
+          full_name: 'คัดกรอง ผ่านทะเบียนตัดคำนำหน้า',
+          birth_year_be: '2494',
+          summary_result: 'ปกติ',
+          screener: 'อสม ทะเบียนบ้านวังดิน',
+          dim1: 'ปกติ',
+          dim2: 'ปกติ',
+          dim3: 'ปกติ',
+          dim4: 'ปกติ',
+          dim5: 'ปกติ',
+          dim6: 'ปกติ',
+          dim7: 'ปกติ',
+          dim8: 'ปกติ',
+          dim9: 'ปกติ',
+        },
+        {
+          // Ambiguous doctor1_name spanning 11170 & 6415 -> MUST stay fail-closed ('')
+          rowIndex: 2,
+          tambon: 'บ้านกลาง',
+          prefix: 'นาย',
+          full_name: 'คัดกรอง อสมซ้ำหน่วย',
+          birth_year_be: '2493',
+          summary_result: 'ปกติ',
+          screener: 'นายอสม ซ้ำสองหน่วย',
+          dim1: 'ปกติ',
+          dim2: 'ปกติ',
+          dim3: 'ปกติ',
+          dim4: 'ปกติ',
+          dim5: 'ปกติ',
+          dim6: 'ปกติ',
+          dim7: 'ปกติ',
+          dim8: 'ปกติ',
+          dim9: 'ปกติ',
+        },
+        {
+          // Inactive unit hospcode (GA0009999) -> MUST stay fail-closed ('')
+          rowIndex: 3,
+          tambon: 'บ้านกลาง',
+          prefix: 'นาง',
+          full_name: 'คัดกรอง หน่วยปิด',
+          birth_year_be: '2492',
+          summary_result: 'ปกติ',
+          screener: 'นายอสม หน่วยปิด',
+          dim1: 'ปกติ',
+          dim2: 'ปกติ',
+          dim3: 'ปกติ',
+          dim4: 'ปกติ',
+          dim5: 'ปกติ',
+          dim6: 'ปกติ',
+          dim7: 'ปกติ',
+          dim8: 'ปกติ',
+          dim9: 'ปกติ',
+        },
+        {
+          // Known NCDS-ambiguous screener (11170 & 6415) -> MUST NOT fall through to partial personal_records (6415)
+          rowIndex: 4,
+          tambon: 'บ้านกลาง',
+          prefix: 'นาย',
+          full_name: 'คัดกรอง ซ้ำในเอ็นซีดี',
+          birth_year_be: '2491',
+          summary_result: 'ปกติ',
+          screener: 'นางอสม ซ้ำในเอ็นซีดี',
+          dim1: 'ปกติ',
+          dim2: 'ปกติ',
+          dim3: 'ปกติ',
+          dim4: 'ปกติ',
+          dim5: 'ปกติ',
+          dim6: 'ปกติ',
+          dim7: 'ปกติ',
+          dim8: 'ปกติ',
+          dim9: 'ปกติ',
+        },
+      ],
+      '5',
+    );
+
+    // Wangdin (6415) sees ONLY the 2 unambiguous personal-resolved rows (NOT NCDS-ambiguous, personal-ambiguous, or inactive)
+    const wangdinRes = (await (
+      await app.request(
+        `${HTTPS_ORIGIN}/api/elderly/screened?budgetYear=2570`,
+        { headers: cookieHeader(wangdinCookie) },
+        testEnv,
+      )
+    ).json()) as { total: number };
+    expect(wangdinRes.total).toBe(2);
+
+    // Song Hospital (11170) sees 0 rows (ambiguous row did not leak!)
+    const songRes = (await (
+      await app.request(
+        `${HTTPS_ORIGIN}/api/elderly/screened?budgetYear=2570`,
+        { headers: cookieHeader(songHospCookie) },
+        testEnv,
+      )
+    ).json()) as { total: number };
+    expect(songRes.total).toBe(0);
+
+    // SUPER_ADMIN sees all 5 rows
+    const superRes = (await (
+      await app.request(
+        `${HTTPS_ORIGIN}/api/elderly/screened?budgetYear=2570`,
+        { headers: cookieHeader(superCookie) },
+        testEnv,
+      )
+    ).json()) as { total: number };
+    expect(superRes.total).toBe(5);
+  });
 });
