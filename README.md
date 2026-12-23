@@ -1,231 +1,181 @@
 # 3Doctor Dashboard — สสอ.สอง
 
-Google Apps Script backend + React/Cloudflare Pages frontend สำหรับดึงข้อมูล อสม. และผู้สูงอายุจาก 3doctor.hss.moph.go.th ไปยัง Google Sheets แสดงผลบน dashboard + sync console
+Single Cloudflare Worker (React 19 Static Assets + Hono API) + Cloudflare D1 (**17 ตาราง**) สำหรับ **สำนักงานสาธารณสุขอำเภอสอง (สสอ.สอง, อำเภอสอง จังหวัดแพร่)** ดึงข้อมูล อสม., ผู้สูงอายุ และทะเบียนประชากรจาก `3doctor.hss.moph.go.th` มาแสดงผลหลายปีงบประมาณพร้อมสิทธิ์ระดับหน่วยบริการ (Service-Unit Scoping), ระบบจัดการ `/admin`, ทะเบียนประชากร `/personal` และ Sync Console `/sync`
 
 ## 📚 คู่มือและเอกสาร SSOT
 
-### คู่มือใช้งานและทดสอบ
-- **[docs/USER_GUIDE.md](docs/USER_GUIDE.md)** — คู่มือสำหรับเจ้าหน้าที่ทุกคน (login, troubleshooting)
-- **[docs/ADMIN_GUIDE.md](docs/ADMIN_GUIDE.md)** — คู่มือสำหรับ SUPER_ADMIN (จัดการ users, tambon scoping, sync, audit)
-- **[docs/MANUAL_TEST_PLAN.md](docs/MANUAL_TEST_PLAN.md)** — automated + offline verification gate + manual test procedures (incl. mobile responsive Section D)
+### คู่มือใช้งาน, ผู้ดูแล และปฏิบัติการ
+- **[docs/USER_GUIDE.md](docs/USER_GUIDE.md)** — คู่มือสำหรับเจ้าหน้าที่ทุกคน (เข้าสู่ระบบ, ภาพรวมหน่วยบริการ, YoY, NCDs, CARB, ผู้สูงอายุ, ทะเบียนประชากร `/personal` และการแก้ปัญหาเบื้องต้น)
+- **[docs/ADMIN_GUIDE.md](docs/ADMIN_GUIDE.md)** — คู่มือสำหรับ `SUPER_ADMIN` (หน้า `/admin` 4 แท็บ, 4-Tier RBAC, Service-Unit Scoping, `/sync`, Auto-Sync รายวัน/รายสัปดาห์ และฐานข้อมูล D1)
+- **[docs/deployment.md](docs/deployment.md)** — คู่มือ Provision D1, Worker Secrets, Remote Migrations, Legacy Import, Deploy (`pnpm deploy:staging` / `pnpm deploy:production`), Systemd Timers และ Rollback
+- **[docs/MANUAL_TEST_PLAN.md](docs/MANUAL_TEST_PLAN.md)** — แผนการทดสอบอัตโนมัติ (`pnpm verify`), offline browser QA และ live staging/production verification
 
 ### Governance, Domain, Product & Design SSOT
-- **[AGENTS.md](AGENTS.md)** — Canonical Project Rules SSOT สำหรับ AI agents (`CLAUDE.md` import ผ่าน `@AGENTS.md`)
-- **[docs/agent-workflow.md](docs/agent-workflow.md)** — Proportional Workflow, 3-Tier UI Overlay, Graceful Degradation และ Two-Layer Acceptance Verification
-- **[PRODUCT.md](PRODUCT.md)** — As-Is Product Truth & Core Modules
+- **[AGENTS.md](AGENTS.md)** — Canonical Project Rules SSOT สำหรับ AI agents (`CLAUDE.md` เป็น adapter บรรทัดเดียว `@AGENTS.md`)
+- **[docs/agent-workflow.md](docs/agent-workflow.md)** — Proportional Execution Workflow, 3-Tier UI Overlay, Graceful Degradation และ Two-Layer Acceptance Verification
+- **[PRODUCT.md](PRODUCT.md)** — As-Is Product Truth & Core Modules (v6.x)
 - **[DESIGN.md](DESIGN.md)** — As-Is Design System Snapshot (Open `DESIGN.md` Spec — Mandatory PO Design Approval Gate)
-- **[GLOSSARY.md](GLOSSARY.md)** — Canonical Domain Vocabulary & 8-Sheet Entity Mapping
-- **[docs/adr/](docs/adr/)** — Architecture Decision Records (`0001`–`0005`)
+- **[GLOSSARY.md](GLOSSARY.md)** — Canonical Domain Vocabulary & 17-Table D1 Entity Mapping
+- **[docs/adr/](docs/adr/)** — Architecture Decision Records (`0001`–`0013`)
 - **[docs/agents/](docs/agents/)** — Issue Tracker (`issue-tracker.md`), Triage Labels (`triage-labels.md`), Domain Metadata (`domain.md`)
-- **[docs/archive/README.md](docs/archive/README.md)** — ดัชนีเอกสารประวัติศาสตร์ v4.x และไฟล์ legacy HTML ที่ย้ายเข้าคลังเก็บ
+- **[docs/archive/README.md](docs/archive/README.md)** — ดัชนีเอกสารประวัติศาสตร์ v4.x–v5.x และไฟล์ legacy HTML
 
-## 🌐 URLs
+## 🌐 สถาปัตยกรรมและเส้นทางใช้งาน (v6.x)
 
-| Environment | URL | Version |
-|---|---|---|
-| **Frontend (Cloudflare Pages)** | https://3doctor-dashboard.pages.dev | HEAD |
-| **Apps Script API** (`/exec`) | https://script.google.com/macros/s/AKfycbyco64kA67KbZFp6FNeLLXSxKZtLK59xA1RGlxZ2udMfy62UfIR-1KRawE-xBQMbu0/exec | @v133 (v5.3.6) |
-| **Multi-account workaround** | https://script.google.com/macros/s/AKfycbyco64kA67KbZFp6FNeLLXSxKZtLK59xA1RGlxZ2udMfy62UfIR-1KRawE-xBQMbu0/u/0/exec | สำหรับ user ที่มีหลาย Gmail accounts (กรณีเปิด `/exec` โดยตรง) |
-| **Development** (`/dev`) | https://script.google.com/macros/s/AKfycbzqm67A6OOVDfYOQm8FmEe6NpyHz4dq4kwosrbI8Nk/dev | HEAD |
+ระบบทำงานเป็น **Single Cloudflare Worker + Static Assets + Cloudflare D1** (Cloudflare Workers + D1 Paid Plan, [ADR-0007](docs/adr/0007-cloudflare-workers-d1-single-worker-migration.md)):
 
-- `https://3doctor-dashboard.pages.dev/` → Dashboard (ต้อง login ด้วย Google Account)
-- `https://3doctor-dashboard.pages.dev/sync` → Sync Console (ต้องมี role `SUPER_ADMIN`)
+| Environment | Worker Name | D1 Database | หมายเหตุ |
+| --- | --- | --- | --- |
+| **Production** | `3doctor` | `3doctor-dashboard-db-production` | ใช้งานจริงสำหรับ สสอ.สอง และ 18 หน่วยบริการ |
+| **Staging** | `3doctor-staging` | `3doctor-dashboard-db-staging` | ทดสอบก่อนปล่อยขึ้น Production |
+| **Local Dev** | `3doctor-dashboard-local` | `00000000-0000-0000-0000-000000000000` | Miniflare + Local SQLite D1 เท่านั้น (ห้าม deploy) |
 
-## 🔐 Authentication (v5.x)
+| Route | สิทธิ์ที่เข้าถึงได้ | ความสามารถหลัก |
+| --- | --- | --- |
+| `/` | ทุก Role ที่ `active = 1` | Dashboard หลายปีงบประมาณ: **ภาพรวมหน่วยบริการ** (+ YoY & แนวโน้มรายวัน), **5 บทบาท NCDs**, **นับคาร์บ**, **คัดกรองผู้สูงอายุ** (ภาพรวม + ใบงานรายหมู่บ้าน/อสม. + รอคัดกรอง + คัดกรองแล้ว) |
+| `/personal` | `SUPER_ADMIN`, `ADMIN` | **ทะเบียนประชากร 3หมอ** (Read-Only): แท็บ `ทะเบียนรายชื่อ` (กรองตามสังกัดหน่วยบริการ/ตำบล/ช่องว่าง 3 หมอ + Detail Modal ถอดรหัส CID พร้อม audit log) และแท็บ `วิเคราะห์กลุ่มเปราะบาง & 3 หมอ` (+ ส่งออก Excel แบบ Zero-PII) |
+| `/admin` | `SUPER_ADMIN` เท่านั้น | **Admin Portal** 4 แท็บ: จัดการผู้ใช้งาน (`users`), หน่วยบริการ 18 แห่ง (`units`), พื้นที่อำเภอสอง 8 ตำบล / 85 หมู่บ้าน (`areas` + Bulk Assign) และบันทึกการใช้งาน (`audit_log`) |
+| `/sync` | `SUPER_ADMIN` เท่านั้น | **Sync Console** (Dark operational surface): ดึงข้อมูลผ่าน Worker Proxy-Fetch (`colo: "BKK"`), แปลง `.xlsx` นอก Worker, `content_hash` skip, atomic `sync_run_id` swap และ 2-Stage `PERSONAL` sync |
 
-ระบบใช้ Google OAuth 2.0 + PKCE สำหรับ login:
-- User login ด้วย Gmail ที่ admin เพิ่มใน `USERS` sheet (`active=true`)
-- Role-based access: `SUPER_ADMIN` / `UNIT_ADMIN` / `STAFF`
-- Session 1 ชม. + rolling refresh (active users ไม่ต้อง login ใหม่)
-- Tambon scoping (fail-closed): `UNIT_ADMIN` / `STAFF` เห็นเฉพาะข้อมูลตาม `ตำบล` ที่ระบุใน `USERS.tambon` (`computeUserScope` → `filterByTambon`) และระบบปกปิดชื่อส่วนบุคคลฝั่งเซิร์ฟเวอร์ (PDPA `maskName`) โดยอัตโนมัติ
+> **Legacy Rollback Baseline:** ระบบ Apps Script `@160` + Google Sheets + Cloudflare Pages (`https://3doctor-dashboard.pages.dev`) ถูกเก็บไว้ใน git tag `gas-deployed/v5.7.0`
 
-ดูรายละเอียดเพิ่มเติมที่ [docs/USER_GUIDE.md](docs/USER_GUIDE.md), [docs/ADMIN_GUIDE.md](docs/ADMIN_GUIDE.md) และ [docs/adr/0002-oauth-pkce-rbac-tambon-scoping-and-pdpa-masking.md](docs/adr/0002-oauth-pkce-rbac-tambon-scoping-and-pdpa-masking.md)
+## 🔐 Authentication, 4-Tier RBAC & PDPA
 
-## 🚀 Deploy workflow
+- **Google OAuth 2.0 + PKCE (S256):** ใช้ single-use `oauth_states` ใน D1 และคุกกี้ `HttpOnly; Secure; SameSite=Lax` (`1 ชม.` rolling TTL เก็บเฉพาะ SHA-256 `token_hash` ใน D1 `sessions` + JOIN สดกับ `users.active = 1` เพื่อปิดสิทธิ์ได้ทันที) พร้อม same-origin CSRF (`X-Requested-With: 3doctor-spa`)
+- **Four-Tier RBAC ([ADR-0008](docs/adr/0008-personal-registry-and-four-tier-rbac.md)):**
+  - `SUPER_ADMIN` — ระดับอำเภอ (เห็นข้อมูลทุกหน่วยบริการ ไม่ปกปิดชื่อ + `/personal` + `/admin` + `/sync`)
+  - `ADMIN` — เจ้าหน้าที่ สสอ.สอง (เห็นข้อมูลทุกหน่วยบริการ ไม่ปกปิดชื่อ + `/personal`; ไม่มีสิทธิ์ `/admin`, `/sync`)
+  - `UNIT_ADMIN` / `STAFF` — ระดับ รพ.สต. (จำกัดสิทธิ์ตามหน่วยบริการที่รับผิดชอบ **Service-Unit Scoping** [ADR-0009](docs/adr/0009-admin-portal-area-master-data-and-service-unit-scoping.md) + ปกปิดชื่อฝั่งเซิร์ฟเวอร์ `PDPA` + ไม่มีสิทธิ์ `/personal`, `/admin`, `/sync`)
+- **PDPA Data Minimization & Encryption:**
+  - `elderly_wait_records` ตัดคอลัมน์ `เลขบัตรประชาชน` ทิ้งตั้งแต่ parser และบังคับด้วย SQL `CHECK` constraint (Zero-Storage)
+  - `personal_records` เข้ารหัสเลขบัตรประชาชนและเลขบัตร อสม. ด้วย **AES-256-GCM** (`PERSONAL_PII_KEY`) + `cid_masked` + `cid_hmac` blind index และบันทึก `VIEW_PERSONAL_DETAIL` ใน `audit_log` ทุกครั้งที่เปิดรายละเอียด
 
-### Backend (Apps Script — Fail-Closed Manual Scripts)
+## 🚀 Deployment & Auto-Sync Workflow
 
-```powershell
-# Windows PowerShell
-$env:LAST_DEPLOYED_REF = "<verified-commit-or-tag>"
-.\deploy.ps1 "vX.Y.Z - description"
-```
+### 1. Deploy Staging / Production (Fail-Closed Manual Scripts)
 
-```bash
-# Linux / macOS / Git Bash
-LAST_DEPLOYED_REF=<verified-commit-or-tag> ./deploy.sh "vX.Y.Z - description"
-```
-
-Scripts ทำงานแบบ **fail-closed** (ไม่มี bypass prompt — ดู [ADR-0005](docs/adr/0005-governance-isolation-and-deployment-guards.md)):
-1. ตรวจ clean git working tree
-2. ตรวจ Last Deployed Baseline ที่ยืนยันได้ (`LAST_DEPLOYED_REF` หรือ tag `gas-deployed/*` — ห้ามใช้ `HEAD~1`)
-3. ตรวจว่ามี GAS runtime delta จริง (`appsscript.json` หรือ `src/*.gs` ยกเว้น `src/Tests.gs`)
-4. รัน unified offline verification gate (`npm run verify`) — abort ทันทีถ้าไม่ผ่าน
-5. ขอการยืนยัน `DEPLOY` แบบชัดเจนก่อน `clasp push` → `clasp version` → `clasp redeploy`
-
-### Manual (ถ้า deploy scripts ไม่ available)
+ระบบใช้ [scripts/deploy-worker.mjs](scripts/deploy-worker.mjs) เพื่อป้องกันการเผลอ deploy build ของ `3doctor-dashboard-local` ขึ้น Cloudflare:
 
 ```bash
-# ผ่าน offline verification gate ก่อนเสมอ
-npm run verify
+# 1. ตรวจสอบ offline verification gate และ secret scan ก่อนเสมอ
+pnpm verify
 gitleaks dir . --redact=100
 
-# Backend (Apps Script — human-approved only)
-clasp push
-clasp version "vX.Y.Z - description"
-clasp redeploy "AKfycbyco64kA67KbZFp6FNeLLXSxKZtLK59xA1RGlxZ2udMfy62UfIR-1KRawE-xBQMbu0" -V <NEW_VERSION> -d "vX.Y.Z"
+# 2. หากมี schema migration ใหม่ ให้ apply migrations ก่อน deploy เสมอ (Migrations-First)
+pnpm exec wrangler d1 migrations apply DB --remote --env staging
+pnpm deploy:staging
+
+# 3. หลังทดสอบ Staging ผ่านแล้ว จึงปล่อย Production
+pnpm exec wrangler d1 migrations apply DB --remote --env production
+pnpm deploy:production
 ```
 
-### Frontend (Cloudflare Pages — `3doctor-dashboard`)
+สคริปต์ `pnpm deploy:staging` / `pnpm deploy:production` ทำงานแบบ **fail-closed**:
+1. รัน `deployment-preflight.mjs` ตรวจ `wrangler.jsonc`
+2. สั่ง `CLOUDFLARE_ENV=<env> pnpm build`
+3. ตรวจสอบไฟล์ redirect `.wrangler/deploy/config.json` และเนื้อหา `wrangler.json` เป้าหมาย (`name`, `targetEnvironment`, `vars.APP_ENV`, และ D1 `database_id`) ให้ตรงกับ `wrangler.jsonc` ก่อนเรียก `wrangler deploy`
 
-```bash
-npm --prefix frontend ci      # ติดตั้ง dependencies (online step)
-npm run verify                # ผ่าน offline gate + offline vite build
-# Deploy ไป Cloudflare Pages (project: 3doctor-dashboard → https://3doctor-dashboard.pages.dev):
-# - git push (ตาม Cloudflare Pages Git integration + Build Watch Paths guard ใน ADR-0005)
-# - หรือ `wrangler pages deploy frontend/dist --project-name=3doctor-dashboard` (manual, human-approved only)
-```
+> **Quality-Only CI:** GitHub Actions ใช้ `permissions: contents: read` เท่านั้น ไม่มี deploy secrets หรือ `wrangler deploy` อัตโนมัติใน CI
 
-## 🔄 Rollback
+### 2. Auto-Sync บนเครื่องในประเทศไทย (`scripts/th-sync-runner.mjs`)
 
-```bash
-clasp versions                                  # ดู version ทั้งหมด
-clasp redeploy "<prod-deploy-id>" -V <PREV_VER> -d "rollback: bug in vX.Y.Z"
-```
+เนื่องจาก `3doctor.hss.moph.go.th` จำกัดเฉพาะ IP ในประเทศไทย จึงรัน `scripts/th-sync-runner.mjs` ผ่าน `systemd --user` timers บนเครื่องในประเทศไทย (Cloudflare Anycast route ผ่าน `colo: "BKK"` อัตโนมัติ, ใช้ `SYNC_RUNNER_TOKEN` เท่านั้น):
+- **รายวัน (`08:00 น. ICT`):** `3doctor-sync.timer` → `--module ALL` (4 โมดูล + เปลี่ยนปีงบประมาณอัตโนมัติ 1 ต.ค. + บันทึก `unit_progress_snapshots` รายวัน)
+- **รายสัปดาห์ (`วันอาทิตย์ 03:00 น. ICT`):** `3doctor-personal-sync.timer` → `--module PERSONAL --detail-limit 2000 --refresh-older-than-days 30`
 
-Git rollback (ระดับไฟล์):
-```bash
-git log --oneline
-git checkout <tag-or-hash> -- src/Foo.gs
-clasp push
-```
+ดูรายละเอียดเต็มที่ [docs/deployment.md](docs/deployment.md)
 
-## 📁 Project structure
+## 📁 Project Structure
 
-```
+```text
 3doctor-dashboard/
-├── .clasp.json              ← local clasp config (untracked — ใน .gitignore)
-├── .clasp.json.example      ← placeholder template สำหรับ .clasp.json
-├── .claspignore             ← GAS upload manifest filter (strictly 14 files)
-├── .gitignore
-├── .nvmrc                   ← Node.js 26 LTS pin
-├── .github/                 ← quality-only CI workflow + issue/PR templates
+├── .dev.vars.example        ← ตัวอย่างตัวแปร Worker Secrets สำหรับ dev ในเครื่อง (ห้าม commit .dev.vars)
+├── .github/workflows/       ← quality-only CI workflow + issue/PR templates
+├── .nvmrc                   ← Node.js 26 pin
 ├── AGENTS.md                ← Canonical Project Rules SSOT
 ├── CLAUDE.md                ← single-line Claude Code adapter (@AGENTS.md)
-├── PRODUCT.md               ← As-Is Product Truth
+├── PRODUCT.md               ← As-Is Product Truth (v6.x)
 ├── DESIGN.md                ← As-Is Design System Snapshot
-├── GLOSSARY.md              ← Canonical Domain Glossary & 8-Sheet Mapping
-├── appsscript.json          ← Apps Script manifest (explicit oauthScopes)
-├── package.json             ← root offline verification gate (`npm run verify`)
-├── deploy.sh                ← fail-closed bash deploy script
-├── deploy.ps1               ← fail-closed PowerShell deploy script
-├── scripts/                 ← offline governance, .claspignore, GAS & frontend verifiers
-├── tests/                   ← offline GAS 4-seam harness & deploy-guard tests
-├── docs/                    ← operational guides, workflow, ADRs, agent metadata & archive
-│   ├── USER_GUIDE.md, ADMIN_GUIDE.md, MANUAL_TEST_PLAN.md
+├── GLOSSARY.md              ← Canonical Domain Glossary & 17-Table D1 Mapping
+├── wrangler.jsonc           ← Single Worker + Static Assets + D1 config (local / staging / production)
+├── package.json             ← pnpm 12 scripts (`pnpm verify`, `pnpm deploy:staging`, `pnpm deploy:production`)
+├── migrations/              ← Ordered Cloudflare D1 SQL migrations (`0001_init.sql` – `0008_unit_progress_snapshots.sql`)
+├── scripts/                 ← Operational & verification scripts
+│   ├── deploy-worker.mjs    ← Fail-closed staging/production deploy guard
+│   ├── deployment-preflight.mjs
+│   ├── th-sync-runner.mjs   ← Headless Thailand auto-sync & PERSONAL backfill runner
+│   ├── verify-governance.mjs ← Governance + PDPA/synthetic data verifier
+│   ├── import-legacy-sheets.mjs
+│   ├── seed-song-areas-from-thaiphc.mjs
+│   └── rollout-wizard.sh
+├── src/
+│   ├── client/              ← React 19 + Vite 8 + Tailwind v4 + shadcn/ui + TanStack Query v5 + Recharts 3
+│   │   ├── components/      ← layout/header, ui primitives, MobileCardList, Terminal
+│   │   ├── features/        ← overview/, ncds/, carb/, elderly/, personal/, admin/, sync/, auth/
+│   │   ├── hooks/           ← use-auth, use-media-query, use-animated-logs
+│   │   ├── lib/             ← api client, auth, sync-client, unit formatters
+│   │   └── pages/           ← dashboard, personal, admin, sync-console, login, auth-callback, 404
+│   ├── worker/              ← Hono 4 + Zod v4 JSON API (`/api/*`)
+│   │   ├── routes/          ← auth, dashboard, ncds, carb, elderly, personal, admin, sync, health
+│   │   ├── repositories/    ← Parameterized D1 SQL queries & snapshot writers
+│   │   ├── services/        ← MOPH CI4 session/proxy, personal parser, unit resolution
+│   │   ├── middleware/      ← OAuth session, 4-tier RBAC, CSRF, security headers
+│   │   └── lib/             ← AES-256-GCM / HMAC crypto, audit helpers
+│   └── shared/              ← Isomorphic schemas, RBAC, PDPA masking, budget-year, Excel/Personal parsers
+├── docs/
+│   ├── USER_GUIDE.md, ADMIN_GUIDE.md, deployment.md, MANUAL_TEST_PLAN.md
 │   ├── agent-workflow.md
-│   ├── adr/                 ← Architecture Decision Records (0001–0005)
+│   ├── adr/                 ← Architecture Decision Records (`0001`–`0013`)
 │   ├── agents/              ← issue-tracker, triage-labels, domain metadata
-│   └── archive/             ← legacy-index.html + historical v4.x plans
-├── src/                     ← modular Apps Script backend (13 files)
-│   ├── Config.gs, Entry.gs, Auth.gs, Sheet.gs, Excel.gs, Retry.gs
-│   ├── ClientApi.gs, Fetch.gs, SyncApi.gs, Setup.gs, Tests.gs, Utils.gs
-│   └── UserAuth.gs          ← OAuth + PKCE + RBAC + Tambon scoping
-├── frontend/                ← React 19 + Vite 8 + Tailwind v4 (Cloudflare Pages)
-│   ├── src/
-│   │   ├── components/ui/   ← shadcn/ui primitives + MobileCardList
-│   │   ├── features/        ← ncds/, carb/, elderly/, sync/, auth/
-│   │   ├── hooks/           ← use-auth, use-media-query
-│   │   ├── pages/           ← dashboard, login, sync-console, auth-callback, 404
-│   │   └── lib/             ← api client, auth, utils
-│   ├── public/_redirects    ← Cloudflare Pages SPA routing
-│   └── package.json
-└── README.md                ← (ไฟล์นี้)
-```
-
-> **Legacy HTML:** อดีต `index.html` ถูกย้ายไปที่ [docs/archive/legacy-index.html](docs/archive/legacy-index.html) (frontend React ใน `frontend/` แทนที่แล้ว; ดูรายละเอียดใน [docs/archive/README.md](docs/archive/README.md))
-
-## 🔐 Secrets (เก็บใน ScriptProperties — encrypted at rest)
-
-```bash
-# Apps Script Editor → Run > setCredentials()
-# → UI.prompt → ใส่ PID + Password → save to ScriptProperties
+│   └── archive/             ← legacy-index.html + historical v4.x–v5.x plans
+└── README.md
 ```
 
 ## 🧪 Tests & Offline Verification Gate
 
-### Local Offline Verification (ไม่ต้องใช้ GAS credentials หรือ internet)
+Runtime กำหนดไว้ที่ **Node.js 26** (`.nvmrc`) และ **pnpm 12** (`packageManager`)
 
 ```bash
-# 1. Dependency installation (online, รันแยกต่างหาก)
-npm --prefix frontend ci
+# 1. ติดตั้ง dependencies (online — รันเมื่อ setup หรือ pnpm-lock.yaml เปลี่ยน)
+pnpm install --frozen-lockfile
 
-# 2. Unified offline verification gate
-npm run verify
+# 2. Unified offline verification gate (ไม่ใช้ internet และไม่ใช้ Cloudflare credentials)
+pnpm verify
 
-# 3. Secret scan (แยกจาก PDPA/synthetic verifier; ต้องได้ 0 leaks)
+# 3. Secret scans (ต้องได้ 0 leaks)
 gitleaks dir . --redact=100
 gitleaks git . --redact=100
 ```
 
-`npm run verify` ครอบคลุม 5 ขั้นตอน:
-- `verify:governance` — governance hygiene (`CLAUDE.md`, zero bundled skills/hooks/MCP, untracked `.clasp.json`, `.impeccable/` ignore, quality-only CI) + แยกตรวจ PDPA / synthetic fixtures (`verify:pdpa`)
-- `verify:claspignore` — offline manifest check ยืนยัน strictly `appsscript.json` + 13 `src/*.gs`
-- `verify:gas` — static UTF-8/syntax check + Node VM GAS 4-seam harness (`runAllTests()`, PKCE RFC vectors, AuthZ/Tambon/PDPA fakes, fail-fast Seam D stubs)
-- `verify:deploy-guards` — positive/negative tests สำหรับ fail-closed `deploy.sh` / `deploy.ps1`
-- `verify:frontend` — `oxlint`, `tsc -b --noEmit`, `vitest run`, และ offline `vite build`
+`pnpm verify` ทำงานครบ 6 ขั้นตอน:
+- `pnpm verify:governance` — ตรวจ governance hygiene (`CLAUDE.md`, zero bundled skills/hooks/MCP, untracked `.dev.vars`, `.impeccable/` ignore, `wrangler.jsonc` invariants, quality-only CI) + PDPA/synthetic data/D1 schema compliance (`pnpm verify:pdpa`)
+- `pnpm typecheck` — `tsc --noEmit` ครบทั้ง `tsconfig.client.json`, `tsconfig.worker.json`, และ `tsconfig.node.json`
+- `pnpm lint` — ESLint 10 + import guardrails (ห้าม Worker import SheetJS/React)
+- `pnpm format:check` — Prettier formatting check
+- `pnpm test` — `pnpm test:client` (JSDOM + RTL + shared/script suites) และ `pnpm test:worker` (`@cloudflare/vitest-plugin` Miniflare + D1 integration suites บน real SQLite migrations)
+- `pnpm build` — Offline Vite 8 dual build (Worker bundle + code-split Client SPA)
 
-### Apps Script `runAllTests` (run daily 07:00 Bangkok via trigger)
+## 📐 Architecture Decision Records (ADRs)
 
-```bash
-# Offline (ผ่าน Node VM harness)
-npm run verify:gas
+- [ADR-0001](docs/adr/0001-react-cloudflare-frontend-and-gas-sheets-backend.md) — Decoupled Frontend/GAS Architecture (Legacy v5.x)
+- [ADR-0002](docs/adr/0002-oauth-pkce-rbac-tambon-scoping-and-pdpa-masking.md) — OAuth 2.0 + PKCE, RBAC, Access Scoping & PDPA Masking
+- [ADR-0003](docs/adr/0003-offline-verification-gate-and-gas-testing-seams.md) — Offline Verification Gate & Testing Seams
+- [ADR-0004](docs/adr/0004-global-first-multi-agent-and-frontend-design-baseline.md) — Global-First Multi-Agent Governance Baseline
+- [ADR-0005](docs/adr/0005-governance-isolation-and-deployment-guards.md) — Governance Isolation & Fail-Closed Deployment Guards
+- [ADR-0006](docs/adr/0006-multi-year-fiscal-year-partitioning-and-ci4-sync.md) — Multi-Year Fiscal Year Partitioning & CI4 Sync
+- [ADR-0007](docs/adr/0007-cloudflare-workers-d1-single-worker-migration.md) — Single Cloudflare Worker + Static Assets + Cloudflare D1 Migration
+- [ADR-0008](docs/adr/0008-personal-registry-and-four-tier-rbac.md) — Personal Registry (`/personal`) & Four-Tier RBAC
+- [ADR-0009](docs/adr/0009-admin-portal-area-master-data-and-service-unit-scoping.md) — Admin Portal (`/admin`), Song District Area Master Data & Service-Unit Scoping
+- [ADR-0010](docs/adr/0010-dashboard-unit-analytics-and-executive-overview.md) — Dashboard Service-Unit Analytics, Cascading Filters & Executive Overview
+- [ADR-0011](docs/adr/0011-lazy-elderly-wait-action-plan-and-paid-read-indexes.md) — Lazy Elderly Wait Pagination, Village/อสม. Action Plan & Paid D1 Read Indexes
+- [ADR-0012](docs/adr/0012-yoy-comparison-and-unit-progress-snapshots.md) — YoY Comparison & Daily Unit Progress Snapshots
+- [ADR-0013](docs/adr/0013-personal-analytics-and-elderly-unit-resolution.md) — Personal Registry Vulnerable-Group Analytics & Elderly Unit-Resolution Boost
 
-# Live Apps Script Editor → Run > runAllTests
-```
+## 🏷️ Release Milestones
 
-**17 pure tests** (`100%` pure coverage — 17/17 ใน `src/Tests.gs`):
-- Core & Data: `testResolveModules`, `testDeepFreeze`, `testMaskPII`, `testMaskName`, `testFormatBirthYear`, `testExtractCookies`, `testBuildCookieHeader`, `testValidateModuleRegistry`, `testLogEntry`, `testAggregateScreened`
-- AuthZ & Tambon Scoping: `testNormalizeEmail`, `testHasRole`, `testFilterByTambon`, `testComputeUserScope`
-- PKCE Crypto: `testBase64UrlEncodeBytes`, `testGenerateCodeVerifier`, `testComputeCodeChallenge`
-
-**4 integration tests** (manual only — excluded from offline runs):
-- `testLogin`, `testApi`, `testGetElderlyJson`, `testGetElderlyScreened`
-
-### Auto-test setup
-
-```bash
-# ติดตั้ง daily trigger (run once — idempotent):
-# Apps Script Editor → Run > setupTestTrigger
-# (remove with removeTestTrigger)
-```
-
-ถ้า test fail → Stackdriver Error Reporting แจ้งอัตโนมัติ (Phase 1 + §3.2 pattern)
-
-## 📚 เอกสารเพิ่มเติม
-
-- [AGENTS.md](AGENTS.md) / [docs/agent-workflow.md](docs/agent-workflow.md) — กฎการทำงานและ workflow สำหรับ multi-agent และ frontend design
-- [PRODUCT.md](PRODUCT.md) / [DESIGN.md](DESIGN.md) / [GLOSSARY.md](GLOSSARY.md) — As-Is Product, Design System และ Domain Glossary
-- [docs/adr/0001-react-cloudflare-frontend-and-gas-sheets-backend.md](docs/adr/0001-react-cloudflare-frontend-and-gas-sheets-backend.md) — Decoupled Frontend/GAS Architecture
-- [docs/adr/0002-oauth-pkce-rbac-tambon-scoping-and-pdpa-masking.md](docs/adr/0002-oauth-pkce-rbac-tambon-scoping-and-pdpa-masking.md) — OAuth 2.0 + PKCE, RBAC, Tambon Scoping & PDPA Masking
-- [docs/adr/0003-offline-verification-gate-and-gas-testing-seams.md](docs/adr/0003-offline-verification-gate-and-gas-testing-seams.md) — Offline Verification Gate & GAS 4-Seam Strategy
-- [docs/adr/0004-global-first-multi-agent-and-frontend-design-baseline.md](docs/adr/0004-global-first-multi-agent-and-frontend-design-baseline.md) — Global-First Multi-Agent Governance Baseline
-- [docs/adr/0005-governance-isolation-and-deployment-guards.md](docs/adr/0005-governance-isolation-and-deployment-guards.md) — Governance Isolation & Fail-Closed Deployment Guards
-- [docs/archive/README.md](docs/archive/README.md) — ดัชนีเอกสารประวัติศาสตร์ v4.x และไฟล์ legacy HTML ที่ย้ายเข้าคลังเก็บ
-- [docs/MANUAL_TEST_PLAN.md](docs/MANUAL_TEST_PLAN.md) — automated + offline gate + manual test procedures
-
-## 🏷️ Current version
-
-**v5.4.0** (28 Jul 2026) — Responsive mobile redesign
-
-- ✅ **v5.0** — Google OAuth + PKCE + role-based access (SUPER_ADMIN / UNIT_ADMIN / STAFF)
-- ✅ **v5.2** — React frontend on Cloudflare Pages + Apps Script API mode
-- ✅ **v5.3** (Phase 5) — Per-unit data scoping + autoPopulateUnits + Header UX + 19 tests
-- ✅ **v5.4** — Mobile responsive redesign (phases R1-R7)
-  - Wide tables (NCDs, CARB) → card list pattern on mobile
-  - Narrow tables (Elderly) → sticky first-column + horizontal scroll
-  - Charts dynamic height + axis label fixes
-  - Filter bar 2-col grid + 40px touch targets + iOS-zoom-safe inputs
-  - Verified on iPhone SE (375px), iPad Mini (768px), desktop (1280px)
-
-Manual tests: A1-A6, B1, B6, B7, C1, **D1-D9 (mobile)** — ผ่านทั้งหมด
+- ✅ **v5.x (`gas-deployed/v5.7.0`)** — OAuth PKCE, React mobile responsive UI, Multi-year fiscal year partitioning & CI4 sync (archived baseline)
+- ✅ **v6.0 (Phase 1)** — Single Cloudflare Worker + Static Assets + D1 migration, Hybrid `colo: "BKK"` sync, `PERSONAL` registry + 4-Tier RBAC + AES-256-GCM + encrypted `moph_upstream_session` cache
+- ✅ **v6.x (Phase 2)** — `/admin` Portal (4 tabs), Song District 8 ตำบล / 85 หมู่บ้าน master data & Service-Unit Scoping
+- ✅ **v6.x (Phase 3)** — `ภาพรวมหน่วยบริการ` Executive Overview tab, cascading `ตำบล` + `หน่วยบริการ` filters & per-unit analytics heatmaps
+- ✅ **v6.x (Phase 4A–4C)** — Paid D1 read indexes, Lazy Elderly Wait & Village/อสม. Action Plan, opt-in YoY comparison + Daily Progress Snapshots, `/personal` Vulnerable-Group & 3-Doctor Analytics tab + `elderly_ok` Tier 2.5 unit-resolution boost
+- ✅ **v6.x (Ops Hardening)** — Fail-closed `pnpm deploy:staging` / `pnpm deploy:production` deploy guard scripts & weekly `PERSONAL` incremental refresh systemd timer
