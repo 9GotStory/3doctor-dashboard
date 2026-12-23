@@ -33,7 +33,7 @@ export interface ElderlyWaitRecord {
   อำเภอ?: string;
   จังหวัด?: string;
   'อสม.รับผิดชอบ'?: string;
-  [key: string]: string | number | null | undefined;
+  [key: string]: string | number | boolean | null | undefined;
 }
 
 /** One row of screened elderly (from getElderlyScreened API). */
@@ -56,7 +56,7 @@ export interface ElderlyScreenedSummary {
   dimCounts: Record<string, { total: number; risk: number }>;
 }
 
-/** Filter state for wait table (client-side). */
+/** Filter state for wait table (server-side, ADR-0011). */
 export interface ElderlyWaitFilters {
   search: string;
   tambon: string;

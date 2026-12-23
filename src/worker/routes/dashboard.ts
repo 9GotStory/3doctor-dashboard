@@ -2,20 +2,25 @@ import { hasRole, ROLES } from '@shared/index';
 import { Hono, type Context } from 'hono';
 import { getAuthUser, requireAuth } from '../middleware/auth';
 import {
+  importScreenerHmacKey,
   MAX_TAMBON_FILTER_COUNT,
   MAX_UNIT_FILTER_COUNT,
+  parseVillageFilterKey,
   queryBudgetYears,
   queryDashboardOverview,
   queryDashboardUnits,
+  queryElderlyActionPlan,
   queryElderlyOverview,
   queryElderlyScreenedPage,
+  queryElderlyWaitPage,
   queryGenericDataset,
   queryTambons,
   resolveTargetBudgetYear,
   type ElderlyResultFilter,
+  type ElderlyWaitSort,
 } from '../repositories/dashboard';
 import { resolveUserAccessScope } from '../services/unit-resolution';
-import type { WorkerAppEnv, WorkerAppOptions } from '../types';
+import type { WorkerAppEnv, WorkerAppOptions, WorkerBindings } from '../types';
 
 function badRequest(c: Context<WorkerAppEnv>, message: string) {
   return c.json(
@@ -96,6 +101,63 @@ function parseResultFilterQuery(
     return { ok: true, value: trimmed };
   }
   return { ok: false, message: 'resultFilter must be "ปกติ" or "เสี่ยง"' };
+}
+
+function parseWaitSortQuery(
+  raw: string | undefined,
+): { ok: true; value: ElderlyWaitSort } | { ok: false; message: string } {
+  if (raw === undefined || raw === '') {
+    return { ok: true, value: '' };
+  }
+  const trimmed = raw.trim();
+  if (
+    trimmed === 'name_asc' ||
+    trimmed === 'name_desc' ||
+    trimmed === 'tambon_asc' ||
+    trimmed === 'tambon_desc'
+  ) {
+    return { ok: true, value: trimmed };
+  }
+  return { ok: false, message: 'sort must be name_asc, name_desc, tambon_asc, or tambon_desc' };
+}
+
+function parseScreenerHashQuery(
+  raw: string | undefined,
+): { ok: true; value: string } | { ok: false; message: string } {
+  if (raw === undefined || raw === '') {
+    return { ok: true, value: '' };
+  }
+  const trimmed = raw.trim().toLowerCase();
+  if (!/^[0-9a-f]{32}$/.test(trimmed)) {
+    return { ok: false, message: 'screenerHash must be a 32-character hex token' };
+  }
+  return { ok: true, value: trimmed };
+}
+
+function parseVillageQuery(
+  raw: string | undefined,
+): { ok: true; value: string } | { ok: false; message: string } {
+  if (raw === undefined || raw === '') {
+    return { ok: true, value: '' };
+  }
+  const trimmed = raw.trim();
+  if (trimmed.length > 100) {
+    return { ok: false, message: 'village filter must be at most 100 characters' };
+  }
+  const parsed = parseVillageFilterKey(trimmed);
+  if (!parsed) {
+    return { ok: false, message: 'village filter must have format "<tambon>|<1..99>"' };
+  }
+  return { ok: true, value: `${parsed.tambon}|${parsed.villageNo}` };
+}
+
+function resolveScreenerHashSecret(env: WorkerBindings): string | null {
+  const secret =
+    env.PERSONAL_PII_KEY?.trim() ||
+    env.OAUTH_CLIENT_SECRET?.trim() ||
+    env.SYNC_RUNNER_TOKEN?.trim() ||
+    '';
+  return secret.length > 0 ? secret : null;
 }
 
 export function createDashboardRoutes(options: WorkerAppOptions = {}) {
@@ -304,6 +366,131 @@ export function createDashboardRoutes(options: WorkerAppOptions = {}) {
         maskNames,
         unitScope: access.unitScope,
         unitFilter: parsedUnits.value,
+      });
+      return c.json(result, 200);
+    })
+    .get('/elderly/wait', staffAuth, async (c) => {
+      const user = getAuthUser(c);
+      const budgetYear = await resolveTargetBudgetYear(
+        c.env.DB,
+        c.req.query('budgetYear'),
+        getNowMs(),
+      );
+      if (!budgetYear) {
+        return badRequest(c, 'budgetYear must be a 4-digit Thai fiscal year in 2565..2650');
+      }
+
+      const parsedPage = parsePageQuery(c.req.query('page'));
+      if (!parsedPage.ok) {
+        return badRequest(c, parsedPage.message);
+      }
+
+      const parsedTambons = parseTambonQuery(c.req.queries('tambon'));
+      if (!parsedTambons.ok) {
+        return badRequest(c, parsedTambons.message);
+      }
+
+      const parsedUnits = parseUnitQuery(c.req.queries('unit'));
+      if (!parsedUnits.ok) {
+        return badRequest(c, parsedUnits.message);
+      }
+
+      const parsedSort = parseWaitSortQuery(c.req.query('sort'));
+      if (!parsedSort.ok) {
+        return badRequest(c, parsedSort.message);
+      }
+
+      const parsedScreenerHash = parseScreenerHashQuery(c.req.query('screenerHash'));
+      if (!parsedScreenerHash.ok) {
+        return badRequest(c, parsedScreenerHash.message);
+      }
+
+      const rawSearch = (c.req.query('search') ?? '').trim();
+      if (rawSearch.length > 100) {
+        return badRequest(c, 'search query must be at most 100 characters');
+      }
+
+      const parsedVillage = parseVillageQuery(c.req.query('village'));
+      if (!parsedVillage.ok) {
+        return badRequest(c, parsedVillage.message);
+      }
+
+      let screenerHmacKey: CryptoKey | undefined;
+      if (parsedScreenerHash.value) {
+        const secret = resolveScreenerHashSecret(c.env);
+        if (!secret) {
+          return c.json(
+            {
+              error: {
+                code: 'SERVICE_UNAVAILABLE',
+                message: 'Server signing secret is not configured',
+              },
+            },
+            503,
+          );
+        }
+        screenerHmacKey = await importScreenerHmacKey(secret);
+      }
+
+      const access = await resolveUserAccessScope(c.env.DB, user);
+      const maskNames = !hasRole(user, ROLES.ADMIN);
+      const result = await queryElderlyWaitPage(c.env.DB, budgetYear, access.tambonScope, {
+        page: parsedPage.value,
+        tambonFilter: parsedTambons.value,
+        unitScope: access.unitScope,
+        unitFilter: parsedUnits.value,
+        villageFilter: parsedVillage.value || undefined,
+        screenerHash: parsedScreenerHash.value || undefined,
+        screenerHmacKey,
+        search: rawSearch || undefined,
+        sort: parsedSort.value,
+        maskNames,
+      });
+      return c.json(result, 200);
+    })
+    .get('/elderly/action-plan', staffAuth, async (c) => {
+      const user = getAuthUser(c);
+      const budgetYear = await resolveTargetBudgetYear(
+        c.env.DB,
+        c.req.query('budgetYear'),
+        getNowMs(),
+      );
+      if (!budgetYear) {
+        return badRequest(c, 'budgetYear must be a 4-digit Thai fiscal year in 2565..2650');
+      }
+
+      const parsedTambons = parseTambonQuery(c.req.queries('tambon'));
+      if (!parsedTambons.ok) {
+        return badRequest(c, parsedTambons.message);
+      }
+
+      const parsedUnits = parseUnitQuery(c.req.queries('unit'));
+      if (!parsedUnits.ok) {
+        return badRequest(c, parsedUnits.message);
+      }
+
+      const secret = resolveScreenerHashSecret(c.env);
+      if (!secret) {
+        return c.json(
+          {
+            error: {
+              code: 'SERVICE_UNAVAILABLE',
+              message: 'Server signing secret is not configured',
+            },
+          },
+          503,
+        );
+      }
+      const screenerHmacKey = await importScreenerHmacKey(secret);
+
+      const access = await resolveUserAccessScope(c.env.DB, user);
+      const maskNames = !hasRole(user, ROLES.ADMIN);
+      const result = await queryElderlyActionPlan(c.env.DB, budgetYear, access.tambonScope, {
+        tambonFilter: parsedTambons.value,
+        unitScope: access.unitScope,
+        unitFilter: parsedUnits.value,
+        screenerHmacKey,
+        maskNames,
       });
       return c.json(result, 200);
     });

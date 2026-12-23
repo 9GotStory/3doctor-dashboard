@@ -395,7 +395,7 @@ describe('Phase 3 Dashboard Unit Analytics & Executive Overview APIs (#30, ADR-0
     expect(narrowBody.units.some((u) => u.isUnmapped)).toBe(false);
   });
 
-  it('GET /api/elderly returns summary.units[] and enriches wait.records with หน่วยบริการ & ชื่อหมู่บ้าน', async () => {
+  it('GET /api/elderly returns lightweight summary.units[] while GET /api/elderly/wait enriches หน่วยบริการ & ชื่อหมู่บ้าน', async () => {
     const app = createApp({ now: () => FIXED_NOW_MS });
 
     const res = await app.request(
@@ -415,8 +415,18 @@ describe('Phase 3 Dashboard Unit Analytics & Executive Overview APIs (#30, ADR-0
       wait: 0,
     });
 
-    const waitRecords = 'records' in body.wait ? body.wait.records : [];
-    const wait6415 = waitRecords.find((r) => r.unit_code === '6415');
+    expect('records' in body.wait ? body.wait.total : 0).toBe(3);
+    expect('records' in body.wait ? body.wait.records : []).toEqual([]);
+
+    // Enriched wait records are served lazily via GET /api/elderly/wait
+    const waitRes = await app.request(
+      `${HTTPS_ORIGIN}/api/elderly/wait?budgetYear=2570`,
+      { headers: cookieHeader(superAdminCookie) },
+      testEnv,
+    );
+    expect(waitRes.status).toBe(200);
+    const waitBody = (await waitRes.json()) as { records: Array<Record<string, unknown>> };
+    const wait6415 = waitBody.records.find((r) => r.unit_code === '6415');
     expect(wait6415?.['หน่วยบริการ']).toBe('รพ.สต.บ้านวังดิน');
     expect(wait6415?.['ชื่อหมู่บ้าน']).toBe('บ้านวังดิน');
 

@@ -157,6 +157,64 @@ export const elderlyScreenedRecordSchema = z.object({
   unitName: z.string().optional(),
 });
 
+export const elderlyWaitVillageOptionSchema = z.object({
+  key: z.string(),
+  label: z.string(),
+  tambon: z.string(),
+  villageNo: z.number().int().nonnegative(),
+  villageName: z.string(),
+  count: z.number().int().nonnegative(),
+});
+
+export const elderlyWaitListResponseSchema = z.object({
+  budgetYear: budgetYearSchema.optional(),
+  updatedAt: z.string(),
+  lastStatus: z.string(),
+  records: z.array(genericRecordSchema),
+  total: z.number().int().nonnegative(),
+  page: z.number().int().positive(),
+  pages: z.number().int().nonnegative(),
+  villages: z.array(elderlyWaitVillageOptionSchema),
+  error: z.string().optional(),
+});
+
+export const elderlyActionPlanVillageRowSchema = z.object({
+  villageKey: z.string(),
+  tambon: z.string(),
+  villageNo: z.number().int().nonnegative(),
+  villageName: z.string(),
+  unitCode: z.string(),
+  unitName: z.string(),
+  waitCount: z.number().int().nonnegative(),
+  screenerCount: z.number().int().nonnegative(),
+});
+
+export const elderlyActionPlanScreenerRowSchema = z.object({
+  screenerHash: z.string().regex(/^[0-9a-f]{32}$/),
+  screenerName: z.string(),
+  unitCode: z.string(),
+  unitName: z.string(),
+  tambons: z.array(z.string()),
+  villages: z.array(z.string()),
+  waitCount: z.number().int().nonnegative(),
+  screenedCount: z.number().int().nonnegative(),
+  coveragePercent: z.number().min(0).max(100),
+});
+
+export const elderlyActionPlanResponseSchema = z.object({
+  budgetYear: budgetYearSchema,
+  updatedAt: z.string(),
+  totals: z.object({
+    waitTotal: z.number().int().nonnegative(),
+    screenedTotal: z.number().int().nonnegative(),
+    villageCount: z.number().int().nonnegative(),
+    screenerCount: z.number().int().nonnegative(),
+  }),
+  villages: z.array(elderlyActionPlanVillageRowSchema),
+  screeners: z.array(elderlyActionPlanScreenerRowSchema),
+  error: z.string().optional(),
+});
+
 export const elderlyScreenedListResponseSchema = z.object({
   budgetYear: budgetYearSchema.optional(),
   records: z.array(elderlyScreenedRecordSchema),
@@ -177,6 +235,11 @@ export type DashboardOverviewResponse = z.infer<typeof dashboardOverviewResponse
 export type NcdsResponse = z.infer<typeof ncdsResponseSchema>;
 export type CarbResponse = z.infer<typeof carbResponseSchema>;
 export type ElderlyWaitResponse = z.infer<typeof elderlyWaitResponseSchema>;
+export type ElderlyWaitVillageOption = z.infer<typeof elderlyWaitVillageOptionSchema>;
+export type ElderlyWaitListResponse = z.infer<typeof elderlyWaitListResponseSchema>;
+export type ElderlyActionPlanVillageRow = z.infer<typeof elderlyActionPlanVillageRowSchema>;
+export type ElderlyActionPlanScreenerRow = z.infer<typeof elderlyActionPlanScreenerRowSchema>;
+export type ElderlyActionPlanResponse = z.infer<typeof elderlyActionPlanResponseSchema>;
 export type ElderlyScreenedUnitStat = z.infer<typeof elderlyScreenedUnitStatSchema>;
 export type ElderlyScreenedSummary = z.infer<typeof elderlyScreenedSummarySchema>;
 export type ElderlyScreenedResponse = z.infer<typeof elderlyScreenedResponseSchema>;

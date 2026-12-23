@@ -33,8 +33,10 @@ import type {
   CarbResponse,
   DashboardOverviewResponse,
   DashboardUnitsResponse,
+  ElderlyActionPlanResponse,
   ElderlyJsonResponse,
   ElderlyScreenedListResponse,
+  ElderlyWaitListResponse,
   NcdsResponse,
   PersonalDetailResponse,
   PersonalListResponse,
@@ -334,6 +336,32 @@ export const api = {
       ...(budgetYear ? { budgetYear } : {}),
     });
   },
+  getElderlyWait: (params?: {
+    page?: number;
+    tambons?: string[];
+    units?: string[];
+    village?: string;
+    screenerHash?: string;
+    search?: string;
+    sort?: string;
+    budgetYear?: string;
+  }) =>
+    apiGet<ElderlyWaitListResponse>('/elderly/wait', {
+      page: String(params?.page ?? 1),
+      ...(params?.tambons && params.tambons.length > 0 ? { tambon: params.tambons.join(',') } : {}),
+      ...(params?.units && params.units.length > 0 ? { unit: params.units.join(',') } : {}),
+      ...(params?.village ? { village: params.village } : {}),
+      ...(params?.screenerHash ? { screenerHash: params.screenerHash } : {}),
+      ...(params?.search ? { search: params.search } : {}),
+      ...(params?.sort ? { sort: params.sort } : {}),
+      ...(params?.budgetYear ? { budgetYear: params.budgetYear } : {}),
+    }),
+  getElderlyActionPlan: (params?: { tambons?: string[]; units?: string[]; budgetYear?: string }) =>
+    apiGet<ElderlyActionPlanResponse>('/elderly/action-plan', {
+      ...(params?.tambons && params.tambons.length > 0 ? { tambon: params.tambons.join(',') } : {}),
+      ...(params?.units && params.units.length > 0 ? { unit: params.units.join(',') } : {}),
+      ...(params?.budgetYear ? { budgetYear: params.budgetYear } : {}),
+    }),
 
   // Sync console metadata
   getSyncStatus: (budgetYear?: string) =>
