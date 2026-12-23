@@ -6,11 +6,16 @@ import {
   encryptPersonalPiiWithKey,
   isValidPersonalPiiKey,
   normalizeThaiCid,
+  PERSONAL_DISEASE_FIELDS,
   PERSONAL_PAGE_SIZE,
   UNASSIGNED_HOSPCODE_FILTER,
   type ParsedPersonalListRow,
   type ParsedPersonalModalDetail,
+  type PersonalAnalyticsDiseaseRow,
+  type PersonalAnalyticsGroupRow,
+  type PersonalAnalyticsResponse,
   type PersonalDetailResponse,
+  type PersonalDoctorGapFilter,
   type PersonalListItem,
   type PersonalListResponse,
   type PersonalSummaryResponse,
@@ -802,6 +807,7 @@ export interface PersonalListFilters {
   elderlyGroup?: string;
   oskStatus?: string;
   disease?: string;
+  doctorGap?: PersonalDoctorGapFilter;
   detailState?: 'all' | 'synced' | 'pending';
   activeState?: 'active' | 'inactive' | 'all';
   search?: string;
@@ -856,6 +862,21 @@ export async function queryPersonalListPage(
   if (filters.disease) {
     whereClauses.push('instr(pr.diseases_json, ?) > 0');
     params.push(JSON.stringify(filters.disease.trim()));
+  }
+
+  if (filters.doctorGap) {
+    whereClauses.push('pr.detail_synced_at IS NOT NULL');
+    if (filters.doctorGap === 'missing_doctor1') {
+      whereClauses.push("trim(pr.doctor1_name) = ''");
+    } else if (filters.doctorGap === 'missing_doctor2') {
+      whereClauses.push("trim(pr.doctor2_name) = ''");
+    } else if (filters.doctorGap === 'missing_doctor3') {
+      whereClauses.push("trim(pr.doctor3_name) = ''");
+    } else if (filters.doctorGap === 'missing_any') {
+      whereClauses.push(
+        "(trim(pr.doctor1_name) = '' OR trim(pr.doctor2_name) = '' OR trim(pr.doctor3_name) = '')",
+      );
+    }
   }
 
   if (filters.detailState === 'synced') {
@@ -1034,5 +1055,215 @@ export async function queryPersonalDetailById(
     isActive: row.is_active === 1,
     listSyncedAt: row.list_synced_at,
     detailSyncedAt: row.detail_synced_at,
+  };
+}
+
+const CLINICAL_DISEASE_FIELDS = PERSONAL_DISEASE_FIELDS.filter((d) => d.name !== 'dise_no');
+
+function percent1(numerator: number, denominator: number): number {
+  if (denominator <= 0) return 0;
+  return Math.round((numerator / denominator) * 1000) / 10;
+}
+
+interface PersonalAnalyticsTotalsSqlRow {
+  active_total: number;
+  detail_synced_total: number;
+  detail_pending_total: number;
+  elderly_social: number;
+  elderly_home: number;
+  elderly_bedridden: number;
+  elderly_unspecified: number;
+  osk_member: number;
+  osk_non_member: number;
+  with_chronic_disease: number;
+  missing_doctor1: number;
+  missing_doctor2: number;
+  missing_doctor3: number;
+  missing_any_doctor: number;
+  [key: string]: number;
+}
+
+interface PersonalAnalyticsGroupSqlRow {
+  group_key: string;
+  group_label: string;
+  total: number;
+  elderly_social: number;
+  elderly_home: number;
+  elderly_bedridden: number;
+  osk_member: number;
+  with_chronic_disease: number;
+  missing_doctor1: number;
+  missing_doctor2: number;
+  missing_doctor3: number;
+  missing_any_doctor: number;
+}
+
+/**
+ * Pure-SQL vulnerable-group & 3-doctor gap aggregation for `GET /api/personal/analytics`
+ * (ADR-0013, Phase 4C). Strictly aggregates over detail-synced active rows
+ * (`is_active = 1 AND detail_synced_at IS NOT NULL`) and returns ZERO PII.
+ */
+export async function queryPersonalAnalytics(db: D1Database): Promise<PersonalAnalyticsResponse> {
+  const chronicDiseaseCondition = CLINICAL_DISEASE_FIELDS.map(
+    () => 'instr(pr.diseases_json, ?) > 0',
+  ).join(' OR ');
+  const chronicDiseaseParams = CLINICAL_DISEASE_FIELDS.map((d) => JSON.stringify(d.label));
+
+  const perDiseaseSelects = PERSONAL_DISEASE_FIELDS.map(
+    (d) =>
+      `COALESCE(SUM(CASE WHEN pr.detail_synced_at IS NOT NULL AND instr(pr.diseases_json, ?) > 0 THEN 1 ELSE 0 END), 0) AS ${d.name}_cnt`,
+  ).join(',\n         ');
+  const perDiseaseParams = PERSONAL_DISEASE_FIELDS.map((d) => JSON.stringify(d.label));
+
+  const [totalsRes, byUnitRes, byTambonRes] = await db.batch([
+    db
+      .prepare(
+        `SELECT
+           COUNT(*) AS active_total,
+           COALESCE(SUM(CASE WHEN pr.detail_synced_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS detail_synced_total,
+           COALESCE(SUM(CASE WHEN pr.detail_synced_at IS NULL THEN 1 ELSE 0 END), 0) AS detail_pending_total,
+           COALESCE(SUM(CASE WHEN pr.detail_synced_at IS NOT NULL AND pr.elderly_group = 'กลุ่มติดสังคม' THEN 1 ELSE 0 END), 0) AS elderly_social,
+           COALESCE(SUM(CASE WHEN pr.detail_synced_at IS NOT NULL AND pr.elderly_group = 'กลุ่มติดบ้าน' THEN 1 ELSE 0 END), 0) AS elderly_home,
+           COALESCE(SUM(CASE WHEN pr.detail_synced_at IS NOT NULL AND pr.elderly_group = 'กลุ่มติดเตียง' THEN 1 ELSE 0 END), 0) AS elderly_bedridden,
+           COALESCE(SUM(CASE WHEN pr.detail_synced_at IS NOT NULL AND pr.elderly_group NOT IN ('กลุ่มติดสังคม', 'กลุ่มติดบ้าน', 'กลุ่มติดเตียง') THEN 1 ELSE 0 END), 0) AS elderly_unspecified,
+           COALESCE(SUM(CASE WHEN pr.detail_synced_at IS NOT NULL AND pr.osk_status = 'เป็นสมาชิก' THEN 1 ELSE 0 END), 0) AS osk_member,
+           COALESCE(SUM(CASE WHEN pr.detail_synced_at IS NOT NULL AND pr.osk_status != 'เป็นสมาชิก' THEN 1 ELSE 0 END), 0) AS osk_non_member,
+           COALESCE(SUM(CASE WHEN pr.detail_synced_at IS NOT NULL AND (${chronicDiseaseCondition}) THEN 1 ELSE 0 END), 0) AS with_chronic_disease,
+           COALESCE(SUM(CASE WHEN pr.detail_synced_at IS NOT NULL AND trim(pr.doctor1_name) = '' THEN 1 ELSE 0 END), 0) AS missing_doctor1,
+           COALESCE(SUM(CASE WHEN pr.detail_synced_at IS NOT NULL AND trim(pr.doctor2_name) = '' THEN 1 ELSE 0 END), 0) AS missing_doctor2,
+           COALESCE(SUM(CASE WHEN pr.detail_synced_at IS NOT NULL AND trim(pr.doctor3_name) = '' THEN 1 ELSE 0 END), 0) AS missing_doctor3,
+           COALESCE(SUM(CASE WHEN pr.detail_synced_at IS NOT NULL AND (trim(pr.doctor1_name) = '' OR trim(pr.doctor2_name) = '' OR trim(pr.doctor3_name) = '') THEN 1 ELSE 0 END), 0) AS missing_any_doctor,
+           ${perDiseaseSelects}
+         FROM personal_records pr
+         WHERE pr.is_active = 1`,
+      )
+      .bind(...chronicDiseaseParams, ...perDiseaseParams),
+    db
+      .prepare(
+        `SELECT
+           trim(pr.hospcode) AS group_key,
+           COALESCE(u.name, '') AS group_label,
+           COUNT(*) AS total,
+           COALESCE(SUM(CASE WHEN pr.elderly_group = 'กลุ่มติดสังคม' THEN 1 ELSE 0 END), 0) AS elderly_social,
+           COALESCE(SUM(CASE WHEN pr.elderly_group = 'กลุ่มติดบ้าน' THEN 1 ELSE 0 END), 0) AS elderly_home,
+           COALESCE(SUM(CASE WHEN pr.elderly_group = 'กลุ่มติดเตียง' THEN 1 ELSE 0 END), 0) AS elderly_bedridden,
+           COALESCE(SUM(CASE WHEN pr.osk_status = 'เป็นสมาชิก' THEN 1 ELSE 0 END), 0) AS osk_member,
+           COALESCE(SUM(CASE WHEN (${chronicDiseaseCondition}) THEN 1 ELSE 0 END), 0) AS with_chronic_disease,
+           COALESCE(SUM(CASE WHEN trim(pr.doctor1_name) = '' THEN 1 ELSE 0 END), 0) AS missing_doctor1,
+           COALESCE(SUM(CASE WHEN trim(pr.doctor2_name) = '' THEN 1 ELSE 0 END), 0) AS missing_doctor2,
+           COALESCE(SUM(CASE WHEN trim(pr.doctor3_name) = '' THEN 1 ELSE 0 END), 0) AS missing_doctor3,
+           COALESCE(SUM(CASE WHEN trim(pr.doctor1_name) = '' OR trim(pr.doctor2_name) = '' OR trim(pr.doctor3_name) = '' THEN 1 ELSE 0 END), 0) AS missing_any_doctor
+         FROM personal_records pr
+         LEFT JOIN units u ON u.hospcode9 != '' AND u.hospcode9 = trim(pr.hospcode) AND u.active = 1
+         WHERE pr.is_active = 1 AND pr.detail_synced_at IS NOT NULL
+         GROUP BY trim(pr.hospcode), u.name
+         ORDER BY CASE WHEN trim(pr.hospcode) = '' THEN 1 ELSE 0 END, total DESC, trim(pr.hospcode) ASC`,
+      )
+      .bind(...chronicDiseaseParams),
+    db
+      .prepare(
+        `SELECT
+           trim(pr.tambon) AS group_key,
+           trim(pr.tambon) AS group_label,
+           COUNT(*) AS total,
+           COALESCE(SUM(CASE WHEN pr.elderly_group = 'กลุ่มติดสังคม' THEN 1 ELSE 0 END), 0) AS elderly_social,
+           COALESCE(SUM(CASE WHEN pr.elderly_group = 'กลุ่มติดบ้าน' THEN 1 ELSE 0 END), 0) AS elderly_home,
+           COALESCE(SUM(CASE WHEN pr.elderly_group = 'กลุ่มติดเตียง' THEN 1 ELSE 0 END), 0) AS elderly_bedridden,
+           COALESCE(SUM(CASE WHEN pr.osk_status = 'เป็นสมาชิก' THEN 1 ELSE 0 END), 0) AS osk_member,
+           COALESCE(SUM(CASE WHEN (${chronicDiseaseCondition}) THEN 1 ELSE 0 END), 0) AS with_chronic_disease,
+           COALESCE(SUM(CASE WHEN trim(pr.doctor1_name) = '' THEN 1 ELSE 0 END), 0) AS missing_doctor1,
+           COALESCE(SUM(CASE WHEN trim(pr.doctor2_name) = '' THEN 1 ELSE 0 END), 0) AS missing_doctor2,
+           COALESCE(SUM(CASE WHEN trim(pr.doctor3_name) = '' THEN 1 ELSE 0 END), 0) AS missing_doctor3,
+           COALESCE(SUM(CASE WHEN trim(pr.doctor1_name) = '' OR trim(pr.doctor2_name) = '' OR trim(pr.doctor3_name) = '' THEN 1 ELSE 0 END), 0) AS missing_any_doctor
+         FROM personal_records pr
+         WHERE pr.is_active = 1 AND pr.detail_synced_at IS NOT NULL
+         GROUP BY trim(pr.tambon)
+         ORDER BY CASE WHEN trim(pr.tambon) = '' THEN 1 ELSE 0 END, total DESC, trim(pr.tambon) ASC`,
+      )
+      .bind(...chronicDiseaseParams),
+  ]);
+
+  const totalsRow = (totalsRes?.results?.[0] ?? undefined) as
+    PersonalAnalyticsTotalsSqlRow | undefined;
+  const activeTotal = Number(totalsRow?.active_total) || 0;
+  const detailSyncedTotal = Number(totalsRow?.detail_synced_total) || 0;
+  const detailPendingTotal = Number(totalsRow?.detail_pending_total) || 0;
+
+  const diseases: PersonalAnalyticsDiseaseRow[] = PERSONAL_DISEASE_FIELDS.map((field) => {
+    const count = Number(totalsRow?.[`${field.name}_cnt`]) || 0;
+    return {
+      code: field.name,
+      label: field.label,
+      count,
+      percent: percent1(count, detailSyncedTotal),
+    };
+  });
+
+  const byUnit: PersonalAnalyticsGroupRow[] = (
+    (byUnitRes?.results ?? []) as PersonalAnalyticsGroupSqlRow[]
+  ).map((r) => {
+    const rawCode = (r.group_key ?? '').trim();
+    const isUnassigned = rawCode === '';
+    return {
+      key: isUnassigned ? UNASSIGNED_HOSPCODE_FILTER : rawCode,
+      label: isUnassigned ? 'ยังไม่ระบุสังกัดหน่วยบริการ' : r.group_label?.trim() || rawCode,
+      hospcode: rawCode,
+      total: Number(r.total) || 0,
+      elderlySocial: Number(r.elderly_social) || 0,
+      elderlyHome: Number(r.elderly_home) || 0,
+      elderlyBedridden: Number(r.elderly_bedridden) || 0,
+      oskMember: Number(r.osk_member) || 0,
+      withChronicDisease: Number(r.with_chronic_disease) || 0,
+      missingDoctor1: Number(r.missing_doctor1) || 0,
+      missingDoctor2: Number(r.missing_doctor2) || 0,
+      missingDoctor3: Number(r.missing_doctor3) || 0,
+      missingAnyDoctor: Number(r.missing_any_doctor) || 0,
+      ...(isUnassigned ? { isUnassigned: true } : {}),
+    };
+  });
+
+  const byTambon: PersonalAnalyticsGroupRow[] = (
+    (byTambonRes?.results ?? []) as PersonalAnalyticsGroupSqlRow[]
+  ).map((r) => {
+    const rawTambon = (r.group_key ?? '').trim();
+    const isUnassigned = rawTambon === '';
+    return {
+      key: rawTambon,
+      label: isUnassigned ? 'ไม่ระบุตำบล' : rawTambon,
+      total: Number(r.total) || 0,
+      elderlySocial: Number(r.elderly_social) || 0,
+      elderlyHome: Number(r.elderly_home) || 0,
+      elderlyBedridden: Number(r.elderly_bedridden) || 0,
+      oskMember: Number(r.osk_member) || 0,
+      withChronicDisease: Number(r.with_chronic_disease) || 0,
+      missingDoctor1: Number(r.missing_doctor1) || 0,
+      missingDoctor2: Number(r.missing_doctor2) || 0,
+      missingDoctor3: Number(r.missing_doctor3) || 0,
+      missingAnyDoctor: Number(r.missing_any_doctor) || 0,
+      ...(isUnassigned ? { isUnassigned: true } : {}),
+    };
+  });
+
+  return {
+    totals: {
+      activeTotal,
+      detailSyncedTotal,
+      detailPendingTotal,
+      detailCoveragePercent: percent1(detailSyncedTotal, activeTotal),
+      elderlySocial: Number(totalsRow?.elderly_social) || 0,
+      elderlyHome: Number(totalsRow?.elderly_home) || 0,
+      elderlyBedridden: Number(totalsRow?.elderly_bedridden) || 0,
+      elderlyUnspecified: Number(totalsRow?.elderly_unspecified) || 0,
+      oskMember: Number(totalsRow?.osk_member) || 0,
+      oskNonMember: Number(totalsRow?.osk_non_member) || 0,
+      withChronicDisease: Number(totalsRow?.with_chronic_disease) || 0,
+      missingDoctor1: Number(totalsRow?.missing_doctor1) || 0,
+      missingDoctor2: Number(totalsRow?.missing_doctor2) || 0,
+      missingDoctor3: Number(totalsRow?.missing_doctor3) || 0,
+      missingAnyDoctor: Number(totalsRow?.missing_any_doctor) || 0,
+    },
+    diseases,
+    byUnit,
+    byTambon,
   };
 }

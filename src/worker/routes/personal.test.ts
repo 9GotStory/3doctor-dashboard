@@ -1,5 +1,7 @@
 import { env } from 'cloudflare:workers';
 import {
+  apiErrorEnvelopeSchema,
+  personalAnalyticsResponseSchema,
   personalDetailResponseSchema,
   personalListResponseSchema,
   personalSummaryResponseSchema,
@@ -638,5 +640,192 @@ describe('Personal Registry sync & read-only routes + 4-tier RBAC (ADR-0008)', (
       noKeyEnv,
     );
     expect(noKeyRes.status).toBe(503);
+  });
+
+  it('serves GET /api/personal/analytics (detail-synced denominator, zero PII, 4-tier RBAC) and GET /api/personal?doctorGap=...', async () => {
+    const cookies = await seedRolesAndUnits();
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT OR REPLACE INTO units (code, name, tambon, hospcode9, active) VALUES ('00589', 'โรงพยาบาลส่งเสริมสุขภาพตำบลหัวเมือง', 'หัวเมือง', 'GA0000589', 1)",
+      ),
+      // 4 detail-synced active rows (including 1 unassigned hospcode) + 1 pending Stage 1 active row + 1 inactive row
+      env.DB.prepare(
+        `INSERT INTO personal_records (
+           personal_id, cid_masked, hospcode, prefix, first_name, last_name, tambon,
+           doctor1_name, doctor2_name, doctor3_name,
+           elderly_group, osk_status, diseases_json, is_active, detail_synced_at
+         ) VALUES
+         ('800001', '1-1111-1111X-XX-X', 'GA0000588', 'นาง', 'ผู้สูงอายุ', 'ติดเตียง', 'บ้านกลาง',
+          '', 'นางสาวหมอสอง', 'นพ.หมอสาม', 'กลุ่มติดเตียง', 'เป็นสมาชิก', '["โรคเบาหวาน","โรคความดันโลหิตสูง"]', 1, '2026-12-23T01:00:00Z'),
+         ('800002', '2-2222-2222X-XX-X', 'GA0000588', 'นาย', 'ผู้สูงอายุ', 'ติดบ้าน', 'บ้านกลาง',
+          'นายอสม หนึ่ง', '', 'นพ.หมอสาม', 'กลุ่มติดบ้าน', 'ไม่เป็นสมาชิก', '["โรคเบาหวาน"]', 1, '2026-12-23T01:00:00Z'),
+         ('800003', '3-3333-3333X-XX-X', 'GA0000589', 'นาง', 'ผู้สูงอายุ', 'ติดสังคม', 'หัวเมือง',
+          'นายอสม สอง', 'นางสาวหมอสอง', '', 'กลุ่มติดสังคม', 'เป็นสมาชิก', '["ไม่ทราบ / ไม่ระบุ"]', 1, '2026-12-23T01:00:00Z'),
+         ('800004', '4-4444-4444X-XX-X', '', 'นาย', 'รอรายละเอียด', 'ยังไม่ซิงก์', 'บ้านกลาง',
+          '', '', '', '', '', '[]', 1, NULL),
+         ('800005', '5-5555-5555X-XX-X', 'GA0000588', 'นาย', 'ไม่ใช้งาน', 'ปิดแล้ว', 'บ้านกลาง',
+          '', '', '', 'กลุ่มติดเตียง', 'เป็นสมาชิก', '["โรคเบาหวาน"]', 0, '2026-12-23T01:00:00Z'),
+         ('800006', '6-6666-6666X-XX-X', '', 'นาย', 'ไม่มีสังกัด', 'ซิงก์แล้ว', 'หัวเมือง',
+          'นายอสม สาม', 'นางสาวหมอสอง', 'นพ.หมอสาม', 'ไม่ระบุ / ไม่ใช่ผู้สูงอายุ', 'ไม่เป็นสมาชิก', '["ไม่ทราบ / ไม่ระบุ"]', 1, '2026-12-23T01:00:00Z')`,
+      ),
+    ]);
+
+    const app = createApp({ now: () => FIXED_NOW_MS });
+    const testEnv = buildPersonalEnv();
+
+    // RBAC: UNIT_ADMIN / STAFF -> 403; runner -> 401; SUPER_ADMIN & ADMIN -> 200
+    expect(
+      (
+        await app.request(
+          '/api/personal/analytics',
+          { headers: { Cookie: cookies.superCookie } },
+          testEnv,
+        )
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await app.request(
+          '/api/personal/analytics',
+          { headers: { Cookie: cookies.unitCookie } },
+          testEnv,
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await app.request(
+          '/api/personal/analytics',
+          { headers: { Cookie: cookies.staffCookie } },
+          testEnv,
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await app.request(
+          '/api/personal/analytics',
+          { headers: { Authorization: `Bearer ${TEST_RUNNER_TOKEN}` } },
+          testEnv,
+        )
+      ).status,
+    ).toBe(401);
+
+    const analyticsRes = await app.request(
+      '/api/personal/analytics',
+      { headers: { Cookie: cookies.adminCookie } },
+      testEnv,
+    );
+    expect(analyticsRes.status).toBe(200);
+    const rawText = await analyticsRes.text();
+    // Zero citizen names or masked CIDs in analytics JSON
+    expect(rawText).not.toContain('ติดเตียง');
+    expect(rawText).not.toContain('รอรายละเอียด');
+    expect(rawText).not.toContain('1-1111-1111X-XX-X');
+
+    const analytics = personalAnalyticsResponseSchema.parse(JSON.parse(rawText));
+    expect(analytics.totals).toEqual({
+      activeTotal: 5,
+      detailSyncedTotal: 4,
+      detailPendingTotal: 1,
+      detailCoveragePercent: 80,
+      elderlySocial: 1,
+      elderlyHome: 1,
+      elderlyBedridden: 1,
+      elderlyUnspecified: 1,
+      oskMember: 2,
+      oskNonMember: 2,
+      withChronicDisease: 2,
+      missingDoctor1: 1,
+      missingDoctor2: 1,
+      missingDoctor3: 1,
+      missingAnyDoctor: 3,
+    });
+
+    const diabetesRow = analytics.diseases.find((d) => d.label === 'โรคเบาหวาน');
+    const htRow = analytics.diseases.find((d) => d.label === 'โรคความดันโลหิตสูง');
+    expect(diabetesRow).toMatchObject({ count: 2, percent: 50 });
+    expect(htRow).toMatchObject({ count: 1, percent: 25 });
+
+    const unit588 = analytics.byUnit.find((u) => u.key === 'GA0000588');
+    expect(unit588).toMatchObject({
+      key: 'GA0000588',
+      label: 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านกลาง',
+      total: 2,
+      elderlyBedridden: 1,
+      elderlyHome: 1,
+      oskMember: 1,
+      withChronicDisease: 2,
+      missingDoctor1: 1,
+      missingDoctor2: 1,
+      missingDoctor3: 0,
+      missingAnyDoctor: 2,
+    });
+    // Trailing unassigned hospcode row appears last in byUnit
+    const lastUnit = analytics.byUnit[analytics.byUnit.length - 1];
+    expect(lastUnit).toMatchObject({
+      key: '__UNASSIGNED__',
+      isUnassigned: true,
+      total: 1,
+    });
+
+    const tambonHuamuang = analytics.byTambon.find((t) => t.key === 'หัวเมือง');
+    expect(tambonHuamuang).toMatchObject({
+      key: 'หัวเมือง',
+      total: 2,
+      elderlySocial: 1,
+      missingDoctor3: 1,
+      missingAnyDoctor: 1,
+    });
+
+    // doctorGap filters exclude pending row (800004) and filter each doctor tier accurately
+    const d1Res = await app.request(
+      '/api/personal?doctorGap=missing_doctor1',
+      { headers: { Cookie: cookies.adminCookie } },
+      testEnv,
+    );
+    expect(d1Res.status).toBe(200);
+    expect(
+      personalListResponseSchema.parse(await d1Res.json()).records.map((r) => r.personalId),
+    ).toEqual(['800001']);
+
+    const d2Res = await app.request(
+      '/api/personal?doctorGap=missing_doctor2',
+      { headers: { Cookie: cookies.adminCookie } },
+      testEnv,
+    );
+    expect(d2Res.status).toBe(200);
+    expect(
+      personalListResponseSchema.parse(await d2Res.json()).records.map((r) => r.personalId),
+    ).toEqual(['800002']);
+
+    const d3Res = await app.request(
+      '/api/personal?doctorGap=missing_doctor3',
+      { headers: { Cookie: cookies.adminCookie } },
+      testEnv,
+    );
+    expect(d3Res.status).toBe(200);
+    expect(
+      personalListResponseSchema.parse(await d3Res.json()).records.map((r) => r.personalId),
+    ).toEqual(['800003']);
+
+    const anyRes = await app.request(
+      '/api/personal?doctorGap=missing_any',
+      { headers: { Cookie: cookies.adminCookie } },
+      testEnv,
+    );
+    expect(anyRes.status).toBe(200);
+    const anyList = personalListResponseSchema.parse(await anyRes.json());
+    expect(anyList.total).toBe(3);
+    expect(anyList.records.map((r) => r.personalId).sort()).toEqual(['800001', '800002', '800003']);
+
+    // Invalid doctorGap fails closed with 400 BAD_REQUEST
+    const badGap = await app.request(
+      '/api/personal?doctorGap=invalid_gap',
+      { headers: { Cookie: cookies.adminCookie } },
+      testEnv,
+    );
+    expect(badGap.status).toBe(400);
+    expect(apiErrorEnvelopeSchema.parse(await badGap.json()).error.code).toBe('BAD_REQUEST');
   });
 });

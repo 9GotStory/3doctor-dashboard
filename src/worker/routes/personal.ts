@@ -1,7 +1,13 @@
-import { isValidPersonalPiiKey, ROLES } from '@shared/index';
+import {
+  isValidPersonalPiiKey,
+  personalDoctorGapFilterSchema,
+  ROLES,
+  type PersonalDoctorGapFilter,
+} from '@shared/index';
 import { Hono, type Context } from 'hono';
 import { getAuthUser, requireAuth } from '../middleware/auth';
 import {
+  queryPersonalAnalytics,
   queryPersonalDetailById,
   queryPersonalListPage,
   queryPersonalSummary,
@@ -50,6 +56,10 @@ export function createPersonalRoutes(options: WorkerAppOptions = {}) {
       const summary = await queryPersonalSummary(c.env.DB);
       return c.json(summary, 200);
     })
+    .get('/analytics', districtAuth, async (c) => {
+      const analytics = await queryPersonalAnalytics(c.env.DB);
+      return c.json(analytics, 200);
+    })
     .get('/', districtAuth, async (c) => {
       const parsedPage = parsePageQuery(c.req.query('page'));
       if (!parsedPage.ok) {
@@ -64,6 +74,19 @@ export function createPersonalRoutes(options: WorkerAppOptions = {}) {
       const rawActiveState = c.req.query('activeState')?.trim() || 'active';
       if (!['active', 'inactive', 'all'].includes(rawActiveState)) {
         return badRequest(c, 'activeState must be "active", "inactive", or "all"');
+      }
+
+      const rawDoctorGap = c.req.query('doctorGap')?.trim() || '';
+      let doctorGap: PersonalDoctorGapFilter | undefined;
+      if (rawDoctorGap) {
+        const parsedGap = personalDoctorGapFilterSchema.safeParse(rawDoctorGap);
+        if (!parsedGap.success) {
+          return badRequest(
+            c,
+            'doctorGap must be "missing_doctor1", "missing_doctor2", "missing_doctor3", or "missing_any"',
+          );
+        }
+        doctorGap = parsedGap.data;
       }
 
       const search = c.req.query('search')?.trim();
@@ -81,6 +104,7 @@ export function createPersonalRoutes(options: WorkerAppOptions = {}) {
           elderlyGroup: c.req.query('elderlyGroup')?.trim() || undefined,
           oskStatus: c.req.query('oskStatus')?.trim() || undefined,
           disease: c.req.query('disease')?.trim() || undefined,
+          doctorGap,
           detailState: rawDetailState as 'all' | 'synced' | 'pending',
           activeState: rawActiveState as 'active' | 'inactive' | 'all',
           search,

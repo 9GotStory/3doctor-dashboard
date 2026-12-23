@@ -187,6 +187,13 @@ function normalizePersonKey(value: unknown): string {
     .replace(/\s+/g, ' ');
 }
 
+const THAI_PERSON_PREFIX_RE = /^(?:นางสาว|เด็กชาย|เด็กหญิง|นาย|นาง|น\.ส\.|ด\.ช\.|ด\.ญ\.)\s*/;
+
+function stripThaiPersonPrefix(normalizedName: string): string {
+  const stripped = normalizedName.replace(THAI_PERSON_PREFIX_RE, '').trim();
+  return stripped && stripped !== normalizedName ? stripped : '';
+}
+
 /**
  * Builds an O(1) in-memory `unit_code` resolver for a single sync chunk so `unit_code`
  * is written inline during `INSERT OR REPLACE` (strictly 1 D1 row write per dataset row).
@@ -247,8 +254,10 @@ export async function buildUnitResolverForChunk(
   }
 
   // ELDERLY_OK: resolve via (tambon, screener) -> NCDS active อสม. unit_code,
-  // then district-unique screener -> unit_code, then sole-unit tambon fallback, else '' (fail-closed).
-  const [ncdsMeta, unitsRes, soleTambonRes] = await db.batch([
+  // then district-unique screener -> NCDS unit_code,
+  // then personal_records (doctor1_name + hospcode -> units.hospcode9) fail-closed fallback (ADR-0013),
+  // then sole-unit tambon fallback, else '' (fail-closed).
+  const [ncdsMeta, unitsRes, soleTambonRes, personalDoctorsRes] = await db.batch([
     db
       .prepare(
         `SELECT budget_year, active_run_id
@@ -265,6 +274,15 @@ export async function buildUnitResolverForChunk(
        INNER JOIN units u ON u.code = v.unit_code AND u.active = 1
        WHERE v.active = 1 AND v.unit_code != ''
        GROUP BY v.tambon`,
+    ),
+    db.prepare(
+      `SELECT DISTINCT pr.tambon, pr.doctor1_name, u.code AS unit_code
+       FROM personal_records pr
+       INNER JOIN units u ON u.hospcode9 != '' AND u.hospcode9 = pr.hospcode AND u.active = 1
+       WHERE pr.is_active = 1
+         AND pr.hospcode != ''
+         AND pr.detail_synced_at IS NOT NULL
+         AND trim(pr.doctor1_name) != ''`,
     ),
   ]);
 
@@ -284,34 +302,62 @@ export async function buildUnitResolverForChunk(
     }
   }
 
-  const unitByTambonScreener = new Map<string, string>();
-  const unitByScreener = new Map<string, string>();
-  const ambiguousScreeners = new Set<string>();
+  type NameLookupResult =
+    { status: 'matched'; unitCode: string } | { status: 'ambiguous' } | { status: 'not_found' };
 
-  const registerScreener = (tambon: string, candidateName: string, unitCode: string) => {
-    const key = normalizePersonKey(candidateName);
-    if (!key || !unitCode) return;
+  const createFailClosedNameIndex = () => {
+    const byTambonName = new Map<string, string>();
+    const byDistrictName = new Map<string, string>();
+    const ambiguousNames = new Set<string>();
 
-    if (tambon) {
-      const tbKey = `${tambon}|${key}`;
-      const existingTb = unitByTambonScreener.get(tbKey);
-      if (existingTb === undefined) {
-        unitByTambonScreener.set(tbKey, unitCode);
-      } else if (existingTb !== unitCode) {
-        unitByTambonScreener.set(tbKey, '');
+    const register = (tambon: string, candidateName: string, unitCode: string) => {
+      const key = normalizePersonKey(candidateName);
+      if (!key || !unitCode) return;
+
+      if (tambon) {
+        const tbKey = `${tambon}|${key}`;
+        const existingTb = byTambonName.get(tbKey);
+        if (existingTb === undefined) {
+          byTambonName.set(tbKey, unitCode);
+        } else if (existingTb !== unitCode) {
+          byTambonName.set(tbKey, '');
+        }
       }
-    }
 
-    if (!ambiguousScreeners.has(key)) {
-      const existing = unitByScreener.get(key);
-      if (existing === undefined) {
-        unitByScreener.set(key, unitCode);
-      } else if (existing !== unitCode) {
-        unitByScreener.delete(key);
-        ambiguousScreeners.add(key);
+      if (!ambiguousNames.has(key)) {
+        const existing = byDistrictName.get(key);
+        if (existing === undefined) {
+          byDistrictName.set(key, unitCode);
+        } else if (existing !== unitCode) {
+          byDistrictName.delete(key);
+          ambiguousNames.add(key);
+        }
       }
-    }
+    };
+
+    const lookup = (tambon: string, name: string): NameLookupResult => {
+      if (!name) return { status: 'not_found' };
+      if (tambon) {
+        const tbKey = `${tambon}|${name}`;
+        if (byTambonName.has(tbKey)) {
+          const tbMatch = byTambonName.get(tbKey);
+          return tbMatch ? { status: 'matched', unitCode: tbMatch } : { status: 'ambiguous' };
+        }
+      }
+      if (ambiguousNames.has(name)) {
+        return { status: 'ambiguous' };
+      }
+      const districtMatch = byDistrictName.get(name);
+      return districtMatch
+        ? { status: 'matched', unitCode: districtMatch }
+        : { status: 'not_found' };
+    };
+
+    return { register, lookup };
   };
+
+  const ncdsIndex = createFailClosedNameIndex();
+  const personalIndex = createFailClosedNameIndex();
 
   const activeNcds = (ncdsMeta?.results?.[0] ?? undefined) as
     { budget_year: string; active_run_id: string } | undefined;
@@ -347,11 +393,28 @@ export async function buildUnitResolverForChunk(
       const fullName = normalizePersonKey(row.full_name);
       if (!fullName) continue;
 
-      registerScreener(tambon, fullName, unitCode);
+      ncdsIndex.register(tambon, fullName, unitCode);
       if (prefix) {
-        registerScreener(tambon, `${prefix}${fullName}`, unitCode);
-        registerScreener(tambon, `${prefix} ${fullName}`, unitCode);
+        ncdsIndex.register(tambon, `${prefix}${fullName}`, unitCode);
+        ncdsIndex.register(tambon, `${prefix} ${fullName}`, unitCode);
       }
+    }
+  }
+
+  for (const row of (personalDoctorsRes?.results ?? []) as Array<{
+    tambon: string;
+    doctor1_name: string;
+    unit_code: string;
+  }>) {
+    const unitCode = row.unit_code?.trim() ?? '';
+    const tambon = row.tambon?.trim() ?? '';
+    const doctor1 = normalizePersonKey(row.doctor1_name);
+    if (!unitCode || !doctor1) continue;
+
+    personalIndex.register(tambon, doctor1, unitCode);
+    const stripped = stripThaiPersonPrefix(doctor1);
+    if (stripped) {
+      personalIndex.register(tambon, stripped, unitCode);
     }
   }
 
@@ -361,12 +424,25 @@ export async function buildUnitResolverForChunk(
       const tambon = row.tambon.trim();
       const screener = normalizePersonKey(row.screener);
       if (screener) {
-        if (tambon) {
-          const tbMatch = unitByTambonScreener.get(`${tambon}|${screener}`);
-          if (tbMatch) return tbMatch;
+        const ncdsMatch = ncdsIndex.lookup(tambon, screener);
+        if (ncdsMatch.status === 'matched') return ncdsMatch.unitCode;
+
+        // If NCDS explicitly saw this screener across >= 2 active units, fail closed
+        // (do NOT fall through to a potentially partially-backfilled personal_records table).
+        if (ncdsMatch.status === 'not_found') {
+          const personalMatch = personalIndex.lookup(tambon, screener);
+          if (personalMatch.status === 'matched') return personalMatch.unitCode;
+
+          if (personalMatch.status === 'not_found') {
+            const strippedScreener = stripThaiPersonPrefix(screener);
+            if (strippedScreener) {
+              const personalStrippedMatch = personalIndex.lookup(tambon, strippedScreener);
+              if (personalStrippedMatch.status === 'matched') {
+                return personalStrippedMatch.unitCode;
+              }
+            }
+          }
         }
-        const districtMatch = unitByScreener.get(screener);
-        if (districtMatch) return districtMatch;
       }
       if (tambon) {
         const sole = soleUnitByTambon.get(tambon);

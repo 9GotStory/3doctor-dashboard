@@ -39,7 +39,9 @@ import type {
   ElderlyScreenedListResponse,
   ElderlyWaitListResponse,
   NcdsResponse,
+  PersonalAnalyticsResponse,
   PersonalDetailResponse,
+  PersonalDoctorGapFilter,
   PersonalListResponse,
   PersonalSummaryResponse,
   PersonalSyncDetailBatchRequest,
@@ -387,6 +389,7 @@ export const api = {
 
   // Personal Registry (SUPER_ADMIN / ADMIN read-only)
   getPersonalSummary: () => apiGet<PersonalSummaryResponse>('/personal/summary'),
+  getPersonalAnalytics: () => apiGet<PersonalAnalyticsResponse>('/personal/analytics'),
   getPersonalList: (params: {
     page?: number;
     hospcode?: string;
@@ -395,6 +398,7 @@ export const api = {
     elderlyGroup?: string;
     oskStatus?: string;
     disease?: string;
+    doctorGap?: PersonalDoctorGapFilter;
     detailState?: 'all' | 'synced' | 'pending';
     activeState?: 'active' | 'inactive' | 'all';
     search?: string;
@@ -407,6 +411,7 @@ export const api = {
       elderlyGroup: params.elderlyGroup,
       oskStatus: params.oskStatus,
       disease: params.disease,
+      doctorGap: params.doctorGap,
       detailState: params.detailState,
       activeState: params.activeState,
       search: params.search,
