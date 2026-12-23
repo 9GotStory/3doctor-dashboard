@@ -1,4 +1,4 @@
--- 3Doctor Dashboard v6.1.2 — D1 Dataset Write-Amplification Fix (ADR-0007)
+-- 3Doctor Dashboard — D1 Dataset Write-Amplification Fix (amends ADR-0007, #27)
 --
 -- Every sync rewrites a whole module, so D1's per-row write cost multiplies quickly.
 -- D1 bills +1 row written per index entry; the original layout cost 5 writes per
