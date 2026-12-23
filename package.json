@@ -27,7 +27,9 @@
     "db:seed:local": "wrangler d1 execute 3doctor-dashboard-db-local --local --file=./scripts/seed.sql",
     "db:reset:local": "rm -rf .wrangler/state/v3/d1 && pnpm db:migrate:local",
     "preflight:staging": "node scripts/deployment-preflight.mjs staging",
-    "preflight:production": "node scripts/deployment-preflight.mjs production"
+    "preflight:production": "node scripts/deployment-preflight.mjs production",
+    "deploy:staging": "node scripts/deploy-worker.mjs staging",
+    "deploy:production": "node scripts/deploy-worker.mjs production"
   },
   "dependencies": {
     "@hono/zod-validator": "^0.9.1",

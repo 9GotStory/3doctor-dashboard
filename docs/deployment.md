@@ -100,8 +100,7 @@ node scripts/import-legacy-sheets.mjs \
   --execute-remote \
   --confirm-remote
 
-CLOUDFLARE_ENV=staging pnpm build
-pnpm exec wrangler deploy
+pnpm deploy:staging
 ```
 
 ### Live Staging Verification Checklist
@@ -143,8 +142,7 @@ node scripts/import-legacy-sheets.mjs \
   --env production \
   --execute-remote \
   --confirm-remote
-CLOUDFLARE_ENV=production pnpm build
-pnpm exec wrangler deploy
+pnpm deploy:production
 curl -fsS https://<production-worker-domain>/api/health
 ```
 
@@ -165,14 +163,48 @@ Because `https://3doctor.hss.moph.go.th` enforces a Thailand-only Geo-IP firewal
    chmod 600 ~/.config/3doctor-sync/prod.env
    ```
 
-2. Add a daily cron job (`crontab -e`) at `08:00 ICT` (after Cloudflare D1 Free's `00:00 UTC` / `07:00 ICT` daily write-quota reset):
+2. Configure `systemd --user` timers (recommended on Linux workstations) or `crontab -e`:
+
+   - **Daily 4-module sync (`08:00 ICT`):** `3doctor-sync.service` + `3doctor-sync.timer` running `node scripts/th-sync-runner.mjs --module ALL` with `EnvironmentFile=%h/.config/3doctor-sync/prod.env`.
+   - **Weekly Personal Registry incremental refresh (Sunday `03:00 ICT`):**
+     - `~/.config/systemd/user/3doctor-personal-sync.service`:
+       ```ini
+       [Unit]
+       Description=3Doctor Dashboard Weekly Personal Registry Refresh
+       After=network-online.target
+       Wants=network-online.target
+
+       [Service]
+       Type=oneshot
+       WorkingDirectory=/path/to/3doctor-dashboard
+       EnvironmentFile=%h/.config/3doctor-sync/prod.env
+       ExecStart=/usr/bin/env bash -lc 'node scripts/th-sync-runner.mjs --module PERSONAL --detail-limit 2000 --refresh-older-than-days 30 --detail-batch-size 15 --batch-delay-ms 1000'
+       StandardOutput=journal
+       StandardError=journal
+       ```
+     - `~/.config/systemd/user/3doctor-personal-sync.timer`:
+       ```ini
+       [Unit]
+       Description=Run 3Doctor Personal Registry Incremental Refresh weekly (Sunday 03:00 ICT)
+
+       [Timer]
+       OnCalendar=Sun *-*-* 03:00:00
+       RandomizedDelaySec=15m
+       Persistent=true
+
+       [Install]
+       WantedBy=timers.target
+       ```
+     - Enable with `systemctl --user daemon-reload && systemctl --user enable --now 3doctor-personal-sync.timer`.
+
+   Or via `crontab -e`:
 
    ```cron
    # Dashboard 4 modules (NCDS, CARB, ELDERLY_WAIT, ELDERLY_OK) — daily 08:00 ICT
    0 8 * * * bash -lc 'set -a; source ~/.config/3doctor-sync/prod.env; set +a; cd /path/to/3doctor-dashboard && node scripts/th-sync-runner.mjs --module ALL' >> ~/.config/3doctor-sync/sync.log 2>&1
 
-   # Optional: Personal Registry incremental refresh (after initial 32,669 backfill) — daily 08:30 ICT
-   # 30 8 * * * bash -lc 'set -a; source ~/.config/3doctor-sync/prod.env; set +a; cd /path/to/3doctor-dashboard && node scripts/th-sync-runner.mjs --module PERSONAL --detail-limit 1000 --refresh-older-than-days 30' >> ~/.config/3doctor-sync/personal-sync.log 2>&1
+   # Optional: Personal Registry weekly incremental refresh — Sunday 03:00 ICT
+   0 3 * * 0 bash -lc 'set -a; source ~/.config/3doctor-sync/prod.env; set +a; cd /path/to/3doctor-dashboard && node scripts/th-sync-runner.mjs --module PERSONAL --detail-limit 2000 --refresh-older-than-days 30 --detail-batch-size 15 --batch-delay-ms 1000' >> ~/.config/3doctor-sync/personal-sync.log 2>&1
    ```
 
 The runner automatically computes the current Thai fiscal year (`Asia/Bangkok`, UTC+7) and rolls over on **October 1 00:00:00 ICT** (`2569` → `2570` → `2571`, ...).
