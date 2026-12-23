@@ -84,6 +84,12 @@ export function createAppRoutes(queryClient: QueryClient): RouteObject[] {
       lazy: () => import('@/pages/personal-page').then((m) => ({ Component: m.PersonalPage })),
     },
     {
+      path: '/admin',
+      loader: superAdminLoader,
+      HydrateFallback: RouteHydrateFallback,
+      lazy: () => import('@/pages/admin-page').then((m) => ({ Component: m.AdminPage })),
+    },
+    {
       path: '/sync',
       loader: superAdminLoader,
       HydrateFallback: RouteHydrateFallback,

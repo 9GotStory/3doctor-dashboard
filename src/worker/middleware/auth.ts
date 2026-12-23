@@ -164,6 +164,7 @@ export function requireAuth(
         email: SYNC_RUNNER_EMAIL,
         role: ROLES.SUPER_ADMIN,
         tambon: '',
+        unitCode: '',
         scope: [],
         authMethod: 'sync_runner',
       };

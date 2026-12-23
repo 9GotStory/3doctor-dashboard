@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   computeUserScope,
+  computeUserUnitScope,
   hasRole,
   isDistrictRole,
   NO_TAMBON_SENTINEL,
+  NO_UNIT_SENTINEL,
   normalizeEmail,
+  parseUnitCodes,
   ROLE_RANK,
   ROLES,
 } from './auth';
@@ -125,5 +128,26 @@ describe('computeUserScope', () => {
     expect(computeUserScope({ role: ROLES.STAFF, tambon: ' , , ' })).toEqual([NO_TAMBON_SENTINEL]);
     expect(computeUserScope({ role: ROLES.STAFF })).toEqual([NO_TAMBON_SENTINEL]);
     expect(computeUserScope({ role: 'UNKNOWN', tambon: 'บ้านกลาง' })).toEqual([NO_TAMBON_SENTINEL]);
+  });
+});
+
+describe('parseUnitCodes & computeUserUnitScope (ADR-0009)', () => {
+  it('parses, trims, and deduplicates comma-separated unit codes', () => {
+    expect(parseUnitCodes(' 6414 , 6415, 6414 , ')).toEqual(['6414', '6415']);
+    expect(parseUnitCodes('')).toEqual([]);
+    expect(parseUnitCodes(null)).toEqual([]);
+  });
+
+  it('returns unrestricted [] for district roles and fails closed [__NO_UNIT__] when unset', () => {
+    expect(computeUserUnitScope({ role: ROLES.SUPER_ADMIN, unitCode: '' })).toEqual([]);
+    expect(computeUserUnitScope({ role: ROLES.ADMIN, unitCode: '' })).toEqual([]);
+    expect(computeUserUnitScope({ role: ROLES.UNIT_ADMIN, unitCode: '6415' })).toEqual(['6415']);
+    expect(computeUserUnitScope({ role: ROLES.STAFF, unitCode: '6414, 6415' })).toEqual([
+      '6414',
+      '6415',
+    ]);
+    expect(computeUserUnitScope({ role: ROLES.STAFF, unitCode: '' })).toEqual([NO_UNIT_SENTINEL]);
+    expect(computeUserUnitScope({ role: ROLES.UNIT_ADMIN })).toEqual([NO_UNIT_SENTINEL]);
+    expect(computeUserUnitScope(null)).toEqual([NO_UNIT_SENTINEL]);
   });
 });

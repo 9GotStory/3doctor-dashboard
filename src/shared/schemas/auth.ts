@@ -16,6 +16,8 @@ export const authUserSchema = z.object({
   email: z.string().optional(),
   role: roleSchema.optional(),
   tambon: z.string().optional(),
+  unitCode: z.string().optional(),
+  unitNames: z.array(z.string()).optional(),
   error: z.string().optional(),
 });
 

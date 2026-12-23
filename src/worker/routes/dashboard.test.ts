@@ -43,22 +43,35 @@ describe('Dashboard API routes (/api/budget-years, /tambons, /ncds, /carb, /elde
       env.DB.prepare('DELETE FROM elderly_wait_records'),
       env.DB.prepare('DELETE FROM elderly_ok_records'),
       env.DB.prepare('DELETE FROM sync_runs'),
+      env.DB.prepare('DELETE FROM villages'),
+      env.DB.prepare('DELETE FROM units'),
 
-      // Users covering all RBAC + scoping tiers
+      // Units for ADR-0009 service-unit scoping
       env.DB.prepare(
-        "INSERT OR REPLACE INTO users (email, tambon, role, active) VALUES ('dash-super@example.test', '', 'SUPER_ADMIN', 1)",
+        "INSERT OR REPLACE INTO units (code, name, tambon, active) VALUES ('U-BK', 'รพ.สต.บ้านกลาง', 'บ้านกลาง', 1)",
       ),
       env.DB.prepare(
-        "INSERT OR REPLACE INTO users (email, tambon, role, active) VALUES ('dash-unit@example.test', 'บ้านกลาง, บ้านหนุน', 'UNIT_ADMIN', 1)",
+        "INSERT OR REPLACE INTO units (code, name, tambon, active) VALUES ('U-BN', 'รพ.สต.บ้านหนุน', 'บ้านหนุน', 1)",
       ),
       env.DB.prepare(
-        "INSERT OR REPLACE INTO users (email, tambon, role, active) VALUES ('dash-staff@example.test', 'บ้านกลาง', 'STAFF', 1)",
+        "INSERT OR REPLACE INTO units (code, name, tambon, active) VALUES ('U-HM', 'รพ.สต.ห้วยหม้าย', 'ห้วยหม้าย', 1)",
+      ),
+
+      // Users covering all RBAC + scoping tiers (ADR-0009 unit_code binding)
+      env.DB.prepare(
+        "INSERT OR REPLACE INTO users (email, tambon, unit_code, role, active) VALUES ('dash-super@example.test', '', '', 'SUPER_ADMIN', 1)",
       ),
       env.DB.prepare(
-        "INSERT OR REPLACE INTO users (email, tambon, role, active) VALUES ('dash-notambon@example.test', '', 'STAFF', 1)",
+        "INSERT OR REPLACE INTO users (email, tambon, unit_code, role, active) VALUES ('dash-unit@example.test', 'บ้านกลาง, บ้านหนุน', 'U-BK, U-BN', 'UNIT_ADMIN', 1)",
       ),
       env.DB.prepare(
-        "INSERT OR REPLACE INTO users (email, tambon, role, active) VALUES ('dash-revoke@example.test', 'บ้านกลาง', 'STAFF', 1)",
+        "INSERT OR REPLACE INTO users (email, tambon, unit_code, role, active) VALUES ('dash-staff@example.test', 'บ้านกลาง', 'U-BK', 'STAFF', 1)",
+      ),
+      env.DB.prepare(
+        "INSERT OR REPLACE INTO users (email, tambon, unit_code, role, active) VALUES ('dash-notambon@example.test', '', '', 'STAFF', 1)",
+      ),
+      env.DB.prepare(
+        "INSERT OR REPLACE INTO users (email, tambon, unit_code, role, active) VALUES ('dash-revoke@example.test', 'บ้านกลาง', 'U-BK', 'STAFF', 1)",
       ),
 
       // Sync runs (2569 complete, 2570 CARB + ELDERLY_OK active, 2570 NCDS staged only)
@@ -103,7 +116,7 @@ describe('Dashboard API routes (/api/budget-years, /tambons, /ncds, /carb, /elde
 
       // 2569 NCDS
       env.DB.prepare(
-        "INSERT INTO ncds_records (budget_year, sync_run_id, row_index, tambon, record_json) VALUES ('2569', 'r-ncds-69', 0, 'บ้านกลาง', ?)",
+        "INSERT INTO ncds_records (budget_year, sync_run_id, row_index, tambon, unit_code, record_json) VALUES ('2569', 'r-ncds-69', 0, 'บ้านกลาง', 'U-BK', ?)",
       ).bind(
         JSON.stringify({
           คำนำหน้า: 'นาง',
@@ -114,7 +127,7 @@ describe('Dashboard API routes (/api/budget-years, /tambons, /ncds, /carb, /elde
         }),
       ),
       env.DB.prepare(
-        "INSERT INTO ncds_records (budget_year, sync_run_id, row_index, tambon, record_json) VALUES ('2569', 'r-ncds-69', 1, 'บ้านหนุน', ?)",
+        "INSERT INTO ncds_records (budget_year, sync_run_id, row_index, tambon, unit_code, record_json) VALUES ('2569', 'r-ncds-69', 1, 'บ้านหนุน', 'U-BN', ?)",
       ).bind(
         JSON.stringify({
           คำนำหน้า: 'นาย',
@@ -124,7 +137,7 @@ describe('Dashboard API routes (/api/budget-years, /tambons, /ncds, /carb, /elde
         }),
       ),
       env.DB.prepare(
-        "INSERT INTO ncds_records (budget_year, sync_run_id, row_index, tambon, record_json) VALUES ('2569', 'r-ncds-69', 2, 'ห้วยหม้าย', ?)",
+        "INSERT INTO ncds_records (budget_year, sync_run_id, row_index, tambon, unit_code, record_json) VALUES ('2569', 'r-ncds-69', 2, 'ห้วยหม้าย', 'U-HM', ?)",
       ).bind(
         JSON.stringify({
           คำนำหน้า: 'นางสาว',
@@ -135,7 +148,7 @@ describe('Dashboard API routes (/api/budget-years, /tambons, /ncds, /carb, /elde
 
       // 2569 & 2570 CARB
       env.DB.prepare(
-        "INSERT INTO carb_records (budget_year, sync_run_id, row_index, tambon, record_json) VALUES ('2569', 'r-carb-69', 0, 'บ้านกลาง', ?)",
+        "INSERT INTO carb_records (budget_year, sync_run_id, row_index, tambon, unit_code, record_json) VALUES ('2569', 'r-carb-69', 0, 'บ้านกลาง', 'U-BK', ?)",
       ).bind(
         JSON.stringify({
           คำนำหน้า: 'นาง',
@@ -144,7 +157,7 @@ describe('Dashboard API routes (/api/budget-years, /tambons, /ncds, /carb, /elde
         }),
       ),
       env.DB.prepare(
-        "INSERT INTO carb_records (budget_year, sync_run_id, row_index, tambon, record_json) VALUES ('2569', 'r-carb-69', 1, 'ห้วยหม้าย', ?)",
+        "INSERT INTO carb_records (budget_year, sync_run_id, row_index, tambon, unit_code, record_json) VALUES ('2569', 'r-carb-69', 1, 'ห้วยหม้าย', 'U-HM', ?)",
       ).bind(
         JSON.stringify({
           คำนำหน้า: 'นาย',
@@ -153,7 +166,7 @@ describe('Dashboard API routes (/api/budget-years, /tambons, /ncds, /carb, /elde
         }),
       ),
       env.DB.prepare(
-        "INSERT INTO carb_records (budget_year, sync_run_id, row_index, tambon, record_json) VALUES ('2570', 'r-carb-70', 0, 'บ้านกลาง', ?)",
+        "INSERT INTO carb_records (budget_year, sync_run_id, row_index, tambon, unit_code, record_json) VALUES ('2570', 'r-carb-70', 0, 'บ้านกลาง', 'U-BK', ?)",
       ).bind(
         JSON.stringify({
           คำนำหน้า: 'นาง',
@@ -164,7 +177,7 @@ describe('Dashboard API routes (/api/budget-years, /tambons, /ncds, /carb, /elde
 
       // 2569 ELDERLY_WAIT
       env.DB.prepare(
-        "INSERT INTO elderly_wait_records (budget_year, sync_run_id, row_index, tambon, record_json) VALUES ('2569', 'r-wait-69', 0, 'บ้านกลาง', ?)",
+        "INSERT INTO elderly_wait_records (budget_year, sync_run_id, row_index, tambon, unit_code, record_json) VALUES ('2569', 'r-wait-69', 0, 'บ้านกลาง', 'U-BK', ?)",
       ).bind(
         JSON.stringify({
           คำนำหน้า: 'นาย',
@@ -174,7 +187,7 @@ describe('Dashboard API routes (/api/budget-years, /tambons, /ncds, /carb, /elde
         }),
       ),
       env.DB.prepare(
-        "INSERT INTO elderly_wait_records (budget_year, sync_run_id, row_index, tambon, record_json) VALUES ('2569', 'r-wait-69', 1, 'บ้านหนุน', ?)",
+        "INSERT INTO elderly_wait_records (budget_year, sync_run_id, row_index, tambon, unit_code, record_json) VALUES ('2569', 'r-wait-69', 1, 'บ้านหนุน', 'U-BN', ?)",
       ).bind(
         JSON.stringify({
           คำนำหน้า: 'นาง',
@@ -184,7 +197,7 @@ describe('Dashboard API routes (/api/budget-years, /tambons, /ncds, /carb, /elde
         }),
       ),
       env.DB.prepare(
-        "INSERT INTO elderly_wait_records (budget_year, sync_run_id, row_index, tambon, record_json) VALUES ('2569', 'r-wait-69', 2, 'ห้วยหม้าย', ?)",
+        "INSERT INTO elderly_wait_records (budget_year, sync_run_id, row_index, tambon, unit_code, record_json) VALUES ('2569', 'r-wait-69', 2, 'ห้วยหม้าย', 'U-HM', ?)",
       ).bind(
         JSON.stringify({
           คำนำหน้า: 'นาย',
@@ -195,16 +208,16 @@ describe('Dashboard API routes (/api/budget-years, /tambons, /ncds, /carb, /elde
 
       // 2569 ELDERLY_OK (4 rows across 3 tambons, testing all 9 dims)
       env.DB.prepare(
-        "INSERT INTO elderly_ok_records (budget_year, sync_run_id, row_index, tambon, prefix, full_name, birth_year_be, summary_result, screener, dim1, dim2, dim3, dim4, dim5, dim6, dim7, dim8, dim9) VALUES ('2569', 'r-ok-69', 0, 'บ้านกลาง', 'นาง', 'สมศรี บ้านกลางหนึ่ง', '2494', 'ปกติ', 'ผู้คัดกรอง บ้านกลาง', 'ปกติ', 'ปกติ', 'ปกติ', 'ปกติ', 'ปกติ', 'ปกติ', 'ปกติ', 'ปกติ', 'ปกติ')",
+        "INSERT INTO elderly_ok_records (budget_year, sync_run_id, row_index, tambon, unit_code, prefix, full_name, birth_year_be, summary_result, screener, dim1, dim2, dim3, dim4, dim5, dim6, dim7, dim8, dim9) VALUES ('2569', 'r-ok-69', 0, 'บ้านกลาง', 'U-BK', 'นาง', 'สมศรี บ้านกลางหนึ่ง', '2494', 'ปกติ', 'ผู้คัดกรอง บ้านกลาง', 'ปกติ', 'ปกติ', 'ปกติ', 'ปกติ', 'ปกติ', 'ปกติ', 'ปกติ', 'ปกติ', 'ปกติ')",
       ),
       env.DB.prepare(
-        "INSERT INTO elderly_ok_records (budget_year, sync_run_id, row_index, tambon, prefix, full_name, birth_year_be, summary_result, screener, dim1, dim2, dim3, dim4, dim5, dim6, dim7, dim8, dim9) VALUES ('2569', 'r-ok-69', 1, 'บ้านกลาง', 'นาย', 'สมหมาย บ้านกลางสอง', '2489', 'เสี่ยง', 'ผู้คัดกรอง บ้านกลาง', 'เสี่ยง', 'ปกติ', 'เสี่ยง', 'ปกติ', 'เสี่ยง', 'ปกติ', 'เสี่ยง', 'ปกติ', 'เสี่ยง')",
+        "INSERT INTO elderly_ok_records (budget_year, sync_run_id, row_index, tambon, unit_code, prefix, full_name, birth_year_be, summary_result, screener, dim1, dim2, dim3, dim4, dim5, dim6, dim7, dim8, dim9) VALUES ('2569', 'r-ok-69', 1, 'บ้านกลาง', 'U-BK', 'นาย', 'สมหมาย บ้านกลางสอง', '2489', 'เสี่ยง', 'ผู้คัดกรอง บ้านกลาง', 'เสี่ยง', 'ปกติ', 'เสี่ยง', 'ปกติ', 'เสี่ยง', 'ปกติ', 'เสี่ยง', 'ปกติ', 'เสี่ยง')",
       ),
       env.DB.prepare(
-        "INSERT INTO elderly_ok_records (budget_year, sync_run_id, row_index, tambon, prefix, full_name, birth_year_be, summary_result, screener, dim1, dim2, dim3, dim4, dim5, dim6, dim7, dim8, dim9) VALUES ('2569', 'r-ok-69', 2, 'บ้านหนุน', 'นางสาว', 'สมปอง บ้านหนุน', '2491', 'เสี่ยง', 'ผู้คัดกรอง บ้านหนุน', 'ปกติ', 'เสี่ยง', 'ปกติ', 'เสี่ยง', 'ปกติ', 'เสี่ยง', 'ปกติ', 'เสี่ยง', '')",
+        "INSERT INTO elderly_ok_records (budget_year, sync_run_id, row_index, tambon, unit_code, prefix, full_name, birth_year_be, summary_result, screener, dim1, dim2, dim3, dim4, dim5, dim6, dim7, dim8, dim9) VALUES ('2569', 'r-ok-69', 2, 'บ้านหนุน', 'U-BN', 'นางสาว', 'สมปอง บ้านหนุน', '2491', 'เสี่ยง', 'ผู้คัดกรอง บ้านหนุน', 'ปกติ', 'เสี่ยง', 'ปกติ', 'เสี่ยง', 'ปกติ', 'เสี่ยง', 'ปกติ', 'เสี่ยง', '')",
       ),
       env.DB.prepare(
-        "INSERT INTO elderly_ok_records (budget_year, sync_run_id, row_index, tambon, prefix, full_name, birth_year_be, summary_result, screener, dim1, dim2, dim3, dim4, dim5, dim6, dim7, dim8, dim9) VALUES ('2569', 'r-ok-69', 3, 'ห้วยหม้าย', 'นาย', 'สมบัติ ห้วยหม้าย', '2487', 'ปกติ', 'ผู้คัดกรอง ห้วยหม้าย', 'ปกติ', 'ปกติ', 'ปกติ', 'ปกติ', 'ปกติ', 'ปกติ', 'ปกติ', 'ปกติ', 'เสี่ยง')",
+        "INSERT INTO elderly_ok_records (budget_year, sync_run_id, row_index, tambon, unit_code, prefix, full_name, birth_year_be, summary_result, screener, dim1, dim2, dim3, dim4, dim5, dim6, dim7, dim8, dim9) VALUES ('2569', 'r-ok-69', 3, 'ห้วยหม้าย', 'U-HM', 'นาย', 'สมบัติ ห้วยหม้าย', '2487', 'ปกติ', 'ผู้คัดกรอง ห้วยหม้าย', 'ปกติ', 'ปกติ', 'ปกติ', 'ปกติ', 'ปกติ', 'ปกติ', 'ปกติ', 'ปกติ', 'เสี่ยง')",
       ),
     ]);
 
@@ -212,10 +225,18 @@ describe('Dashboard API routes (/api/budget-years, /tambons, /ncds, /carb, /elde
     await env.DB.batch(
       Array.from({ length: 105 }, (_, i) => {
         const tambon = i < 70 ? 'บ้านกลาง' : 'บ้านหนุน';
+        const unitCode = i < 70 ? 'U-BK' : 'U-BN';
         const summary = i % 2 === 0 ? 'ปกติ' : 'เสี่ยง';
         return env.DB.prepare(
-          "INSERT INTO elderly_ok_records (budget_year, sync_run_id, row_index, tambon, prefix, full_name, birth_year_be, summary_result, screener, dim1, dim2, dim3, dim4, dim5, dim6, dim7, dim8, dim9) VALUES ('2570', 'r-ok-70', ?, ?, 'นาง', ?, '2492', ?, ?, 'ปกติ', 'ปกติ', 'ปกติ', 'ปกติ', 'ปกติ', 'ปกติ', 'ปกติ', 'ปกติ', 'ปกติ')",
-        ).bind(i, tambon, `ผู้สูงอายุสองเจ็ดศูนย์ รายที่${i + 1}`, summary, `ผู้คัดกรอง รายที่${i + 1}`);
+          "INSERT INTO elderly_ok_records (budget_year, sync_run_id, row_index, tambon, unit_code, prefix, full_name, birth_year_be, summary_result, screener, dim1, dim2, dim3, dim4, dim5, dim6, dim7, dim8, dim9) VALUES ('2570', 'r-ok-70', ?, ?, ?, 'นาง', ?, '2492', ?, ?, 'ปกติ', 'ปกติ', 'ปกติ', 'ปกติ', 'ปกติ', 'ปกติ', 'ปกติ', 'ปกติ', 'ปกติ')",
+        ).bind(
+          i,
+          tambon,
+          unitCode,
+          `ผู้สูงอายุสองเจ็ดศูนย์ รายที่${i + 1}`,
+          summary,
+          `ผู้คัดกรอง รายที่${i + 1}`,
+        );
       }),
     );
 

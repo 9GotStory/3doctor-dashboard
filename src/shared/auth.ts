@@ -27,12 +27,16 @@ export const ROLE_RANK: Readonly<Record<Role, number>> = Object.freeze({
 /** Fail-closed sentinel returned when a non-admin user has no assigned tambon(s). */
 export const NO_TAMBON_SENTINEL = '__NO_TAMBON__' as const;
 
+/** Fail-closed sentinel returned when a unit-scoped user has no active assigned unit(s). */
+export const NO_UNIT_SENTINEL = '__NO_UNIT__' as const;
+
 export interface RoleBearingUser {
   role?: string | null;
 }
 
 export interface ScopedUser extends RoleBearingUser {
   tambon?: string | null;
+  unitCode?: string | null;
 }
 
 function isKnownRole(value: unknown): value is Role {
@@ -96,4 +100,34 @@ export function computeUserScope(user: ScopedUser | null | undefined): string[] 
   }
 
   return [NO_TAMBON_SENTINEL];
+}
+
+/**
+ * Parses a comma-separated `users.unit_code` column into deduplicated trimmed unit codes.
+ */
+export function parseUnitCodes(raw: unknown): string[] {
+  if (typeof raw !== 'string') return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of raw.split(',')) {
+    const trimmed = part.trim();
+    if (trimmed.length > 0 && !seen.has(trimmed)) {
+      seen.add(trimmed);
+      out.push(trimmed);
+    }
+  }
+  return out;
+}
+
+/**
+ * Computes the list of service unit codes assigned to a user (ADR-0009):
+ * - `SUPER_ADMIN` / `ADMIN` -> `[]` (unrestricted district-wide access)
+ * - `UNIT_ADMIN` / `STAFF` with non-empty `unitCode` -> parsed unit codes
+ * - null/undefined/missing `unitCode` -> `[NO_UNIT_SENTINEL]` (fail-closed)
+ */
+export function computeUserUnitScope(user: ScopedUser | null | undefined): string[] {
+  if (!user || !isKnownRole(user.role)) return [NO_UNIT_SENTINEL];
+  if (hasRole(user, ROLES.ADMIN)) return [];
+  const codes = parseUnitCodes(user.unitCode);
+  return codes.length > 0 ? codes : [NO_UNIT_SENTINEL];
 }

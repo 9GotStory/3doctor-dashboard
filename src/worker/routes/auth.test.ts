@@ -152,6 +152,8 @@ describe('Auth routes (/api/auth/start, /exchange, /me, /logout)', () => {
       email: 'route-admin@example.test',
       role: 'SUPER_ADMIN',
       tambon: '',
+      unitCode: '',
+      unitNames: [],
     });
 
     // Cookie attributes: __Host-3doctor_session, HttpOnly, Secure, SameSite=Lax, Path=/, NO Domain
@@ -217,6 +219,8 @@ describe('Auth routes (/api/auth/start, /exchange, /me, /logout)', () => {
       email: 'route-admin@example.test',
       role: 'SUPER_ADMIN',
       tambon: '',
+      unitCode: '',
+      unitNames: [],
     });
 
     const rolledRow = await env.DB.prepare('SELECT expires_at FROM sessions WHERE token_hash = ?')
@@ -303,6 +307,8 @@ describe('Auth routes (/api/auth/start, /exchange, /me, /logout)', () => {
       email: 'user@gmail.com',
       role: 'UNIT_ADMIN',
       tambon: 'บ้านหนุน',
+      unitCode: '',
+      unitNames: [],
     });
 
     const cookie = extractCookiePair(exchangeRes.headers.get('Set-Cookie'));

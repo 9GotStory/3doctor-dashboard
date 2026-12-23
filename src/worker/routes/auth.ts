@@ -23,11 +23,13 @@ import {
   resolveAndRollSession,
   setSessionCookie,
 } from '../services/session';
+import { lookupActiveUnitNames } from '../services/unit-resolution';
 import type { WorkerAppEnv, WorkerAppOptions } from '../types';
 
 interface UserRecordRow {
   email: string;
   tambon: string;
+  unit_code: string;
   role: Role;
   active: number;
 }
@@ -152,7 +154,7 @@ export function createAuthRoutes(options: WorkerAppOptions = {}) {
         }
 
         const user = await c.env.DB.prepare(
-          'SELECT email, tambon, role, active FROM users WHERE email = ?',
+          'SELECT email, tambon, unit_code, role, active FROM users WHERE email = ?',
         )
           .bind(email)
           .first<UserRecordRow>();
@@ -208,12 +210,18 @@ export function createAuthRoutes(options: WorkerAppOptions = {}) {
           now: new Date(nowMs),
         });
 
+        const unitNames = hasRole(user, ROLES.ADMIN)
+          ? []
+          : await lookupActiveUnitNames(c.env.DB, user.unit_code);
+
         return c.json(
           {
             authorized: true,
             email: user.email,
             role: user.role,
             tambon: user.tambon,
+            unitCode: user.unit_code ?? '',
+            unitNames,
           },
           200,
         );
@@ -245,12 +253,18 @@ export function createAuthRoutes(options: WorkerAppOptions = {}) {
 
       setSessionCookie(c, rawToken);
 
+      const unitNames = hasRole(user, ROLES.ADMIN)
+        ? []
+        : await lookupActiveUnitNames(c.env.DB, user.unitCode);
+
       return c.json(
         {
           authorized: true,
           email: user.email,
           role: user.role,
           tambon: user.tambon,
+          unitCode: user.unitCode,
+          unitNames,
         },
         200,
       );

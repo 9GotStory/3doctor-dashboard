@@ -61,21 +61,25 @@ export function MobileCardList<T>({
             <Button
               variant="outline"
               size="sm"
+              aria-label="หน้าก่อนหน้า"
+              className="h-10 sm:h-8"
               onClick={() => onPageChange(page - 1)}
               disabled={page <= 1}
             >
-              <ChevronLeft className="size-4" />
+              <ChevronLeft className="size-4" aria-hidden="true" />
             </Button>
-            <span className="text-sm font-medium min-w-12 text-center">
+            <span className="text-sm font-medium min-w-12 text-center tabular-nums">
               {page} / {totalPages}
             </span>
             <Button
               variant="outline"
               size="sm"
+              aria-label="หน้าถัดไป"
+              className="h-10 sm:h-8"
               onClick={() => onPageChange(page + 1)}
               disabled={page >= totalPages}
             >
-              <ChevronRight className="size-4" />
+              <ChevronRight className="size-4" aria-hidden="true" />
             </Button>
           </div>
         </div>

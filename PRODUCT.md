@@ -9,7 +9,7 @@
 - **Single Worker + Static Assets (`wrangler.jsonc`):**
   - **Client SPA (`src/client/`):** React 19 + Vite 8 + TypeScript + Tailwind CSS v4 + shadcn/ui + TanStack Query v5 + React Router v8 + Recharts 3 + lazy-loaded SheetJS, served as Static Assets (`not_found_handling: "single-page-application"`).
   - **API Backend (`src/worker/`):** Hono 4 + Zod v4 JSON API mounted under `/api/*` (`assets.run_worker_first: ["/api/*"]`), sharing isomorphic domain/schema modules in `src/shared/`.
-- **Database (`migrations/0001_init.sql`, `migrations/0002_personal_registry_and_four_tier_rbac.sql`, `migrations/0003_optimize_personal_indexes.sql`, `migrations/0004_moph_upstream_session.sql`):** **14 Cloudflare D1 tables** — 8 operational tables (`users`, `units` with optional `hospcode9`, `audit_log`, `oauth_states`, `sessions`, `sync_runs`, `sync_meta`, `moph_upstream_session`) + 4 year- and run-partitioned dataset tables (`ncds_records`, `carb_records`, `elderly_wait_records`, `elderly_ok_records`) + 2 non-fiscal-year Master Personal Registry tables (`personal_records`, `personal_sync_meta`).
+- **Database (`migrations/0001_init.sql` – `migrations/0006_admin_areas_and_unit_scoping.sql`):** **16 Cloudflare D1 tables** — 8 operational tables (`users`, `units` with `hospcode9`/`service_type`/`subdistrict_code`, `audit_log`, `oauth_states`, `sessions`, `sync_runs`, `sync_meta`, `moph_upstream_session`) + 2 Song District area master tables (`subdistricts`, `villages`) + 4 year- and run-partitioned `WITHOUT ROWID` dataset tables (`ncds_records`, `carb_records`, `elderly_wait_records`, `elderly_ok_records`, each with zero-index `unit_code`) + 2 non-fiscal-year Master Personal Registry tables (`personal_records`, `personal_sync_meta`).
 - **Rollback Baseline:** Legacy GAS `@160` (`gas-deployed/v5.7.0`) + `https://3doctor-dashboard.pages.dev` remain untouched in read-only parallel-run mode for 7 days after Production cutover.
 
 ---
@@ -22,12 +22,12 @@ Authentication uses **same-origin Google OAuth 2.0 Authorization Code + PKCE (S2
 - **Instant Revocation:** Every authenticated request joins `sessions` live against `users.active = 1` so deactivating a user revokes access immediately.
 - **CSRF Protection:** All state-changing cookie requests require matching same-origin `Origin`/`Referer` plus `X-Requested-With: 3doctor-spa`.
 
-| Role | UI Badge | Audience | Dashboard (`/`) Visibility | PDPA Name Masking | ทะเบียนประชากร (`/personal`) | Sync Console (`/sync`) |
+| Role | UI Badge | Audience | Dashboard (`/`) Visibility | PDPA Name Masking | ทะเบียนประชากร (`/personal`) | Admin (`/admin`) & Sync (`/sync`) |
 | --- | --- | --- | --- | --- | --- | --- |
-| `SUPER_ADMIN` | `Super Admin` | ผู้ดูแลระบบ สสอ.สอง | All subdistricts (`ตำบล`) district-wide | **Unmasked** | **Allowed** (read-only) | **Allowed** (`/api/sync/*`) |
+| `SUPER_ADMIN` | `Super Admin` | ผู้ดูแลระบบ สสอ.สอง | All subdistricts (`ตำบล`) district-wide | **Unmasked** | **Allowed** (read-only) | **Allowed** (`/admin`, `/sync`) |
 | `ADMIN` | `Admin` | เจ้าหน้าที่ สสอ.สอง | All subdistricts (`ตำบล`) district-wide | **Unmasked** | **Allowed** (read-only) | Denied (redirected to `/`, API `403`) |
-| `UNIT_ADMIN` | `หัวหน้า` | หัวหน้า รพ.สต. | Assigned `ตำบล` only (`users.tambon`) | **Masked server-side** + `PDPA` header badge | Denied (redirected to `/`, API `403`) | Denied (redirected to `/`, API `403`) |
-| `STAFF` | `เจ้าหน้าที่` | เจ้าหน้าที่ รพ.สต. / อสม. | Assigned `ตำบล` only (`users.tambon`) | **Masked server-side** + `PDPA` header badge | Denied (redirected to `/`, API `403`) | Denied (redirected to `/`, API `403`) |
+| `UNIT_ADMIN` | `หัวหน้า` | หัวหน้า รพ.สต. | Assigned service unit(s) only (`users.unit_code` → `villages`) | **Masked server-side** + `PDPA` header badge | Denied (redirected to `/`, API `403`) | Denied (redirected to `/`, API `403`) |
+| `STAFF` | `เจ้าหน้าที่` | เจ้าหน้าที่ รพ.สต. / อสม. | Assigned service unit(s) only (`users.unit_code` → `villages`) | **Masked server-side** + `PDPA` header badge | Denied (redirected to `/`, API `403`) | Denied (redirected to `/`, API `403`) |
 
 ---
 
@@ -66,12 +66,19 @@ All client-side Excel exports include the active fiscal year in the filename (`<
 - **Encrypted National IDs:** Citizen and อสม. national IDs are encrypted inside the Worker using AES-256-GCM (`PERSONAL_PII_KEY` Worker Secret) with `cid_hmac` blind indexing for exact 13-digit lookup; table lists display `cid_masked` only, while the read-only Detail Modal (`GET /api/personal/:personalId`) decrypts full national IDs and records `VIEW_PERSONAL_DETAIL` (`personal_id` only) in `audit_log`.
 - **Filters & Read-Only Presentation:** Primary filter by `สังกัดหน่วยบริการ` (`hospcode` 9-digit + optional `units.hospcode9` Thai unit name + `ยังไม่ดึงรายละเอียด / ไม่ระบุสังกัด`), `ตำบล`, status, elderly group, อสค. status, 7 chronic disease groups, detail sync state, active/inactive state, and search (including exact 13-digit CID via `cid_hmac`). No edit, delete, or bulk Excel export actions.
 
+### 3.6 Admin Portal (`/admin`, `SUPER_ADMIN` only — [ADR-0009](docs/adr/0009-admin-portal-area-master-data-and-service-unit-scoping.md))
+- **4-Tab Management Workspace (Light Clinical Theme):**
+  1. **ผู้ใช้งาน (`users`):** Add/edit Google accounts with `normalizeEmail()`, 4-tier RBAC, multi-unit assignment (`users.unit_code` with live covered-villages preview), soft-disable with instant D1 `sessions` revocation, and fail-closed self-lockout guardrails.
+  2. **หน่วยบริการ (`units`):** Manage all 18 Song District facilities (`code`, `hospcode9`, `legacy_5digit_code`, `service_type`, canonical 8 subdistricts) plus an unmapped `personal_records.hospcode` helper banner.
+  3. **พื้นที่อำเภอสอง (`areas` — 8 ตำบล / 85 หมู่บ้าน):** Per-unit coverage summary cards + 85-village table (1:1 responsible unit mapping seeded from `thaiphc-portal-db-prod`), inline/modal editing, and multi-select **Bulk Assign** that immediately refreshes active `elderly_wait_records.unit_code`.
+  4. **บันทึกการใช้งาน (`audit_log`):** Read-only, server-paginated (`50/page`) viewer with `action`, search (`email`/`details`), and date-range filters; records every `/admin` mutation without PII.
+
 ---
 
 ## 4. Data Scoping, Privacy & Audit Guarantees
 
 - **Strict Fiscal Year Validation (Fail-Closed):** Every `budgetYear` parameter passes `normalizeBudgetYear()` (`2565..2650`), rejecting malformed or injection inputs fail-closed (`400`).
-- **SQL Tambon Scoping (Fail-Closed):** Every dashboard repository query computes scope via `computeUserScope(user)` and filters rows in parameterized SQL `WHERE tambon IN (...)`. Non-admin users without a `tambon` value receive sentinel `['__NO_TAMBON__']` (0 rows returned).
+- **SQL Service-Unit Scoping (Fail-Closed — [ADR-0009](docs/adr/0009-admin-portal-area-master-data-and-service-unit-scoping.md)):** Every dashboard query computes scope via `resolveUserAccessScope()` (`computeUserUnitScope()`) and filters rows in parameterized SQL `WHERE tambon IN (...) AND unit_code IN (...)`. Non-district users without an active `unit_code` receive fail-closed sentinels (`['__NO_UNIT__']`, `0` rows returned).
 - **PDPA Data Minimization & Server-Side Masking:**
   - `เลขบัตรประชาชน` is unconditionally stripped by `@shared/excel-parser`, rejected by Zod sync schemas (`FORBIDDEN_PII_FIELD`), and blocked by a D1 SQL `CHECK` constraint on `elderly_wait_records`.
   - For non-`SUPER_ADMIN` roles, `maskName()` masks exact whitelisted columns (`ชื่อ-นามสกุล`, `ชื่อ`, `ผู้คัดกรอง`, `อสม.รับผิดชอบ`) before JSON serialization; `คำนำหน้า` remains unmasked for readability.
@@ -79,9 +86,8 @@ All client-side Excel exports include the active fiscal year in the filename (`<
 
 ---
 
-## 5. Explicit Non-Goals (Current Phase 1 Boundaries)
+## 5. Explicit Non-Goals (Current Phase 2 Boundaries)
 
 - **Read-Only Presentation of 3doctor Data:** The dashboard never writes back to `3doctor.hss.moph.go.th` or edits clinical records.
-- **No Phase 1 In-App User/Unit Admin UI:** Authorized accounts (`users`) and unit metadata (`units`) are administered via Wrangler CLI scripts ([docs/deployment.md](docs/deployment.md#8-phase-1-admin-cli-operations-users--units)); a `SUPER_ADMIN`-only `/admin` UI is planned as Phase 2 under a separate spec with Tier 2 PO Design Approval.
 - **No Unapproved UI Redesign or Feature Expansion:** Visual changes require explicit PO approval per [DESIGN.md](DESIGN.md) and [docs/agent-workflow.md](docs/agent-workflow.md).
 - **No Automated Production Deployments in CI:** GitHub Actions remains strictly quality-only (`permissions: contents: read`, zero Cloudflare deploy secrets).
