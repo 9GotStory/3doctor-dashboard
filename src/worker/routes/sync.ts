@@ -23,6 +23,7 @@ import {
   upsertPersonalDetailBatch,
   upsertPersonalListBatch,
 } from '../repositories/personal';
+import { captureDailyProgressSnapshot } from '../repositories/dashboard';
 import {
   abortSyncRun,
   commitSyncRun,
@@ -470,12 +471,25 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
       }),
       async (c) => {
         const { moduleKey, budgetYear, contentHash } = c.req.valid('json');
+        const nowMs = getNowMs();
         const touched = await touchSyncMeta(c.env.DB, {
           budgetYear,
           moduleKey,
           contentHash,
-          nowMs: getNowMs(),
+          nowMs,
         });
+        if (touched.skipped) {
+          try {
+            await captureDailyProgressSnapshot(c.env.DB, budgetYear, nowMs, {
+              skipIfExistsForDate: true,
+            });
+          } catch (err) {
+            console.error(
+              '[sync/touch] daily progress snapshot skipped:',
+              err instanceof Error ? err.message : 'unknown',
+            );
+          }
+        }
         return c.json(touched, 200);
       },
     )
@@ -561,6 +575,15 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
         }
 
         const { response, source, colo } = committed.data;
+        try {
+          await captureDailyProgressSnapshot(c.env.DB, response.budgetYear, nowMs);
+        } catch (err) {
+          console.error(
+            '[sync/commit] daily progress snapshot skipped:',
+            err instanceof Error ? err.message : 'unknown',
+          );
+        }
+
         await appendAudit(c.env.DB, {
           email: user.email,
           scope: 'ALL',

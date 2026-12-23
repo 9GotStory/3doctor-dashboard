@@ -8,6 +8,7 @@ import {
   parseVillageFilterKey,
   queryBudgetYears,
   queryDashboardOverview,
+  queryDashboardTrends,
   queryDashboardUnits,
   queryElderlyActionPlan,
   queryElderlyOverview,
@@ -151,6 +152,19 @@ function parseVillageQuery(
   return { ok: true, value: `${parsed.tambon}|${parsed.villageNo}` };
 }
 
+function parseTrendDaysQuery(
+  raw: string | undefined,
+): { ok: true; value: 30 | 90 | 365 } | { ok: false; message: string } {
+  if (raw === undefined || raw === '') {
+    return { ok: true, value: 30 };
+  }
+  const trimmed = raw.trim();
+  if (trimmed === '30') return { ok: true, value: 30 };
+  if (trimmed === '90') return { ok: true, value: 90 };
+  if (trimmed === '365') return { ok: true, value: 365 };
+  return { ok: false, message: 'days must be 30, 90, or 365' };
+}
+
 function resolveScreenerHashSecret(env: WorkerBindings): string | null {
   const secret =
     env.PERSONAL_PII_KEY?.trim() ||
@@ -230,6 +244,42 @@ export function createDashboardRoutes(options: WorkerAppOptions = {}) {
         tambonFilter: parsedTambons.value,
         unitScope: access.unitScope,
         unitFilter: parsedUnits.value,
+      });
+      return c.json(result, 200);
+    })
+    .get('/dashboard/trends', staffAuth, async (c) => {
+      const user = getAuthUser(c);
+      const budgetYear = await resolveTargetBudgetYear(
+        c.env.DB,
+        c.req.query('budgetYear'),
+        getNowMs(),
+      );
+      if (!budgetYear) {
+        return badRequest(c, 'budgetYear must be a 4-digit Thai fiscal year in 2565..2650');
+      }
+
+      const parsedDays = parseTrendDaysQuery(c.req.query('days'));
+      if (!parsedDays.ok) {
+        return badRequest(c, parsedDays.message);
+      }
+
+      const parsedTambons = parseTambonQuery(c.req.queries('tambon'));
+      if (!parsedTambons.ok) {
+        return badRequest(c, parsedTambons.message);
+      }
+
+      const parsedUnits = parseUnitQuery(c.req.queries('unit'));
+      if (!parsedUnits.ok) {
+        return badRequest(c, parsedUnits.message);
+      }
+
+      const access = await resolveUserAccessScope(c.env.DB, user);
+      const result = await queryDashboardTrends(c.env.DB, budgetYear, access.tambonScope, {
+        days: parsedDays.value,
+        tambonFilter: parsedTambons.value,
+        unitScope: access.unitScope,
+        unitFilter: parsedUnits.value,
+        nowMs: getNowMs(),
       });
       return c.json(result, 200);
     })

@@ -32,6 +32,7 @@ import type {
   BudgetYearsResponse,
   CarbResponse,
   DashboardOverviewResponse,
+  DashboardTrendsResponse,
   DashboardUnitsResponse,
   ElderlyActionPlanResponse,
   ElderlyJsonResponse,
@@ -307,6 +308,18 @@ export const api = {
   getDashboardOverview: (params?: { budgetYear?: string; tambons?: string[]; units?: string[] }) =>
     apiGet<DashboardOverviewResponse>('/dashboard/overview', {
       ...(params?.budgetYear ? { budgetYear: params.budgetYear } : {}),
+      ...(params?.tambons && params.tambons.length > 0 ? { tambon: params.tambons.join(',') } : {}),
+      ...(params?.units && params.units.length > 0 ? { unit: params.units.join(',') } : {}),
+    }),
+  getDashboardTrends: (params?: {
+    budgetYear?: string;
+    days?: 30 | 90 | 365;
+    tambons?: string[];
+    units?: string[];
+  }) =>
+    apiGet<DashboardTrendsResponse>('/dashboard/trends', {
+      ...(params?.budgetYear ? { budgetYear: params.budgetYear } : {}),
+      ...(params?.days ? { days: String(params.days) } : {}),
       ...(params?.tambons && params.tambons.length > 0 ? { tambon: params.tambons.join(',') } : {}),
       ...(params?.units && params.units.length > 0 ? { unit: params.units.join(',') } : {}),
     }),

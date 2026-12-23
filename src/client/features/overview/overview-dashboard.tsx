@@ -2,8 +2,10 @@ import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   Activity,
+  AlertCircle,
   ArrowUpRight,
   Building2,
+  CalendarRange,
   ChevronDown,
   ChevronUp,
   ChevronsUpDown,
@@ -22,10 +24,12 @@ import { Input } from '@/components/ui/input';
 import { MobileCardList } from '@/components/ui/mobile-card-list';
 import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/card-skeleton';
+import { budgetYearsQueryOptions } from '@/features/sync/queries';
 import { downloadExcel, formatLocalDate } from '@/lib/excel';
 import { getAccessibleHeatmapCellStyle } from '@/lib/heatmap';
 import { formatUnitName } from '@/lib/unit';
 import type { DashboardOverviewUnitRow } from '@/types/api';
+import { OverviewTrendChart } from './components/overview-trend-chart';
 import { dashboardOverviewQueryOptions } from './queries';
 
 export type DrilldownModuleTab = 'ncds' | 'carb' | 'elderly';
@@ -64,6 +68,70 @@ function getAriaSort(sort: SortState | null, key: SortKey): 'ascending' | 'desce
   return sort.direction === 'asc' ? 'ascending' : 'descending';
 }
 
+function roundDelta(current: number, previous: number): number {
+  return Math.round((current - previous) * 10) / 10;
+}
+
+function formatSignedDelta(delta: number): string {
+  if (delta > 0) return `+${delta.toFixed(1)}%`;
+  if (delta < 0) return `${delta.toFixed(1)}%`;
+  return '0.0%';
+}
+
+function DeltaBadge({
+  current,
+  previous,
+  compareYear,
+  surface = 'card',
+  invertSentiment = false,
+  compact = false,
+}: {
+  current: number;
+  previous: number | undefined;
+  compareYear: string;
+  surface?: 'card' | 'heatmap';
+  invertSentiment?: boolean;
+  compact?: boolean;
+}) {
+  if (previous === undefined || !compareYear) return null;
+  const delta = roundDelta(current, previous);
+  const isUp = delta > 0;
+  const isDown = delta < 0;
+  const isPositiveOutcome = invertSentiment ? isDown : isUp;
+  const isNegativeOutcome = invertSentiment ? isUp : isDown;
+
+  const colorClass =
+    surface === 'heatmap'
+      ? isPositiveOutcome
+        ? 'bg-white/95 text-emerald-800 border-emerald-200/80'
+        : isNegativeOutcome
+          ? 'bg-white/95 text-red-800 border-red-200/80'
+          : 'bg-white/95 text-slate-700 border-slate-200/80'
+      : isPositiveOutcome
+        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+        : isNegativeOutcome
+          ? 'bg-red-50 text-red-800 border-red-200'
+          : 'bg-slate-100 text-slate-700 border-slate-200';
+
+  const symbol = isUp ? '▲' : isDown ? '▼' : '=';
+  const directionLabel = isUp ? 'เพิ่มขึ้น' : isDown ? 'ลดลง' : 'คงที่';
+  const text = `${symbol} ${formatSignedDelta(delta)}`;
+
+  return (
+    <span
+      className={`inline-flex items-center gap-0.5 whitespace-nowrap rounded border font-semibold tabular-nums leading-tight ${
+        compact ? 'px-1 py-0.5 text-[10px]' : 'px-1.5 py-0.5 text-[11px]'
+      } ${colorClass}`}
+      title={`เทียบกับปีงบประมาณ ${compareYear} (${previous}%): ${directionLabel} ${Math.abs(delta).toFixed(1)} จุดร้อยละ`}
+    >
+      <span aria-hidden="true">{text}</span>
+      <span className="sr-only">
+        เทียบกับปีงบประมาณ {compareYear}: {directionLabel} {Math.abs(delta).toFixed(1)} จุดร้อยละ
+      </span>
+    </span>
+  );
+}
+
 export function OverviewDashboard({
   budgetYear,
   tambons,
@@ -78,10 +146,53 @@ export function OverviewDashboard({
   const { data, isLoading, error } = useQuery(
     dashboardOverviewQueryOptions(budgetYear, tambons, units),
   );
+  const { data: budgetYearsData } = useQuery(budgetYearsQueryOptions);
 
+  const [compareYearState, setCompareYearState] = useState<{ baseYear: string; year: string }>({
+    baseYear: budgetYear ?? '',
+    year: '',
+  });
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<SortState | null>(null);
   const [exporting, setExporting] = useState(false);
+
+  const currentYear = budgetYear ?? data?.budgetYear ?? '';
+
+  const compareYearOptions = useMemo(() => {
+    const synced =
+      budgetYearsData && !budgetYearsData.error && Array.isArray(budgetYearsData.syncedYears)
+        ? budgetYearsData.syncedYears
+        : [];
+    return synced.filter((y) => y !== currentYear);
+  }, [budgetYearsData, currentYear]);
+
+  const activeCompareYear =
+    compareYearState.baseYear === currentYear &&
+    compareYearState.year !== '' &&
+    compareYearOptions.includes(compareYearState.year)
+      ? compareYearState.year
+      : '';
+
+  const compareQuery = useQuery({
+    ...dashboardOverviewQueryOptions(activeCompareYear || undefined, tambons, units),
+    enabled: Boolean(activeCompareYear),
+  });
+
+  const compareData =
+    activeCompareYear && compareQuery.data && !compareQuery.data.error
+      ? compareQuery.data
+      : undefined;
+
+  const compareUnitByCode = useMemo(() => {
+    const map = new Map<string, DashboardOverviewUnitRow>();
+    if (!compareData) return map;
+    for (const row of compareData.units) {
+      if (!row.isUnmapped && row.unitCode) {
+        map.set(row.unitCode, row);
+      }
+    }
+    return map;
+  }, [compareData]);
 
   const rawRows = data?.units ?? EMPTY_UNITS;
 
@@ -141,25 +252,52 @@ export function OverviewDashboard({
     setExporting(true);
     try {
       await new Promise((r) => setTimeout(r, 0));
-      const exportRows = displayRows.map((row, idx) => ({
-        ลำดับ: idx + 1,
-        รหัสหน่วยบริการ: row.unitCode || '-',
-        หน่วยบริการ: row.unitName,
-        ตำบลที่ดูแล: row.coveredTambons.length > 0 ? row.coveredTambons.join(', ') : row.tambon || '-',
-        จำนวนหมู่บ้าน: row.villageCount,
-        'อสม. NCDs (ราย)': row.ncdsTotal,
-        'NCDs เฉลี่ย (%)': row.ncdsAvgPercent,
-        'อสม. นับคาร์บ (ราย)': row.carbTotal,
-        'นับคาร์บ เฉลี่ย (%)': row.carbAvgPercent,
-        'ผู้สูงอายุคัดกรองแล้ว (คน)': row.elderlyScreened,
-        'ผู้สูงอายุปกติ (คน)': row.elderlyNormal,
-        'ผู้สูงอายุเสี่ยง (คน)': row.elderlyRisk,
-        'ผู้สูงอายุรอคัดกรอง (คน)': row.elderlyWait,
-        'ความก้าวหน้าผู้สูงอายุ (%)': row.elderlyCoveragePercent,
-        'ร้อยละความเสี่ยงผู้สูงอายุ (%)': row.elderlyRiskPercent,
-      }));
-      const yearPart = budgetYear ? `${budgetYear}_` : '';
-      const filename = `overview_${yearPart}${formatLocalDate()}.xlsx`;
+      const exportRows = displayRows.map((row, idx) => {
+        const prev =
+          !row.isUnmapped && compareData ? compareUnitByCode.get(row.unitCode) : undefined;
+        const baseRow: Record<string, string | number> = {
+          ลำดับ: idx + 1,
+          รหัสหน่วยบริการ: row.unitCode || '-',
+          หน่วยบริการ: row.unitName,
+          ตำบลที่ดูแล:
+            row.coveredTambons.length > 0 ? row.coveredTambons.join(', ') : row.tambon || '-',
+          จำนวนหมู่บ้าน: row.villageCount,
+          'อสม. NCDs (ราย)': row.ncdsTotal,
+          'NCDs เฉลี่ย (%)': row.ncdsAvgPercent,
+          'อสม. นับคาร์บ (ราย)': row.carbTotal,
+          'นับคาร์บ เฉลี่ย (%)': row.carbAvgPercent,
+          'ผู้สูงอายุคัดกรองแล้ว (คน)': row.elderlyScreened,
+          'ผู้สูงอายุปกติ (คน)': row.elderlyNormal,
+          'ผู้สูงอายุเสี่ยง (คน)': row.elderlyRisk,
+          'ผู้สูงอายุรอคัดกรอง (คน)': row.elderlyWait,
+          'ความก้าวหน้าผู้สูงอายุ (%)': row.elderlyCoveragePercent,
+          'ร้อยละความเสี่ยงผู้สูงอายุ (%)': row.elderlyRiskPercent,
+        };
+        if (activeCompareYear && compareData) {
+          baseRow[`NCDs เทียบปี ${activeCompareYear} (%)`] =
+            prev && row.ncdsTotal > 0 && prev.ncdsTotal > 0
+              ? roundDelta(row.ncdsAvgPercent, prev.ncdsAvgPercent)
+              : '-';
+          baseRow[`นับคาร์บ เทียบปี ${activeCompareYear} (%)`] =
+            prev && row.carbTotal > 0 && prev.carbTotal > 0
+              ? roundDelta(row.carbAvgPercent, prev.carbAvgPercent)
+              : '-';
+          baseRow[`ผู้สูงอายุ เทียบปี ${activeCompareYear} (%)`] =
+            prev &&
+            row.elderlyScreened + row.elderlyWait > 0 &&
+            prev.elderlyScreened + prev.elderlyWait > 0
+              ? roundDelta(row.elderlyCoveragePercent, prev.elderlyCoveragePercent)
+              : '-';
+          baseRow[`ความเสี่ยงเทียบปี ${activeCompareYear} (%)`] =
+            prev && row.elderlyScreened > 0 && prev.elderlyScreened > 0
+              ? roundDelta(row.elderlyRiskPercent, prev.elderlyRiskPercent)
+              : '-';
+        }
+        return baseRow;
+      });
+      const yearPart = currentYear ? `${currentYear}_` : '';
+      const comparePart = activeCompareYear && compareData ? `vs_${activeCompareYear}_` : '';
+      const filename = `overview_${yearPart}${comparePart}${formatLocalDate()}.xlsx`;
       await downloadExcel(exportRows, filename, 'ภาพรวมหน่วยบริการ');
     } catch (err) {
       toast.error(`ส่งออกล้มเหลว: ${err instanceof Error ? err.message : 'ไม่ทราบสาเหตุ'}`);
@@ -193,11 +331,12 @@ export function OverviewDashboard({
   }
 
   const { totals } = data;
+  const compareTotals = compareData?.totals;
   const mobileSortValue = sort ? `${sort.key}:${sort.direction}` : '';
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold flex items-center gap-2">
             <Building2 className="size-5 text-primary" aria-hidden="true" />
@@ -208,7 +347,67 @@ export function OverviewDashboard({
             {data.updatedAt || '—'}
           </p>
         </div>
+
+        {compareYearOptions.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <div className="flex items-center gap-1.5 w-full sm:w-auto">
+              <CalendarRange
+                className="size-4 text-muted-foreground flex-shrink-0"
+                aria-hidden="true"
+              />
+              <select
+                name="compareBudgetYear"
+                aria-label="เทียบกับปีงบประมาณ"
+                value={activeCompareYear}
+                onChange={(e) =>
+                  setCompareYearState({ baseYear: currentYear, year: e.target.value })
+                }
+                className="h-10 sm:h-9 flex-1 sm:flex-initial min-w-0 rounded-md border border-input bg-background text-foreground px-3 text-base sm:text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <option value="">ไม่เปรียบเทียบรายปี</option>
+                {compareYearOptions.map((y) => (
+                  <option key={y} value={y}>
+                    เทียบกับปีงบฯ {y}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {activeCompareYear && compareQuery.isFetching && (
+              <span
+                role="status"
+                className="inline-flex items-center gap-1 text-xs text-muted-foreground"
+              >
+                <Loader2
+                  className="size-3.5 animate-spin motion-reduce:animate-none"
+                  aria-hidden="true"
+                />
+                กำลังเทียบปี {activeCompareYear}…
+              </span>
+            )}
+          </div>
+        )}
       </div>
+
+      {activeCompareYear && (compareQuery.isError || compareQuery.data?.error) && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800"
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <AlertCircle className="size-4 flex-shrink-0" aria-hidden="true" />
+            ไม่สามารถโหลดข้อมูลเปรียบเทียบปีงบฯ {activeCompareYear} ได้
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              void compareQuery.refetch();
+            }}
+            className="min-h-10 sm:min-h-0 px-2.5 sm:px-1 inline-flex items-center underline font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+          >
+            ลองใหม่
+          </button>
+        </div>
+      )}
 
       {/* 4 Executive KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -223,6 +422,7 @@ export function OverviewDashboard({
           </div>
           <p className="mt-1 text-xs text-muted-foreground tabular-nums">
             รับผิดชอบ {totals.villageCount.toLocaleString('th-TH')} หมู่บ้าน
+            {compareData && activeCompareYear ? ` · เทียบปี ${activeCompareYear}` : ''}
           </p>
         </Card>
 
@@ -231,8 +431,17 @@ export function OverviewDashboard({
             <span>5 บทบาท NCDs เฉลี่ย</span>
             <Activity className="size-4 text-teal-700 flex-shrink-0" aria-hidden="true" />
           </div>
-          <div className="mt-1 text-2xl font-extrabold tabular-nums text-teal-700">
-            {totals.ncdsAvgPercent}%
+          <div className="mt-1 flex flex-wrap items-baseline gap-2">
+            <span className="text-2xl font-extrabold tabular-nums text-teal-700">
+              {totals.ncdsAvgPercent}%
+            </span>
+            {compareTotals && compareTotals.ncdsTotal > 0 && totals.ncdsTotal > 0 && (
+              <DeltaBadge
+                current={totals.ncdsAvgPercent}
+                previous={compareTotals.ncdsAvgPercent}
+                compareYear={activeCompareYear}
+              />
+            )}
           </div>
           <Progress
             value={totals.ncdsAvgPercent}
@@ -249,8 +458,17 @@ export function OverviewDashboard({
             <span>ชวนนับคาร์บ เฉลี่ย</span>
             <Salad className="size-4 text-orange-700 flex-shrink-0" aria-hidden="true" />
           </div>
-          <div className="mt-1 text-2xl font-extrabold tabular-nums text-orange-700">
-            {totals.carbAvgPercent}%
+          <div className="mt-1 flex flex-wrap items-baseline gap-2">
+            <span className="text-2xl font-extrabold tabular-nums text-orange-700">
+              {totals.carbAvgPercent}%
+            </span>
+            {compareTotals && compareTotals.carbTotal > 0 && totals.carbTotal > 0 && (
+              <DeltaBadge
+                current={totals.carbAvgPercent}
+                previous={compareTotals.carbAvgPercent}
+                compareYear={activeCompareYear}
+              />
+            )}
           </div>
           <Progress
             value={totals.carbAvgPercent}
@@ -267,8 +485,19 @@ export function OverviewDashboard({
             <span>ความก้าวหน้าผู้สูงอายุ</span>
             <HeartPulse className="size-4 text-violet-700 flex-shrink-0" aria-hidden="true" />
           </div>
-          <div className="mt-1 text-2xl font-extrabold tabular-nums text-violet-700">
-            {totals.elderlyCoveragePercent}%
+          <div className="mt-1 flex flex-wrap items-baseline gap-2">
+            <span className="text-2xl font-extrabold tabular-nums text-violet-700">
+              {totals.elderlyCoveragePercent}%
+            </span>
+            {compareTotals &&
+              compareTotals.elderlyScreened + compareTotals.elderlyWait > 0 &&
+              totals.elderlyScreened + totals.elderlyWait > 0 && (
+                <DeltaBadge
+                  current={totals.elderlyCoveragePercent}
+                  previous={compareTotals.elderlyCoveragePercent}
+                  compareYear={activeCompareYear}
+                />
+              )}
           </div>
           <Progress
             value={totals.elderlyCoveragePercent}
@@ -281,6 +510,9 @@ export function OverviewDashboard({
           </p>
         </Card>
       </div>
+
+      {/* Lazy Collapsible Daily Progress Trend LineChart */}
+      <OverviewTrendChart budgetYear={budgetYear} tambons={tambons} units={units} />
 
       {/* Executive Summary Matrix */}
       <Card>
@@ -476,6 +708,10 @@ export function OverviewDashboard({
                     {displayRows.map((row) => {
                       const isUnmapped = Boolean(row.isUnmapped);
                       const shortUnit = isUnmapped ? row.unitName : formatUnitName(row.unitName);
+                      const prev =
+                        !isUnmapped && compareData
+                          ? compareUnitByCode.get(row.unitCode)
+                          : undefined;
                       return (
                         <tr
                           key={row.unitCode || '__unmapped__'}
@@ -508,13 +744,23 @@ export function OverviewDashboard({
                           <td className="border-b p-1.5 text-center align-middle group-last:border-b-0">
                             {row.ncdsTotal > 0 ? (
                               <div
+                                role="group"
                                 tabIndex={0}
-                                className="flex min-h-12 flex-col items-center justify-center rounded-md px-2 py-1.5 font-semibold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                className="flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-md px-2 py-1.5 font-semibold tabular-nums scroll-ml-[225px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                 style={getAccessibleHeatmapCellStyle(TEAL_RGB, row.ncdsAvgPercent)}
                                 title={`${row.unitName} · NCDs เฉลี่ย ${row.ncdsAvgPercent}% (อสม. ${row.ncdsTotal} ราย)`}
                                 aria-label={`${shortUnit} 5 บทบาท NCDs เฉลี่ย ${row.ncdsAvgPercent} เปอร์เซ็นต์ จาก อสม. ${row.ncdsTotal} ราย`}
                               >
                                 <span>{row.ncdsAvgPercent}%</span>
+                                {prev && prev.ncdsTotal > 0 && (
+                                  <DeltaBadge
+                                    current={row.ncdsAvgPercent}
+                                    previous={prev.ncdsAvgPercent}
+                                    compareYear={activeCompareYear}
+                                    surface="heatmap"
+                                    compact
+                                  />
+                                )}
                                 <span className="text-[11px] font-normal">
                                   อสม. {row.ncdsTotal.toLocaleString('th-TH')}
                                 </span>
@@ -527,8 +773,9 @@ export function OverviewDashboard({
                           <td className="border-b p-1.5 text-center align-middle group-last:border-b-0">
                             {row.carbTotal > 0 ? (
                               <div
+                                role="group"
                                 tabIndex={0}
-                                className="flex min-h-12 flex-col items-center justify-center rounded-md px-2 py-1.5 font-semibold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                className="flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-md px-2 py-1.5 font-semibold tabular-nums scroll-ml-[225px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                 style={getAccessibleHeatmapCellStyle(
                                   ORANGE_RGB,
                                   row.carbAvgPercent,
@@ -537,6 +784,15 @@ export function OverviewDashboard({
                                 aria-label={`${shortUnit} ชวนนับคาร์บ เฉลี่ย ${row.carbAvgPercent} เปอร์เซ็นต์ จาก อสม. ${row.carbTotal} ราย`}
                               >
                                 <span>{row.carbAvgPercent}%</span>
+                                {prev && prev.carbTotal > 0 && (
+                                  <DeltaBadge
+                                    current={row.carbAvgPercent}
+                                    previous={prev.carbAvgPercent}
+                                    compareYear={activeCompareYear}
+                                    surface="heatmap"
+                                    compact
+                                  />
+                                )}
                                 <span className="text-[11px] font-normal">
                                   อสม. {row.carbTotal.toLocaleString('th-TH')}
                                 </span>
@@ -549,8 +805,9 @@ export function OverviewDashboard({
                           <td className="border-b p-1.5 text-center align-middle group-last:border-b-0">
                             {row.elderlyScreened + row.elderlyWait > 0 ? (
                               <div
+                                role="group"
                                 tabIndex={0}
-                                className="flex min-h-12 flex-col items-center justify-center rounded-md px-2 py-1.5 font-semibold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                className="flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-md px-2 py-1.5 font-semibold tabular-nums scroll-ml-[225px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                 style={getAccessibleHeatmapCellStyle(
                                   VIOLET_RGB,
                                   row.elderlyCoveragePercent,
@@ -559,6 +816,15 @@ export function OverviewDashboard({
                                 aria-label={`${shortUnit} คัดกรองผู้สูงอายุแล้ว ${row.elderlyScreened} จาก ${row.elderlyScreened + row.elderlyWait} คน คิดเป็น ${row.elderlyCoveragePercent} เปอร์เซ็นต์`}
                               >
                                 <span>{row.elderlyCoveragePercent}%</span>
+                                {prev && prev.elderlyScreened + prev.elderlyWait > 0 && (
+                                  <DeltaBadge
+                                    current={row.elderlyCoveragePercent}
+                                    previous={prev.elderlyCoveragePercent}
+                                    compareYear={activeCompareYear}
+                                    surface="heatmap"
+                                    compact
+                                  />
+                                )}
                                 <span className="text-[11px] font-normal">
                                   {row.elderlyScreened.toLocaleString('th-TH')} คน
                                 </span>
@@ -583,8 +849,9 @@ export function OverviewDashboard({
                           <td className="border-b p-1.5 text-center align-middle group-last:border-b-0">
                             {row.elderlyScreened > 0 ? (
                               <div
+                                role="group"
                                 tabIndex={0}
-                                className="flex min-h-12 flex-col items-center justify-center rounded-md px-2 py-1.5 font-semibold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                className="flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-md px-2 py-1.5 font-semibold tabular-nums scroll-ml-[225px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                 style={getAccessibleHeatmapCellStyle(
                                   RED_RGB,
                                   row.elderlyRiskPercent,
@@ -593,6 +860,16 @@ export function OverviewDashboard({
                                 aria-label={`${shortUnit} ผู้สูงอายุพบเสี่ยง ${row.elderlyRisk} จาก ${row.elderlyScreened} คน คิดเป็น ${row.elderlyRiskPercent} เปอร์เซ็นต์`}
                               >
                                 <span>{row.elderlyRiskPercent}%</span>
+                                {prev && prev.elderlyScreened > 0 && (
+                                  <DeltaBadge
+                                    current={row.elderlyRiskPercent}
+                                    previous={prev.elderlyRiskPercent}
+                                    compareYear={activeCompareYear}
+                                    surface="heatmap"
+                                    invertSentiment
+                                    compact
+                                  />
+                                )}
                                 <span className="text-[11px] font-normal">
                                   {row.elderlyRisk.toLocaleString('th-TH')} คน
                                 </span>
@@ -672,6 +949,8 @@ export function OverviewDashboard({
                   renderCard={(row) => {
                     const isUnmapped = Boolean(row.isUnmapped);
                     const shortUnit = isUnmapped ? row.unitName : formatUnitName(row.unitName);
+                    const prev =
+                      !isUnmapped && compareData ? compareUnitByCode.get(row.unitCode) : undefined;
                     return (
                       <div className="space-y-2.5">
                         <div className="flex items-start justify-between gap-2">
@@ -691,31 +970,63 @@ export function OverviewDashboard({
                         </div>
 
                         <div className="grid grid-cols-3 gap-2 text-center">
-                          <div className="rounded-lg bg-muted/40 p-2">
+                          <div className="min-w-0 rounded-lg bg-muted/40 p-1.5 sm:p-2 space-y-0.5">
                             <div className="text-[11px] text-muted-foreground">NCDs</div>
                             <div className="font-bold text-sm tabular-nums text-teal-700">
                               {row.ncdsTotal > 0 ? `${row.ncdsAvgPercent}%` : '—'}
                             </div>
+                            {prev && row.ncdsTotal > 0 && prev.ncdsTotal > 0 && (
+                              <div className="flex justify-center">
+                                <DeltaBadge
+                                  current={row.ncdsAvgPercent}
+                                  previous={prev.ncdsAvgPercent}
+                                  compareYear={activeCompareYear}
+                                  compact
+                                />
+                              </div>
+                            )}
                             <div className="text-[11px] text-muted-foreground tabular-nums">
                               อสม. {row.ncdsTotal.toLocaleString('th-TH')}
                             </div>
                           </div>
-                          <div className="rounded-lg bg-muted/40 p-2">
+                          <div className="min-w-0 rounded-lg bg-muted/40 p-1.5 sm:p-2 space-y-0.5">
                             <div className="text-[11px] text-muted-foreground">นับคาร์บ</div>
                             <div className="font-bold text-sm tabular-nums text-orange-700">
                               {row.carbTotal > 0 ? `${row.carbAvgPercent}%` : '—'}
                             </div>
+                            {prev && row.carbTotal > 0 && prev.carbTotal > 0 && (
+                              <div className="flex justify-center">
+                                <DeltaBadge
+                                  current={row.carbAvgPercent}
+                                  previous={prev.carbAvgPercent}
+                                  compareYear={activeCompareYear}
+                                  compact
+                                />
+                              </div>
+                            )}
                             <div className="text-[11px] text-muted-foreground tabular-nums">
                               อสม. {row.carbTotal.toLocaleString('th-TH')}
                             </div>
                           </div>
-                          <div className="rounded-lg bg-muted/40 p-2">
+                          <div className="min-w-0 rounded-lg bg-muted/40 p-1.5 sm:p-2 space-y-0.5">
                             <div className="text-[11px] text-muted-foreground">ผู้สูงอายุ</div>
                             <div className="font-bold text-sm tabular-nums text-violet-700">
                               {row.elderlyScreened + row.elderlyWait > 0
                                 ? `${row.elderlyCoveragePercent}%`
                                 : '—'}
                             </div>
+                            {prev &&
+                              row.elderlyScreened + row.elderlyWait > 0 &&
+                              prev.elderlyScreened + prev.elderlyWait > 0 && (
+                                <div className="flex justify-center">
+                                  <DeltaBadge
+                                    current={row.elderlyCoveragePercent}
+                                    previous={prev.elderlyCoveragePercent}
+                                    compareYear={activeCompareYear}
+                                    compact
+                                  />
+                                </div>
+                              )}
                             <div className="text-[11px] text-muted-foreground tabular-nums">
                               รอ {row.elderlyWait.toLocaleString('th-TH')} · เสี่ยง{' '}
                               {row.elderlyRiskPercent}%
