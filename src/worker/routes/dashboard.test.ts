@@ -459,10 +459,24 @@ describe('Dashboard API routes (/api/budget-years, /tambons, /ncds, /carb, /elde
     expect(body.screened.summary?.dimCounts['ด้านที่ 9']).toEqual({ total: 2, risk: 1 });
     if ('records' in body.wait) {
       expect(body.wait.total).toBe(1);
-      expect(body.wait.records[0]?.['ชื่อ-นามสกุล']).toBe(maskName('คุณตา รอบ้านกลาง'));
+      expect(body.wait.records).toEqual([]);
     } else {
-      expect.unreachable('Expected wait records');
+      expect.unreachable('Expected wait summary');
     }
+
+    // Lazy GET /api/elderly/wait returns the masked wait record
+    const waitRes = await app.request(
+      `${HTTPS_ORIGIN}/api/elderly/wait?budgetYear=2569&tambon=${encodeURIComponent('บ้านกลาง')}`,
+      { headers: cookieHeader(unitAdminCookie) },
+      testEnv,
+    );
+    expect(waitRes.status).toBe(200);
+    const waitBody = (await waitRes.json()) as {
+      total: number;
+      records: Array<Record<string, unknown>>;
+    };
+    expect(waitBody.total).toBe(1);
+    expect(waitBody.records[0]?.['ชื่อ-นามสกุล']).toBe(maskName('คุณตา รอบ้านกลาง'));
 
     // Scope escape attempt: STAFF (บ้านกลาง) asks for ?tambon=ห้วยหม้าย -> 0 rows, never widens scope
     const escapeRes = await app.request(

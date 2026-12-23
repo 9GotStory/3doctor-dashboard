@@ -2,8 +2,9 @@ import { queryOptions, keepPreviousData } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 
 /**
- * elderlyQueryOptions — factory accepting multi-tambon and multi-unit filters.
- * Arrays are sorted in the queryKey for order-independent TanStack Query cache hits.
+ * elderlyQueryOptions — lightweight overview summary (KPIs + charts + per-unit stats).
+ * Wait-list records are fetched lazily via `elderlyWaitQueryOptions` only when the
+ * user opens the `รอคัดกรอง` sub-tab (ADR-0011).
  */
 export const elderlyQueryOptions = (tambons: string[], budgetYear?: string, units: string[] = []) =>
   queryOptions({
@@ -16,6 +17,62 @@ export const elderlyQueryOptions = (tambons: string[], budgetYear?: string, unit
       ),
     staleTime: 5 * 60 * 1000,
   });
+
+export const elderlyWaitQueryOptions = (params: {
+  page: number;
+  tambons: string[];
+  units: string[];
+  village: string;
+  search: string;
+  sort: string;
+  budgetYear?: string;
+}) => {
+  const sortedTambons = [...params.tambons].sort();
+  const sortedUnits = [...params.units].sort();
+  return queryOptions({
+    queryKey: [
+      'elderlyWait',
+      params.budgetYear ?? '',
+      params.page,
+      sortedTambons,
+      sortedUnits,
+      params.village,
+      params.search,
+      params.sort,
+    ] as const,
+    queryFn: () =>
+      api.getElderlyWait({
+        page: params.page,
+        tambons: sortedTambons.length > 0 ? sortedTambons : undefined,
+        units: sortedUnits.length > 0 ? sortedUnits : undefined,
+        village: params.village || undefined,
+        search: params.search || undefined,
+        sort: params.sort || undefined,
+        budgetYear: params.budgetYear,
+      }),
+    staleTime: 5 * 60 * 1000,
+    placeholderData: keepPreviousData,
+  });
+};
+
+export const elderlyActionPlanQueryOptions = (
+  tambons: string[],
+  budgetYear?: string,
+  units: string[] = [],
+) => {
+  const sortedTambons = [...tambons].sort();
+  const sortedUnits = [...units].sort();
+  return queryOptions({
+    queryKey: ['elderlyActionPlan', budgetYear ?? '', sortedTambons, sortedUnits] as const,
+    queryFn: () =>
+      api.getElderlyActionPlan({
+        tambons: sortedTambons.length > 0 ? sortedTambons : undefined,
+        units: sortedUnits.length > 0 ? sortedUnits : undefined,
+        budgetYear,
+      }),
+    staleTime: 5 * 60 * 1000,
+  });
+};
 
 export const elderlyScreenedQueryOptions = (
   page: number,

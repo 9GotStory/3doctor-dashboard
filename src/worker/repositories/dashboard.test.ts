@@ -16,6 +16,7 @@ import {
   queryBudgetYears,
   queryElderlyOverview,
   queryElderlyScreenedPage,
+  queryElderlyWaitPage,
   queryGenericDataset,
   queryTambons,
   resolveEffectiveTambonFilter,
@@ -407,12 +408,21 @@ describe('Dashboard D1 repository (multi-year, scoping, SQL aggregation, PDPA)',
     expect(filtered.screened.summary?.dimCounts['ด้านที่ 9']).toEqual({ total: 2, risk: 1 });
     if ('records' in filtered.wait) {
       expect(filtered.wait.total).toBe(1);
-      expect(filtered.wait.records[0]?.['ชื่อ-นามสกุล']).toBe(maskName('รอคัดกรอง หนึ่ง'));
-      expect(filtered.wait.records[0]?.['อสม.รับผิดชอบ']).toBe(maskName('อาสา บ้านกลาง'));
-      expect(filtered.wait.records[0]).not.toHaveProperty('เลขบัตรประชาชน');
+      expect(filtered.wait.records).toEqual([]);
     } else {
-      expect.unreachable('Expected wait records object');
+      expect.unreachable('Expected wait summary object');
     }
+
+    // 2b. Lazy queryElderlyWaitPage returns the masked & PII-stripped wait record
+    const waitPage = await queryElderlyWaitPage(env.DB, '2569', ['บ้านกลาง', 'บ้านหนุน'], {
+      page: 1,
+      maskNames: true,
+      tambonFilter: ['บ้านกลาง'],
+    });
+    expect(waitPage.total).toBe(1);
+    expect(waitPage.records[0]?.['ชื่อ-นามสกุล']).toBe(maskName('รอคัดกรอง หนึ่ง'));
+    expect(waitPage.records[0]?.['อสม.รับผิดชอบ']).toBe(maskName('อาสา บ้านกลาง'));
+    expect(waitPage.records[0]).not.toHaveProperty('เลขบัตรประชาชน');
 
     // 3. Fail-closed __NO_TAMBON__ returns 0 wait, 0 screened, empty allTambons
     const denied = elderlyJsonResponseSchema.parse(

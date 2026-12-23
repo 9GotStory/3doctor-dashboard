@@ -12,13 +12,18 @@ import {
   type DashboardOverviewUnitRow,
   type DashboardUnitOption,
   type DashboardUnitsResponse,
+  type ElderlyActionPlanResponse,
+  type ElderlyActionPlanScreenerRow,
+  type ElderlyActionPlanVillageRow,
   type ElderlyJsonResponse,
   type ElderlyScreenedListResponse,
   type ElderlyScreenedRecord,
   type ElderlyScreenedResponse,
   type ElderlyScreenedSummary,
   type ElderlyScreenedUnitStat,
+  type ElderlyWaitListResponse,
   type ElderlyWaitResponse,
+  type ElderlyWaitVillageOption,
   type GenericRecord,
   type NcdsResponse,
   type TambonsResponse,
@@ -26,12 +31,15 @@ import {
 import { normalizeVillageNo } from '../services/unit-resolution';
 
 export const ELDERLY_SCREENED_PAGE_SIZE = 50 as const;
+export const ELDERLY_WAIT_PAGE_SIZE = 50 as const;
 export const MAX_TAMBON_FILTER_COUNT = 50 as const;
 export const MAX_UNIT_FILTER_COUNT = 25 as const;
 export const UNMAPPED_UNIT_LABEL = 'ยังไม่ระบุหน่วยบริการ';
 const MAX_BOUND_TAMBONS = 65 as const;
 const MAX_BOUND_UNITS = 25 as const;
 const PROTOTYPE_POLLUTION_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+export type ElderlyWaitSort = '' | 'name_asc' | 'name_desc' | 'tambon_asc' | 'tambon_desc';
 
 const NCDS_STATUS_COLUMNS = [
   'สถานะการคัดกรองตนเอง',
@@ -75,6 +83,7 @@ interface WaitRecordJsonRow {
   unit_code: string;
   tambon: string;
   record_json: string;
+  raw_screener?: string;
 }
 
 interface UnitLookupRow {
@@ -116,6 +125,26 @@ interface CarbUnitAggRow {
 interface WaitUnitAggRow {
   unit_code: string;
   total: number;
+}
+
+interface WaitVillageCountSqlRow {
+  tambon: string;
+  village_no: number | null;
+  cnt: number;
+}
+
+interface ActionPlanWaitAggRow {
+  unit_code: string;
+  tambon: string;
+  village_no: number | null;
+  screener: string;
+  wait_cnt: number;
+}
+
+interface ActionPlanScreenedAggRow {
+  unit_code: string;
+  screener: string;
+  screened_cnt: number;
 }
 
 interface ElderlyUnitAggRow {
@@ -1043,11 +1072,11 @@ function mapTotalsRowToDimCounts(
 }
 
 /**
- * Queries the combined Elderly dashboard overview (`wait`, `screened.summary`, `allTambons`)
- * in a single batched D1 round-trip after metadata lookup:
- * - `wait` records are stripped of `เลขบัตรประชาชน` and server-side masked for non-`SUPER_ADMIN`
- * - `screened.summary` (`normal`, `risk`, per-`tambons`, 9-dimension `dimCounts`) is computed
- *   in pure SQL `GROUP BY` respecting both `scope` and optional UI `tambonFilter`
+ * Queries the lightweight Elderly dashboard overview (`wait` summary counts, `screened.summary`,
+ * `allTambons`) in a single batched D1 round-trip after metadata lookup (ADR-0011):
+ * - `wait` returns pure-SQL grouped totals with `records: []` (raw rows load lazily via `/api/elderly/wait`)
+ * - `screened.summary` (`normal`, `risk`, per-`tambons`, per-`units`, 9-dimension `dimCounts`) is computed
+ *   in pure SQL `GROUP BY` respecting both `scope` and optional UI `tambonFilter`/`unitFilter`
  * - `allTambons` is derived from active `elderly_ok_records` respecting `scope` ONLY
  *   (before UI `tambonFilter`) so dropdown choices remain populated.
  */
@@ -1056,7 +1085,7 @@ export async function queryElderlyOverview(
   budgetYear: string,
   scope: readonly string[],
   options: {
-    maskNames: boolean;
+    maskNames?: boolean;
     tambonFilter?: readonly string[];
     unitScope?: readonly string[] | null;
     unitFilter?: readonly string[];
@@ -1089,10 +1118,6 @@ export async function queryElderlyOverview(
   const batchStmts: D1PreparedStatement[] = [];
   const unitsLookupIdx = batchStmts.length;
   batchStmts.push(db.prepare('SELECT code, name, tambon FROM units ORDER BY code ASC'));
-  const villagesLookupIdx = batchStmts.length;
-  batchStmts.push(
-    db.prepare('SELECT tambon, village_no, name_th, unit_code FROM villages WHERE active = 1'),
-  );
 
   let waitIdx = -1;
   let allTambonsIdx = -1;
@@ -1105,10 +1130,10 @@ export async function queryElderlyOverview(
     batchStmts.push(
       db
         .prepare(
-          `SELECT unit_code, tambon, record_json
+          `SELECT unit_code, COUNT(*) AS total
            FROM elderly_wait_records
            WHERE budget_year = ? AND sync_run_id = ?${effectiveWhere.sql}${unitWhere.sql}
-           ORDER BY row_index ASC`,
+           GROUP BY unit_code`,
         )
         .bind(budgetYear, waitMeta.active_run_id, ...effectiveWhere.params, ...unitWhere.params),
     );
@@ -1194,40 +1219,29 @@ export async function queryElderlyOverview(
 
   const batchResults = batchStmts.length > 0 ? await db.batch(batchStmts) : [];
   const unitRows = (batchResults[unitsLookupIdx]?.results ?? []) as UnitLookupRow[];
-  const villageRows = (batchResults[villagesLookupIdx]?.results ?? []) as VillageLookupRow[];
-  const { unitByCode, villageNameByKey } = buildUnitDirectory(unitRows, villageRows);
+  const unitByCode = new Map<string, UnitLookupRow>();
+  for (const u of unitRows) {
+    unitByCode.set(u.code, u);
+  }
 
   const waitCountByUnit = new Map<string, number>();
+  let waitTotal = 0;
 
   let wait: ElderlyWaitResponse;
   if (waitMeta?.active_run_id && waitIdx !== -1) {
-    const waitRows = (batchResults[waitIdx]?.results ?? []) as WaitRecordJsonRow[];
-    const records = waitRows.map((row) => {
-      const sanitized = parseAndSanitizeRecord(row.record_json, options.maskNames);
+    const waitAggRows = (batchResults[waitIdx]?.results ?? []) as WaitUnitAggRow[];
+    for (const row of waitAggRows) {
+      const cnt = Number(row.total) || 0;
       const uCode = row.unit_code ?? '';
-      waitCountByUnit.set(uCode, (waitCountByUnit.get(uCode) ?? 0) + 1);
-      if (uCode) {
-        sanitized.unit_code = uCode;
-        const unitMeta = unitByCode.get(uCode);
-        if (unitMeta) {
-          sanitized['หน่วยบริการ'] = unitMeta.name;
-        }
-      }
-      const vNo = normalizeVillageNo(sanitized['หมู่ที่']);
-      const tambonName = String(sanitized['ตำบล'] ?? row.tambon ?? '').trim();
-      if (vNo !== null && tambonName) {
-        const villageName = villageNameByKey.get(`${tambonName}|${vNo}`);
-        if (villageName) {
-          sanitized['ชื่อหมู่บ้าน'] = villageName;
-        }
-      }
-      return sanitized;
-    });
+      waitCountByUnit.set(uCode, (waitCountByUnit.get(uCode) ?? 0) + cnt);
+      waitTotal += cnt;
+    }
     wait = {
       updatedAt: waitMeta.updated_at,
       lastStatus: waitMeta.last_status,
-      total: records.length,
-      records,
+      total: waitTotal,
+      // Lightweight overview (ADR-0011): raw rows are loaded lazily via GET /api/elderly/wait
+      records: [],
     };
   } else {
     wait = {
@@ -1344,6 +1358,698 @@ export async function queryElderlyOverview(
     wait,
     screened,
     allTambons,
+  };
+}
+
+const THAI_PREFIX_RE = /^(?:นางสาว|เด็กหญิง|เด็กชาย|น\.ส\.|นาง|นาย)\s*/;
+
+function normalizeScreenerName(raw: unknown): string {
+  return String(raw ?? '')
+    .trim()
+    .replace(/\s+/g, ' ');
+}
+
+function stripThaiPrefix(name: string): string {
+  return normalizeScreenerName(name).replace(THAI_PREFIX_RE, '').trim();
+}
+
+/**
+ * Imports a domain-separated HMAC-SHA-256 key from a Worker secret so opaque
+ * `screenerHash` tokens cannot be offline brute-forced against masked names.
+ */
+export async function importScreenerHmacKey(secret: string): Promise<CryptoKey> {
+  const keyBytes = new TextEncoder().encode(`elderly-screener-hash-v1|${secret}`);
+  return crypto.subtle.importKey('raw', keyBytes, { name: 'HMAC', hash: 'SHA-256' }, false, [
+    'sign',
+  ]);
+}
+
+/**
+ * Computes an opaque 32-hex keyed HMAC-SHA-256 lookup token for `(unitCode, rawScreenerName)`.
+ * Allows non-district roles (`UNIT_ADMIN`/`STAFF`) to filter/export a single volunteer's
+ * waiting-list worksheet via `?screenerHash=` without ever exposing or transmitting raw
+ * unmasked volunteer names in API responses or query URLs (ADR-0011 PDPA invariant).
+ */
+export async function computeScreenerHash(
+  unitCode: string,
+  rawScreenerName: string,
+  hmacKey: CryptoKey,
+): Promise<string> {
+  const normalized = normalizeScreenerName(rawScreenerName);
+  const input = new TextEncoder().encode(`${unitCode}|${normalized}`);
+  const digest = await crypto.subtle.sign('HMAC', hmacKey, input);
+  const bytes = new Uint8Array(digest);
+  let hex = '';
+  for (let i = 0; i < 16; i++) {
+    hex += (bytes[i] ?? 0).toString(16).padStart(2, '0');
+  }
+  return hex;
+}
+
+const SQL_WAIT_VILLAGE_NO_EXPR =
+  "CAST(ltrim(replace(coalesce(json_extract(record_json, '$.\"หมู่ที่\"'), ''), '''', ''), '0') AS INTEGER)";
+
+function formatShortUnitForSearch(name: string): string {
+  return name
+    .replace(/โรงพยาบาลส่งเสริมสุขภาพตำบล/g, 'รพ.สต.')
+    .replace(/โรงพยาบาล/g, 'รพ.')
+    .trim()
+    .toLowerCase();
+}
+
+function enrichWaitRecord(
+  row: WaitRecordJsonRow,
+  maskNames: boolean,
+  unitByCode: Map<string, UnitLookupRow>,
+  villageNameByKey: Map<string, string>,
+): GenericRecord {
+  const sanitized = parseAndSanitizeRecord(row.record_json, maskNames);
+  const uCode = row.unit_code ?? '';
+  if (uCode) {
+    sanitized.unit_code = uCode;
+    const unitMeta = unitByCode.get(uCode);
+    if (unitMeta) {
+      sanitized['หน่วยบริการ'] = unitMeta.name;
+    }
+  }
+  const vNo = normalizeVillageNo(sanitized['หมู่ที่']);
+  const tambonName = String(sanitized['ตำบล'] ?? row.tambon ?? '').trim();
+  if (vNo !== null && tambonName) {
+    const villageName = villageNameByKey.get(`${tambonName}|${vNo}`);
+    if (villageName) {
+      sanitized['ชื่อหมู่บ้าน'] = villageName;
+    }
+  }
+  return sanitized;
+}
+
+export function parseVillageFilterKey(
+  raw: string | undefined,
+): { tambon: string; villageNo: number } | null {
+  if (!raw) return null;
+  const idx = raw.lastIndexOf('|');
+  if (idx <= 0) return null;
+  const tambon = raw.slice(0, idx).trim();
+  const vNo = normalizeVillageNo(raw.slice(idx + 1));
+  if (!tambon || vNo === null) return null;
+  return { tambon, villageNo: vNo };
+}
+
+/**
+ * Lazy server-paginated waiting-list endpoint (`GET /api/elderly/wait`, ADR-0011):
+ * - Fast path (no `search`, `screenerHash`, or JS-only name sort): pure SQL `COUNT(*)` +
+ *   `LIMIT 50 OFFSET ?` reading only 50 JSON rows even district-wide (supports SQL `tambon` sort).
+ * - Filtered path (`search`, `screenerHash`, `name_*` sort): filters strictly in SQL by tambon/unit/village first,
+ *   matches keyed HMAC `screenerHash` on SQL-extracted raw volunteer name server-side (zero oracle),
+ *   and applies `search` ONLY after `parseAndSanitizeRecord(..., maskNames)` so non-district users
+ *   can never probe masked characters.
+ */
+export async function queryElderlyWaitPage(
+  db: D1Database,
+  budgetYear: string,
+  scope: readonly string[],
+  options: {
+    page: number;
+    tambonFilter?: readonly string[];
+    unitScope?: readonly string[] | null;
+    unitFilter?: readonly string[];
+    villageFilter?: string;
+    screenerHash?: string;
+    screenerHmacKey?: CryptoKey;
+    search?: string;
+    sort?: ElderlyWaitSort;
+    maskNames: boolean;
+  },
+): Promise<ElderlyWaitListResponse> {
+  const meta = await db
+    .prepare(
+      "SELECT module_key, active_run_id, updated_at, last_status FROM sync_meta WHERE budget_year = ? AND module_key = 'ELDERLY_WAIT'",
+    )
+    .bind(budgetYear)
+    .first<SyncMetaRow>();
+
+  if (!meta?.active_run_id) {
+    return {
+      budgetYear,
+      updatedAt: meta?.updated_at ?? '-',
+      lastStatus: meta?.last_status ?? 'unknown',
+      records: [],
+      total: 0,
+      page: 1,
+      pages: 0,
+      villages: [],
+    };
+  }
+
+  // Defense-in-depth fail-closed check for malformed non-empty villageFilter
+  const rawVillageFilter = (options.villageFilter ?? '').trim();
+  const parsedVillage = rawVillageFilter ? parseVillageFilterKey(rawVillageFilter) : null;
+  if (rawVillageFilter && !parsedVillage) {
+    return {
+      budgetYear,
+      updatedAt: meta.updated_at,
+      lastStatus: meta.last_status,
+      records: [],
+      total: 0,
+      page: 1,
+      pages: 0,
+      villages: [],
+    };
+  }
+
+  const effectiveTambons = resolveEffectiveTambonFilter(scope, options.tambonFilter);
+  const effectiveUnits = resolveEffectiveUnitFilter(options.unitScope, options.unitFilter);
+  const whereTambon = buildTambonWhereClause(effectiveTambons);
+  const whereUnit = buildUnitWhereClause(effectiveUnits);
+
+  const villageClause = parsedVillage ? ` AND tambon = ? AND ${SQL_WAIT_VILLAGE_NO_EXPR} = ?` : '';
+  const villageParams: (string | number)[] = parsedVillage
+    ? [parsedVillage.tambon, parsedVillage.villageNo]
+    : [];
+
+  const baseParams: (string | number)[] = [
+    budgetYear,
+    meta.active_run_id,
+    ...whereTambon.params,
+    ...whereUnit.params,
+  ];
+  const filteredParams: (string | number)[] = [...baseParams, ...villageParams];
+
+  const searchQuery = (options.search ?? '').trim().toLowerCase();
+  const screenerHash = (options.screenerHash ?? '').trim().toLowerCase();
+  if (screenerHash && !options.screenerHmacKey) {
+    return {
+      budgetYear,
+      updatedAt: meta.updated_at,
+      lastStatus: meta.last_status,
+      records: [],
+      total: 0,
+      page: 1,
+      pages: 0,
+      villages: [],
+    };
+  }
+  const sort = options.sort ?? '';
+  const isSqlSortable = sort === '' || sort === 'tambon_asc' || sort === 'tambon_desc';
+  const useFastSqlPagination = !searchQuery && !screenerHash && isSqlSortable;
+
+  // Always compute scoped village dropdown options (before villageFilter) + units/villages lookups
+  const lookupBatch: D1PreparedStatement[] = [
+    db.prepare('SELECT code, name, tambon FROM units ORDER BY code ASC'),
+    db.prepare('SELECT tambon, village_no, name_th, unit_code FROM villages WHERE active = 1'),
+    db
+      .prepare(
+        `SELECT tambon, ${SQL_WAIT_VILLAGE_NO_EXPR} AS village_no, COUNT(*) AS cnt
+         FROM elderly_wait_records
+         WHERE budget_year = ? AND sync_run_id = ?${whereTambon.sql}${whereUnit.sql}
+         GROUP BY tambon, village_no`,
+      )
+      .bind(...baseParams),
+  ];
+
+  if (useFastSqlPagination) {
+    lookupBatch.push(
+      db
+        .prepare(
+          `SELECT COUNT(*) AS total
+           FROM elderly_wait_records
+           WHERE budget_year = ? AND sync_run_id = ?${whereTambon.sql}${whereUnit.sql}${villageClause}`,
+        )
+        .bind(...filteredParams),
+    );
+  } else {
+    lookupBatch.push(
+      db
+        .prepare(
+          `SELECT
+             unit_code,
+             tambon,
+             record_json,
+             trim(coalesce(json_extract(record_json, '$."อสม.รับผิดชอบ"'), '')) AS raw_screener
+           FROM elderly_wait_records
+           WHERE budget_year = ? AND sync_run_id = ?${whereTambon.sql}${whereUnit.sql}${villageClause}
+           ORDER BY row_index ASC`,
+        )
+        .bind(...filteredParams),
+    );
+  }
+
+  const batchRes = await db.batch(lookupBatch);
+  const unitRows = (batchRes[0]?.results ?? []) as UnitLookupRow[];
+  const villageRows = (batchRes[1]?.results ?? []) as VillageLookupRow[];
+  const villageCountRows = (batchRes[2]?.results ?? []) as WaitVillageCountSqlRow[];
+  const { unitByCode, villageNameByKey } = buildUnitDirectory(unitRows, villageRows);
+
+  const validVillageRows = villageCountRows.filter((r) => {
+    const vNo = Number(r.village_no);
+    return (r.tambon ?? '').trim() !== '' && Number.isInteger(vNo) && vNo >= 1 && vNo <= 99;
+  });
+
+  const uniqueVillageTambons = new Set(validVillageRows.map((r) => r.tambon.trim()));
+  const multiTambon = uniqueVillageTambons.size > 1;
+  const villages: ElderlyWaitVillageOption[] = validVillageRows
+    .map((r) => {
+      const tambon = r.tambon.trim();
+      const vNo = Number(r.village_no);
+      const vName = villageNameByKey.get(`${tambon}|${vNo}`) ?? '';
+      const baseLabel = vName ? `หมู่ ${vNo} ${vName}` : `หมู่ ${vNo}`;
+      return {
+        key: `${tambon}|${vNo}`,
+        label: multiTambon ? `ต.${tambon} ${baseLabel}` : baseLabel,
+        tambon,
+        villageNo: vNo,
+        villageName: vName,
+        count: Number(r.cnt) || 0,
+      };
+    })
+    .sort((a, b) => a.tambon.localeCompare(b.tambon, 'th') || a.villageNo - b.villageNo);
+
+  const safeRequested = Number.isFinite(options.page) ? Math.trunc(options.page) : 1;
+
+  if (useFastSqlPagination) {
+    const countRow = (batchRes[3]?.results?.[0] ?? undefined) as { total: number } | undefined;
+    const total = Number(countRow?.total) || 0;
+    if (total === 0) {
+      return {
+        budgetYear,
+        updatedAt: meta.updated_at,
+        lastStatus: meta.last_status,
+        records: [],
+        total: 0,
+        page: 1,
+        pages: 0,
+        villages,
+      };
+    }
+
+    const pages = Math.ceil(total / ELDERLY_WAIT_PAGE_SIZE);
+    const effectivePage = Math.max(1, Math.min(safeRequested, pages));
+    const offset = (effectivePage - 1) * ELDERLY_WAIT_PAGE_SIZE;
+    const orderBySql =
+      sort === 'tambon_asc'
+        ? 'tambon ASC, row_index ASC'
+        : sort === 'tambon_desc'
+          ? 'tambon DESC, row_index ASC'
+          : 'row_index ASC';
+
+    const pageRows = await db
+      .prepare(
+        `SELECT unit_code, tambon, record_json
+         FROM elderly_wait_records
+         WHERE budget_year = ? AND sync_run_id = ?${whereTambon.sql}${whereUnit.sql}${villageClause}
+         ORDER BY ${orderBySql}
+         LIMIT ? OFFSET ?`,
+      )
+      .bind(...filteredParams, ELDERLY_WAIT_PAGE_SIZE, offset)
+      .all<WaitRecordJsonRow>();
+
+    const records = pageRows.results.map((row) =>
+      enrichWaitRecord(row, options.maskNames, unitByCode, villageNameByKey),
+    );
+
+    return {
+      budgetYear,
+      updatedAt: meta.updated_at,
+      lastStatus: meta.last_status,
+      records,
+      total,
+      page: effectivePage,
+      pages,
+      villages,
+    };
+  }
+
+  // Filtered/sorted path: enforce keyed HMAC screenerHash on SQL-extracted raw volunteer name
+  // (skipping JSON.parse on non-matching rows), then sanitize & mask BEFORE applying `search`.
+  const allRows = (batchRes[3]?.results ?? []) as WaitRecordJsonRow[];
+  const hashCache = new Map<string, string>();
+  const matchedRecords: GenericRecord[] = [];
+  const hmacKey = options.screenerHmacKey;
+
+  for (const row of allRows) {
+    if (screenerHash && hmacKey) {
+      const rawScreener = normalizeScreenerName(row.raw_screener ?? '');
+      const cacheKey = `${row.unit_code ?? ''}|${rawScreener}`;
+      let h = hashCache.get(cacheKey);
+      if (!h) {
+        h = await computeScreenerHash(row.unit_code ?? '', rawScreener, hmacKey);
+        hashCache.set(cacheKey, h);
+      }
+      if (h !== screenerHash) continue;
+    }
+
+    const sanitized = enrichWaitRecord(row, options.maskNames, unitByCode, villageNameByKey);
+
+    if (searchQuery) {
+      const unitShort = sanitized['หน่วยบริการ']
+        ? formatShortUnitForSearch(String(sanitized['หน่วยบริการ']))
+        : '';
+      const matches =
+        unitShort.includes(searchQuery) ||
+        Object.values(sanitized).some(
+          (v) => v != null && String(v).toLowerCase().includes(searchQuery),
+        );
+      if (!matches) continue;
+    }
+
+    matchedRecords.push(sanitized);
+  }
+
+  if (sort) {
+    const col = sort.startsWith('tambon') ? 'ตำบล' : 'ชื่อ-นามสกุล';
+    const mul = sort.endsWith('desc') ? -1 : 1;
+    const thCollator = new Intl.Collator('th');
+    matchedRecords.sort(
+      (a, b) => thCollator.compare(String(a[col] ?? ''), String(b[col] ?? '')) * mul,
+    );
+  }
+
+  const total = matchedRecords.length;
+  if (total === 0) {
+    return {
+      budgetYear,
+      updatedAt: meta.updated_at,
+      lastStatus: meta.last_status,
+      records: [],
+      total: 0,
+      page: 1,
+      pages: 0,
+      villages,
+    };
+  }
+
+  const pages = Math.ceil(total / ELDERLY_WAIT_PAGE_SIZE);
+  const effectivePage = Math.max(1, Math.min(safeRequested, pages));
+  const offset = (effectivePage - 1) * ELDERLY_WAIT_PAGE_SIZE;
+
+  return {
+    budgetYear,
+    updatedAt: meta.updated_at,
+    lastStatus: meta.last_status,
+    records: matchedRecords.slice(offset, offset + ELDERLY_WAIT_PAGE_SIZE),
+    total,
+    page: effectivePage,
+    pages,
+    villages,
+  };
+}
+
+/**
+ * Pure-SQL Village & Volunteer (อสม.) Action Plan aggregation (`GET /api/elderly/action-plan`, ADR-0011):
+ * - Computes backlog counts per village (`villages[]`) and per responsible volunteer (`screeners[]`)
+ *   paired with screened counts from `elderly_ok_records`.
+ * - Enforces fail-closed tambon/unit narrowing and server-side `maskName()` + opaque `screenerHash`
+ *   for non-district roles (`UNIT_ADMIN`/`STAFF`).
+ */
+export async function queryElderlyActionPlan(
+  db: D1Database,
+  budgetYear: string,
+  scope: readonly string[],
+  options: {
+    tambonFilter?: readonly string[];
+    unitScope?: readonly string[] | null;
+    unitFilter?: readonly string[];
+    screenerHmacKey: CryptoKey;
+    maskNames: boolean;
+  },
+): Promise<ElderlyActionPlanResponse> {
+  const metaRows = await db
+    .prepare(
+      "SELECT module_key, active_run_id, updated_at, last_status FROM sync_meta WHERE budget_year = ? AND module_key IN ('ELDERLY_WAIT', 'ELDERLY_OK')",
+    )
+    .bind(budgetYear)
+    .all<SyncMetaRow>();
+
+  const metaByKey = new Map<string, SyncMetaRow>();
+  let latestUpdatedAt = '-';
+  for (const row of metaRows.results) {
+    metaByKey.set(row.module_key, row);
+    if (row.updated_at && (latestUpdatedAt === '-' || row.updated_at > latestUpdatedAt)) {
+      latestUpdatedAt = row.updated_at;
+    }
+  }
+
+  const waitMeta = metaByKey.get('ELDERLY_WAIT');
+  const okMeta = metaByKey.get('ELDERLY_OK');
+
+  if (!waitMeta?.active_run_id && !okMeta?.active_run_id) {
+    return {
+      budgetYear,
+      updatedAt: latestUpdatedAt,
+      totals: { waitTotal: 0, screenedTotal: 0, villageCount: 0, screenerCount: 0 },
+      villages: [],
+      screeners: [],
+    };
+  }
+
+  const effectiveTambons = resolveEffectiveTambonFilter(scope, options.tambonFilter);
+  const effectiveUnits = resolveEffectiveUnitFilter(options.unitScope, options.unitFilter);
+  const whereTambon = buildTambonWhereClause(effectiveTambons);
+  const whereUnit = buildUnitWhereClause(effectiveUnits);
+
+  const stmts: D1PreparedStatement[] = [
+    db.prepare('SELECT code, name, tambon FROM units ORDER BY code ASC'),
+    db.prepare('SELECT tambon, village_no, name_th, unit_code FROM villages WHERE active = 1'),
+  ];
+  let waitAggIdx = -1;
+  let okAggIdx = -1;
+
+  if (waitMeta?.active_run_id) {
+    waitAggIdx = stmts.length;
+    stmts.push(
+      db
+        .prepare(
+          `SELECT
+             unit_code,
+             tambon,
+             ${SQL_WAIT_VILLAGE_NO_EXPR} AS village_no,
+             trim(coalesce(json_extract(record_json, '$."อสม.รับผิดชอบ"'), '')) AS screener,
+             COUNT(*) AS wait_cnt
+           FROM elderly_wait_records
+           WHERE budget_year = ? AND sync_run_id = ?${whereTambon.sql}${whereUnit.sql}
+           GROUP BY unit_code, tambon, village_no, screener`,
+        )
+        .bind(budgetYear, waitMeta.active_run_id, ...whereTambon.params, ...whereUnit.params),
+    );
+  }
+
+  if (okMeta?.active_run_id) {
+    okAggIdx = stmts.length;
+    stmts.push(
+      db
+        .prepare(
+          `SELECT unit_code, trim(screener) AS screener, COUNT(*) AS screened_cnt
+           FROM elderly_ok_records
+           WHERE budget_year = ? AND sync_run_id = ?${whereTambon.sql}${whereUnit.sql}
+           GROUP BY unit_code, trim(screener)`,
+        )
+        .bind(budgetYear, okMeta.active_run_id, ...whereTambon.params, ...whereUnit.params),
+    );
+  }
+
+  const batchRes = await db.batch(stmts);
+  const unitRows = (batchRes[0]?.results ?? []) as UnitLookupRow[];
+  const villageRows = (batchRes[1]?.results ?? []) as VillageLookupRow[];
+  const waitAggRows = (
+    waitAggIdx !== -1 ? (batchRes[waitAggIdx]?.results ?? []) : []
+  ) as ActionPlanWaitAggRow[];
+  const okAggRows = (
+    okAggIdx !== -1 ? (batchRes[okAggIdx]?.results ?? []) : []
+  ) as ActionPlanScreenedAggRow[];
+
+  const { unitByCode, villageNameByKey } = buildUnitDirectory(unitRows, villageRows);
+
+  // Separate prefixed vs unprefixed screened counts so mixed rows in elderly_ok_records
+  // sum cleanly without under-counting or colliding distinct prefixes (นาย vs นาง).
+  const screenedPrefixed = new Map<string, number>();
+  const screenedNoPrefix = new Map<string, number>();
+  const screenedAllByStripped = new Map<string, number>();
+  let totalScreened = 0;
+
+  for (const r of okAggRows) {
+    const cnt = Number(r.screened_cnt) || 0;
+    totalScreened += cnt;
+    const uCode = r.unit_code ?? '';
+    const norm = normalizeScreenerName(r.screener);
+    if (!norm) continue;
+    const stripped = stripThaiPrefix(norm);
+    const hasPrefix = stripped !== norm;
+    if (hasPrefix) {
+      const exactKey = `${uCode}|${norm}`;
+      screenedPrefixed.set(exactKey, (screenedPrefixed.get(exactKey) ?? 0) + cnt);
+    } else {
+      const noPrefixKey = `${uCode}|${norm}`;
+      screenedNoPrefix.set(noPrefixKey, (screenedNoPrefix.get(noPrefixKey) ?? 0) + cnt);
+    }
+    if (stripped) {
+      const stripKey = `${uCode}|${stripped}`;
+      screenedAllByStripped.set(stripKey, (screenedAllByStripped.get(stripKey) ?? 0) + cnt);
+    }
+  }
+
+  // 1. Aggregate villages[] & screeners[] from waitAggRows
+  const villageMap = new Map<
+    string,
+    {
+      villageKey: string;
+      tambon: string;
+      villageNo: number;
+      villageName: string;
+      unitCode: string;
+      unitName: string;
+      waitCount: number;
+      screeners: Set<string>;
+    }
+  >();
+
+  const screenerMap = new Map<
+    string,
+    {
+      unitCode: string;
+      rawName: string;
+      tambons: Set<string>;
+      villages: Set<string>;
+      waitCount: number;
+    }
+  >();
+
+  let totalWait = 0;
+
+  for (const r of waitAggRows) {
+    const cnt = Number(r.wait_cnt) || 0;
+    if (cnt <= 0) continue;
+    totalWait += cnt;
+
+    const uCode = r.unit_code ?? '';
+    const unitName = uCode ? (unitByCode.get(uCode)?.name ?? uCode) : UNMAPPED_UNIT_LABEL;
+    const tambon = (r.tambon ?? '').trim();
+    const rawVNo = Number(r.village_no);
+    const vNo =
+      r.village_no !== null && Number.isInteger(rawVNo) && rawVNo >= 1 && rawVNo <= 99 ? rawVNo : 0;
+    const vName = vNo > 0 && tambon ? (villageNameByKey.get(`${tambon}|${vNo}`) ?? '') : '';
+    const rawScreener = normalizeScreenerName(r.screener);
+
+    // Village aggregation
+    const vGroupKey = `${tambon}|${vNo}|${uCode}`;
+    const existingVillage = villageMap.get(vGroupKey);
+    if (existingVillage) {
+      existingVillage.waitCount += cnt;
+      if (rawScreener) existingVillage.screeners.add(rawScreener);
+    } else {
+      const scSet = new Set<string>();
+      if (rawScreener) scSet.add(rawScreener);
+      villageMap.set(vGroupKey, {
+        villageKey: vNo > 0 && tambon ? `${tambon}|${vNo}` : '',
+        tambon,
+        villageNo: vNo,
+        villageName: vName,
+        unitCode: uCode,
+        unitName,
+        waitCount: cnt,
+        screeners: scSet,
+      });
+    }
+
+    // Screener aggregation
+    const sKey = `${uCode}|${rawScreener}`;
+    const vLabel = vNo > 0 ? (vName ? `หมู่ ${vNo} ${vName}` : `หมู่ ${vNo}`) : '';
+    const existingScreener = screenerMap.get(sKey);
+    if (existingScreener) {
+      existingScreener.waitCount += cnt;
+      if (tambon) existingScreener.tambons.add(tambon);
+      if (vLabel) existingScreener.villages.add(vLabel);
+    } else {
+      const tSet = new Set<string>();
+      const vSet = new Set<string>();
+      if (tambon) tSet.add(tambon);
+      if (vLabel) vSet.add(vLabel);
+      screenerMap.set(sKey, {
+        unitCode: uCode,
+        rawName: rawScreener,
+        tambons: tSet,
+        villages: vSet,
+        waitCount: cnt,
+      });
+    }
+  }
+
+  const villages: ElderlyActionPlanVillageRow[] = Array.from(villageMap.values())
+    .map((v) => ({
+      villageKey: v.villageKey,
+      tambon: v.tambon,
+      villageNo: v.villageNo,
+      villageName: v.villageName,
+      unitCode: v.unitCode,
+      unitName: v.unitName,
+      waitCount: v.waitCount,
+      screenerCount: v.screeners.size,
+    }))
+    .sort(
+      (a, b) =>
+        b.waitCount - a.waitCount ||
+        a.tambon.localeCompare(b.tambon, 'th') ||
+        a.villageNo - b.villageNo,
+    );
+
+  const screeners: ElderlyActionPlanScreenerRow[] = [];
+  let realScreenerCount = 0;
+  for (const s of screenerMap.values()) {
+    if (s.rawName) realScreenerCount += 1;
+    const screenerHash = await computeScreenerHash(s.unitCode, s.rawName, options.screenerHmacKey);
+    const stripped = s.rawName ? stripThaiPrefix(s.rawName) : '';
+    const hasPrefix = Boolean(s.rawName) && stripped !== s.rawName;
+    let screenedCount = 0;
+    if (s.rawName) {
+      if (hasPrefix) {
+        screenedCount =
+          (screenedPrefixed.get(`${s.unitCode}|${s.rawName}`) ?? 0) +
+          (stripped ? (screenedNoPrefix.get(`${s.unitCode}|${stripped}`) ?? 0) : 0);
+      } else {
+        screenedCount = stripped
+          ? (screenedAllByStripped.get(`${s.unitCode}|${stripped}`) ?? 0)
+          : 0;
+      }
+    }
+    const unitName = s.unitCode
+      ? (unitByCode.get(s.unitCode)?.name ?? s.unitCode)
+      : UNMAPPED_UNIT_LABEL;
+    const displayName = s.rawName
+      ? options.maskNames
+        ? maskName(s.rawName)
+        : s.rawName
+      : 'ไม่ระบุ อสม.รับผิดชอบ';
+
+    screeners.push({
+      screenerHash,
+      screenerName: displayName,
+      unitCode: s.unitCode,
+      unitName,
+      tambons: Array.from(s.tambons).sort((a, b) => a.localeCompare(b, 'th')),
+      villages: Array.from(s.villages).sort((a, b) => a.localeCompare(b, 'th')),
+      waitCount: s.waitCount,
+      screenedCount,
+      coveragePercent: percent1(screenedCount, screenedCount + s.waitCount),
+    });
+  }
+
+  screeners.sort(
+    (a, b) =>
+      b.waitCount - a.waitCount ||
+      a.coveragePercent - b.coveragePercent ||
+      a.screenerName.localeCompare(b.screenerName, 'th'),
+  );
+
+  return {
+    budgetYear,
+    updatedAt: latestUpdatedAt,
+    totals: {
+      waitTotal: totalWait,
+      screenedTotal: totalScreened,
+      villageCount: villages.length,
+      screenerCount: realScreenerCount,
+    },
+    villages,
+    screeners,
   };
 }
 

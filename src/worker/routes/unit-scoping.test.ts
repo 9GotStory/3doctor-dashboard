@@ -346,8 +346,18 @@ describe('Service-Unit Scoping & Inline unit_code Resolution (ADR-0009, #28)', (
       screened: { total: number };
     };
     expect(elderlyW.wait.total).toBe(1);
-    expect(elderlyW.wait.records[0]?.['หมู่ที่']).toBe("'09");
+    expect(elderlyW.wait.records).toEqual([]);
     expect(elderlyW.screened.total).toBe(1);
+
+    const waitW = (await (
+      await app.request(
+        `${HTTPS_ORIGIN}/api/elderly/wait?budgetYear=2570`,
+        { headers: cookieHeader(wangdinCookie) },
+        testEnv,
+      )
+    ).json()) as { total: number; records: Array<Record<string, unknown>> };
+    expect(waitW.total).toBe(1);
+    expect(waitW.records[0]?.['หมู่ที่']).toBe("'09");
 
     // 2. Song Hospital (11170) sees ONLY 1 NCDS, 1 ELDERLY_WAIT (moo 1), 1 ELDERLY_OK (NOT unresolved row!)
     const elderlyH = (await (
@@ -361,8 +371,18 @@ describe('Service-Unit Scoping & Inline unit_code Resolution (ADR-0009, #28)', (
       screened: { total: number };
     };
     expect(elderlyH.wait.total).toBe(1);
-    expect(elderlyH.wait.records[0]?.['หมู่ที่']).toBe("'01");
+    expect(elderlyH.wait.records).toEqual([]);
     expect(elderlyH.screened.total).toBe(1);
+
+    const waitH = (await (
+      await app.request(
+        `${HTTPS_ORIGIN}/api/elderly/wait?budgetYear=2570`,
+        { headers: cookieHeader(songHospCookie) },
+        testEnv,
+      )
+    ).json()) as { total: number; records: Array<Record<string, unknown>> };
+    expect(waitH.total).toBe(1);
+    expect(waitH.records[0]?.['หมู่ที่']).toBe("'01");
 
     // 3. SUPER_ADMIN sees ALL 4 ELDERLY_OK rows including the unresolved one
     const elderlySuper = (await (

@@ -106,20 +106,25 @@ describe('Worker scaffold & D1 migration smoke tests', () => {
     expect(indexNames.has('idx_villages_tambon_no')).toBe(true);
     expect(indexNames.has('idx_personal_active_hospcode')).toBe(true);
     expect(indexNames.has('idx_personal_cid_hmac')).toBe(true);
-    // 0003_optimize_personal_indexes.sql drops the 5 lower-selectivity indexes to save D1 write quota
-    expect(indexNames.has('idx_personal_active_detail_pending')).toBe(false);
+    // 0007_paid_read_indexes.sql adds Paid D1 composite read indexes on datasets & personal_records
+    expect(indexNames.has('idx_ncds_run_unit_tambon')).toBe(true);
+    expect(indexNames.has('idx_carb_run_unit_tambon')).toBe(true);
+    expect(indexNames.has('idx_elderly_wait_run_unit_tambon')).toBe(true);
+    expect(indexNames.has('idx_elderly_ok_run_unit_tambon')).toBe(true);
+    expect(indexNames.has('idx_personal_active_detail_pending')).toBe(true);
+    expect(indexNames.has('idx_personal_active_elderly_osk')).toBe(true);
     expect(indexNames.has('idx_personal_active_scan')).toBe(false);
   });
 
-  it('costs exactly 1 D1 row write per dataset row (0005_cluster_dataset_tables.sql)', async () => {
+  it('uses composite read indexes on unit_code & tambon queries and preserves CASCADE deletes (0007_paid_read_indexes.sql)', async () => {
     const datasets = [
-      ['NCDS', 'ncds_records', 'record_json'],
-      ['CARB', 'carb_records', 'record_json'],
-      ['ELDERLY_WAIT', 'elderly_wait_records', 'record_json'],
-      ['ELDERLY_OK', 'elderly_ok_records', 'full_name'],
+      ['NCDS', 'ncds_records', 'record_json', 'idx_ncds_run_unit_tambon'],
+      ['CARB', 'carb_records', 'record_json', 'idx_carb_run_unit_tambon'],
+      ['ELDERLY_WAIT', 'elderly_wait_records', 'record_json', 'idx_elderly_wait_run_unit_tambon'],
+      ['ELDERLY_OK', 'elderly_ok_records', 'full_name', 'idx_elderly_ok_run_unit_tambon'],
     ] as const;
 
-    for (const [moduleKey, table, column] of datasets) {
+    for (const [moduleKey, table, column, unitIndex] of datasets) {
       const runId = `write-cost-${moduleKey}`;
       await env.DB.prepare(
         "INSERT INTO sync_runs (run_id, budget_year, module_key, status) VALUES (?, '2570', ?, 'staged')",
@@ -128,21 +133,20 @@ describe('Worker scaffold & D1 migration smoke tests', () => {
         .run();
 
       const inserted = await env.DB.prepare(
-        `INSERT INTO ${table} (budget_year, sync_run_id, row_index, tambon, ${column})
-         VALUES ('2570', ?1, 0, 'บ้านกลาง', '{}'), ('2570', ?1, 1, 'บ้านหนุน', '{}')`,
+        `INSERT INTO ${table} (budget_year, sync_run_id, row_index, tambon, unit_code, ${column})
+         VALUES ('2570', ?1, 0, 'บ้านกลาง', '6415', '{}'), ('2570', ?1, 1, 'บ้านหนุน', '6411', '{}')`,
       )
         .bind(runId)
         .run();
-      expect(inserted.meta.rows_written, table).toBe(2);
+      // 2 data rows + 2 composite read index entries = 4 writes (bounded <= 2 writes/row on Paid D1)
+      expect(inserted.meta.rows_written, table).toBe(4);
 
-      const plan = await env.DB.prepare(
-        `EXPLAIN QUERY PLAN SELECT * FROM ${table} WHERE budget_year = '2570' AND sync_run_id = ? AND tambon IN ('บ้านกลาง')`,
+      const unitPlan = await env.DB.prepare(
+        `EXPLAIN QUERY PLAN SELECT unit_code, COUNT(*) FROM ${table} WHERE budget_year = '2570' AND sync_run_id = ? AND unit_code IN ('6415') GROUP BY unit_code`,
       )
         .bind(runId)
         .all<{ detail: string }>();
-      expect(plan.results[0]?.detail, `${table} tambon-scoped plan`).toContain(
-        'USING PRIMARY KEY (sync_run_id=? AND tambon=?)',
-      );
+      expect(unitPlan.results[0]?.detail, `${table} unit-scoped plan`).toContain(unitIndex);
 
       // ON DELETE CASCADE must survive the table rebuild.
       await env.DB.prepare('DELETE FROM sync_runs WHERE run_id = ?').bind(runId).run();
