@@ -99,6 +99,27 @@ export const dashboardOverviewResponseSchema = z.object({
   error: z.string().optional(),
 });
 
+export const dashboardTrendPointSchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  ncdsTotal: z.number().int().nonnegative(),
+  ncdsAvgPercent: z.number().min(0).max(100),
+  carbTotal: z.number().int().nonnegative(),
+  carbAvgPercent: z.number().min(0).max(100),
+  elderlyScreened: z.number().int().nonnegative(),
+  elderlyNormal: z.number().int().nonnegative(),
+  elderlyRisk: z.number().int().nonnegative(),
+  elderlyWait: z.number().int().nonnegative(),
+  elderlyCoveragePercent: z.number().min(0).max(100),
+  elderlyRiskPercent: z.number().min(0).max(100),
+});
+
+export const dashboardTrendsResponseSchema = z.object({
+  budgetYear: budgetYearSchema,
+  days: z.union([z.literal(30), z.literal(90), z.literal(365)]),
+  points: z.array(dashboardTrendPointSchema),
+  error: z.string().optional(),
+});
+
 export const elderlyScreenedTambonStatSchema = z.object({
   name: z.string(),
   normal: z.number().int().nonnegative(),
@@ -232,6 +253,8 @@ export type DashboardUnitsResponse = z.infer<typeof dashboardUnitsResponseSchema
 export type DashboardOverviewUnitRow = z.infer<typeof dashboardOverviewUnitRowSchema>;
 export type DashboardOverviewTotals = z.infer<typeof dashboardOverviewTotalsSchema>;
 export type DashboardOverviewResponse = z.infer<typeof dashboardOverviewResponseSchema>;
+export type DashboardTrendPoint = z.infer<typeof dashboardTrendPointSchema>;
+export type DashboardTrendsResponse = z.infer<typeof dashboardTrendsResponseSchema>;
 export type NcdsResponse = z.infer<typeof ncdsResponseSchema>;
 export type CarbResponse = z.infer<typeof carbResponseSchema>;
 export type ElderlyWaitResponse = z.infer<typeof elderlyWaitResponseSchema>;

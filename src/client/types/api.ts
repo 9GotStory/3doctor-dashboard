@@ -29,6 +29,8 @@ export type {
   DashboardOverviewResponse,
   DashboardOverviewTotals,
   DashboardOverviewUnitRow,
+  DashboardTrendPoint,
+  DashboardTrendsResponse,
   DashboardUnitOption,
   DashboardUnitsResponse,
   DatasetModuleKey,

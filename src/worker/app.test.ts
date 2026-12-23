@@ -18,6 +18,7 @@ const EXPECTED_TABLES = [
   'subdistricts',
   'sync_meta',
   'sync_runs',
+  'unit_progress_snapshots',
   'units',
   'users',
   'villages',
@@ -87,7 +88,7 @@ describe('Worker scaffold & D1 migration smoke tests', () => {
     }
   });
 
-  it('applies migrations and provisions all 16 D1 tables and composite indexes', async () => {
+  it('applies migrations and provisions all 17 D1 tables and composite indexes', async () => {
     const tablesResult = await env.DB.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name != 'd1_migrations' ORDER BY name",
     ).all<{ name: string }>();
@@ -113,6 +114,7 @@ describe('Worker scaffold & D1 migration smoke tests', () => {
     expect(indexNames.has('idx_elderly_ok_run_unit_tambon')).toBe(true);
     expect(indexNames.has('idx_personal_active_detail_pending')).toBe(true);
     expect(indexNames.has('idx_personal_active_elderly_osk')).toBe(true);
+    expect(indexNames.has('idx_unit_progress_snapshots_year_unit_date')).toBe(true);
     expect(indexNames.has('idx_personal_active_scan')).toBe(false);
   });
 

@@ -10,6 +10,8 @@ import {
   type BudgetYearsResponse,
   type DashboardOverviewResponse,
   type DashboardOverviewUnitRow,
+  type DashboardTrendPoint,
+  type DashboardTrendsResponse,
   type DashboardUnitOption,
   type DashboardUnitsResponse,
   type ElderlyActionPlanResponse,
@@ -145,6 +147,18 @@ interface ActionPlanScreenedAggRow {
   unit_code: string;
   screener: string;
   screened_cnt: number;
+}
+
+interface TrendAggSqlRow {
+  snapshot_date: string;
+  ncds_total: number;
+  ncds_weighted: number;
+  carb_total: number;
+  carb_weighted: number;
+  elderly_screened: number;
+  elderly_normal: number;
+  elderly_risk: number;
+  elderly_wait: number;
 }
 
 interface ElderlyUnitAggRow {
@@ -975,6 +989,226 @@ export async function queryDashboardOverview(
       elderlyRiskPercent: percent1(totalElderlyRisk, totalElderlyScreened),
     },
     units,
+  };
+}
+
+const BANGKOK_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+export function formatBangkokDate(nowMs: number = Date.now()): string {
+  return new Date(nowMs + BANGKOK_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+/**
+ * Captures (or idempotently updates) today's `Asia/Bangkok` daily progress snapshot
+ * for every active service unit (plus optional unmapped row) in `budgetYear`
+ * (`unit_progress_snapshots`, ADR-0012, zero PII).
+ */
+export async function captureDailyProgressSnapshot(
+  db: D1Database,
+  budgetYear: string,
+  nowMs: number = Date.now(),
+  options?: { skipIfExistsForDate?: boolean },
+): Promise<{ snapshotDate: string; unitCount: number; skipped?: boolean }> {
+  const validYear = normalizeBudgetYear(budgetYear);
+  if (!validYear) {
+    throw new Error('Invalid budgetYear for daily progress snapshot');
+  }
+
+  const snapshotDate = formatBangkokDate(nowMs);
+
+  if (options?.skipIfExistsForDate) {
+    const existing = await db
+      .prepare(
+        'SELECT 1 AS present FROM unit_progress_snapshots WHERE budget_year = ? AND snapshot_date = ? LIMIT 1',
+      )
+      .bind(validYear, snapshotDate)
+      .first<{ present: number }>();
+    if (existing) {
+      return { snapshotDate, unitCount: 0, skipped: true };
+    }
+  }
+
+  const overview = await queryDashboardOverview(db, validYear, [], {});
+
+  if (overview.units.length === 0) {
+    return { snapshotDate, unitCount: 0 };
+  }
+
+  const presentCodes = overview.units.map((u) => u.unitCode);
+  const placeholders = presentCodes.map(() => '?').join(', ');
+  const pruneStaleStmt = db
+    .prepare(
+      `DELETE FROM unit_progress_snapshots
+       WHERE budget_year = ? AND snapshot_date = ? AND unit_code NOT IN (${placeholders})`,
+    )
+    .bind(validYear, snapshotDate, ...presentCodes);
+
+  const upsertStmts = overview.units.map((u) =>
+    db
+      .prepare(
+        `INSERT INTO unit_progress_snapshots (
+           budget_year, snapshot_date, unit_code,
+           ncds_total, ncds_avg_percent,
+           carb_total, carb_avg_percent,
+           elderly_screened, elderly_normal, elderly_risk, elderly_wait,
+           elderly_coverage_percent, elderly_risk_percent,
+           captured_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+         ON CONFLICT(budget_year, snapshot_date, unit_code) DO UPDATE SET
+           ncds_total = excluded.ncds_total,
+           ncds_avg_percent = excluded.ncds_avg_percent,
+           carb_total = excluded.carb_total,
+           carb_avg_percent = excluded.carb_avg_percent,
+           elderly_screened = excluded.elderly_screened,
+           elderly_normal = excluded.elderly_normal,
+           elderly_risk = excluded.elderly_risk,
+           elderly_wait = excluded.elderly_wait,
+           elderly_coverage_percent = excluded.elderly_coverage_percent,
+           elderly_risk_percent = excluded.elderly_risk_percent,
+           captured_at = excluded.captured_at`,
+      )
+      .bind(
+        validYear,
+        snapshotDate,
+        u.unitCode,
+        u.ncdsTotal,
+        u.ncdsAvgPercent,
+        u.carbTotal,
+        u.carbAvgPercent,
+        u.elderlyScreened,
+        u.elderlyNormal,
+        u.elderlyRisk,
+        u.elderlyWait,
+        u.elderlyCoveragePercent,
+        u.elderlyRiskPercent,
+      ),
+  );
+
+  await db.batch([pruneStaleStmt, ...upsertStmts]);
+  return { snapshotDate, unitCount: overview.units.length };
+}
+
+/**
+ * Queries weighted daily progress trend points from `unit_progress_snapshots`
+ * (`GET /api/dashboard/trends`, ADR-0012), strictly enforcing fail-closed
+ * tambon/unit narrowing and excluding unmapped `unit_code = ''` rows for
+ * non-district roles.
+ */
+export async function queryDashboardTrends(
+  db: D1Database,
+  budgetYear: string,
+  tambonScope: readonly string[],
+  options: {
+    days: 30 | 90 | 365;
+    tambonFilter?: readonly string[];
+    unitScope?: readonly string[] | null;
+    unitFilter?: readonly string[];
+    nowMs?: number;
+  },
+): Promise<DashboardTrendsResponse> {
+  const days = options.days;
+  const effectiveTambons = resolveEffectiveTambonFilter(tambonScope, options.tambonFilter);
+  const effectiveUnits = resolveEffectiveUnitFilter(options.unitScope, options.unitFilter);
+
+  const failClosed =
+    (effectiveTambons !== null && effectiveTambons.includes(NO_TAMBON_SENTINEL)) ||
+    (effectiveUnits !== null && effectiveUnits.includes(NO_UNIT_SENTINEL));
+
+  if (failClosed) {
+    return { budgetYear, days, points: [] };
+  }
+
+  let scopedUnitCodes: string[] | null = effectiveUnits;
+
+  // Only resolve tambon -> unit_code mapping when an explicit tambonFilter is applied
+  // or when unitScope is unconstrained (district roles / legacy tambon-only scope).
+  const needsTambonUnitLookup =
+    effectiveTambons !== null &&
+    ((options.tambonFilter?.length ?? 0) > 0 ||
+      options.unitScope === null ||
+      options.unitScope === undefined);
+
+  if (needsTambonUnitLookup) {
+    const [unitsRes, villagesRes] = await db.batch([
+      db.prepare('SELECT code, name, tambon FROM units WHERE active = 1 ORDER BY code ASC'),
+      db.prepare('SELECT tambon, village_no, name_th, unit_code FROM villages WHERE active = 1'),
+    ]);
+    const activeUnits = (unitsRes?.results ?? []) as UnitLookupRow[];
+    const activeVillages = (villagesRes?.results ?? []) as VillageLookupRow[];
+    const { coveredTambonsByUnit } = buildUnitDirectory(activeUnits, activeVillages);
+    const tambonSet = new Set(effectiveTambons);
+
+    const tambonUnitCodes = activeUnits
+      .filter((u) => {
+        const covered = coveredTambonsByUnit.get(u.code) ?? (u.tambon ? [u.tambon] : []);
+        return covered.some((t) => tambonSet.has(t));
+      })
+      .map((u) => u.code);
+
+    if (scopedUnitCodes === null) {
+      scopedUnitCodes = tambonUnitCodes;
+    } else {
+      const allowedSet = new Set(scopedUnitCodes);
+      scopedUnitCodes = tambonUnitCodes.filter((code) => allowedSet.has(code));
+    }
+
+    if (scopedUnitCodes.length === 0) {
+      return { budgetYear, days, points: [] };
+    }
+  }
+
+  const whereUnit = buildUnitWhereClause(scopedUnitCodes);
+  const dateClause = days < 365 ? ' AND snapshot_date >= ?' : '';
+  const nowMs = options.nowMs ?? Date.now();
+  const dateParams = days < 365 ? [formatBangkokDate(nowMs - (days - 1) * 86_400_000)] : [];
+
+  const rows = await db
+    .prepare(
+      `SELECT
+         snapshot_date,
+         COALESCE(SUM(ncds_total), 0) AS ncds_total,
+         COALESCE(SUM(ncds_avg_percent * ncds_total), 0) AS ncds_weighted,
+         COALESCE(SUM(carb_total), 0) AS carb_total,
+         COALESCE(SUM(carb_avg_percent * carb_total), 0) AS carb_weighted,
+         COALESCE(SUM(elderly_screened), 0) AS elderly_screened,
+         COALESCE(SUM(elderly_normal), 0) AS elderly_normal,
+         COALESCE(SUM(elderly_risk), 0) AS elderly_risk,
+         COALESCE(SUM(elderly_wait), 0) AS elderly_wait
+       FROM unit_progress_snapshots
+       WHERE budget_year = ?${whereUnit.sql}${dateClause}
+       GROUP BY snapshot_date
+       ORDER BY snapshot_date ASC`,
+    )
+    .bind(budgetYear, ...whereUnit.params, ...dateParams)
+    .all<TrendAggSqlRow>();
+
+  const points: DashboardTrendPoint[] = rows.results.map((r) => {
+    const ncdsTotal = Number(r.ncds_total) || 0;
+    const carbTotal = Number(r.carb_total) || 0;
+    const elderlyScreened = Number(r.elderly_screened) || 0;
+    const elderlyNormal = Number(r.elderly_normal) || 0;
+    const elderlyRisk = Number(r.elderly_risk) || 0;
+    const elderlyWait = Number(r.elderly_wait) || 0;
+
+    return {
+      date: r.snapshot_date,
+      ncdsTotal,
+      ncdsAvgPercent: ncdsTotal > 0 ? round1((Number(r.ncds_weighted) || 0) / ncdsTotal) : 0,
+      carbTotal,
+      carbAvgPercent: carbTotal > 0 ? round1((Number(r.carb_weighted) || 0) / carbTotal) : 0,
+      elderlyScreened,
+      elderlyNormal,
+      elderlyRisk,
+      elderlyWait,
+      elderlyCoveragePercent: percent1(elderlyScreened, elderlyScreened + elderlyWait),
+      elderlyRiskPercent: percent1(elderlyRisk, elderlyScreened),
+    };
+  });
+
+  return {
+    budgetYear,
+    days,
+    points,
   };
 }
 
