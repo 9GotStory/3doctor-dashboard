@@ -130,9 +130,9 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
 
 ---
 
-## D1 Table-to-Entity Mapping ([ADR-0007](docs/adr/0007-cloudflare-workers-d1-single-worker-migration.md) / [ADR-0008](docs/adr/0008-personal-registry-and-four-tier-rbac.md) — 13 Tables)
+## D1 Table-to-Entity Mapping ([ADR-0007](docs/adr/0007-cloudflare-workers-d1-single-worker-migration.md) / [ADR-0008](docs/adr/0008-personal-registry-and-four-tier-rbac.md) — 14 Tables)
 
-Defined in `migrations/0001_init.sql` and `migrations/0002_personal_registry_and_four_tier_rbac.sql` for Cloudflare D1 (`DB` binding). Preserves 100% of multi-year `budget_year` (`2565..2650`), Tambon Scoping, four-tier RBAC, and PDPA invariants:
+Defined in `migrations/0001_init.sql`, `migrations/0002_personal_registry_and_four_tier_rbac.sql`, `migrations/0003_optimize_personal_indexes.sql`, and `migrations/0004_moph_upstream_session.sql` for Cloudflare D1 (`DB` binding). Preserves 100% of multi-year `budget_year` (`2565..2650`), Tambon Scoping, four-tier RBAC, and PDPA invariants:
 
 | D1 Table | Category | Primary Key / Partition | Purpose & Key Invariants |
 | --- | --- | --- | --- |
@@ -149,6 +149,7 @@ Defined in `migrations/0001_init.sql` and `migrations/0002_personal_registry_and
 | `elderly_ok_records` | Multi-Year Data (`ELDERLY_OK`) | `(sync_run_id, tambon, row_index)` | Normalized relational columns (`prefix`, `full_name`, `birth_year_be`, `summary_result`, `screener`, `dim1`..`dim9`) for pure-SQL `aggregateScreened()` and 50/page pagination (`< 2ms` CPU). |
 | `personal_records` | Master Registry (`PERSONAL`) | `personal_id` (`TEXT PRIMARY KEY`) | Non-fiscal-year citizen master registry (`hospcode`, profile, address, phone, 3 doctors, elderly group, อสค., 7 diseases, `cid_masked`, AES-256-GCM `cid_encrypted`/`doctor1_cid_encrypted`, `cid_hmac`, `is_active`). Strictly `SUPER_ADMIN` / `ADMIN` read-only. |
 | `personal_sync_meta` | Master Sync Status (`PERSONAL`) | `id = 1` | Tracks latest Stage 1/Stage 2 counts (`records_total`, `active_count`, `detail_synced_count`), timestamps, status, and `last_colo`. |
+| `moph_upstream_session` | Upstream Session Cache | `id = 1` | Single-row AES-256-GCM encrypted CI4 cookie jar (`3doctor_ci4_session`, `csrf_cookie_name`, etc.) with 20-min TTL (`expires_at`) using HKDF domain-separated subkey from `PERSONAL_PII_KEY` so multi-module and Personal Registry syncs share 1 upstream login with automatic 1-time re-login on expiry (`#24`). |
 
 ---
 

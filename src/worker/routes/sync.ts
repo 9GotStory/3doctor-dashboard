@@ -34,17 +34,144 @@ import {
 import { appendAudit } from '../services/audit';
 import {
   createMophSession,
+  CSRF_COOKIE_NAME,
   fetchModuleRawExcel,
   fetchPersonalListPage,
   fetchPersonalModalDetail,
+  getSessionCookieValue,
   type MophSession,
 } from '../services/moph-ci4-client';
+import {
+  clearCachedMophSession,
+  loadCachedMophSession,
+  saveCachedMophSession,
+} from '../services/moph-session-cache';
 import type { WorkerAppEnv, WorkerAppOptions } from '../types';
 
 const DETAIL_FETCH_CONCURRENCY = 4;
 
+interface UpstreamSessionHandle {
+  readonly session: MophSession;
+  readonly canRetryOnExpiry: boolean;
+  readonly invalidated: boolean;
+  /** Replaces current session reference (e.g., with rotated session returned by `fetchModuleRawExcel`). */
+  adoptSession(next: MophSession): void;
+  /** Merges validated `Set-Cookie` rotations returned by concurrent requests. */
+  mergeCookies(rotatedCookies: Record<string, string>): void;
+  /** Invalidates D1 cache and performs a single fresh upstream login. */
+  refreshOnce(): Promise<{ ok: true } | { ok: false; message: string }>;
+  /** Clears D1 cache and marks handle invalidated so `persistIfChanged()` never re-writes a bad session. */
+  invalidate(): Promise<void>;
+  /** Persists the session to D1 if newly created/refreshed or if cookies rotated (skipped if invalidated). */
+  persistIfChanged(): Promise<void>;
+}
+
+async function createUpstreamSessionHandle(
+  db: D1Database,
+  opts: {
+    pid: string;
+    password: string;
+    piiKey: string | undefined;
+    nowMs: number;
+    fetchFn?: typeof fetch;
+  },
+): Promise<{ ok: true; handle: UpstreamSessionHandle } | { ok: false; message: string }> {
+  const cached = await loadCachedMophSession(db, opts.piiKey, opts.nowMs);
+  let session: MophSession;
+  let fromCache: boolean;
+  let savedToD1: boolean;
+  let initialCookies: Record<string, string>;
+
+  if (cached) {
+    session = cached;
+    fromCache = true;
+    savedToD1 = true;
+    initialCookies = { ...cached.allCookies };
+  } else {
+    const login = await createMophSession({
+      pid: opts.pid,
+      password: opts.password,
+      fetchFn: opts.fetchFn,
+    });
+    if (!login.ok) {
+      return { ok: false, message: login.message };
+    }
+    session = login.session;
+    fromCache = false;
+    // Defer initial D1 write until request succeeds (cuts cold-start D1 writes from 2 to 1
+    // and avoids caching a session that fails its first upstream request).
+    savedToD1 = false;
+    initialCookies = {};
+  }
+
+  let hasRefreshed = false;
+  let invalidated = false;
+
+  const handle: UpstreamSessionHandle = {
+    get session() {
+      return session;
+    },
+    get canRetryOnExpiry() {
+      return fromCache && !hasRefreshed && !invalidated;
+    },
+    get invalidated() {
+      return invalidated;
+    },
+    adoptSession(next: MophSession) {
+      session = {
+        ciSession: next.ciSession,
+        csrfCookie: next.csrfCookie,
+        allCookies: { ...next.allCookies },
+      };
+    },
+    mergeCookies(rotatedCookies: Record<string, string>) {
+      if (!rotatedCookies || Object.keys(rotatedCookies).length === 0) return;
+      session.allCookies = { ...session.allCookies, ...rotatedCookies };
+      const sid = getSessionCookieValue(session.allCookies);
+      if (sid) session.ciSession = sid;
+      const csrf = session.allCookies[CSRF_COOKIE_NAME];
+      if (csrf) session.csrfCookie = csrf;
+    },
+    async refreshOnce() {
+      hasRefreshed = true;
+      fromCache = false;
+      await clearCachedMophSession(db);
+      const login = await createMophSession({
+        pid: opts.pid,
+        password: opts.password,
+        fetchFn: opts.fetchFn,
+      });
+      if (!login.ok) {
+        invalidated = true;
+        return { ok: false, message: login.message };
+      }
+      session = login.session;
+      savedToD1 = false;
+      initialCookies = {};
+      return { ok: true };
+    },
+    async invalidate() {
+      invalidated = true;
+      await clearCachedMophSession(db);
+    },
+    async persistIfChanged() {
+      if (invalidated) return;
+      const wrote = await saveCachedMophSession(db, session, opts.piiKey, opts.nowMs, {
+        previousCookies: savedToD1 ? initialCookies : undefined,
+      });
+      if (wrote || !savedToD1) {
+        savedToD1 = true;
+        initialCookies = { ...session.allCookies };
+      }
+    },
+  };
+
+  return { ok: true, handle };
+}
+
 async function initPersonalSyncSession(
   c: Context<WorkerAppEnv>,
+  nowMs: number,
   fetchFn?: typeof fetch,
 ): Promise<
   | {
@@ -53,7 +180,7 @@ async function initPersonalSyncSession(
       pid: string;
       password: string;
       piiKey: string;
-      session: MophSession;
+      sessionHandle: UpstreamSessionHandle;
     }
   | { ok: false; response: Response }
 > {
@@ -93,8 +220,14 @@ async function initPersonalSyncSession(
     };
   }
 
-  const login = await createMophSession({ pid, password, fetchFn });
-  if (!login.ok) {
+  const acquired = await createUpstreamSessionHandle(c.env.DB, {
+    pid,
+    password,
+    piiKey,
+    nowMs,
+    fetchFn,
+  });
+  if (!acquired.ok) {
     c.header('X-CF-Colo', colo);
     return {
       ok: false,
@@ -102,7 +235,7 @@ async function initPersonalSyncSession(
         {
           error: {
             code: 'UPSTREAM_LOGIN_FAILED',
-            message: login.message,
+            message: acquired.message,
           },
         },
         502,
@@ -110,7 +243,62 @@ async function initPersonalSyncSession(
     };
   }
 
-  return { ok: true, colo, pid, password, piiKey, session: login.session };
+  return {
+    ok: true,
+    colo,
+    pid,
+    password,
+    piiKey,
+    sessionHandle: acquired.handle,
+  };
+}
+
+async function fetchPersonalListPageWithAutoRelogin(
+  handle: UpstreamSessionHandle,
+  params: {
+    start: number;
+    length: number;
+    draw: number;
+    fetchFn?: typeof fetch;
+    maxAttempts?: number;
+    secrets: readonly string[];
+    timestampMs: number;
+  },
+): Promise<
+  | {
+      ok: true;
+      page: Awaited<ReturnType<typeof fetchPersonalListPage>> extends infer R
+        ? R extends { ok: true; page: infer P }
+          ? P
+          : never
+        : never;
+    }
+  | { ok: false; code: 'UPSTREAM_LOGIN_FAILED' | 'UPSTREAM_PERSONAL_LIST_FAILED'; message: string }
+> {
+  let fetched = await fetchPersonalListPage({
+    session: handle.session,
+    ...params,
+  });
+
+  if (!fetched.ok && fetched.sessionExpired && handle.canRetryOnExpiry) {
+    const refreshed = await handle.refreshOnce();
+    if (!refreshed.ok) {
+      return { ok: false, code: 'UPSTREAM_LOGIN_FAILED', message: refreshed.message };
+    }
+    fetched = await fetchPersonalListPage({
+      session: handle.session,
+      ...params,
+    });
+  }
+
+  if (!fetched.ok) {
+    if (fetched.sessionExpired) {
+      await handle.invalidate();
+    }
+    return { ok: false, code: fetched.code, message: fetched.message };
+  }
+
+  return { ok: true, page: fetched.page };
 }
 
 function formatZodError(issues: readonly { message?: string }[]): string {
@@ -170,6 +358,7 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
       }),
       async (c) => {
         const { moduleKey, budgetYear } = c.req.valid('json');
+        const nowMs = getNowMs();
         const colo = resolveRequestColo(c.req.raw, c.env.APP_ENV);
 
         const pid = c.env.LOGIN_PID?.trim();
@@ -187,15 +376,67 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
           );
         }
 
-        const fetched = await fetchModuleRawExcel({
+        const piiKey = c.env.PERSONAL_PII_KEY?.trim();
+        const acquired = await createUpstreamSessionHandle(c.env.DB, {
+          pid,
+          password,
+          piiKey,
+          nowMs,
+          fetchFn: options.fetchFn,
+        });
+        if (!acquired.ok) {
+          c.header('X-CF-Colo', colo);
+          return c.json(
+            {
+              error: {
+                code: 'UPSTREAM_LOGIN_FAILED',
+                message: acquired.message,
+              },
+            },
+            502,
+          );
+        }
+
+        const sessionHandle = acquired.handle;
+        let fetched = await fetchModuleRawExcel({
           moduleKey,
           budgetYear,
           pid,
           password,
+          existingSession: sessionHandle.session,
           fetchFn: options.fetchFn,
         });
 
+        // If a cached session expired upstream, invalidate once, re-login once, and retry
+        if (!fetched.ok && fetched.sessionExpired && sessionHandle.canRetryOnExpiry) {
+          const refreshed = await sessionHandle.refreshOnce();
+          if (!refreshed.ok) {
+            c.header('X-CF-Colo', colo);
+            return c.json(
+              {
+                error: {
+                  code: 'UPSTREAM_LOGIN_FAILED',
+                  message: refreshed.message,
+                },
+              },
+              502,
+            );
+          }
+
+          fetched = await fetchModuleRawExcel({
+            moduleKey,
+            budgetYear,
+            pid,
+            password,
+            existingSession: sessionHandle.session,
+            fetchFn: options.fetchFn,
+          });
+        }
+
         if (!fetched.ok) {
+          if (fetched.sessionExpired) {
+            await sessionHandle.invalidate();
+          }
           c.header('X-CF-Colo', colo);
           return c.json(
             {
@@ -207,6 +448,9 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
             502,
           );
         }
+
+        sessionHandle.adoptSession(fetched.session);
+        await sessionHandle.persistIfChanged();
 
         c.header('Content-Type', fetched.contentType);
         c.header('Cache-Control', 'no-store');
@@ -370,9 +614,9 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
         const user = getAuthUser(c);
         const nowMs = getNowMs();
         const body = c.req.valid('json');
-        const init = await initPersonalSyncSession(c, options.fetchFn);
+        const init = await initPersonalSyncSession(c, nowMs, options.fetchFn);
         if (!init.ok) return init.response;
-        const { colo, pid, password, piiKey, session } = init;
+        const { colo, pid, password, piiKey, sessionHandle } = init;
 
         const scanId = body.scanId?.trim() || crypto.randomUUID();
         // A full scan (eligible for soft-deactivation) requires fullScan=true AND either
@@ -387,8 +631,7 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
         let reachedEnd = false;
 
         for (let pageIdx = 0; pageIdx < body.maxPages; pageIdx++) {
-          const fetched = await fetchPersonalListPage({
-            session,
+          const fetched = await fetchPersonalListPageWithAutoRelogin(sessionHandle, {
             start: cursor,
             length: body.length,
             draw: pageIdx + 1,
@@ -436,6 +679,8 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
             break;
           }
         }
+
+        await sessionHandle.persistIfChanged();
 
         let deactivatedCount = 0;
         const completed = reachedEnd && pagesFetched > 0;
@@ -491,9 +736,9 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
         const user = getAuthUser(c);
         const nowMs = getNowMs();
         const body = c.req.valid('json');
-        const init = await initPersonalSyncSession(c, options.fetchFn);
+        const init = await initPersonalSyncSession(c, nowMs, options.fetchFn);
         if (!init.ok) return init.response;
-        const { colo, pid, password, piiKey, session } = init;
+        const { colo, pid, password, piiKey, sessionHandle } = init;
 
         const refreshBeforeIso = body.refreshOlderThanDays
           ? new Date(nowMs - body.refreshOlderThanDays * 86_400_000).toISOString()
@@ -511,8 +756,7 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
         for (let pageIdx = 0; pageIdx < body.maxListPages; pageIdx++) {
           if (targets.length >= body.maxModals) break;
 
-          const fetched = await fetchPersonalListPage({
-            session,
+          const fetched = await fetchPersonalListPageWithAutoRelogin(sessionHandle, {
             start: cursor,
             length: body.length,
             draw: pageIdx + 1,
@@ -590,7 +834,7 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
           const waveResults = await Promise.all(
             wave.map(async (target) => {
               const res = await fetchPersonalModalDetail({
-                session,
+                session: sessionHandle.session,
                 personalId: target.personalId,
                 rawCid: target.rawCid,
                 fetchFn: options.fetchFn,
@@ -601,14 +845,68 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
             }),
           );
 
+          const expiredTargets: typeof wave = [];
+          let sawUnhandledExpiry = false;
           for (const { target, res } of waveResults) {
             if (res.ok) {
+              sessionHandle.mergeCookies(res.rotatedCookies);
               fetchedDetails.push({ detail: res.detail, listStatus: target.listStatus });
+            } else if (res.sessionExpired && sessionHandle.canRetryOnExpiry) {
+              expiredTargets.push(target);
             } else {
+              if (res.sessionExpired) sawUnhandledExpiry = true;
               failedCount += 1;
             }
           }
+
+          if (expiredTargets.length > 0) {
+            const refreshed = await sessionHandle.refreshOnce();
+            if (refreshed.ok) {
+              const retryResults = await Promise.all(
+                expiredTargets.map(async (target) => {
+                  const res = await fetchPersonalModalDetail({
+                    session: sessionHandle.session,
+                    personalId: target.personalId,
+                    rawCid: target.rawCid,
+                    fetchFn: options.fetchFn,
+                    maxAttempts: 1,
+                    secrets: [pid, password],
+                  });
+                  return { target, res };
+                }),
+              );
+              let retrySawExpiry = false;
+              for (const { target, res } of retryResults) {
+                if (res.ok) {
+                  sessionHandle.mergeCookies(res.rotatedCookies);
+                  fetchedDetails.push({ detail: res.detail, listStatus: target.listStatus });
+                } else {
+                  if (res.sessionExpired) retrySawExpiry = true;
+                  failedCount += 1;
+                }
+              }
+              if (retrySawExpiry) {
+                await sessionHandle.invalidate();
+                const remainingTargets = targets.length - (i + wave.length);
+                failedCount += Math.max(0, remainingTargets);
+                break;
+              }
+            } else {
+              // Refresh failed: stop dispatching further waves against a dead session
+              // and do not re-persist expired cookies to D1.
+              const remainingTargets = targets.length - (i + wave.length);
+              failedCount += expiredTargets.length + Math.max(0, remainingTargets);
+              break;
+            }
+          } else if (sawUnhandledExpiry) {
+            await sessionHandle.invalidate();
+            const remainingTargets = targets.length - (i + wave.length);
+            failedCount += Math.max(0, remainingTargets);
+            break;
+          }
         }
+
+        await sessionHandle.persistIfChanged();
 
         let writtenCount = 0;
         if (fetchedDetails.length > 0) {
