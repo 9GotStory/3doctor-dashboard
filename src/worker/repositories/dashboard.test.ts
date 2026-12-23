@@ -363,6 +363,20 @@ describe('Dashboard D1 repository (multi-year, scoping, SQL aggregation, PDPA)',
         { name: 'บ้านหนุน', normal: 0, risk: 1 },
         { name: 'ห้วยหม้าย', normal: 1, risk: 0 },
       ],
+      units: [
+        {
+          unitCode: '',
+          unitName: 'ยังไม่ระบุหน่วยบริการ',
+          tambon: '',
+          screened: 4,
+          normal: 2,
+          risk: 2,
+          wait: 2,
+          coveragePercent: 66.7,
+          riskPercent: 50,
+          isUnmapped: true,
+        },
+      ],
       dimCounts: {
         [ELDERLY_DIM_KEYS[0]]: { total: 4, risk: 1 },
         [ELDERLY_DIM_KEYS[1]]: { total: 4, risk: 1 },
@@ -461,6 +475,8 @@ describe('Dashboard D1 repository (multi-year, scoping, SQL aggregation, PDPA)',
       birth: '2493',
       tambon: 'บ้านหนุน',
       screener: maskName('ผู้คัดกรอง ลำดับ73'),
+      unitCode: '',
+      unitName: 'ยังไม่ระบุหน่วยบริการ',
     });
 
     // Zero matching rows (fail-closed or empty filter) returns page: 1, pages: 0, records: []

@@ -641,6 +641,8 @@ describe('Dashboard API routes (/api/budget-years, /tambons, /ncds, /carb, /elde
           birth: '2489',
           tambon: 'บ้านกลาง',
           screener: maskName('ผู้คัดกรอง บ้านกลาง'),
+          unitCode: 'U-BK',
+          unitName: 'รพ.สต.บ้านกลาง',
         },
       ],
     });

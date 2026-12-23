@@ -5,6 +5,8 @@ import { Salad } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/card-skeleton';
 import { useAuth } from '@/hooks/use-auth';
+import { formatUnitName } from '@/lib/unit';
+import type { DashboardUnitOption } from '@/types/api';
 import { carbQueryOptions } from './queries';
 import { CARB_PAGE_SIZE, type CarbRecord, type CarbFilters, type CarbSort } from './types';
 import {
@@ -22,20 +24,30 @@ import { CarbFiltersBar } from './components/carb-filters';
 import { CarbTable } from './components/carb-table';
 import { CarbExcelExport } from './components/carb-excel-export';
 
-// NOTE: select-based derivation removed — KPIs + chart now derived via useMemo
-// over tambon-scoped records so they reflect the global filter dynamically.
-
-// Stable empty array ref — see ncds-dashboard.tsx for rationale.
 const EMPTY_RECORDS: CarbRecord[] = [];
+const EMPTY_STRING_ARRAY: string[] = [];
+const EMPTY_UNIT_OPTIONS: DashboardUnitOption[] = [];
 
-export function CarbDashboard({ tambons, budgetYear }: { tambons: string[]; budgetYear?: string }) {
+export function CarbDashboard({
+  tambons,
+  units = EMPTY_STRING_ARRAY,
+  unitOptions = EMPTY_UNIT_OPTIONS,
+  unitLabels = EMPTY_STRING_ARRAY,
+  budgetYear,
+}: {
+  tambons: string[];
+  units?: string[];
+  unitOptions?: DashboardUnitOption[];
+  unitLabels?: string[];
+  budgetYear?: string;
+}) {
   const { data: user } = useAuth();
   const { data, isLoading, error } = useQuery(carbQueryOptions(budgetYear));
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<CarbFilters['statusFilter']>('all');
   const [sort, setSort] = useState<CarbSort | null>(null);
-  const filterKey = `${search}|${tambons.join(',')}|${statusFilter}|${budgetYear ?? ''}`;
+  const filterKey = `${search}|${tambons.join(',')}|${units.join(',')}|${statusFilter}|${budgetYear ?? ''}`;
   const [pageState, setPageState] = useState<{ key: string; page: number }>({
     key: filterKey,
     page: 1,
@@ -43,14 +55,34 @@ export function CarbDashboard({ tambons, budgetYear }: { tambons: string[]; budg
   const page = pageState.key === filterKey ? pageState.page : 1;
   const setPage = (nextPage: number) => setPageState({ key: filterKey, page: nextPage });
 
+  const selectedUnitOptions = useMemo(() => {
+    if (units.length === 0) return EMPTY_UNIT_OPTIONS;
+    const set = new Set(units);
+    return unitOptions.filter((u) => set.has(u.code));
+  }, [units, unitOptions]);
+
   const records = (data?.records ?? EMPTY_RECORDS) as CarbRecord[];
-  const scoped = useMemo(
-    () =>
-      tambons.length > 0
-        ? records.filter((r) => tambons.includes(String(r['ตำบล'] ?? '').trim()))
-        : records,
-    [records, tambons],
-  );
+  const scoped = useMemo(() => {
+    const unitCodeSet = units.length > 0 ? new Set(units) : null;
+    const unitNameSet =
+      selectedUnitOptions.length > 0 ? new Set(selectedUnitOptions.map((u) => u.name)) : null;
+
+    return records.filter((r) => {
+      if (tambons.length > 0 && !tambons.includes(String(r['ตำบล'] ?? '').trim())) {
+        return false;
+      }
+      if (unitCodeSet) {
+        const recCode = String(r.unit_code ?? '').trim();
+        const recUnitName = String(r['สังกัดหน่วยบริการ'] ?? '').trim();
+        const matchesCode = recCode !== '' && unitCodeSet.has(recCode);
+        const matchesName =
+          unitNameSet !== null && recUnitName !== '' && unitNameSet.has(recUnitName);
+        if (!matchesCode && !matchesName) return false;
+      }
+      return true;
+    });
+  }, [records, tambons, units, selectedUnitOptions]);
+
   const kpis = useMemo(() => computeKpis(scoped), [scoped]);
   const chartData = useMemo(() => computeChartData(scoped), [scoped]);
   const unitPerformance = useMemo(() => computeUnitPerformance(scoped), [scoped]);
@@ -85,7 +117,7 @@ export function CarbDashboard({ tambons, budgetYear }: { tambons: string[]; budg
 
   if (error || data?.error) {
     return (
-      <Card>
+      <Card role="alert">
         <CardContent className="py-8 text-center text-muted-foreground">
           {data?.error ?? (error instanceof Error ? error.message : 'เกิดข้อผิดพลาด')}
         </CardContent>
@@ -93,26 +125,45 @@ export function CarbDashboard({ tambons, budgetYear }: { tambons: string[]; budg
     );
   }
 
+  const filterLabelParts: string[] = [];
+  if (tambons.length > 0) filterLabelParts.push(`ตำบล: ${tambons.join(', ')}`);
+  if (unitLabels.length > 0) {
+    filterLabelParts.push(`หน่วย: ${unitLabels.join(', ')}`);
+  } else if (selectedUnitOptions.length > 0) {
+    filterLabelParts.push(
+      `หน่วย: ${selectedUnitOptions.map((u) => formatUnitName(u.name)).join(', ')}`,
+    );
+  } else if (units.length > 0) {
+    filterLabelParts.push(`หน่วย: ${units.join(', ')}`);
+  }
+
   return (
     <div className="space-y-6">
       <div>
         <h2 className="text-xl font-bold flex items-center gap-2">
-          <Salad className="size-5 text-[#ea580c]" />
+          <Salad className="size-5 text-orange-700" aria-hidden="true" />
           ชวนนับคาร์บ
         </h2>
-        <p className="text-sm text-muted-foreground mt-1">
-          อสม. ทั้งหมด {data?.total ?? 0} ราย · อัปเดต: {data?.updatedAt ?? '—'}
-          {tambons.length > 0 && (
-            <span className="ml-2 text-[#ea580c] font-medium">· กรอง: {tambons.join(', ')}</span>
+        <p className="text-sm text-muted-foreground mt-1 tabular-nums">
+          อสม. {scoped.length.toLocaleString('th-TH')} ราย
+          {scoped.length !== (data?.total ?? 0) &&
+            ` (จากทั้งหมด ${(data?.total ?? 0).toLocaleString('th-TH')} ราย)`}{' '}
+          · อัปเดต: {data?.updatedAt ?? '—'}
+          {filterLabelParts.length > 0 && (
+            <span className="ml-2 text-orange-700 font-medium">
+              · กรอง: {filterLabelParts.join(' | ')}
+            </span>
           )}
         </p>
       </div>
       {kpis && <CarbKpiGrid kpis={kpis} />}
       {chartData && <CarbStatusChart data={chartData} />}
 
-      {unitPerformance.length > 0 && <CarbUnitPerformanceChart data={unitPerformance} />}
+      {unitPerformance.length >= 2 && <CarbUnitPerformanceChart data={unitPerformance} />}
 
-      {tambons.length >= 2 && <CarbComparisonChart records={scoped} tambons={tambons} />}
+      {(selectedUnitOptions.length >= 2 || tambons.length >= 2) && (
+        <CarbComparisonChart records={scoped} tambons={tambons} units={selectedUnitOptions} />
+      )}
       <CarbFiltersBar
         search={search}
         onSearchChange={setSearch}

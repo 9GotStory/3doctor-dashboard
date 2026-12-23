@@ -8,22 +8,41 @@ import {
   NO_UNIT_SENTINEL,
   normalizeBudgetYear,
   type BudgetYearsResponse,
+  type DashboardOverviewResponse,
+  type DashboardOverviewUnitRow,
+  type DashboardUnitOption,
+  type DashboardUnitsResponse,
   type ElderlyJsonResponse,
   type ElderlyScreenedListResponse,
   type ElderlyScreenedRecord,
   type ElderlyScreenedResponse,
   type ElderlyScreenedSummary,
+  type ElderlyScreenedUnitStat,
   type ElderlyWaitResponse,
   type GenericRecord,
   type NcdsResponse,
   type TambonsResponse,
 } from '@shared/index';
+import { normalizeVillageNo } from '../services/unit-resolution';
 
 export const ELDERLY_SCREENED_PAGE_SIZE = 50 as const;
 export const MAX_TAMBON_FILTER_COUNT = 50 as const;
-const MAX_BOUND_TAMBONS = 80 as const;
+export const MAX_UNIT_FILTER_COUNT = 25 as const;
+export const UNMAPPED_UNIT_LABEL = 'ยังไม่ระบุหน่วยบริการ';
+const MAX_BOUND_TAMBONS = 65 as const;
 const MAX_BOUND_UNITS = 25 as const;
 const PROTOTYPE_POLLUTION_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+const NCDS_STATUS_COLUMNS = [
+  'สถานะการคัดกรองตนเอง',
+  'สถานะการคัดกรองประชาชนกลุ่มเป้าหมาย 35 ปีขึ้นไป',
+  'สถานะการให้คำแนะนำประชาชนในการปรับเปลี่ยนพฤติกรรมสุขภาพ',
+  'สถานะการสร้างอาสาสมัครประจำครอบครัว (อสค.)',
+  'สถานะการติดตามเยี่ยมบ้านร่วมกับเจ้าหน้าที่',
+  'สถานะการร่วมกิจกรรมรณรงค์แก้ไขปัญหา NCDs ในชุมชน',
+] as const;
+
+const CARB_STATUS_COLUMNS = ['สถานะนับคาร์บตนเอง', 'สถานะนับคาร์บประชาชน'] as const;
 
 export const ELDERLY_DIM_KEYS = Object.freeze([
   'ด้านที่ 1',
@@ -48,7 +67,62 @@ interface SyncMetaRow {
 }
 
 interface RecordJsonRow {
+  unit_code: string;
   record_json: string;
+}
+
+interface WaitRecordJsonRow {
+  unit_code: string;
+  tambon: string;
+  record_json: string;
+}
+
+interface UnitLookupRow {
+  code: string;
+  name: string;
+  tambon: string;
+  active?: number;
+}
+
+interface VillageLookupRow {
+  tambon: string;
+  village_no: number;
+  name_th: string;
+  unit_code: string;
+}
+
+interface SubdistrictNameRow {
+  name_th: string;
+}
+
+interface NcdsUnitAggRow {
+  unit_code: string;
+  total: number;
+  s1: number;
+  s2: number;
+  s3: number;
+  s4: number;
+  s5: number;
+  s6: number;
+}
+
+interface CarbUnitAggRow {
+  unit_code: string;
+  total: number;
+  c1: number;
+  c2: number;
+}
+
+interface WaitUnitAggRow {
+  unit_code: string;
+  total: number;
+}
+
+interface ElderlyUnitAggRow {
+  unit_code: string;
+  total: number;
+  normal: number;
+  risk: number;
 }
 
 interface TambonRow {
@@ -96,6 +170,7 @@ interface ElderlyScreenedSqlRow {
   birth_year_be: string;
   tambon: string;
   screener: string;
+  unit_code: string;
 }
 
 function deduplicateStrings(values: readonly string[] | undefined): string[] {
@@ -166,6 +241,43 @@ function buildTambonWhereClause(tambons: readonly string[] | null): {
   return { sql: ` AND tambon IN (${placeholders})`, params: [...tambons] };
 }
 
+/**
+ * Computes the effective SQL `unit_code IN (...)` filter list by combining:
+ * - `unitScope`: from `resolveUserAccessScope()` (`null` = district role unrestricted,
+ *   `['__NO_UNIT__']` = fail-closed, or assigned active unit codes)
+ * - `requestedUnits`: optional UI multi-unit filter
+ *
+ * Security invariant: UI filter may ONLY narrow `unitScope`, NEVER widen it.
+ * Returns `null` ONLY when `unitScope` is `null`/`undefined` (district role) and no UI filter is active.
+ */
+export function resolveEffectiveUnitFilter(
+  unitScope: readonly string[] | null | undefined,
+  requestedUnits?: readonly string[],
+): string[] | null {
+  const cleanRequested = deduplicateStrings(requestedUnits);
+
+  if (unitScope === null || unitScope === undefined) {
+    return cleanRequested.length > 0 ? cleanRequested : null;
+  }
+
+  if (unitScope.includes(NO_UNIT_SENTINEL)) {
+    return [NO_UNIT_SENTINEL];
+  }
+
+  const cleanScope = deduplicateStrings(unitScope);
+  if (cleanScope.length === 0) {
+    return [NO_UNIT_SENTINEL];
+  }
+
+  if (cleanRequested.length === 0) {
+    return cleanScope;
+  }
+
+  const scopeSet = new Set(cleanScope);
+  const intersection = cleanRequested.filter((u) => scopeSet.has(u));
+  return intersection.length > 0 ? intersection : [NO_UNIT_SENTINEL];
+}
+
 function buildUnitWhereClause(unitScope: readonly string[] | null | undefined): {
   sql: string;
   params: string[];
@@ -182,6 +294,66 @@ function buildUnitWhereClause(unitScope: readonly string[] | null | undefined): 
   }
   const placeholders = clean.map(() => '?').join(', ');
   return { sql: ` AND unit_code IN (${placeholders})`, params: clean };
+}
+
+function round1(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
+function percent1(numerator: number, denominator: number): number {
+  if (denominator <= 0) return 0;
+  return round1((numerator / denominator) * 100);
+}
+
+function sqlColumnIsDone(alias: string): string {
+  return `(${alias} LIKE 'ดำเนินการสำเร็จ%' OR ${alias} IN ('ผ่าน', 'done', 'true', '1'))`;
+}
+
+function buildUnitDirectory(
+  unitRows: readonly UnitLookupRow[],
+  villageRows: readonly VillageLookupRow[],
+): {
+  unitByCode: Map<string, UnitLookupRow>;
+  coveredTambonsByUnit: Map<string, string[]>;
+  villageCountByUnit: Map<string, number>;
+  villageNameByKey: Map<string, string>;
+} {
+  const unitByCode = new Map<string, UnitLookupRow>();
+  const tambonSets = new Map<string, Set<string>>();
+  const villageCountByUnit = new Map<string, number>();
+  const villageNameByKey = new Map<string, string>();
+
+  for (const u of unitRows) {
+    unitByCode.set(u.code, u);
+    const set = new Set<string>();
+    const home = u.tambon.trim();
+    if (home) set.add(home);
+    tambonSets.set(u.code, set);
+    villageCountByUnit.set(u.code, 0);
+  }
+
+  for (const v of villageRows) {
+    const t = v.tambon.trim();
+    if (t && Number.isInteger(v.village_no) && v.name_th.trim()) {
+      villageNameByKey.set(`${t}|${v.village_no}`, v.name_th.trim());
+    }
+    const uCode = v.unit_code.trim();
+    if (!uCode || !unitByCode.has(uCode)) continue;
+    villageCountByUnit.set(uCode, (villageCountByUnit.get(uCode) ?? 0) + 1);
+    if (t) {
+      tambonSets.get(uCode)?.add(t);
+    }
+  }
+
+  const coveredTambonsByUnit = new Map<string, string[]>();
+  for (const [code, set] of tambonSets.entries()) {
+    coveredTambonsByUnit.set(
+      code,
+      Array.from(set).sort((a, b) => a.localeCompare(b, 'th')),
+    );
+  }
+
+  return { unitByCode, coveredTambonsByUnit, villageCountByUnit, villageNameByKey };
 }
 
 function parseAndSanitizeRecord(recordJson: string, maskNames: boolean): GenericRecord {
@@ -333,16 +505,467 @@ export async function queryTambons(
 }
 
 /**
+ * Queries user-scoped canonical Song District subdistricts and active service units
+ * (with covered tambons and village counts from `villages`) for the cascading
+ * `GlobalFilterBar` (`GET /api/dashboard/units`).
+ */
+export async function queryDashboardUnits(
+  db: D1Database,
+  budgetYear: string,
+  tambonScope: readonly string[],
+  unitScope: readonly string[] | null,
+): Promise<DashboardUnitsResponse> {
+  if (
+    tambonScope.includes(NO_TAMBON_SENTINEL) ||
+    (unitScope !== null && (unitScope.length === 0 || unitScope.includes(NO_UNIT_SENTINEL)))
+  ) {
+    return { budgetYear, tambons: [], units: [] };
+  }
+
+  const [unitsRes, villagesRes, subdistrictsRes] = await db.batch([
+    db.prepare('SELECT code, name, tambon FROM units WHERE active = 1 ORDER BY code ASC'),
+    db.prepare('SELECT tambon, village_no, name_th, unit_code FROM villages WHERE active = 1'),
+    db.prepare('SELECT name_th FROM subdistricts ORDER BY code ASC'),
+  ]);
+
+  const allUnits = (unitsRes?.results ?? []) as UnitLookupRow[];
+  const allVillages = (villagesRes?.results ?? []) as VillageLookupRow[];
+  const allSubdistricts = (subdistrictsRes?.results ?? []) as SubdistrictNameRow[];
+
+  const { coveredTambonsByUnit, villageCountByUnit } = buildUnitDirectory(allUnits, allVillages);
+
+  const allowedUnitSet = unitScope === null ? null : new Set(deduplicateStrings(unitScope));
+
+  const units: DashboardUnitOption[] = allUnits
+    .filter((u) => allowedUnitSet === null || allowedUnitSet.has(u.code))
+    .map((u) => ({
+      code: u.code,
+      name: u.name,
+      tambon: u.tambon,
+      coveredTambons: coveredTambonsByUnit.get(u.code) ?? (u.tambon ? [u.tambon] : []),
+      villageCount: villageCountByUnit.get(u.code) ?? 0,
+    }))
+    .sort((a, b) => a.tambon.localeCompare(b.tambon, 'th') || a.name.localeCompare(b.name, 'th'));
+
+  let tambons: string[];
+  if (tambonScope.length === 0 && allowedUnitSet === null) {
+    const canonical = deduplicateStrings(allSubdistricts.map((s) => s.name_th));
+    tambons =
+      canonical.length > 0 ? canonical : deduplicateStrings(units.flatMap((u) => u.coveredTambons));
+  } else {
+    const fromUnits = deduplicateStrings(units.flatMap((u) => u.coveredTambons));
+    const fromScope = deduplicateStrings(tambonScope);
+    if (fromScope.length > 0 && fromUnits.length > 0) {
+      const scopeSet = new Set(fromScope);
+      const intersected = fromUnits.filter((t) => scopeSet.has(t));
+      tambons = intersected.length > 0 ? intersected : fromUnits;
+    } else {
+      tambons = fromUnits.length > 0 ? fromUnits : fromScope;
+    }
+  }
+  tambons.sort((a, b) => a.localeCompare(b, 'th'));
+
+  return {
+    budgetYear,
+    tambons,
+    units,
+  };
+}
+
+/**
+ * Pure-SQL Executive Overview aggregation across all 4 active dataset runs
+ * (`NCDS`, `CARB`, `ELDERLY_WAIT`, `ELDERLY_OK`) grouped by `unit_code`
+ * (`GET /api/dashboard/overview`, ADR-0010).
+ *
+ * Strictly enforces fail-closed narrowing for both `tambonScope` and `unitScope`,
+ * includes a trailing `ยังไม่ระบุหน่วยบริการ` row for district roles when unmapped rows
+ * exist so table sums equal KPI totals 100%, and performs zero D1 writes.
+ */
+export async function queryDashboardOverview(
+  db: D1Database,
+  budgetYear: string,
+  tambonScope: readonly string[],
+  options: {
+    tambonFilter?: readonly string[];
+    unitScope?: readonly string[] | null;
+    unitFilter?: readonly string[];
+  } = {},
+): Promise<DashboardOverviewResponse> {
+  const effectiveTambons = resolveEffectiveTambonFilter(tambonScope, options.tambonFilter);
+  const effectiveUnits = resolveEffectiveUnitFilter(options.unitScope, options.unitFilter);
+
+  const [metaRes, unitsRes, villagesRes] = await db.batch([
+    db
+      .prepare(
+        "SELECT module_key, active_run_id, updated_at, last_status FROM sync_meta WHERE budget_year = ? AND module_key IN ('NCDS', 'CARB', 'ELDERLY_WAIT', 'ELDERLY_OK')",
+      )
+      .bind(budgetYear),
+    db.prepare('SELECT code, name, tambon, active FROM units ORDER BY code ASC'),
+    db.prepare('SELECT tambon, village_no, name_th, unit_code FROM villages WHERE active = 1'),
+  ]);
+
+  const metaByKey = new Map<string, SyncMetaRow>();
+  let latestUpdatedAt = '-';
+  for (const row of (metaRes?.results ?? []) as SyncMetaRow[]) {
+    metaByKey.set(row.module_key, row);
+    if (row.updated_at && (latestUpdatedAt === '-' || row.updated_at > latestUpdatedAt)) {
+      latestUpdatedAt = row.updated_at;
+    }
+  }
+
+  const allUnits = (unitsRes?.results ?? []) as UnitLookupRow[];
+  const activeUnits = allUnits.filter((u) => Number(u.active ?? 1) === 1);
+  const activeUnitCodeSet = new Set(activeUnits.map((u) => u.code));
+  const activeVillages = (villagesRes?.results ?? []) as VillageLookupRow[];
+  const { unitByCode, coveredTambonsByUnit, villageCountByUnit } = buildUnitDirectory(
+    allUnits,
+    activeVillages,
+  );
+
+  const whereTambon = buildTambonWhereClause(effectiveTambons);
+  const whereUnit = buildUnitWhereClause(effectiveUnits);
+
+  const ncdsMeta = metaByKey.get('NCDS');
+  const carbMeta = metaByKey.get('CARB');
+  const waitMeta = metaByKey.get('ELDERLY_WAIT');
+  const okMeta = metaByKey.get('ELDERLY_OK');
+
+  const aggStmts: D1PreparedStatement[] = [];
+  let ncdsIdx = -1;
+  let carbIdx = -1;
+  let waitIdx = -1;
+  let okIdx = -1;
+
+  if (ncdsMeta?.active_run_id) {
+    ncdsIdx = aggStmts.length;
+    aggStmts.push(
+      db
+        .prepare(
+          `SELECT
+             unit_code,
+             COUNT(*) AS total,
+             COALESCE(SUM(CASE WHEN ${sqlColumnIsDone('v1')} THEN 1 ELSE 0 END), 0) AS s1,
+             COALESCE(SUM(CASE WHEN ${sqlColumnIsDone('v2')} THEN 1 ELSE 0 END), 0) AS s2,
+             COALESCE(SUM(CASE WHEN ${sqlColumnIsDone('v3')} THEN 1 ELSE 0 END), 0) AS s3,
+             COALESCE(SUM(CASE WHEN ${sqlColumnIsDone('v4')} THEN 1 ELSE 0 END), 0) AS s4,
+             COALESCE(SUM(CASE WHEN ${sqlColumnIsDone('v5')} THEN 1 ELSE 0 END), 0) AS s5,
+             COALESCE(SUM(CASE WHEN ${sqlColumnIsDone('v6')} THEN 1 ELSE 0 END), 0) AS s6
+           FROM (
+             SELECT
+               unit_code,
+               trim(coalesce(json_extract(record_json, '$."${NCDS_STATUS_COLUMNS[0]}"'), '')) AS v1,
+               trim(coalesce(json_extract(record_json, '$."${NCDS_STATUS_COLUMNS[1]}"'), '')) AS v2,
+               trim(coalesce(json_extract(record_json, '$."${NCDS_STATUS_COLUMNS[2]}"'), '')) AS v3,
+               trim(coalesce(json_extract(record_json, '$."${NCDS_STATUS_COLUMNS[3]}"'), '')) AS v4,
+               trim(coalesce(json_extract(record_json, '$."${NCDS_STATUS_COLUMNS[4]}"'), '')) AS v5,
+               trim(coalesce(json_extract(record_json, '$."${NCDS_STATUS_COLUMNS[5]}"'), '')) AS v6
+             FROM ncds_records
+             WHERE budget_year = ? AND sync_run_id = ?${whereTambon.sql}${whereUnit.sql}
+           )
+           GROUP BY unit_code`,
+        )
+        .bind(budgetYear, ncdsMeta.active_run_id, ...whereTambon.params, ...whereUnit.params),
+    );
+  }
+
+  if (carbMeta?.active_run_id) {
+    carbIdx = aggStmts.length;
+    aggStmts.push(
+      db
+        .prepare(
+          `SELECT
+             unit_code,
+             COUNT(*) AS total,
+             COALESCE(SUM(CASE WHEN ${sqlColumnIsDone('v1')} THEN 1 ELSE 0 END), 0) AS c1,
+             COALESCE(SUM(CASE WHEN ${sqlColumnIsDone('v2')} THEN 1 ELSE 0 END), 0) AS c2
+           FROM (
+             SELECT
+               unit_code,
+               trim(coalesce(json_extract(record_json, '$."${CARB_STATUS_COLUMNS[0]}"'), '')) AS v1,
+               trim(coalesce(json_extract(record_json, '$."${CARB_STATUS_COLUMNS[1]}"'), '')) AS v2
+             FROM carb_records
+             WHERE budget_year = ? AND sync_run_id = ?${whereTambon.sql}${whereUnit.sql}
+           )
+           GROUP BY unit_code`,
+        )
+        .bind(budgetYear, carbMeta.active_run_id, ...whereTambon.params, ...whereUnit.params),
+    );
+  }
+
+  if (waitMeta?.active_run_id) {
+    waitIdx = aggStmts.length;
+    aggStmts.push(
+      db
+        .prepare(
+          `SELECT unit_code, COUNT(*) AS total
+           FROM elderly_wait_records
+           WHERE budget_year = ? AND sync_run_id = ?${whereTambon.sql}${whereUnit.sql}
+           GROUP BY unit_code`,
+        )
+        .bind(budgetYear, waitMeta.active_run_id, ...whereTambon.params, ...whereUnit.params),
+    );
+  }
+
+  if (okMeta?.active_run_id) {
+    okIdx = aggStmts.length;
+    aggStmts.push(
+      db
+        .prepare(
+          `SELECT
+             unit_code,
+             COUNT(*) AS total,
+             COALESCE(SUM(CASE WHEN summary_result = 'ปกติ' THEN 1 ELSE 0 END), 0) AS normal,
+             COALESCE(SUM(CASE WHEN summary_result = 'เสี่ยง' THEN 1 ELSE 0 END), 0) AS risk
+           FROM elderly_ok_records
+           WHERE budget_year = ? AND sync_run_id = ?${whereTambon.sql}${whereUnit.sql}
+           GROUP BY unit_code`,
+        )
+        .bind(budgetYear, okMeta.active_run_id, ...whereTambon.params, ...whereUnit.params),
+    );
+  }
+
+  const aggResults = aggStmts.length > 0 ? await db.batch(aggStmts) : [];
+
+  const ncdsByUnit = new Map<string, NcdsUnitAggRow>();
+  if (ncdsIdx !== -1) {
+    for (const r of (aggResults[ncdsIdx]?.results ?? []) as NcdsUnitAggRow[]) {
+      ncdsByUnit.set(r.unit_code ?? '', r);
+    }
+  }
+
+  const carbByUnit = new Map<string, CarbUnitAggRow>();
+  if (carbIdx !== -1) {
+    for (const r of (aggResults[carbIdx]?.results ?? []) as CarbUnitAggRow[]) {
+      carbByUnit.set(r.unit_code ?? '', r);
+    }
+  }
+
+  const waitByUnit = new Map<string, number>();
+  if (waitIdx !== -1) {
+    for (const r of (aggResults[waitIdx]?.results ?? []) as WaitUnitAggRow[]) {
+      waitByUnit.set(r.unit_code ?? '', Number(r.total) || 0);
+    }
+  }
+
+  const okByUnit = new Map<string, ElderlyUnitAggRow>();
+  if (okIdx !== -1) {
+    for (const r of (aggResults[okIdx]?.results ?? []) as ElderlyUnitAggRow[]) {
+      okByUnit.set(r.unit_code ?? '', r);
+    }
+  }
+
+  const effectiveUnitSet = effectiveUnits === null ? null : new Set(effectiveUnits);
+  const effectiveTambonSet = effectiveTambons === null ? null : new Set(effectiveTambons);
+  const failClosed =
+    (effectiveUnits !== null && effectiveUnits.includes(NO_UNIT_SENTINEL)) ||
+    (effectiveTambons !== null && effectiveTambons.includes(NO_TAMBON_SENTINEL));
+
+  const candidateCodes = new Set<string>();
+  if (!failClosed) {
+    for (const u of activeUnits) {
+      if (effectiveUnitSet !== null && !effectiveUnitSet.has(u.code)) continue;
+      const covered = coveredTambonsByUnit.get(u.code) ?? (u.tambon ? [u.tambon] : []);
+      const hasData =
+        ncdsByUnit.has(u.code) ||
+        carbByUnit.has(u.code) ||
+        (waitByUnit.get(u.code) ?? 0) > 0 ||
+        okByUnit.has(u.code);
+      if (
+        effectiveTambonSet === null ||
+        hasData ||
+        covered.some((t) => effectiveTambonSet.has(t))
+      ) {
+        candidateCodes.add(u.code);
+      }
+    }
+    // Include any non-empty unit_code present in data even if unit metadata was later deactivated
+    for (const code of [
+      ...ncdsByUnit.keys(),
+      ...carbByUnit.keys(),
+      ...waitByUnit.keys(),
+      ...okByUnit.keys(),
+    ]) {
+      if (code && (effectiveUnitSet === null || effectiveUnitSet.has(code))) {
+        candidateCodes.add(code);
+      }
+    }
+  }
+
+  const buildUnitRow = (code: string, isUnmapped: boolean): DashboardOverviewUnitRow => {
+    const meta = unitByCode.get(code);
+    const ncds = ncdsByUnit.get(code);
+    const carb = carbByUnit.get(code);
+    const ok = okByUnit.get(code);
+    const elderlyWait = waitByUnit.get(code) ?? 0;
+
+    const ncdsTotal = Number(ncds?.total) || 0;
+    const ncdsAvgPercent =
+      ncdsTotal > 0 && ncds
+        ? round1(
+            (percent1(Number(ncds.s1) || 0, ncdsTotal) +
+              percent1(Number(ncds.s2) || 0, ncdsTotal) +
+              percent1(Number(ncds.s3) || 0, ncdsTotal) +
+              percent1(Number(ncds.s4) || 0, ncdsTotal) +
+              percent1(Number(ncds.s5) || 0, ncdsTotal) +
+              percent1(Number(ncds.s6) || 0, ncdsTotal)) /
+              6,
+          )
+        : 0;
+
+    const carbTotal = Number(carb?.total) || 0;
+    const carbAvgPercent =
+      carbTotal > 0 && carb
+        ? round1(
+            (percent1(Number(carb.c1) || 0, carbTotal) +
+              percent1(Number(carb.c2) || 0, carbTotal)) /
+              2,
+          )
+        : 0;
+
+    const elderlyScreened = Number(ok?.total) || 0;
+    const elderlyNormal = Number(ok?.normal) || 0;
+    const elderlyRisk = Number(ok?.risk) || 0;
+    const elderlyTarget = elderlyScreened + elderlyWait;
+
+    return {
+      unitCode: code,
+      unitName: isUnmapped ? UNMAPPED_UNIT_LABEL : (meta?.name ?? code),
+      tambon: isUnmapped ? '' : (meta?.tambon ?? ''),
+      coveredTambons: isUnmapped
+        ? []
+        : (coveredTambonsByUnit.get(code) ?? (meta?.tambon ? [meta.tambon] : [])),
+      villageCount: isUnmapped ? 0 : (villageCountByUnit.get(code) ?? 0),
+      ncdsTotal,
+      ncdsAvgPercent,
+      carbTotal,
+      carbAvgPercent,
+      elderlyScreened,
+      elderlyNormal,
+      elderlyRisk,
+      elderlyWait,
+      elderlyCoveragePercent: percent1(elderlyScreened, elderlyTarget),
+      elderlyRiskPercent: percent1(elderlyRisk, elderlyScreened),
+      ...(isUnmapped ? { isUnmapped: true } : {}),
+    };
+  };
+
+  const activeRows = Array.from(candidateCodes)
+    .map((code) => buildUnitRow(code, false))
+    .sort((a, b) => {
+      const avgA = (a.ncdsAvgPercent + a.carbAvgPercent + a.elderlyCoveragePercent) / 3;
+      const avgB = (b.ncdsAvgPercent + b.carbAvgPercent + b.elderlyCoveragePercent) / 3;
+      return avgA - avgB || a.unitName.localeCompare(b.unitName, 'th');
+    });
+
+  const hasUnmappedData =
+    !failClosed &&
+    effectiveUnitSet === null &&
+    ((Number(ncdsByUnit.get('')?.total) || 0) > 0 ||
+      (Number(carbByUnit.get('')?.total) || 0) > 0 ||
+      (waitByUnit.get('') ?? 0) > 0 ||
+      (Number(okByUnit.get('')?.total) || 0) > 0);
+
+  const units = hasUnmappedData ? [...activeRows, buildUnitRow('', true)] : activeRows;
+
+  // Aggregate exact totals across all returned rows (including unmapped when present)
+  let totalNcds = 0;
+  let sumS1 = 0;
+  let sumS2 = 0;
+  let sumS3 = 0;
+  let sumS4 = 0;
+  let sumS5 = 0;
+  let sumS6 = 0;
+  let totalCarb = 0;
+  let sumC1 = 0;
+  let sumC2 = 0;
+  let totalElderlyScreened = 0;
+  let totalElderlyNormal = 0;
+  let totalElderlyRisk = 0;
+  let totalElderlyWait = 0;
+
+  for (const row of units) {
+    const n = ncdsByUnit.get(row.unitCode);
+    if (n) {
+      totalNcds += Number(n.total) || 0;
+      sumS1 += Number(n.s1) || 0;
+      sumS2 += Number(n.s2) || 0;
+      sumS3 += Number(n.s3) || 0;
+      sumS4 += Number(n.s4) || 0;
+      sumS5 += Number(n.s5) || 0;
+      sumS6 += Number(n.s6) || 0;
+    }
+    const c = carbByUnit.get(row.unitCode);
+    if (c) {
+      totalCarb += Number(c.total) || 0;
+      sumC1 += Number(c.c1) || 0;
+      sumC2 += Number(c.c2) || 0;
+    }
+    totalElderlyScreened += row.elderlyScreened;
+    totalElderlyNormal += row.elderlyNormal;
+    totalElderlyRisk += row.elderlyRisk;
+    totalElderlyWait += row.elderlyWait;
+  }
+
+  const totalNcdsAvgPercent =
+    totalNcds > 0
+      ? round1(
+          (percent1(sumS1, totalNcds) +
+            percent1(sumS2, totalNcds) +
+            percent1(sumS3, totalNcds) +
+            percent1(sumS4, totalNcds) +
+            percent1(sumS5, totalNcds) +
+            percent1(sumS6, totalNcds)) /
+            6,
+        )
+      : 0;
+  const totalCarbAvgPercent =
+    totalCarb > 0 ? round1((percent1(sumC1, totalCarb) + percent1(sumC2, totalCarb)) / 2) : 0;
+  const totalVillages = activeRows
+    .filter((r) => activeUnitCodeSet.has(r.unitCode))
+    .reduce((sum, r) => sum + r.villageCount, 0);
+  const activeUnitCount = activeRows.filter((r) => activeUnitCodeSet.has(r.unitCode)).length;
+
+  return {
+    budgetYear,
+    updatedAt: latestUpdatedAt,
+    totals: {
+      unitCount: activeUnitCount,
+      villageCount: totalVillages,
+      ncdsTotal: totalNcds,
+      ncdsAvgPercent: totalNcdsAvgPercent,
+      carbTotal: totalCarb,
+      carbAvgPercent: totalCarbAvgPercent,
+      elderlyScreened: totalElderlyScreened,
+      elderlyNormal: totalElderlyNormal,
+      elderlyRisk: totalElderlyRisk,
+      elderlyWait: totalElderlyWait,
+      elderlyCoveragePercent: percent1(
+        totalElderlyScreened,
+        totalElderlyScreened + totalElderlyWait,
+      ),
+      elderlyRiskPercent: percent1(totalElderlyRisk, totalElderlyScreened),
+    },
+    units,
+  };
+}
+
+/**
  * Queries active `ncds_records` or `carb_records` for `budgetYear` pinned to
- * `sync_meta.active_run_id`, scoped strictly by `scope` (and `unitScope` when set),
- * with server-side PDPA `maskName()` applied to whitelisted name columns when `maskNames` is true.
+ * `sync_meta.active_run_id`, scoped strictly by `scope` (and `unitScope` / optional
+ * UI `tambonFilter` & `unitFilter`), with server-side PDPA `maskName()` applied to
+ * whitelisted name columns when `maskNames` is true.
  */
 export async function queryGenericDataset(
   db: D1Database,
   moduleKey: GenericReadModuleKey,
   budgetYear: string,
   scope: readonly string[],
-  options: { maskNames: boolean; unitScope?: readonly string[] | null },
+  options: {
+    maskNames: boolean;
+    tambonFilter?: readonly string[];
+    unitScope?: readonly string[] | null;
+    unitFilter?: readonly string[];
+  },
 ): Promise<NcdsResponse> {
   const meta = await db
     .prepare(
@@ -361,14 +984,15 @@ export async function queryGenericDataset(
     };
   }
 
-  const effectiveScope = resolveEffectiveTambonFilter(scope);
+  const effectiveScope = resolveEffectiveTambonFilter(scope, options.tambonFilter);
+  const effectiveUnits = resolveEffectiveUnitFilter(options.unitScope, options.unitFilter);
   const whereTambon = buildTambonWhereClause(effectiveScope);
-  const whereUnit = buildUnitWhereClause(options.unitScope);
+  const whereUnit = buildUnitWhereClause(effectiveUnits);
   const tableName = moduleKey === 'NCDS' ? 'ncds_records' : 'carb_records';
 
   const rows = await db
     .prepare(
-      `SELECT record_json
+      `SELECT unit_code, record_json
        FROM ${tableName}
        WHERE budget_year = ? AND sync_run_id = ?${whereTambon.sql}${whereUnit.sql}
        ORDER BY row_index ASC`,
@@ -376,9 +1000,13 @@ export async function queryGenericDataset(
     .bind(budgetYear, meta.active_run_id, ...whereTambon.params, ...whereUnit.params)
     .all<RecordJsonRow>();
 
-  const records = rows.results.map((row) =>
-    parseAndSanitizeRecord(row.record_json, options.maskNames),
-  );
+  const records = rows.results.map((row) => {
+    const sanitized = parseAndSanitizeRecord(row.record_json, options.maskNames);
+    if (row.unit_code) {
+      sanitized.unit_code = row.unit_code;
+    }
+    return sanitized;
+  });
 
   return {
     budgetYear,
@@ -431,6 +1059,7 @@ export async function queryElderlyOverview(
     maskNames: boolean;
     tambonFilter?: readonly string[];
     unitScope?: readonly string[] | null;
+    unitFilter?: readonly string[];
   },
 ): Promise<ElderlyJsonResponse> {
   const metaRows = await db
@@ -450,23 +1079,33 @@ export async function queryElderlyOverview(
 
   const scopeOnlyFilter = resolveEffectiveTambonFilter(scope);
   const effectiveFilter = resolveEffectiveTambonFilter(scope, options.tambonFilter);
+  const effectiveUnitFilter = resolveEffectiveUnitFilter(options.unitScope, options.unitFilter);
 
   const scopeWhere = buildTambonWhereClause(scopeOnlyFilter);
   const effectiveWhere = buildTambonWhereClause(effectiveFilter);
-  const unitWhere = buildUnitWhereClause(options.unitScope);
+  const scopeUnitWhere = buildUnitWhereClause(options.unitScope);
+  const unitWhere = buildUnitWhereClause(effectiveUnitFilter);
 
   const batchStmts: D1PreparedStatement[] = [];
+  const unitsLookupIdx = batchStmts.length;
+  batchStmts.push(db.prepare('SELECT code, name, tambon FROM units ORDER BY code ASC'));
+  const villagesLookupIdx = batchStmts.length;
+  batchStmts.push(
+    db.prepare('SELECT tambon, village_no, name_th, unit_code FROM villages WHERE active = 1'),
+  );
+
   let waitIdx = -1;
   let allTambonsIdx = -1;
   let totalsIdx = -1;
   let perTambonIdx = -1;
+  let perUnitIdx = -1;
 
   if (waitMeta?.active_run_id) {
     waitIdx = batchStmts.length;
     batchStmts.push(
       db
         .prepare(
-          `SELECT record_json
+          `SELECT unit_code, tambon, record_json
            FROM elderly_wait_records
            WHERE budget_year = ? AND sync_run_id = ?${effectiveWhere.sql}${unitWhere.sql}
            ORDER BY row_index ASC`,
@@ -482,10 +1121,10 @@ export async function queryElderlyOverview(
         .prepare(
           `SELECT DISTINCT tambon
            FROM elderly_ok_records
-           WHERE budget_year = ? AND sync_run_id = ? AND tambon != ''${scopeWhere.sql}${unitWhere.sql}
+           WHERE budget_year = ? AND sync_run_id = ? AND tambon != ''${scopeWhere.sql}${scopeUnitWhere.sql}
            ORDER BY tambon ASC`,
         )
-        .bind(budgetYear, okMeta.active_run_id, ...scopeWhere.params, ...unitWhere.params),
+        .bind(budgetYear, okMeta.active_run_id, ...scopeWhere.params, ...scopeUnitWhere.params),
     );
 
     totalsIdx = batchStmts.length;
@@ -535,16 +1174,55 @@ export async function queryElderlyOverview(
         )
         .bind(budgetYear, okMeta.active_run_id, ...effectiveWhere.params, ...unitWhere.params),
     );
+
+    perUnitIdx = batchStmts.length;
+    batchStmts.push(
+      db
+        .prepare(
+          `SELECT
+             unit_code,
+             COUNT(*) AS total,
+             COALESCE(SUM(CASE WHEN summary_result = 'ปกติ' THEN 1 ELSE 0 END), 0) AS normal,
+             COALESCE(SUM(CASE WHEN summary_result = 'เสี่ยง' THEN 1 ELSE 0 END), 0) AS risk
+           FROM elderly_ok_records
+           WHERE budget_year = ? AND sync_run_id = ?${effectiveWhere.sql}${unitWhere.sql}
+           GROUP BY unit_code`,
+        )
+        .bind(budgetYear, okMeta.active_run_id, ...effectiveWhere.params, ...unitWhere.params),
+    );
   }
 
   const batchResults = batchStmts.length > 0 ? await db.batch(batchStmts) : [];
+  const unitRows = (batchResults[unitsLookupIdx]?.results ?? []) as UnitLookupRow[];
+  const villageRows = (batchResults[villagesLookupIdx]?.results ?? []) as VillageLookupRow[];
+  const { unitByCode, villageNameByKey } = buildUnitDirectory(unitRows, villageRows);
+
+  const waitCountByUnit = new Map<string, number>();
 
   let wait: ElderlyWaitResponse;
   if (waitMeta?.active_run_id && waitIdx !== -1) {
-    const waitRows = (batchResults[waitIdx]?.results ?? []) as RecordJsonRow[];
-    const records = waitRows.map((row) =>
-      parseAndSanitizeRecord(row.record_json, options.maskNames),
-    );
+    const waitRows = (batchResults[waitIdx]?.results ?? []) as WaitRecordJsonRow[];
+    const records = waitRows.map((row) => {
+      const sanitized = parseAndSanitizeRecord(row.record_json, options.maskNames);
+      const uCode = row.unit_code ?? '';
+      waitCountByUnit.set(uCode, (waitCountByUnit.get(uCode) ?? 0) + 1);
+      if (uCode) {
+        sanitized.unit_code = uCode;
+        const unitMeta = unitByCode.get(uCode);
+        if (unitMeta) {
+          sanitized['หน่วยบริการ'] = unitMeta.name;
+        }
+      }
+      const vNo = normalizeVillageNo(sanitized['หมู่ที่']);
+      const tambonName = String(sanitized['ตำบล'] ?? row.tambon ?? '').trim();
+      if (vNo !== null && tambonName) {
+        const villageName = villageNameByKey.get(`${tambonName}|${vNo}`);
+        if (villageName) {
+          sanitized['ชื่อหมู่บ้าน'] = villageName;
+        }
+      }
+      return sanitized;
+    });
     wait = {
       updatedAt: waitMeta.updated_at,
       lastStatus: waitMeta.last_status,
@@ -563,7 +1241,13 @@ export async function queryElderlyOverview(
   let allTambons: string[] = [];
   let screened: ElderlyScreenedResponse;
 
-  if (okMeta?.active_run_id && allTambonsIdx !== -1 && totalsIdx !== -1 && perTambonIdx !== -1) {
+  if (
+    okMeta?.active_run_id &&
+    allTambonsIdx !== -1 &&
+    totalsIdx !== -1 &&
+    perTambonIdx !== -1 &&
+    perUnitIdx !== -1
+  ) {
     const tambonRows = (batchResults[allTambonsIdx]?.results ?? []) as TambonRow[];
     allTambons = deduplicateStrings(tambonRows.map((r) => r.tambon));
     allTambons.sort();
@@ -571,6 +1255,7 @@ export async function queryElderlyOverview(
     const totalsRow = (batchResults[totalsIdx]?.results?.[0] ?? undefined) as
       ElderlySummaryTotalsRow | undefined;
     const perTambonRows = (batchResults[perTambonIdx]?.results ?? []) as ElderlyTambonAggRow[];
+    const perUnitRows = (batchResults[perUnitIdx]?.results ?? []) as ElderlyUnitAggRow[];
 
     const tambons = perTambonRows
       .map((row) => ({
@@ -580,10 +1265,62 @@ export async function queryElderlyOverview(
       }))
       .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 
+    const okByUnit = new Map<string, ElderlyUnitAggRow>();
+    for (const r of perUnitRows) {
+      okByUnit.set(r.unit_code ?? '', r);
+    }
+
+    const unitCodesInData = new Set<string>([...okByUnit.keys(), ...waitCountByUnit.keys()]);
+    const mappedUnits: ElderlyScreenedUnitStat[] = [];
+    let unmappedUnit: ElderlyScreenedUnitStat | null = null;
+
+    for (const code of unitCodesInData) {
+      const ok = okByUnit.get(code);
+      const screenedCnt = Number(ok?.total) || 0;
+      const normalCnt = Number(ok?.normal) || 0;
+      const riskCnt = Number(ok?.risk) || 0;
+      const waitCnt = waitCountByUnit.get(code) ?? 0;
+      if (screenedCnt === 0 && waitCnt === 0) continue;
+
+      if (code === '') {
+        unmappedUnit = {
+          unitCode: '',
+          unitName: UNMAPPED_UNIT_LABEL,
+          tambon: '',
+          screened: screenedCnt,
+          normal: normalCnt,
+          risk: riskCnt,
+          wait: waitCnt,
+          coveragePercent: percent1(screenedCnt, screenedCnt + waitCnt),
+          riskPercent: percent1(riskCnt, screenedCnt),
+          isUnmapped: true,
+        };
+      } else {
+        const meta = unitByCode.get(code);
+        mappedUnits.push({
+          unitCode: code,
+          unitName: meta?.name ?? code,
+          tambon: meta?.tambon ?? '',
+          screened: screenedCnt,
+          normal: normalCnt,
+          risk: riskCnt,
+          wait: waitCnt,
+          coveragePercent: percent1(screenedCnt, screenedCnt + waitCnt),
+          riskPercent: percent1(riskCnt, screenedCnt),
+        });
+      }
+    }
+
+    mappedUnits.sort(
+      (a, b) => a.coveragePercent - b.coveragePercent || a.unitName.localeCompare(b.unitName, 'th'),
+    );
+    const units = unmappedUnit ? [...mappedUnits, unmappedUnit] : mappedUnits;
+
     const summary: ElderlyScreenedSummary = {
       normal: Number(totalsRow?.normal) || 0,
       risk: Number(totalsRow?.risk) || 0,
       tambons,
+      units,
       dimCounts: mapTotalsRowToDimCounts(totalsRow),
     };
 
@@ -612,8 +1349,9 @@ export async function queryElderlyOverview(
 
 /**
  * Pure SQL pagination (`LIMIT 50 OFFSET ?`) over active `elderly_ok_records`
- * with Tambon scoping, optional tambon & result filters, page clamping,
- * and server-side PDPA `maskName()` on `name` and `screener` for non-`SUPER_ADMIN`.
+ * with Tambon + Service-Unit scoping, optional multi-tambon / multi-unit & result filters,
+ * page clamping, unit name enrichment, and server-side PDPA `maskName()` on `name` and
+ * `screener` for non-district roles.
  */
 export async function queryElderlyScreenedPage(
   db: D1Database,
@@ -625,6 +1363,7 @@ export async function queryElderlyScreenedPage(
     resultFilter?: ElderlyResultFilter;
     maskNames: boolean;
     unitScope?: readonly string[] | null;
+    unitFilter?: readonly string[];
   },
 ): Promise<ElderlyScreenedListResponse> {
   const meta = await db
@@ -645,8 +1384,9 @@ export async function queryElderlyScreenedPage(
   }
 
   const effectiveFilter = resolveEffectiveTambonFilter(scope, options.tambonFilter);
+  const effectiveUnits = resolveEffectiveUnitFilter(options.unitScope, options.unitFilter);
   const whereTambon = buildTambonWhereClause(effectiveFilter);
-  const whereUnit = buildUnitWhereClause(options.unitScope);
+  const whereUnit = buildUnitWhereClause(effectiveUnits);
 
   const resultClause = options.resultFilter ? ' AND summary_result = ?' : '';
   const filterParams: (string | number)[] = [
@@ -657,15 +1397,18 @@ export async function queryElderlyScreenedPage(
     ...(options.resultFilter ? [options.resultFilter] : []),
   ];
 
-  const countRow = await db
-    .prepare(
-      `SELECT COUNT(*) AS total
-       FROM elderly_ok_records
-       WHERE budget_year = ? AND sync_run_id = ?${whereTambon.sql}${whereUnit.sql}${resultClause}`,
-    )
-    .bind(...filterParams)
-    .first<{ total: number }>();
+  const [countRes, unitsRes] = await db.batch([
+    db
+      .prepare(
+        `SELECT COUNT(*) AS total
+         FROM elderly_ok_records
+         WHERE budget_year = ? AND sync_run_id = ?${whereTambon.sql}${whereUnit.sql}${resultClause}`,
+      )
+      .bind(...filterParams),
+    db.prepare('SELECT code, name, tambon FROM units'),
+  ]);
 
+  const countRow = (countRes?.results?.[0] ?? undefined) as { total: number } | undefined;
   const total = Number(countRow?.total) || 0;
   if (total === 0) {
     return {
@@ -677,6 +1420,11 @@ export async function queryElderlyScreenedPage(
     };
   }
 
+  const unitNameByCode = new Map<string, string>();
+  for (const u of (unitsRes?.results ?? []) as UnitLookupRow[]) {
+    unitNameByCode.set(u.code, u.name);
+  }
+
   const pages = Math.ceil(total / ELDERLY_SCREENED_PAGE_SIZE);
   const safeRequested = Number.isFinite(options.page) ? Math.trunc(options.page) : 1;
   const effectivePage = Math.max(1, Math.min(safeRequested, pages));
@@ -684,7 +1432,7 @@ export async function queryElderlyScreenedPage(
 
   const rows = await db
     .prepare(
-      `SELECT prefix, full_name, birth_year_be, tambon, screener
+      `SELECT prefix, full_name, birth_year_be, tambon, screener, unit_code
        FROM elderly_ok_records
        WHERE budget_year = ? AND sync_run_id = ?${whereTambon.sql}${whereUnit.sql}${resultClause}
        ORDER BY row_index ASC
@@ -693,13 +1441,18 @@ export async function queryElderlyScreenedPage(
     .bind(...filterParams, ELDERLY_SCREENED_PAGE_SIZE, offset)
     .all<ElderlyScreenedSqlRow>();
 
-  const records: ElderlyScreenedRecord[] = rows.results.map((row) => ({
-    prefix: row.prefix,
-    name: options.maskNames ? maskName(row.full_name) : row.full_name,
-    birth: row.birth_year_be,
-    tambon: row.tambon,
-    screener: options.maskNames ? maskName(row.screener) : row.screener,
-  }));
+  const records: ElderlyScreenedRecord[] = rows.results.map((row) => {
+    const uCode = row.unit_code ?? '';
+    return {
+      prefix: row.prefix,
+      name: options.maskNames ? maskName(row.full_name) : row.full_name,
+      birth: row.birth_year_be,
+      tambon: row.tambon,
+      screener: options.maskNames ? maskName(row.screener) : row.screener,
+      unitCode: uCode,
+      unitName: uCode ? (unitNameByCode.get(uCode) ?? uCode) : UNMAPPED_UNIT_LABEL,
+    };
+  });
 
   return {
     budgetYear,

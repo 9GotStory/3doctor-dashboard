@@ -31,6 +31,8 @@ import type {
   AuthUser,
   BudgetYearsResponse,
   CarbResponse,
+  DashboardOverviewResponse,
+  DashboardUnitsResponse,
   ElderlyJsonResponse,
   ElderlyScreenedListResponse,
   NcdsResponse,
@@ -298,22 +300,40 @@ export const api = {
   getBudgetYears: () => apiGet<BudgetYearsResponse>('/budget-years'),
   getTambons: (budgetYear?: string) =>
     apiGet<TambonsResponse>('/tambons', budgetYear ? { budgetYear } : undefined),
+  getDashboardUnits: (budgetYear?: string) =>
+    apiGet<DashboardUnitsResponse>('/dashboard/units', budgetYear ? { budgetYear } : undefined),
+  getDashboardOverview: (params?: { budgetYear?: string; tambons?: string[]; units?: string[] }) =>
+    apiGet<DashboardOverviewResponse>('/dashboard/overview', {
+      ...(params?.budgetYear ? { budgetYear: params.budgetYear } : {}),
+      ...(params?.tambons && params.tambons.length > 0 ? { tambon: params.tambons.join(',') } : {}),
+      ...(params?.units && params.units.length > 0 ? { unit: params.units.join(',') } : {}),
+    }),
   getNcdsJson: (budgetYear?: string) =>
     apiGet<NcdsResponse>('/ncds', budgetYear ? { budgetYear } : undefined),
   getCarbJson: (budgetYear?: string) =>
     apiGet<CarbResponse>('/carb', budgetYear ? { budgetYear } : undefined),
-  getElderlyJson: (tambons?: string[], budgetYear?: string) =>
+  getElderlyJson: (tambons?: string[], budgetYear?: string, units?: string[]) =>
     apiGet<ElderlyJsonResponse>('/elderly', {
       ...(tambons && tambons.length > 0 ? { tambon: tambons.join(',') } : {}),
+      ...(units && units.length > 0 ? { unit: units.join(',') } : {}),
       ...(budgetYear ? { budgetYear } : {}),
     }),
-  getElderlyScreened: (page = 1, tambon = '', resultFilter = '', budgetYear?: string) =>
-    apiGet<ElderlyScreenedListResponse>('/elderly/screened', {
+  getElderlyScreened: (
+    page = 1,
+    tambon: string | string[] = '',
+    resultFilter = '',
+    budgetYear?: string,
+    units?: string[],
+  ) => {
+    const tambonParam = Array.isArray(tambon) ? tambon.join(',') : tambon;
+    return apiGet<ElderlyScreenedListResponse>('/elderly/screened', {
       page: String(page),
-      ...(tambon ? { tambon } : {}),
+      ...(tambonParam ? { tambon: tambonParam } : {}),
+      ...(units && units.length > 0 ? { unit: units.join(',') } : {}),
       ...(resultFilter ? { resultFilter } : {}),
       ...(budgetYear ? { budgetYear } : {}),
-    }),
+    });
+  },
 
   // Sync console metadata
   getSyncStatus: (budgetYear?: string) =>
