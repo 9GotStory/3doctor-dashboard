@@ -106,7 +106,7 @@ describe('Worker scaffold & D1 migration smoke tests', () => {
     expect(indexNames.has('idx_personal_active_scan')).toBe(false);
   });
 
-  it('costs exactly 1 D1 row write per dataset row (0004_cluster_dataset_tables.sql)', async () => {
+  it('costs exactly 1 D1 row write per dataset row (0005_cluster_dataset_tables.sql)', async () => {
     const datasets = [
       ['NCDS', 'ncds_records', 'record_json'],
       ['CARB', 'carb_records', 'record_json'],

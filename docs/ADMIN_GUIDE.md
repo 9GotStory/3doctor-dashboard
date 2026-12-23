@@ -115,7 +115,7 @@ pnpm exec wrangler d1 execute DB --remote --env production \
 
 - **ตารางปฏิบัติการ (7 ตาราง):** `users`, `units`, `audit_log`, `oauth_states`, `sessions` (เก็บเฉพาะ SHA-256 `token_hash`), `sync_runs`, `sync_meta`
 - **ตารางข้อมูลแยกตาม `budget_year` และ `sync_run_id` (4 ตาราง, เก็บถาวรทุกปีตั้งแต่ `2565..2650` รวมถึง baseline `2569`):** `ncds_records`, `carb_records`, `elderly_wait_records` (มี SQL `CHECK` ห้ามมี `เลขบัตรประชาชน`), `elderly_ok_records` (normalized columns เพื่อ aggregate & paginate ใน SQL)
-  - ทั้ง 4 ตารางเป็น `WITHOUT ROWID` และใช้ primary key `(sync_run_id, tambon, row_index)` โดยไม่มี index รอง (`migrations/0004_cluster_dataset_tables.sql`) เพื่อให้เขียน D1 เพียง 1 row ต่อ 1 รายการ **อย่าเพิ่ม index รอง** โดยไม่คำนวณ write quota ก่อน เพราะแต่ละ index บวกอีก 1 row ต่อรายการในทุกรอบ sync
+  - ทั้ง 4 ตารางเป็น `WITHOUT ROWID` และใช้ primary key `(sync_run_id, tambon, row_index)` โดยไม่มี index รอง (`migrations/0005_cluster_dataset_tables.sql`) เพื่อให้เขียน D1 เพียง 1 row ต่อ 1 รายการ **อย่าเพิ่ม index รอง** โดยไม่คำนวณ write quota ก่อน เพราะแต่ละ index บวกอีก 1 row ต่อรายการในทุกรอบ sync
 
 ---
 
