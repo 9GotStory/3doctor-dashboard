@@ -22,7 +22,17 @@ Read `docs/agent-workflow.md`, `docs/agents/`, and (when present) `PRODUCT.md`, 
 
 ## Quick Routing
 
-For task-specific execution flows (New Project, New Feature, UI Redesign, Bug Fix, Refactoring, Maintenance), impact-driven UI Tier 1–3 selection (skip UI tools on non-UI work; require explicit PO Design Approval before new UI surfaces or major redesigns), advisory-only Global Design Hooks, Graceful Degradation when skills are missing, GAS browser verification boundaries, One Issue per Session, Two-Layer Acceptance Verification, or manual opt-in Global Skills bootstrap, read [docs/agent-workflow.md](docs/agent-workflow.md) on demand.
+For task-specific execution flows (New Project, New Feature, UI Redesign, Bug Fix, Refactoring, Maintenance), impact-driven UI Tier 1–3 selection (skip UI tools on non-UI work; require explicit PO Design Approval before new UI surfaces or major redesigns), advisory-only Global Design Hooks, Graceful Degradation when skills are missing, browser verification boundaries, One Issue per Session, Two-Layer Acceptance Verification, or manual opt-in Global Skills bootstrap, read [docs/agent-workflow.md](docs/agent-workflow.md) before starting work.
+
+## Mandatory Workflow Stage Gate (Matt Pocock Pipeline)
+
+Host-installed Matt Pocock orchestrator skills (`grill-with-docs`, `to-spec`, `to-tickets`, `implement`, `triage`, `retro`) set `disable-model-invocation: true`, so agents such as Antigravity hide them from `Available skills` unless the user invokes them as slash commands. **Never treat their absence from `Available skills` as permission to skip workflow stages.** For any large/multi-phase feature or UI Tier 2–3 change, complete every gate in order before writing production code:
+
+1. **Grill & Domain Docs:** Run `grilling` + `domain-modeling` and record architectural decisions in `docs/adr/` (and terms in `GLOSSARY.md`).
+2. **Upfront GitHub Issues (Sole SSOT):** Publish **every** planned phase/slice to GitHub Issues on `9GotStory/3doctor-dashboard` upfront (Parent Spec + Sub-issues with native `--parent`, `--blocked-by`, and triage labels from `docs/agents/triage-labels.md`) before coding — never leave later phases only in chat history.
+3. **One Issue per Session & PO Approval:** Execute one unblocked issue per session; pause for explicit PO Design Approval before implementing any new UI surface (Tier 2/3).
+4. **Build, Review & Gate:** Execute `tdd` → implementation → `code-review` (Standards + Spec + `web-design-guidelines` for UI) → `playwright-cli` (Tier 2/3 UI) → offline verification (`pnpm verify` + `gitleaks dir . --redact=100`) → `pr`.
+5. **Graceful Degradation:** Whenever any referenced skill is unavailable or disabled on the active agent, state the gap explicitly before proceeding and execute its manual equivalent per [docs/agent-workflow.md](docs/agent-workflow.md).
 
 ## Hard Guardrails
 
