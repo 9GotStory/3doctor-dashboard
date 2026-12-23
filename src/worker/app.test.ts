@@ -96,11 +96,6 @@ describe('Worker scaffold & D1 migration smoke tests', () => {
     ).all<{ name: string }>();
     const indexNames = new Set(indexesResult.results.map((r) => r.name));
 
-    expect(indexNames.has('idx_ncds_year_run_tambon')).toBe(true);
-    expect(indexNames.has('idx_carb_year_run_tambon')).toBe(true);
-    expect(indexNames.has('idx_elderly_wait_year_run_tambon')).toBe(true);
-    expect(indexNames.has('idx_elderly_ok_year_run_row')).toBe(true);
-    expect(indexNames.has('idx_elderly_ok_year_run_tambon_summary')).toBe(true);
     expect(indexNames.has('idx_sessions_user_email')).toBe(true);
     expect(indexNames.has('idx_sync_meta_active')).toBe(true);
     expect(indexNames.has('idx_units_hospcode9')).toBe(true);
@@ -109,6 +104,50 @@ describe('Worker scaffold & D1 migration smoke tests', () => {
     // 0003_optimize_personal_indexes.sql drops the 5 lower-selectivity indexes to save D1 write quota
     expect(indexNames.has('idx_personal_active_detail_pending')).toBe(false);
     expect(indexNames.has('idx_personal_active_scan')).toBe(false);
+  });
+
+  it('costs exactly 1 D1 row write per dataset row (0004_cluster_dataset_tables.sql)', async () => {
+    const datasets = [
+      ['NCDS', 'ncds_records', 'record_json'],
+      ['CARB', 'carb_records', 'record_json'],
+      ['ELDERLY_WAIT', 'elderly_wait_records', 'record_json'],
+      ['ELDERLY_OK', 'elderly_ok_records', 'full_name'],
+    ] as const;
+
+    for (const [moduleKey, table, column] of datasets) {
+      const runId = `write-cost-${moduleKey}`;
+      await env.DB.prepare(
+        "INSERT INTO sync_runs (run_id, budget_year, module_key, status) VALUES (?, '2570', ?, 'staged')",
+      )
+        .bind(runId, moduleKey)
+        .run();
+
+      const inserted = await env.DB.prepare(
+        `INSERT INTO ${table} (budget_year, sync_run_id, row_index, tambon, ${column})
+         VALUES ('2570', ?1, 0, 'บ้านกลาง', '{}'), ('2570', ?1, 1, 'บ้านหนุน', '{}')`,
+      )
+        .bind(runId)
+        .run();
+      expect(inserted.meta.rows_written, table).toBe(2);
+
+      const plan = await env.DB.prepare(
+        `EXPLAIN QUERY PLAN SELECT * FROM ${table} WHERE budget_year = '2570' AND sync_run_id = ? AND tambon IN ('บ้านกลาง')`,
+      )
+        .bind(runId)
+        .all<{ detail: string }>();
+      expect(plan.results[0]?.detail, `${table} tambon-scoped plan`).toContain(
+        'USING PRIMARY KEY (sync_run_id=? AND tambon=?)',
+      );
+
+      // ON DELETE CASCADE must survive the table rebuild.
+      await env.DB.prepare('DELETE FROM sync_runs WHERE run_id = ?').bind(runId).run();
+      const left = await env.DB.prepare(
+        `SELECT COUNT(*) AS cnt FROM ${table} WHERE sync_run_id = ?`,
+      )
+        .bind(runId)
+        .first<{ cnt: number }>();
+      expect(left?.cnt, `${table} cascade`).toBe(0);
+    }
   });
 
   it('enforces RBAC role, SHA-256 token_hash, PDPA zero-storage, and fiscal year CHECK constraints', async () => {
@@ -158,7 +197,7 @@ describe('Worker scaffold & D1 migration smoke tests', () => {
     ).rejects.toThrow();
   });
 
-  it('enforces active_run_id ON DELETE RESTRICT, UNIQUE (sync_run_id, row_index), and instant user revocation', async () => {
+  it('enforces active_run_id ON DELETE RESTRICT, dataset row uniqueness, and instant user revocation', async () => {
     const tokenHash = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 
     await env.DB.batch([
@@ -187,7 +226,7 @@ describe('Worker scaffold & D1 migration smoke tests', () => {
       env.DB.prepare("DELETE FROM sync_runs WHERE run_id = 'smoke-run-2570-ok'").run(),
     ).rejects.toThrow();
 
-    // Duplicate (sync_run_id, row_index) must be rejected
+    // Duplicate (sync_run_id, tambon, row_index) must be rejected
     await expect(
       env.DB.prepare(
         "INSERT INTO elderly_ok_records (budget_year, sync_run_id, row_index, tambon) VALUES ('2570', 'smoke-run-2570-ok', 0, 'บ้านกลาง')",
