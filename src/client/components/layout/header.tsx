@@ -7,6 +7,7 @@ import {
   LogIn,
   LogOut,
   RefreshCw,
+  Settings,
   ShieldCheck,
   Users,
 } from 'lucide-react';
@@ -54,12 +55,15 @@ export function Header({ budgetYear }: { budgetYear?: string } = {}) {
   // Route-aware navigation: avoid showing nav to the page user is already on
   const onSyncPage = location.pathname === '/sync';
   const onPersonalPage = location.pathname === '/personal';
+  const onAdminPage = location.pathname === '/admin';
   const onDashboard = location.pathname === '/';
   const pageTitle = onSyncPage
     ? 'Sync Console'
     : onPersonalPage
       ? 'ทะเบียนประชากร 3หมอ'
-      : 'Dashboard อสม.';
+      : onAdminPage
+        ? 'จัดการระบบ'
+        : 'Dashboard อสม.';
 
   const logoutMutation = useMutation({
     mutationFn: () => api.logout(),
@@ -95,6 +99,11 @@ export function Header({ budgetYear }: { budgetYear?: string } = {}) {
               อำเภอสอง จังหวัดแพร่ • สำหรับเจ้าหน้าที่ สสอ.สอง (อ่านอย่างเดียว)
             </p>
           )}
+          {onAdminPage && (
+            <p className="hidden sm:block text-base text-muted-foreground mt-1">
+              อำเภอสอง จังหวัดแพร่ • จัดการผู้ใช้งาน หน่วยบริการ พื้นที่รับผิดชอบ และบันทึกการใช้งาน
+            </p>
+          )}
         </div>
 
         <div className="flex items-center gap-2 flex-shrink-0 mt-1 flex-wrap justify-end">
@@ -124,30 +133,40 @@ export function Header({ budgetYear }: { budgetYear?: string } = {}) {
             </span>
           )}
 
-          {user && (onSyncPage || onPersonalPage) && (
-            <Button variant="default" size="sm" asChild className="gap-1.5">
-              <Link to="/">
-                <ArrowLeft className="size-4" aria-hidden="true" />
-                <span className="sr-only sm:not-sr-only">กลับหน้าแรก</span>
-              </Link>
-            </Button>
-          )}
-          {user && canViewPersonal && !onPersonalPage && (
-            <Button variant="outline" size="sm" asChild className="gap-1.5">
-              <Link to="/personal">
-                <Users className="size-4" aria-hidden="true" />
-                <span className="sr-only sm:not-sr-only">ข้อมูลประชากร</span>
-              </Link>
-            </Button>
-          )}
-          {user && isSuperAdmin && !onSyncPage && (
-            <Button variant="default" size="sm" asChild className="gap-1.5">
-              <Link to="/sync">
-                <RefreshCw className="size-4" aria-hidden="true" />
-                <span className="sr-only sm:not-sr-only">Sync Console</span>
-              </Link>
-            </Button>
-          )}
+          <nav aria-label="เมนูหลัก" className="flex items-center gap-2 flex-wrap">
+            {user && (onSyncPage || onPersonalPage || onAdminPage) && (
+              <Button variant="default" size="sm" asChild className="gap-1.5 h-10 sm:h-8">
+                <Link to="/" title="กลับหน้าแรก">
+                  <ArrowLeft className="size-4" aria-hidden="true" />
+                  <span className="sr-only sm:not-sr-only">กลับหน้าแรก</span>
+                </Link>
+              </Button>
+            )}
+            {user && canViewPersonal && !onPersonalPage && (
+              <Button variant="outline" size="sm" asChild className="gap-1.5 h-10 sm:h-8">
+                <Link to="/personal" title="ข้อมูลประชากร">
+                  <Users className="size-4" aria-hidden="true" />
+                  <span className="sr-only sm:not-sr-only">ข้อมูลประชากร</span>
+                </Link>
+              </Button>
+            )}
+            {user && isSuperAdmin && !onAdminPage && (
+              <Button variant="outline" size="sm" asChild className="gap-1.5 h-10 sm:h-8">
+                <Link to="/admin" title="จัดการระบบ">
+                  <Settings className="size-4" aria-hidden="true" />
+                  <span className="sr-only sm:not-sr-only">จัดการระบบ</span>
+                </Link>
+              </Button>
+            )}
+            {user && isSuperAdmin && !onSyncPage && (
+              <Button variant="default" size="sm" asChild className="gap-1.5 h-10 sm:h-8">
+                <Link to="/sync" title="Sync Console">
+                  <RefreshCw className="size-4" aria-hidden="true" />
+                  <span className="sr-only sm:not-sr-only">Sync Console</span>
+                </Link>
+              </Button>
+            )}
+          </nav>
 
           {user ? (
             <Button

@@ -23,6 +23,7 @@ interface SessionUserRow {
   email: string;
   role: Role;
   tambon: string;
+  unit_code: string;
   expires_at: number;
 }
 
@@ -146,7 +147,7 @@ export async function resolveAndRollSession(
 
   const row = await db
     .prepare(
-      'SELECT u.email, u.role, u.tambon, s.expires_at FROM sessions s INNER JOIN users u ON u.email = s.user_email AND u.active = 1 WHERE s.token_hash = ? AND s.expires_at > ?',
+      'SELECT u.email, u.role, u.tambon, u.unit_code, s.expires_at FROM sessions s INNER JOIN users u ON u.email = s.user_email AND u.active = 1 WHERE s.token_hash = ? AND s.expires_at > ?',
     )
     .bind(tokenHash, nowSec)
     .first<SessionUserRow>();
@@ -165,7 +166,8 @@ export async function resolveAndRollSession(
     email: row.email,
     role: row.role,
     tambon: row.tambon,
-    scope: computeUserScope({ role: row.role, tambon: row.tambon }),
+    unitCode: row.unit_code ?? '',
+    scope: computeUserScope({ role: row.role, tambon: row.tambon, unitCode: row.unit_code }),
     authMethod: 'session',
   };
 }

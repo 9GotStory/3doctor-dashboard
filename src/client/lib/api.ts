@@ -12,6 +12,20 @@
  */
 
 import type {
+  AdminAreasResponse,
+  AdminAuditLogsResponse,
+  AdminBulkAssignVillagesRequest,
+  AdminCreateUnitRequest,
+  AdminCreateUserRequest,
+  AdminOverviewResponse,
+  AdminUnitItem,
+  AdminUnitsResponse,
+  AdminUpdateUnitRequest,
+  AdminUpdateUserRequest,
+  AdminUpdateVillageRequest,
+  AdminUserItem,
+  AdminUsersResponse,
+  AdminVillageItem,
   AuthLogoutResponse,
   AuthStartResponse,
   AuthUser,
@@ -151,9 +165,26 @@ export async function apiPost<T>(
   body: unknown,
   options?: RequestOptions,
 ): Promise<T> {
+  return apiMutate<T>('POST', path, body, options);
+}
+
+export async function apiPatch<T>(
+  path: string,
+  body: unknown,
+  options?: RequestOptions,
+): Promise<T> {
+  return apiMutate<T>('PATCH', path, body, options);
+}
+
+async function apiMutate<T>(
+  method: 'POST' | 'PATCH',
+  path: string,
+  body: unknown,
+  options?: RequestOptions,
+): Promise<T> {
   const url = buildApiUrl(path);
   const res = await fetch(url, {
-    method: 'POST',
+    method,
     credentials: 'same-origin',
     headers: {
       'Content-Type': 'application/json',
@@ -169,12 +200,12 @@ export async function apiPost<T>(
     if (!options?.skipUnauthorizedEvent) {
       dispatchUnauthorized();
     }
-    const { code, message } = extractApiError(data, `API POST ${path} HTTP 401`);
+    const { code, message } = extractApiError(data, `API ${method} ${path} HTTP 401`);
     throw new ApiError(401, message, code ?? 'UNAUTHORIZED');
   }
 
   if (!res.ok) {
-    const { code, message } = extractApiError(data, `API POST ${path} HTTP ${res.status}`);
+    const { code, message } = extractApiError(data, `API ${method} ${path} HTTP ${res.status}`);
     throw new ApiError(res.status, message, code);
   }
 
@@ -321,4 +352,34 @@ export const api = {
     }),
   getPersonalDetail: (personalId: string) =>
     apiGet<PersonalDetailResponse>(`/personal/${encodeURIComponent(personalId)}`),
+
+  // Admin Portal (SUPER_ADMIN only)
+  getAdminOverview: () => apiGet<AdminOverviewResponse>('/admin/overview'),
+  getAdminUsers: () => apiGet<AdminUsersResponse>('/admin/users'),
+  createAdminUser: (body: AdminCreateUserRequest) => apiPost<AdminUserItem>('/admin/users', body),
+  updateAdminUser: (email: string, body: AdminUpdateUserRequest) =>
+    apiPatch<AdminUserItem>(`/admin/users/${encodeURIComponent(email)}`, body),
+  getAdminUnits: () => apiGet<AdminUnitsResponse>('/admin/units'),
+  createAdminUnit: (body: AdminCreateUnitRequest) => apiPost<AdminUnitItem>('/admin/units', body),
+  updateAdminUnit: (code: string, body: AdminUpdateUnitRequest) =>
+    apiPatch<AdminUnitItem>(`/admin/units/${encodeURIComponent(code)}`, body),
+  getAdminAreas: () => apiGet<AdminAreasResponse>('/admin/areas'),
+  updateAdminVillage: (code: string, body: AdminUpdateVillageRequest) =>
+    apiPatch<AdminVillageItem>(`/admin/villages/${encodeURIComponent(code)}`, body),
+  bulkAssignAdminVillages: (body: AdminBulkAssignVillagesRequest) =>
+    apiPost<{ updatedCount: number; unitCode: string }>('/admin/villages/bulk-assign', body),
+  getAdminAuditLogs: (params: {
+    page?: number;
+    action?: string;
+    search?: string;
+    dateFrom?: string;
+    dateTo?: string;
+  }) =>
+    apiGet<AdminAuditLogsResponse>('/admin/audit-logs', {
+      page: params.page ? String(params.page) : undefined,
+      action: params.action,
+      search: params.search,
+      dateFrom: params.dateFrom,
+      dateTo: params.dateTo,
+    }),
 };

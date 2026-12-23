@@ -5,6 +5,7 @@ import {
   maskName,
   NAME_HEADERS,
   NO_TAMBON_SENTINEL,
+  NO_UNIT_SENTINEL,
   normalizeBudgetYear,
   type BudgetYearsResponse,
   type ElderlyJsonResponse,
@@ -21,6 +22,7 @@ import {
 export const ELDERLY_SCREENED_PAGE_SIZE = 50 as const;
 export const MAX_TAMBON_FILTER_COUNT = 50 as const;
 const MAX_BOUND_TAMBONS = 80 as const;
+const MAX_BOUND_UNITS = 25 as const;
 const PROTOTYPE_POLLUTION_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 export const ELDERLY_DIM_KEYS = Object.freeze([
@@ -164,6 +166,24 @@ function buildTambonWhereClause(tambons: readonly string[] | null): {
   return { sql: ` AND tambon IN (${placeholders})`, params: [...tambons] };
 }
 
+function buildUnitWhereClause(unitScope: readonly string[] | null | undefined): {
+  sql: string;
+  params: string[];
+} {
+  if (unitScope === null || unitScope === undefined) {
+    return { sql: '', params: [] };
+  }
+  const clean = deduplicateStrings(unitScope);
+  if (clean.length === 0) {
+    return { sql: ' AND unit_code IN (?)', params: [NO_UNIT_SENTINEL] };
+  }
+  if (clean.length > MAX_BOUND_UNITS) {
+    throw new Error(`Unit filter exceeds safe D1 parameter bound (${MAX_BOUND_UNITS})`);
+  }
+  const placeholders = clean.map(() => '?').join(', ');
+  return { sql: ` AND unit_code IN (${placeholders})`, params: clean };
+}
+
 function parseAndSanitizeRecord(recordJson: string, maskNames: boolean): GenericRecord {
   let parsed: unknown;
   try {
@@ -268,6 +288,7 @@ export async function queryTambons(
   db: D1Database,
   budgetYear: string,
   scope: readonly string[],
+  unitScope?: readonly string[] | null,
 ): Promise<TambonsResponse> {
   const source = await db
     .prepare(
@@ -293,15 +314,16 @@ export async function queryTambons(
 
   const effectiveScope = resolveEffectiveTambonFilter(scope);
   const whereTambon = buildTambonWhereClause(effectiveScope);
+  const whereUnit = buildUnitWhereClause(unitScope);
 
   const rows = await db
     .prepare(
       `SELECT DISTINCT tambon
        FROM ncds_records
-       WHERE budget_year = ? AND sync_run_id = ? AND tambon != ''${whereTambon.sql}
+       WHERE budget_year = ? AND sync_run_id = ? AND tambon != ''${whereTambon.sql}${whereUnit.sql}
        ORDER BY tambon ASC`,
     )
-    .bind(source.budget_year, source.active_run_id, ...whereTambon.params)
+    .bind(source.budget_year, source.active_run_id, ...whereTambon.params, ...whereUnit.params)
     .all<TambonRow>();
 
   const tambons = deduplicateStrings(rows.results.map((r) => r.tambon));
@@ -312,15 +334,15 @@ export async function queryTambons(
 
 /**
  * Queries active `ncds_records` or `carb_records` for `budgetYear` pinned to
- * `sync_meta.active_run_id`, scoped strictly by `scope`, with server-side PDPA
- * `maskName()` applied to whitelisted name columns when `maskNames` is true.
+ * `sync_meta.active_run_id`, scoped strictly by `scope` (and `unitScope` when set),
+ * with server-side PDPA `maskName()` applied to whitelisted name columns when `maskNames` is true.
  */
 export async function queryGenericDataset(
   db: D1Database,
   moduleKey: GenericReadModuleKey,
   budgetYear: string,
   scope: readonly string[],
-  options: { maskNames: boolean },
+  options: { maskNames: boolean; unitScope?: readonly string[] | null },
 ): Promise<NcdsResponse> {
   const meta = await db
     .prepare(
@@ -341,16 +363,17 @@ export async function queryGenericDataset(
 
   const effectiveScope = resolveEffectiveTambonFilter(scope);
   const whereTambon = buildTambonWhereClause(effectiveScope);
+  const whereUnit = buildUnitWhereClause(options.unitScope);
   const tableName = moduleKey === 'NCDS' ? 'ncds_records' : 'carb_records';
 
   const rows = await db
     .prepare(
       `SELECT record_json
        FROM ${tableName}
-       WHERE budget_year = ? AND sync_run_id = ?${whereTambon.sql}
+       WHERE budget_year = ? AND sync_run_id = ?${whereTambon.sql}${whereUnit.sql}
        ORDER BY row_index ASC`,
     )
-    .bind(budgetYear, meta.active_run_id, ...whereTambon.params)
+    .bind(budgetYear, meta.active_run_id, ...whereTambon.params, ...whereUnit.params)
     .all<RecordJsonRow>();
 
   const records = rows.results.map((row) =>
@@ -404,7 +427,11 @@ export async function queryElderlyOverview(
   db: D1Database,
   budgetYear: string,
   scope: readonly string[],
-  options: { maskNames: boolean; tambonFilter?: readonly string[] },
+  options: {
+    maskNames: boolean;
+    tambonFilter?: readonly string[];
+    unitScope?: readonly string[] | null;
+  },
 ): Promise<ElderlyJsonResponse> {
   const metaRows = await db
     .prepare(
@@ -426,6 +453,7 @@ export async function queryElderlyOverview(
 
   const scopeWhere = buildTambonWhereClause(scopeOnlyFilter);
   const effectiveWhere = buildTambonWhereClause(effectiveFilter);
+  const unitWhere = buildUnitWhereClause(options.unitScope);
 
   const batchStmts: D1PreparedStatement[] = [];
   let waitIdx = -1;
@@ -440,10 +468,10 @@ export async function queryElderlyOverview(
         .prepare(
           `SELECT record_json
            FROM elderly_wait_records
-           WHERE budget_year = ? AND sync_run_id = ?${effectiveWhere.sql}
+           WHERE budget_year = ? AND sync_run_id = ?${effectiveWhere.sql}${unitWhere.sql}
            ORDER BY row_index ASC`,
         )
-        .bind(budgetYear, waitMeta.active_run_id, ...effectiveWhere.params),
+        .bind(budgetYear, waitMeta.active_run_id, ...effectiveWhere.params, ...unitWhere.params),
     );
   }
 
@@ -454,10 +482,10 @@ export async function queryElderlyOverview(
         .prepare(
           `SELECT DISTINCT tambon
            FROM elderly_ok_records
-           WHERE budget_year = ? AND sync_run_id = ? AND tambon != ''${scopeWhere.sql}
+           WHERE budget_year = ? AND sync_run_id = ? AND tambon != ''${scopeWhere.sql}${unitWhere.sql}
            ORDER BY tambon ASC`,
         )
-        .bind(budgetYear, okMeta.active_run_id, ...scopeWhere.params),
+        .bind(budgetYear, okMeta.active_run_id, ...scopeWhere.params, ...unitWhere.params),
     );
 
     totalsIdx = batchStmts.length;
@@ -487,9 +515,9 @@ export async function queryElderlyOverview(
              COALESCE(SUM(CASE WHEN dim9 IN ('ปกติ', 'เสี่ยง') THEN 1 ELSE 0 END), 0) AS dim9_total,
              COALESCE(SUM(CASE WHEN dim9 = 'เสี่ยง' THEN 1 ELSE 0 END), 0) AS dim9_risk
            FROM elderly_ok_records
-           WHERE budget_year = ? AND sync_run_id = ?${effectiveWhere.sql}`,
+           WHERE budget_year = ? AND sync_run_id = ?${effectiveWhere.sql}${unitWhere.sql}`,
         )
-        .bind(budgetYear, okMeta.active_run_id, ...effectiveWhere.params),
+        .bind(budgetYear, okMeta.active_run_id, ...effectiveWhere.params, ...unitWhere.params),
     );
 
     perTambonIdx = batchStmts.length;
@@ -501,11 +529,11 @@ export async function queryElderlyOverview(
              COALESCE(SUM(CASE WHEN summary_result = 'ปกติ' THEN 1 ELSE 0 END), 0) AS normal,
              COALESCE(SUM(CASE WHEN summary_result = 'เสี่ยง' THEN 1 ELSE 0 END), 0) AS risk
            FROM elderly_ok_records
-           WHERE budget_year = ? AND sync_run_id = ?${effectiveWhere.sql}
+           WHERE budget_year = ? AND sync_run_id = ?${effectiveWhere.sql}${unitWhere.sql}
            GROUP BY tambon
            ORDER BY tambon ASC`,
         )
-        .bind(budgetYear, okMeta.active_run_id, ...effectiveWhere.params),
+        .bind(budgetYear, okMeta.active_run_id, ...effectiveWhere.params, ...unitWhere.params),
     );
   }
 
@@ -596,6 +624,7 @@ export async function queryElderlyScreenedPage(
     tambonFilter?: readonly string[];
     resultFilter?: ElderlyResultFilter;
     maskNames: boolean;
+    unitScope?: readonly string[] | null;
   },
 ): Promise<ElderlyScreenedListResponse> {
   const meta = await db
@@ -617,12 +646,14 @@ export async function queryElderlyScreenedPage(
 
   const effectiveFilter = resolveEffectiveTambonFilter(scope, options.tambonFilter);
   const whereTambon = buildTambonWhereClause(effectiveFilter);
+  const whereUnit = buildUnitWhereClause(options.unitScope);
 
   const resultClause = options.resultFilter ? ' AND summary_result = ?' : '';
   const filterParams: (string | number)[] = [
     budgetYear,
     meta.active_run_id,
     ...whereTambon.params,
+    ...whereUnit.params,
     ...(options.resultFilter ? [options.resultFilter] : []),
   ];
 
@@ -630,7 +661,7 @@ export async function queryElderlyScreenedPage(
     .prepare(
       `SELECT COUNT(*) AS total
        FROM elderly_ok_records
-       WHERE budget_year = ? AND sync_run_id = ?${whereTambon.sql}${resultClause}`,
+       WHERE budget_year = ? AND sync_run_id = ?${whereTambon.sql}${whereUnit.sql}${resultClause}`,
     )
     .bind(...filterParams)
     .first<{ total: number }>();
@@ -655,7 +686,7 @@ export async function queryElderlyScreenedPage(
     .prepare(
       `SELECT prefix, full_name, birth_year_be, tambon, screener
        FROM elderly_ok_records
-       WHERE budget_year = ? AND sync_run_id = ?${whereTambon.sql}${resultClause}
+       WHERE budget_year = ? AND sync_run_id = ?${whereTambon.sql}${whereUnit.sql}${resultClause}
        ORDER BY row_index ASC
        LIMIT ? OFFSET ?`,
     )

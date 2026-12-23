@@ -27,8 +27,8 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
   - _Avoid_: `VHV` (in Thai UI copy), `agent`, `member`, `worker`.
 
 - **ตำบล** *(Subdistrict)*
-  Native Thai administrative subdistrict column (`ตำบล`) present directly in all four per-year 3doctor export sheets (`NCDS_DATA*`, `CARB_DATA*`, `ELDERLY_WAIT*`, `ELDERLY_OK*`). Since v5.5+, `ตำบล` is the **canonical row-level access-scoping key** (`USERS.tambon` → `computeUserScope()` → `filterByTambon()`) and the global multi-select filter dimension in the dashboard UI (`TambonMultiSelect`, `getTambons`).
-  - _Avoid_: `unit_code` (legacy v5.3–v5.4 injected column — **never** use `unit_code` for active access scoping; `UNIT_CODE_COL` in `Config.gs` and `unit_code` in `USERS`/`Setup.gs` exist only for backward compatibility and one-time `populateUserTambons()` migration), `zone`, `area`, `sub-area`.
+  Native Thai administrative subdistrict column (`ตำบล`) present directly in all four per-year 3doctor export datasets (`ncds_records`, `carb_records`, `elderly_wait_records`, `elderly_ok_records`) and normalized in `subdistricts` (8 canonical Song District subdistricts `540601`–`540608`). Drives the global multi-select filter dimension (`TambonMultiSelect`, `GET /api/tambons`) and primary-key range scans, while row-level access scoping for `UNIT_ADMIN`/`STAFF` is tightened to **Service-Unit Scoping** ([ADR-0009](docs/adr/0009-admin-portal-area-master-data-and-service-unit-scoping.md)).
+  - _Avoid_: `zone`, `area`, `sub-area`.
 
 ---
 
@@ -84,9 +84,9 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
   Master non-fiscal-year citizen registry (`personal_records` + `personal_sync_meta`) synced via a **2-Stage Incremental Resumable Sync** from `3doctor.hss.moph.go.th` (`PersonalController/fetch_personal` + `PersonalController/modalPersonal`). Keyed by upstream `personal_id`, enriched with 9-digit `hospcode` (`สังกัดหน่วยบริการ`, optionally mapped via `units.hospcode9`), 3-doctor assignments, elderly dependency group, อสค. status, and 7 chronic disease groups. Accessible strictly read-only at `/personal` (`/api/personal/*`) for **`SUPER_ADMIN`** and **`ADMIN`** only (excluded from `/` Dashboard and non-district roles).
   - _Avoid_: `patient registry`, `population dashboard`, storing plaintext `เลขบัตรประชาชน` in D1, or exposing personal registry rows to `UNIT_ADMIN`/`STAFF`.
 
-- **Tambon Scoping** *(Row-Level Access Scoping)*
-  Server-side data isolation enforced on every dashboard endpoint (`/api/ncds`, `/api/carb`, `/api/elderly`, `/api/elderly/screened`, `/api/tambons`). `computeUserScope(user)` returns `[]` for district-level roles (`SUPER_ADMIN`, `ADMIN`), splits comma-separated `user.tambon` for `UNIT_ADMIN`/`STAFF`, and returns the **fail-closed sentinel** `['__NO_TAMBON__']` when a non-district user has no `tambon` configured (preventing accidental district-wide exposure).
-  - _Avoid_: `unit_code scoping`, `filterByUnits`, `injectUnit` (all retired in v5.5+ in favor of Tambon Scoping), client-only filtering (scoping is always enforced server-side first; the UI `TambonMultiSelect` only narrows within the user's already-scoped data).
+- **Service-Unit Scoping** *(Row-Level Access Scoping — [ADR-0009](docs/adr/0009-admin-portal-area-master-data-and-service-unit-scoping.md))*
+  Server-side data isolation enforced on every dashboard endpoint (`/api/ncds`, `/api/carb`, `/api/elderly`, `/api/elderly/screened`, `/api/tambons`). `resolveUserAccessScope()` returns unrestricted district-wide access for `SUPER_ADMIN`/`ADMIN`, resolves active `users.unit_code` assignments + their covered `villages` tambons for `UNIT_ADMIN`/`STAFF` (filtering both `tambon IN (...)` and `unit_code IN (...)`), and fails closed (`['__NO_UNIT__']` / `['__NO_TAMBON__']`, 0 rows) when no active unit is assigned. Prevents cross-unit exposure inside subdistricts shared by 2–3 รพ.สต.
+  - _Avoid_: client-only filtering or widening `UNIT_ADMIN`/`STAFF` scope beyond assigned active service units.
 
 - **PDPA Name Masking** *(Server-Side Personal Data Masking)*
   In-transit and display privacy control complying with Thailand's Personal Data Protection Act (PDPA):
@@ -130,14 +130,14 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
 
 ---
 
-## D1 Table-to-Entity Mapping ([ADR-0007](docs/adr/0007-cloudflare-workers-d1-single-worker-migration.md) / [ADR-0008](docs/adr/0008-personal-registry-and-four-tier-rbac.md) — 14 Tables)
+## D1 Table-to-Entity Mapping ([ADR-0007](docs/adr/0007-cloudflare-workers-d1-single-worker-migration.md) / [ADR-0008](docs/adr/0008-personal-registry-and-four-tier-rbac.md) / [ADR-0009](docs/adr/0009-admin-portal-area-master-data-and-service-unit-scoping.md) — 16 Tables)
 
-Defined in `migrations/0001_init.sql`, `migrations/0002_personal_registry_and_four_tier_rbac.sql`, `migrations/0003_optimize_personal_indexes.sql`, and `migrations/0004_moph_upstream_session.sql` for Cloudflare D1 (`DB` binding). Preserves 100% of multi-year `budget_year` (`2565..2650`), Tambon Scoping, four-tier RBAC, and PDPA invariants:
+Defined in `migrations/0001_init.sql` through `migrations/0006_admin_areas_and_unit_scoping.sql` for Cloudflare D1 (`DB` binding). Preserves 100% of multi-year `budget_year` (`2565..2650`), Service-Unit Scoping (`UNIT_ADMIN`/`STAFF`), four-tier RBAC, and PDPA invariants:
 
 | D1 Table | Category | Primary Key / Partition | Purpose & Key Invariants |
 | --- | --- | --- | --- |
 | `users` | Fixed AuthZ Directory | `email` (normalized) | Authorized Google accounts (`tambon`, `role`, `active`, `unit_code` metadata, `added_at`, `notes`, `updated_at`). Joined live with `sessions` (`active = 1`) for instant revocation. |
-| `units` | Fixed Reference Registry | `code` (`TEXT`, preserves leading zeros) | Active `รพ.สต.` / service unit metadata (`name`, `tambon`, `hospcode9`, `active`). `hospcode9` optionally maps 3doctor 9-digit `hospcode` to Thai unit names for `personal_records`. Never used for Dashboard row scoping. |
+| `units` | Fixed Reference Registry | `code` (`TEXT`) | Active `รพ.สต.` / service unit metadata (`name`, `tambon`, `subdistrict_code`, `hospcode9`, `legacy_5digit_code`, `service_type`, `notes`, `active`). Enforces unique active `hospcode9` for `/personal` joins and drives `ADR-0009` Service-Unit Scoping. |
 | `audit_log` | Fixed Security & Ops Log | `id` (autoincrement) | Append-only event log (`timestamp_ict`, `email`, `scope`, `action`, PII-masked `details`). |
 | `oauth_states` | Auth Transient Store | `state` | One-shot OAuth 2.0 CSRF `state` + PKCE `code_verifier` (`expires_at`, 5-min TTL). Consumed atomically via `DELETE ... RETURNING`. |
 | `sessions` | Auth Session Store | `token_hash` (SHA-256 hex) | Server-side rolling 1-hour sessions (`user_email`, `expires_at`, `created_at`, `last_seen_at`). Raw opaque token lives only in `HttpOnly; Secure; SameSite=Lax` cookie. |
@@ -150,6 +150,8 @@ Defined in `migrations/0001_init.sql`, `migrations/0002_personal_registry_and_fo
 | `personal_records` | Master Registry (`PERSONAL`) | `personal_id` (`TEXT PRIMARY KEY`) | Non-fiscal-year citizen master registry (`hospcode`, profile, address, phone, 3 doctors, elderly group, อสค., 7 diseases, `cid_masked`, AES-256-GCM `cid_encrypted`/`doctor1_cid_encrypted`, `cid_hmac`, `is_active`). Strictly `SUPER_ADMIN` / `ADMIN` read-only. |
 | `personal_sync_meta` | Master Sync Status (`PERSONAL`) | `id = 1` | Tracks latest Stage 1/Stage 2 counts (`records_total`, `active_count`, `detail_synced_count`), timestamps, status, and `last_colo`. |
 | `moph_upstream_session` | Upstream Session Cache | `id = 1` | Single-row AES-256-GCM encrypted CI4 cookie jar (`3doctor_ci4_session`, `csrf_cookie_name`, etc.) with 20-min TTL (`expires_at`) using HKDF domain-separated subkey from `PERSONAL_PII_KEY` so multi-module and Personal Registry syncs share 1 upstream login with automatic 1-time re-login on expiry (`#24`). |
+| `subdistricts` | Song District Master (`5406`) | `code` (`540601`–`540608`) | Canonical 8 Song District subdistricts (`name_th`, `name_en`, `postal_code`) used as standard dropdowns in `/admin` (`ADR-0009`). |
+| `villages` | Song District Master (`5406`) | `code` (`5406xxxx`, 85 rows) | 85 villages mapped 1:1 to responsible `units.code` (`village_code_8digit`, `subdistrict_code`, `tambon`, `village_no`, `name_th`, `unit_code`, `is_primary_location`, `households`, `notes`, `active`). Drives `ELDERLY_WAIT` service-unit scoping and `/admin` area management (`ADR-0009`). |
 
 ---
 

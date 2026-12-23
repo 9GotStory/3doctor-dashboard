@@ -52,6 +52,7 @@ describe('D1 session store & cookie helpers', () => {
       email: 'session-user@example.test',
       role: 'UNIT_ADMIN',
       tambon: 'บ้านกลาง,บ้านหนุน',
+      unitCode: '',
       scope: ['บ้านกลาง', 'บ้านหนุน'],
       authMethod: 'session',
     });

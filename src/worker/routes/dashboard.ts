@@ -1,4 +1,4 @@
-import { computeUserScope, hasRole, ROLES } from '@shared/index';
+import { hasRole, ROLES } from '@shared/index';
 import { Hono, type Context } from 'hono';
 import { getAuthUser, requireAuth } from '../middleware/auth';
 import {
@@ -11,6 +11,7 @@ import {
   resolveTargetBudgetYear,
   type ElderlyResultFilter,
 } from '../repositories/dashboard';
+import { resolveUserAccessScope } from '../services/unit-resolution';
 import type { WorkerAppEnv, WorkerAppOptions } from '../types';
 
 function badRequest(c: Context<WorkerAppEnv>, message: string) {
@@ -104,8 +105,8 @@ export function createDashboardRoutes(options: WorkerAppOptions = {}) {
         return badRequest(c, 'budgetYear must be a 4-digit Thai fiscal year in 2565..2650');
       }
 
-      const scope = computeUserScope(user);
-      const result = await queryTambons(c.env.DB, budgetYear, scope);
+      const access = await resolveUserAccessScope(c.env.DB, user);
+      const result = await queryTambons(c.env.DB, budgetYear, access.tambonScope, access.unitScope);
       return c.json(result, 200);
     })
     .get('/ncds', staffAuth, async (c) => {
@@ -119,9 +120,12 @@ export function createDashboardRoutes(options: WorkerAppOptions = {}) {
         return badRequest(c, 'budgetYear must be a 4-digit Thai fiscal year in 2565..2650');
       }
 
-      const scope = computeUserScope(user);
+      const access = await resolveUserAccessScope(c.env.DB, user);
       const maskNames = !hasRole(user, ROLES.ADMIN);
-      const result = await queryGenericDataset(c.env.DB, 'NCDS', budgetYear, scope, { maskNames });
+      const result = await queryGenericDataset(c.env.DB, 'NCDS', budgetYear, access.tambonScope, {
+        maskNames,
+        unitScope: access.unitScope,
+      });
       return c.json(result, 200);
     })
     .get('/carb', staffAuth, async (c) => {
@@ -135,9 +139,12 @@ export function createDashboardRoutes(options: WorkerAppOptions = {}) {
         return badRequest(c, 'budgetYear must be a 4-digit Thai fiscal year in 2565..2650');
       }
 
-      const scope = computeUserScope(user);
+      const access = await resolveUserAccessScope(c.env.DB, user);
       const maskNames = !hasRole(user, ROLES.ADMIN);
-      const result = await queryGenericDataset(c.env.DB, 'CARB', budgetYear, scope, { maskNames });
+      const result = await queryGenericDataset(c.env.DB, 'CARB', budgetYear, access.tambonScope, {
+        maskNames,
+        unitScope: access.unitScope,
+      });
       return c.json(result, 200);
     })
     .get('/elderly', staffAuth, async (c) => {
@@ -156,11 +163,12 @@ export function createDashboardRoutes(options: WorkerAppOptions = {}) {
         return badRequest(c, parsedTambons.message);
       }
 
-      const scope = computeUserScope(user);
+      const access = await resolveUserAccessScope(c.env.DB, user);
       const maskNames = !hasRole(user, ROLES.ADMIN);
-      const result = await queryElderlyOverview(c.env.DB, budgetYear, scope, {
+      const result = await queryElderlyOverview(c.env.DB, budgetYear, access.tambonScope, {
         maskNames,
         tambonFilter: parsedTambons.value,
+        unitScope: access.unitScope,
       });
       return c.json(result, 200);
     })
@@ -190,13 +198,14 @@ export function createDashboardRoutes(options: WorkerAppOptions = {}) {
         return badRequest(c, parsedResult.message);
       }
 
-      const scope = computeUserScope(user);
+      const access = await resolveUserAccessScope(c.env.DB, user);
       const maskNames = !hasRole(user, ROLES.ADMIN);
-      const result = await queryElderlyScreenedPage(c.env.DB, budgetYear, scope, {
+      const result = await queryElderlyScreenedPage(c.env.DB, budgetYear, access.tambonScope, {
         page: parsedPage.value,
         tambonFilter: parsedTambons.value,
         resultFilter: parsedResult.value,
         maskNames,
+        unitScope: access.unitScope,
       });
       return c.json(result, 200);
     });

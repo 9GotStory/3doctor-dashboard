@@ -15,6 +15,7 @@ import {
   type SyncStatusResponse,
   type SyncTouchResponse,
 } from '@shared/index';
+import { buildUnitResolverForChunk } from '../services/unit-resolution';
 import { queryBudgetYears } from './dashboard';
 
 const ICT_OFFSET_MS = 7 * 60 * 60 * 1000;
@@ -22,9 +23,9 @@ const ICT_OFFSET_MS = 7 * 60 * 60 * 1000;
 /**
  * D1 enforces a strict 100-bound-parameter limit per prepared SQL statement:
  * - Generic tables (`ncds_records`, `carb_records`, `elderly_wait_records`):
- *   5 params/row + 1 status-guard param -> 16 rows/statement = 81 bound params (<= 100).
+ *   6 params/row + 1 status-guard param -> 16 rows/statement = 97 bound params (<= 100).
  * - `elderly_ok_records`:
- *   18 params/row + 1 status-guard param -> 5 rows/statement = 91 bound params (<= 100).
+ *   19 params/row + 1 status-guard param -> 5 rows/statement = 96 bound params (<= 100).
  */
 export const GENERIC_INSERT_BATCH_ROWS = 16 as const;
 export const ELDERLY_OK_INSERT_BATCH_ROWS = 5 as const;
@@ -268,12 +269,13 @@ function buildGenericInsertStatements(
   budgetYear: string,
   runId: string,
   rows: readonly SyncGenericChunkRow[],
+  resolveUnitCode: (row: SyncGenericChunkRow) => string,
 ): D1PreparedStatement[] {
   const statements: D1PreparedStatement[] = [];
 
   for (let i = 0; i < rows.length; i += GENERIC_INSERT_BATCH_ROWS) {
     const slice = rows.slice(i, i + GENERIC_INSERT_BATCH_ROWS);
-    const placeholders = slice.map(() => '(?, ?, ?, ?, ?)').join(', ');
+    const placeholders = slice.map(() => '(?, ?, ?, ?, ?, ?)').join(', ');
     const params: (string | number)[] = [];
 
     for (const row of slice) {
@@ -283,6 +285,7 @@ function buildGenericInsertStatements(
         runId,
         row.rowIndex,
         row.tambon.trim(),
+        resolveUnitCode(row),
         JSON.stringify(sanitizedRecord),
       );
     }
@@ -291,9 +294,9 @@ function buildGenericInsertStatements(
     statements.push(
       db
         .prepare(
-          `WITH batch(budget_year, sync_run_id, row_index, tambon, record_json) AS (VALUES ${placeholders})
-           INSERT OR REPLACE INTO ${tableName} (budget_year, sync_run_id, row_index, tambon, record_json)
-           SELECT budget_year, sync_run_id, row_index, tambon, record_json
+          `WITH batch(budget_year, sync_run_id, row_index, tambon, unit_code, record_json) AS (VALUES ${placeholders})
+           INSERT OR REPLACE INTO ${tableName} (budget_year, sync_run_id, row_index, tambon, unit_code, record_json)
+           SELECT budget_year, sync_run_id, row_index, tambon, unit_code, record_json
            FROM batch
            WHERE EXISTS (SELECT 1 FROM sync_runs WHERE run_id = ? AND status = 'staged')`,
         )
@@ -309,13 +312,14 @@ function buildElderlyOkInsertStatements(
   budgetYear: string,
   runId: string,
   rows: readonly SyncElderlyOkChunkRow[],
+  resolveUnitCode: (row: SyncElderlyOkChunkRow) => string,
 ): D1PreparedStatement[] {
   const statements: D1PreparedStatement[] = [];
 
   for (let i = 0; i < rows.length; i += ELDERLY_OK_INSERT_BATCH_ROWS) {
     const slice = rows.slice(i, i + ELDERLY_OK_INSERT_BATCH_ROWS);
     const placeholders = slice
-      .map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .join(', ');
     const params: (string | number)[] = [];
 
@@ -325,6 +329,7 @@ function buildElderlyOkInsertStatements(
         runId,
         row.rowIndex,
         row.tambon.trim(),
+        resolveUnitCode(row),
         row.prefix,
         row.full_name,
         row.birth_year_be,
@@ -347,17 +352,17 @@ function buildElderlyOkInsertStatements(
       db
         .prepare(
           `WITH batch(
-             budget_year, sync_run_id, row_index, tambon, prefix, full_name,
+             budget_year, sync_run_id, row_index, tambon, unit_code, prefix, full_name,
              birth_year_be, summary_result, screener,
              dim1, dim2, dim3, dim4, dim5, dim6, dim7, dim8, dim9
            ) AS (VALUES ${placeholders})
            INSERT OR REPLACE INTO elderly_ok_records (
-             budget_year, sync_run_id, row_index, tambon, prefix, full_name,
+             budget_year, sync_run_id, row_index, tambon, unit_code, prefix, full_name,
              birth_year_be, summary_result, screener,
              dim1, dim2, dim3, dim4, dim5, dim6, dim7, dim8, dim9
            )
            SELECT
-             budget_year, sync_run_id, row_index, tambon, prefix, full_name,
+             budget_year, sync_run_id, row_index, tambon, unit_code, prefix, full_name,
              birth_year_be, summary_result, screener,
              dim1, dim2, dim3, dim4, dim5, dim6, dim7, dim8, dim9
            FROM batch
@@ -442,10 +447,24 @@ export async function ingestSyncChunk(
   }
 
   const tableName = getTableName(run.module_key);
+  const unitResolver = await buildUnitResolverForChunk(db, run.budget_year, run.module_key);
   const insertStatements =
     chunk.moduleKey === 'ELDERLY_OK'
-      ? buildElderlyOkInsertStatements(db, run.budget_year, run.run_id, chunk.rows)
-      : buildGenericInsertStatements(db, tableName, run.budget_year, run.run_id, chunk.rows);
+      ? buildElderlyOkInsertStatements(
+          db,
+          run.budget_year,
+          run.run_id,
+          chunk.rows,
+          unitResolver.resolveElderlyOk,
+        )
+      : buildGenericInsertStatements(
+          db,
+          tableName,
+          run.budget_year,
+          run.run_id,
+          chunk.rows,
+          unitResolver.resolveGeneric,
+        );
 
   const countUpdateStmt = db
     .prepare(

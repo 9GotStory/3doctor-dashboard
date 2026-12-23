@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { secureHeaders } from 'hono/secure-headers';
 import { resolveRequestColo } from './lib/colo';
+import { createAdminRoutes } from './routes/admin';
 import { createAuthRoutes } from './routes/auth';
 import { createDashboardRoutes } from './routes/dashboard';
 import { createPersonalRoutes } from './routes/personal';
@@ -72,6 +73,7 @@ export function createApp(options: WorkerAppOptions = {}) {
       }
     })
     .route('/auth', createAuthRoutes(options))
+    .route('/admin', createAdminRoutes(options))
     .route('/sync', createSyncRoutes(options))
     .route('/personal', createPersonalRoutes(options))
     .route('/', createDashboardRoutes(options));

@@ -15,10 +15,12 @@ const EXPECTED_TABLES = [
   'personal_records',
   'personal_sync_meta',
   'sessions',
+  'subdistricts',
   'sync_meta',
   'sync_runs',
   'units',
   'users',
+  'villages',
 ];
 
 describe('Worker scaffold & D1 migration smoke tests', () => {
@@ -85,7 +87,7 @@ describe('Worker scaffold & D1 migration smoke tests', () => {
     }
   });
 
-  it('applies migrations and provisions all 14 D1 tables and composite indexes', async () => {
+  it('applies migrations and provisions all 16 D1 tables and composite indexes', async () => {
     const tablesResult = await env.DB.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name != 'd1_migrations' ORDER BY name",
     ).all<{ name: string }>();
@@ -100,6 +102,8 @@ describe('Worker scaffold & D1 migration smoke tests', () => {
     expect(indexNames.has('idx_sessions_user_email')).toBe(true);
     expect(indexNames.has('idx_sync_meta_active')).toBe(true);
     expect(indexNames.has('idx_units_hospcode9')).toBe(true);
+    expect(indexNames.has('idx_villages_unit_active')).toBe(true);
+    expect(indexNames.has('idx_villages_tambon_no')).toBe(true);
     expect(indexNames.has('idx_personal_active_hospcode')).toBe(true);
     expect(indexNames.has('idx_personal_cid_hmac')).toBe(true);
     // 0003_optimize_personal_indexes.sql drops the 5 lower-selectivity indexes to save D1 write quota

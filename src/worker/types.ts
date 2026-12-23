@@ -16,6 +16,7 @@ export interface AuthenticatedUser {
   email: string;
   role: Role;
   tambon: string;
+  unitCode: string;
   scope: string[];
   authMethod: AuthMethod;
 }
