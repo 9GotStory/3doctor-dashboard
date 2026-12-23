@@ -1,6 +1,6 @@
-# Product Truth — 3Doctor Dashboard (v6.0.0 Baseline)
+# Product Truth — 3Doctor Dashboard (v6.x Baseline)
 
-> **Status:** Verified Product Baseline for **`9GotStory/3doctor-dashboard`** (`v6.0.0`, [ADR-0007](docs/adr/0007-cloudflare-workers-d1-single-worker-migration.md)). Documents verified implemented behavior only — **no invented product requirements or unapproved UI redesign**.
+> **Status:** Verified Product Baseline for **`9GotStory/3doctor-dashboard`** (`v6.x`, [ADR-0007](docs/adr/0007-cloudflare-workers-d1-single-worker-migration.md) – [ADR-0013](docs/adr/0013-personal-analytics-and-elderly-unit-resolution.md)). Documents verified implemented behavior only — **no invented product requirements or unapproved UI redesign**.
 
 ## 1. Purpose & Deployment Topology
 
@@ -91,12 +91,12 @@ All client-side Excel exports include the active fiscal year in the filename (`<
 - **SQL Service-Unit Scoping (Fail-Closed — [ADR-0009](docs/adr/0009-admin-portal-area-master-data-and-service-unit-scoping.md)):** Every dashboard query computes scope via `resolveUserAccessScope()` (`computeUserUnitScope()`) and filters rows in parameterized SQL `WHERE tambon IN (...) AND unit_code IN (...)`. Non-district users without an active `unit_code` receive fail-closed sentinels (`['__NO_UNIT__']`, `0` rows returned).
 - **PDPA Data Minimization & Server-Side Masking:**
   - `เลขบัตรประชาชน` is unconditionally stripped by `@shared/excel-parser`, rejected by Zod sync schemas (`FORBIDDEN_PII_FIELD`), and blocked by a D1 SQL `CHECK` constraint on `elderly_wait_records`.
-  - For non-`SUPER_ADMIN` roles, `maskName()` masks exact whitelisted columns (`ชื่อ-นามสกุล`, `ชื่อ`, `ผู้คัดกรอง`, `อสม.รับผิดชอบ`) before JSON serialization; `คำนำหน้า` remains unmasked for readability.
-- **Log Hygiene & Audit Trail:** `maskPII()` redacts 13-digit Thai PIDs, phone numbers, and personal name fields from logs and Sync Console diagnostics. D1 `audit_log` records `LOGIN_SUCCESS`, `LOGIN_DENIED`, `VIEW_SYNC_STATUS`, and `RUN_FETCH`.
+  - For non-district roles (`UNIT_ADMIN` / `STAFF`), `maskName()` masks exact whitelisted columns (`ชื่อ-นามสกุล`, `ชื่อ`, `ผู้คัดกรอง`, `อสม.รับผิดชอบ`) before JSON serialization; `คำนำหน้า` remains unmasked for readability.
+- **Log Hygiene & Audit Trail:** `maskPII()` redacts 13-digit Thai PIDs, phone numbers, and personal name fields from logs and Sync Console diagnostics. D1 `audit_log` records `LOGIN_SUCCESS`, `LOGIN_DENIED`, `VIEW_SYNC_STATUS`, `RUN_FETCH`, `VIEW_PERSONAL_DETAIL`, and `/admin` mutation events.
 
 ---
 
-## 5. Explicit Non-Goals (Current Phase 2 Boundaries)
+## 5. Explicit Non-Goals
 
 - **Read-Only Presentation of 3doctor Data:** The dashboard never writes back to `3doctor.hss.moph.go.th` or edits clinical records.
 - **No Unapproved UI Redesign or Feature Expansion:** Visual changes require explicit PO approval per [DESIGN.md](DESIGN.md) and [docs/agent-workflow.md](docs/agent-workflow.md).

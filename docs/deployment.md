@@ -1,7 +1,7 @@
-# Deployment & Rollout Runbook — 3Doctor Dashboard v6.0.0
+# Deployment & Rollout Runbook — 3Doctor Dashboard v6.x
 
-> **Architecture:** Single Cloudflare Worker with Static Assets + Cloudflare D1 ([ADR-0007](adr/0007-cloudflare-workers-d1-single-worker-migration.md))
-> **Rollback Baseline:** GAS `@160` (`git tag gas-deployed/v5.7.0`) + `https://3doctor-dashboard.pages.dev` (kept read-only for 7 days after Production cutover)
+> **Architecture:** Single Cloudflare Worker with Static Assets + Cloudflare D1 Paid Plan (**17 tables**, `migrations/0001_init.sql` – `0008_unit_progress_snapshots.sql`, [ADR-0007](adr/0007-cloudflare-workers-d1-single-worker-migration.md) – [ADR-0013](adr/0013-personal-analytics-and-elderly-unit-resolution.md))
+> **Rollback Baseline:** GAS `@160` (`git tag gas-deployed/v5.7.0`) + `https://3doctor-dashboard.pages.dev`
 
 ---
 
@@ -9,7 +9,7 @@
 
 - **Quality-Only CI:** `.github/workflows/ci.yml` runs strictly with `permissions: contents: read` and **zero** Cloudflare deploy tokens or remote D1 secrets.
 - **Manual Human-Authorized Deployments:** Staging and Production D1 provisioning, remote migrations, secret rotation, and `wrangler deploy` are executed manually from a maintainer workstation.
-- **Secrets Hygiene:** Never place `OAUTH_CLIENT_ID`, `OAUTH_CLIENT_SECRET`, `LOGIN_PID`, `LOGIN_PASSWORD`, or `SYNC_RUNNER_TOKEN` in `wrangler.jsonc`, Git, or CI secrets. Use `wrangler secret put --env <env>` (and ignored `.dev.vars` for optional local real-service dev).
+- **Secrets Hygiene:** Never place `OAUTH_CLIENT_ID`, `OAUTH_CLIENT_SECRET`, `LOGIN_PID`, `LOGIN_PASSWORD`, `SYNC_RUNNER_TOKEN`, or `PERSONAL_PII_KEY` in `wrangler.jsonc`, Git, or CI secrets. Use `wrangler secret put --env <env>` (and ignored `.dev.vars` for optional local real-service dev).
 - **Interactive Wizard:** Run `bash scripts/rollout-wizard.sh` to step through Phases 0–4 interactively with `[y/N]` confirmation gates before every remote action.
 
 ---
@@ -17,7 +17,7 @@
 ## 2. Prerequisites
 
 - **Node.js 26** (`.nvmrc`) and **pnpm 12+** (`packageManager` in [package.json](../package.json))
-- **Cloudflare account** (Free Tier is sufficient) authenticated via `pnpm exec wrangler login`
+- **Cloudflare account** (Cloudflare Workers + D1 Paid Plan for 17-table schema & Paid read indexes `0007`) authenticated via `pnpm exec wrangler login`
 - **Google Cloud Console** access to the `3doctor` OAuth 2.0 Client (`Authorized redirect URIs` & `Test users`)
 - **Gitleaks** installed locally (`gitleaks dir . --redact=100` / `gitleaks git . --redact=100`)
 
@@ -53,14 +53,14 @@ gitleaks dir . --redact=100
 
 ## 4. Configuring Worker Secrets
 
-Generate distinct 256-bit `SYNC_RUNNER_TOKEN` values per environment (`openssl rand -hex 32`) and upload all 5 secrets via Wrangler:
+Generate distinct 256-bit `SYNC_RUNNER_TOKEN` and `PERSONAL_PII_KEY` values per environment (`openssl rand -hex 32`) and upload all 6 secrets via Wrangler:
 
 ```bash
-for key in OAUTH_CLIENT_ID OAUTH_CLIENT_SECRET LOGIN_PID LOGIN_PASSWORD SYNC_RUNNER_TOKEN; do
+for key in OAUTH_CLIENT_ID OAUTH_CLIENT_SECRET LOGIN_PID LOGIN_PASSWORD SYNC_RUNNER_TOKEN PERSONAL_PII_KEY; do
   pnpm exec wrangler secret put "$key" --env staging
 done
 
-for key in OAUTH_CLIENT_ID OAUTH_CLIENT_SECRET LOGIN_PID LOGIN_PASSWORD SYNC_RUNNER_TOKEN; do
+for key in OAUTH_CLIENT_ID OAUTH_CLIENT_SECRET LOGIN_PID LOGIN_PASSWORD SYNC_RUNNER_TOKEN PERSONAL_PII_KEY; do
   pnpm exec wrangler secret put "$key" --env production
 done
 ```
@@ -110,9 +110,10 @@ pnpm deploy:staging
    curl -fsS https://<staging-worker-domain>/api/health
    # Expected: {"ok":true,"env":"staging","database":"connected","colo":"BKK"}
    ```
-2. **OAuth PKCE & RBAC:**
-   - Login as `SUPER_ADMIN` → verify `/` (full unmasked district-wide data) and `/sync`.
-   - Login as `UNIT_ADMIN` / `STAFF` → verify Tambon scoping, `PDPA` header badge, server-masked names (`maskName`), and `/sync` redirect back to `/`.
+2. **OAuth PKCE & Four-Tier RBAC:**
+   - Login as `SUPER_ADMIN` → verify `/` (Executive Overview + YoY + Trends + all modules), `/personal` (2 tabs), `/admin` (4 tabs), and `/sync`.
+   - Login as `ADMIN` → verify district-wide unmasked `/` and `/personal`; confirm `/admin` and `/sync` return `403` / redirect to `/`.
+   - Login as `UNIT_ADMIN` / `STAFF` → verify Service-Unit Scoping (`users.unit_code`), `PDPA` header badge, server-masked names (`maskName`), and `/personal`, `/admin`, `/sync` redirect back to `/`.
 3. **Instant Revocation:** Set `active = 0` for a test user in Staging D1 → next API request must immediately return HTTP `401` and redirect to `/login` (without waiting for the 1-hour session TTL).
 4. **PDPA Data Minimization:** Confirm zero raw `เลขบัตรประชาชน` exist in D1:
    ```bash
@@ -211,9 +212,9 @@ The runner automatically computes the current Thai fiscal year (`Asia/Bangkok`, 
 
 ---
 
-## 8. Phase 1 Admin CLI Operations (`users` & `units`)
+## 8. Emergency Admin CLI Operations (Fallback to `/admin` Portal)
 
-Until Phase 2 delivers a `SUPER_ADMIN`-only `/admin` UI (separate spec after Tier 2 PO Design Approval), manage `users` and `units` in D1 using Wrangler CLI:
+Routine management of `users`, `units`, Song District `areas` (8 subdistricts / 85 villages), and `audit_log` is performed through the live `SUPER_ADMIN` **`/admin`** Portal ([ADR-0009](adr/0009-admin-portal-area-master-data-and-service-unit-scoping.md)). Retain these Wrangler CLI commands for initial bootstrap or emergency recovery:
 
 ```bash
 # List active users

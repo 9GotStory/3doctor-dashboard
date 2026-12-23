@@ -10,7 +10,7 @@
 
 3Doctor Dashboard uses a dual-surface clinical design language tailored for Thai public health staff (สำนักงานสาธารณสุขอำเภอสอง — สสอ.สอง):
 
-- **Light Clinical Theme (Default — `/`, `/personal`, `/login`, `/auth/callback`, `*`):** Cool clinical slate canvas (`oklch(0.98 0.01 240)`) paired with crisp white cards (`oklch(1 0 0)`), subtle 1px slate borders (`oklch(0.90 0.01 240)`), and a restrained teal primary accent (`oklch(0.45 0.10 200)`). High legibility for dense Thai tables, KPI progress bars, and multi-module health charts on both desktop monitors and mobile screens.
+- **Light Clinical Theme (Default — `/`, `/personal`, `/admin`, `/login`, `/auth/callback`, `*`):** Cool clinical slate canvas (`oklch(0.98 0.01 240)`) paired with crisp white cards (`oklch(1 0 0)`), subtle 1px slate borders (`oklch(0.90 0.01 240)`), and a restrained teal primary accent (`oklch(0.45 0.10 200)`). High legibility for dense Thai tables, KPI progress bars, and multi-module health charts on both desktop monitors and mobile screens.
 - **Dark Operational Surface (Exception — `/sync` Sync Console):** Scoped via the `.dark` wrapper (`@custom-variant dark (&:is(.dark *))`) using `bg-zinc-900`, `border-zinc-800`, and a pure-black `bg-black` monospace `Terminal` log viewer to clearly distinguish privileged `SUPER_ADMIN` ingestion operations from routine analytics views.
 
 ---
@@ -54,7 +54,8 @@ Extracted from `src/client/components/layout/header.tsx`, `ncds-table.tsx`, and 
 | `UNIT_ADMIN` badge (`หัวหน้า`) | `bg-blue-100 text-blue-700 hover:bg-blue-100` | `aria-label="หัวหน้า (หัวหน้าหน่วย)"` |
 | `STAFF` badge (`เจ้าหน้าที่`) | `bg-emerald-100 text-emerald-700 hover:bg-emerald-100` | `aria-label="เจ้าหน้าที่"` |
 | `PDPA` indicator badge | `bg-amber-100 text-amber-700 hover:bg-amber-100 gap-1` | Shown only when `user && !isDistrictRole(user)` (`UNIT_ADMIN`/`STAFF`) with `ShieldCheck` (`size-3`) |
-| Status Done chip (`✓` / `✓ N คน`) | `bg-emerald-100 text-emerald-700` / `text-emerald-600` | Rounded pill (`rounded-full`) |
+| Status Done chip (`✓` / `✓ N คน`) | `bg-emerald-100 text-emerald-700` | Rounded pill (`rounded-full`); uses `text-emerald-700` for WCAG 2.1 AA contrast |
+| YoY Delta indicators (`▲` / `▼`) | `text-emerald-700` (positive) / `text-red-700` (negative) / `text-muted-foreground` (neutral) | Always paired with explicit directional glyph (`▲` / `▼`) and numeric percentage-point/count sign — never color-only |
 | Status Pending chip | `bg-amber-50 text-amber-700` | Truncated pill (`max-w-[80px] truncate`, full text in `title`) |
 | Empty cell placeholder | `text-muted-foreground/30` | Em-dash (`—`) |
 
@@ -104,9 +105,12 @@ Loaded via Google Fonts in `index.html` (`<html lang="th">`) and mapped in `src/
 - **Page Shell (`dashboard-page.tsx`, `sync-console-page.tsx`):** `min-h-screen bg-muted/30` (light) or `dark min-h-screen bg-background` (sync), centered container `max-w-screen-xl mx-auto px-3 py-4 sm:px-4 sm:py-6`. On `/`, `Header` renders a dynamic subtitle `อำเภอสอง จังหวัดแพร่ • ปีงบประมาณ {displayBudgetYear}` synchronized with the active fiscal year (falling back to `getCurrentBudgetYear()`).
 - **Auth Shell (`login-page.tsx`, `auth-callback-page.tsx`):** Centered `min-h-screen flex items-center justify-center bg-muted/30 p-4` with `Card className="max-w-md w-full"`.
 - **Main Dashboard Container:** Single rounded card shell (`bg-card border rounded-2xl overflow-hidden`) housing:
-  1. `GlobalFilterBar` (`border-b bg-muted/30 px-4 py-2`, housing the fiscal year `<select>` with `Calendar` icon, `TambonMultiSelect`, and conditional `ล้างตัวกรอง` reset button)
-  2. Horizontally scrollable `TabsList` (`border-b`, 3 primary module tabs)
+  1. `GlobalFilterBar` (`border-b bg-muted/30 px-4 py-2`, housing the fiscal year `<select>` with `Calendar` icon, cascading `TambonMultiSelect` + `UnitMultiSelect` — or compact scoped-unit badge for single-unit `UNIT_ADMIN`/`STAFF` — optional `เทียบกับปีงบประมาณ` YoY `<select>` on Overview, and conditional `ล้างตัวกรอง` reset button)
+  2. Horizontally scrollable `TabsList` (`border-b`, 4 primary module tabs: `ภาพรวมหน่วยบริการ` [default for district & multi-unit users], `5 บทบาท NCDs`, `นับคาร์บ`, `คัดกรองผู้สูงอายุ`; active triggers expose clear high-contrast border/ring states)
   3. `TabsContent` (`p-4 sm:p-6`, vertical section cadence `space-y-6`)
+- **Additional Light Workspaces (`/personal` & `/admin`):**
+  - **`/personal` (`SUPER_ADMIN` / `ADMIN`, Read-Only):** 2-tab workspace (`ทะเบียนรายชื่อ` default 50/page + `วิเคราะห์กลุ่มเปราะบาง & 3 หมอ` lazy-loaded tab with coverage banner, clickable vulnerable-group/3-doctor gap KPI cards, clickable 7-disease bar chart, unit/tambon toggle table with drill-down into Tab 1, Zero-PII aggregate `.xlsx` export, and read-only Detail Modal).
+  - **`/admin` (`SUPER_ADMIN` only):** 4-tab light clinical management workspace (`ผู้ใช้งาน`, `หน่วยบริการ`, `พื้นที่อำเภอสอง` with per-unit coverage cards + 85-village Bulk Assign, and `บันทึกการใช้งาน` server-paginated audit viewer).
 - **Border Radius Scale (`--radius: 0.75rem`):**
   - `--radius-sm`: `calc(var(--radius) - 4px)` (`8px`)
   - `--radius-md`: `calc(var(--radius) - 2px)` (`10px`)
@@ -124,16 +128,18 @@ Configured in `components.json`: **shadcn/ui `new-york`** (`rsc: false`, `baseCo
 - `Button` (`default`, `destructive`, `outline`, `secondary`, `ghost`, `link`; sizes `default` `h-9`, `sm` `h-8`, `lg` `h-10`, `icon` `size-9`).
 - `Input` (`h-9`, `text-base md:text-sm`, focus-visible 3px ring).
 - `Card`, `Badge`, `Label`, `Progress`, `Table`, `Tabs`, `Skeleton` (`card-skeleton.tsx`).
-- Custom project components: `MobileCardList`, `Terminal`, `TambonMultiSelect`, `Header`, `ChunkErrorBoundary`.
+- Custom project components: `MobileCardList`, `Terminal`, `TambonMultiSelect`, `UnitMultiSelect`, `Header`, `ChunkErrorBoundary`.
 
 ### 5.2 Data Visualization & Executive Heatmaps
 - **Recharts 3 Charts:** Wrapped in `<ResponsiveContainer width="100%" height={...}>` with mobile/desktop height adaptation via `useIsMobile()`:
+  - `UnitProgressTrendChart` (lazy collapsible 3-line chart on Overview showing daily NCDs, CARB, and Elderly coverage across `30 วัน` / `90 วัน` / `ทั้งปี` from `unit_progress_snapshots`)
   - `NcdsStatusChart` (`240px` mobile / `300px` desktop, rotated `-20°` X-axis labels, white inside-top percentage labels)
   - `CarbStatusChart` (vertical-layout horizontal bar view, `180px` mobile / `200px` desktop)
-  - `NcdsComparisonChart` / `CarbComparisonChart` (vertical-layout bar chart shown only when `tambons.length >= 2`, dynamic height `Math.max(150, data.length * 50)`)
-  - `ElderlyResultChart` (donut `PieChart`, `220px` / `250px`), `ElderlyTambonChart` (stacked `BarChart`, `240px` / `300px`), `ElderlyDimChart` (vertical-layout 9-dim risk `BarChart`, `420px` / `350px`, `%` / `จำนวน` toggle)
-- **Executive Heatmaps (`NcdsUnitPerformanceChart`, `CarbUnitPerformanceChart`):**
-  - Matrix of service units (`formatUnitName(unit)` + volunteer count `อสม. N ราย`) vs status columns, sorted ascending by average coverage (explicitly informational — no pass/fail grade).
+  - `NcdsComparisonChart` / `CarbComparisonChart` (vertical-layout bar chart shown when `≥ 2` units or `≥ 2` tambons selected, dynamic height `Math.max(150, data.length * 50)`)
+  - `ElderlyResultChart` (donut `PieChart`, `220px` / `250px`), `ElderlyTambonChart` (toggleable per-tambon / per-unit stacked `BarChart`, `240px` / `300px`), `ElderlyDimChart` (vertical-layout 9-dim risk `BarChart`, `420px` / `350px`, `%` / `จำนวน` toggle)
+  - `PersonalAnalyticsTab` (lazy 7-chronic-disease horizontal `BarChart` with clickable bars & mobile `tickFormatter` truncation on `/personal`)
+- **Executive Heatmaps (`ExecutiveOverviewTab`, `NcdsUnitPerformanceChart`, `CarbUnitPerformanceChart`, `ElderlyUnitPerformanceChart`):**
+  - Matrix of service units (`formatUnitName(unit)` + volunteer/target counts, plus trailing `ยังไม่ระบุหน่วยบริการ` row for district roles when unmapped rows exist) vs status/module columns, with one-click drill-down and aggregate-only Zero-PII `.xlsx` export where applicable.
   - Continuous opacity ramp: `opacity = 0.1 + (normalized / 100) * 0.78` over teal (`rgba(13, 148, 136, opacity)`) for NCDs or per-status RGB (`#ea580c` / `#f59e0b`) for CARB.
   - Automatic text contrast switch: `#ffffff` when `percent >= 60`, `#0f172a` below `60%`.
   - Sticky left service-unit column (`sticky left-0 z-10/z-20 border-r`), `min-h-12` heatmap cells, `tabular-nums`, legend bar, and keyboard-focusable cells (`tabIndex={0}`, `focus-visible:ring-2 focus-visible:ring-ring`, detailed Thai `aria-label` + `title` tooltip).
@@ -149,8 +155,8 @@ Primary mobile breakpoint: **`useIsMobile()` → `(max-width: 767px)`** (`src/cl
 - **Filter Bar Mobile Grid:** `grid grid-cols-2 sm:flex gap-2 sm:gap-3` with full-width search input (`col-span-2 sm:flex-1`) and full-width controls below.
 - **Touch Targets & iOS Zoom Prevention:**
   - Native `<select>` controls — including Dashboard `เลือกปีงบประมาณ`, Sync Console `เลือกปีงบประมาณสำหรับ Sync`, and table status/result filters — use **`h-10 sm:h-9`** (`40px` mobile touch target) and **`text-base sm:text-sm`** (`16px` mobile font size preventing iOS Safari focus zoom).
-  - `Input` uses `text-base md:text-sm`; primary `Button size="lg"` is `h-10` (`40px`); heatmap cells are `min-h-12` (`48px`).
-- **Compact Mobile Header & Tabs:** Long button labels (`กลับหน้าแรก`, `Sync Console`, `ออกจากระบบ`, `Excel`) collapse to icon-only on `<640px` (`hidden sm:inline`), and Elderly sub-tab labels shorten (`รอ (N)` / `แล้ว (N)` on `<640px`).
+  - `Input` uses `text-base md:text-sm`; primary `Button size="lg"` is `h-10` (`40px`); interactive filter pills and toggles maintain `min-h-10` (`40px`); heatmap cells are `min-h-12` (`48px`).
+- **Compact Mobile Header & Tabs:** Long button labels (`กลับหน้าแรก`, `ทะเบียนประชากร`, `ผู้ดูแลระบบ`, `Sync Console`, `ออกจากระบบ`, `Excel`) collapse to icon-only on `<640px` (`hidden sm:inline`), and Elderly 4 sub-tabs (`ภาพรวม`, `ใบงานรายหมู่บ้าน / อสม.`, `รอคัดกรอง`, `คัดกรองแล้ว`) shorten cleanly on narrow viewports.
 
 ---
 

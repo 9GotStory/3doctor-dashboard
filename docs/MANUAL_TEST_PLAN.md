@@ -1,20 +1,20 @@
-# 🧪 Manual + Automated Test Plan — 3Doctor Dashboard (v6.0.0)
+# 🧪 Manual + Automated Test Plan — 3Doctor Dashboard (v6.x)
 
-> **Last updated:** 2026-12-21 (Synced with v6.0.0 Cloudflare Workers + Static Assets + D1 Architecture, [ADR-0007](adr/0007-cloudflare-workers-d1-single-worker-migration.md))
-> **Legacy Parallel-Run Baseline:** GAS `@160` (`gas-deployed/v5.7.0`) + `https://3doctor-dashboard.pages.dev`
+> **Last updated:** 2026-12-23 (Synced with v6.x Cloudflare Workers + Static Assets + D1 Paid Plan, **17 tables**, [ADR-0007](adr/0007-cloudflare-workers-d1-single-worker-migration.md) – [ADR-0013](adr/0013-personal-analytics-and-elderly-unit-resolution.md))
+> **Legacy Rollback Baseline:** GAS `@160` (`gas-deployed/v5.7.0`) + `https://3doctor-dashboard.pages.dev`
 
 ---
 
 ## 📋 Test Categories
 
 | Category | When | How |
-|---|---|---|
+| --- | --- | --- |
 | **Offline Verification Gate** | Every PR / commit / pre-deploy | `pnpm verify` + `gitleaks dir . --redact=100` |
-| **Client & Shared Vitest Suite** | Every PR / client or shared change | `pnpm test:client` (jsdom + shared domain + CLI runner/importer tests) |
-| **Worker + Miniflare D1 Integration Suite** | Every PR / worker or SQL change | `pnpm test:worker` (`@cloudflare/vitest-plugin`, real local SQLite D1 migrations) |
-| **Deployment Preflight** | Before any Staging/Prod deploy | `pnpm preflight:staging` / `pnpm preflight:production` |
-| **Offline Browser QA (Desktop + Mobile)** | After UI/client changes | `playwright-cli` against local `pnpm dev` + seeded local Miniflare D1 (`pnpm db:reset:local && pnpm db:seed:local`) |
-| **Live Staging / Production Verification** | Human-authorized rollout only (#20) | Live `colo: "BKK"` health check, Google OAuth PKCE, instant revocation, Sync Console & `scripts/th-sync-runner.mjs` |
+| **Client, Shared & Script Vitest Suite** | Every PR / client, shared, or script change | `pnpm test:client` (JSDOM + RTL + shared domain + CLI runner/importer/deploy-guard tests) |
+| **Worker + Miniflare D1 Integration Suite** | Every PR / worker or SQL change | `pnpm test:worker` (`@cloudflare/vitest-plugin`, real local SQLite D1 migrations `0001`–`0008`) |
+| **Deployment Preflight & Guard Dry-Run** | Before any Staging/Prod deploy | `node scripts/deploy-worker.mjs staging --dry-run` / `production --dry-run` |
+| **Offline Browser QA (Desktop + Mobile)** | After UI/client changes (Tier 2/3) | `playwright-cli` against local `pnpm dev` + seeded local Miniflare D1 (`pnpm db:reset:local && pnpm db:seed:local`) |
+| **Live Staging / Production Verification** | Human-authorized rollout only | Live `colo: "BKK"` health check, Google OAuth PKCE, 4-Tier RBAC, Service-Unit Scoping, `/admin`, `/personal`, `/sync`, & `scripts/th-sync-runner.mjs` |
 
 ---
 
@@ -35,14 +35,14 @@ gitleaks git . --redact=100
 ```
 
 | Step in `pnpm verify` | What it verifies |
-|---|---|
-| `pnpm verify:governance` | Phase 1 Governance hygiene (`CLAUDE.md === @AGENTS.md`, zero bundled skills/hooks/MCP, untracked `.dev.vars`/`.clasp*.json`, `.impeccable/` ignore, `.nvmrc=26`, `wrangler.jsonc` local dummy ID & `assets.run_worker_first: ["/api/*"]`, quality-only CI `permissions: contents: read`) + Phase 2 PDPA / synthetic fixture / D1 schema compliance (`pnpm verify:pdpa`) |
+| --- | --- |
+| `pnpm verify:governance` | Phase 1 Governance hygiene (`CLAUDE.md === @AGENTS.md`, zero bundled skills/hooks/MCP, untracked `.dev.vars`, `.impeccable/` ignore, `.nvmrc=26`, `wrangler.jsonc` local dummy ID & `assets.run_worker_first: ["/api/*"]`, quality-only CI `permissions: contents: read`) + Phase 2 PDPA / synthetic fixture / D1 zero-plaintext-CID schema compliance (`pnpm verify:pdpa`) |
 | `pnpm typecheck` | Strict TypeScript (`noUncheckedIndexedAccess`, `verbatimModuleSyntax`) across `tsconfig.client.json`, `tsconfig.worker.json`, and `tsconfig.node.json` |
 | `pnpm lint` | ESLint 10 + React 19 hooks rules + `no-restricted-imports` guardrails preventing Worker/shared modules from pulling SheetJS (`xlsx`) or React |
 | `pnpm format:check` | Prettier code style compliance |
-| `pnpm test:client` | Client SPA tests (`App.test.tsx`, `api.test.ts`, `auth.test.ts`, `sync-client.test.ts`, `sync-console-page.test.tsx`, `ncds/carb/elderly/budget-year` utils), shared domain tests (`auth`, `budget-year`, `pdpa`, `excel-parser`, Zod v4 `schemas`), and CLI script tests (`deployment-preflight`, `th-sync-runner`, `import-legacy-sheets`) |
-| `pnpm test:worker` | Real Miniflare + D1 (`migrations/0001_init.sql`) integration tests covering `/api/health`, Google OAuth PKCE + HttpOnly cookies + instant revocation + CSRF, SQL Tambon scoping + PDPA masking + SQL aggregation/pagination, and Worker Sync Proxy + chunked atomic ingest + abort rollback |
-| `pnpm build` | Dual Vite 8 production build (`dist/3doctor_dashboard_local/` Worker bundle without SheetJS + code-split `dist/client/` SPA chunks with lazy SheetJS) |
+| `pnpm test:client` | Client SPA suites (`App`, `dashboard-page`, `personal-page`, `admin-page`, `sync-console-page`, `overview`, `ncds`, `carb`, `elderly`, `api`, `auth`, `sync-client`), shared domain suites (`auth`, `budget-year`, `pdpa`, `excel-parser`, `personal-parser`, Zod v4 `schemas`), and CLI script suites (`deployment-preflight`, `deploy-worker`, `th-sync-runner`, `import-legacy-sheets`) |
+| `pnpm test:worker` | Real Miniflare + D1 (`migrations/0001_init.sql` – `0008_unit_progress_snapshots.sql`) integration tests covering `/api/health`, Google OAuth PKCE + HttpOnly cookies + instant revocation + CSRF, 4-Tier RBAC, Service-Unit Scoping + PDPA masking, Executive Overview + YoY + Daily Snapshots, Lazy Elderly Wait & Action Plan, `/personal` list/detail/analytics + AES-256-GCM/HMAC + Tier 2.5 `elderly_ok` unit resolution, `/admin` CRUD + Bulk Assign, and Worker Sync Proxy + `moph_upstream_session` cache + atomic ingest/abort |
+| `pnpm build` | Dual Vite 8 production build (`dist/3doctor_dashboard_local/` Worker bundle without SheetJS + code-split `dist/client/` SPA chunks with lazy SheetJS & lazy analytics tabs) |
 
 ---
 
@@ -55,64 +55,68 @@ pnpm db:reset:local && pnpm db:seed:local
 pnpm dev --host 127.0.0.1 --port 5173
 ```
 
-### A — Authentication, RBAC & Dashboard (`/login`, `/auth/callback`, `/`)
+### A — Authentication, 4-Tier RBAC & Dashboard (`/login`, `/auth/callback`, `/`)
 
 | ID | Test | Steps | Expected |
-|---|---|---|---|
-| A1 | Unauthenticated redirect | Open `/` without session cookie | Redirects cleanly to `/login` in ready state (no GAS warmup); zero unexpected console errors |
-| A2 | `5 บทบาท NCDs` tab | Login as `SUPER_ADMIN`, select `2569` | Total, `updatedAt`, 6 KPI cards, bar chart, unit performance heatmap, table, and `.xlsx` export (`ncds_2569_*.xlsx`) work |
-| A3 | `นับคาร์บ` tab | Switch to `นับคาร์บ` tab | 2 KPI cards, horizontal bar chart, heatmap, table, and `.xlsx` export (`carb_2569_*.xlsx`) work |
-| A4 | `คัดกรองผู้สูงอายุ` wait & screened | Switch to `คัดกรองผู้สูงอายุ` → Overview / `รอคัดกรอง` / `คัดกรองแล้ว` | Overview KPIs + 3 charts render; `รอคัดกรอง` sorts/searches; `คัดกรองแล้ว` filters `ปกติ`/`เสี่ยง` server-side via D1 SQL and exports `elderly_screened_2569_*.xlsx` |
-| A5 | Fiscal year & Tambon multi-select | Switch `เลือกปีงบประมาณ` & select ≥ 2 `ตำบล` | Dynamic header year updates; multi-tambon comparison chart renders when ≥ 2 selected; `ล้างตัวกรอง` resets cleanly |
-| A6 | Logout | Click `ออกจากระบบ` | Calls `POST /api/auth/logout`, clears `HttpOnly` session cookie + TanStack Query cache, navigates to `/login` |
+| --- | --- | --- | --- |
+| A1 | Unauthenticated redirect | Open `/` without session cookie | Redirects cleanly to `/login` in ready state; zero unexpected console errors |
+| A2 | `ภาพรวมหน่วยบริการ` + YoY + Trends | Login as `SUPER_ADMIN` or `ADMIN`, open `/` | Executive Overview renders 4 KPIs + 18-unit heatmap; enabling `เทียบกับปีงบประมาณ` shows `▲`/`▼` deltas; expanding `แนวโน้มความก้าวหน้าตามเวลา` loads 3-line chart (`30 วัน`/`90 วัน`/`ทั้งปี`); drill-down & Zero-PII Excel export work |
+| A3 | `5 บทบาท NCDs` & `นับคาร์บ` | Switch to NCDs & CARB tabs | KPI cards, charts, unit heatmaps, multi-unit/tambon comparison charts, tables, and `.xlsx` exports work |
+| A4 | `คัดกรองผู้สูงอายุ` 4 sub-tabs | Open Elderly → `ภาพรวม`, `ใบงานรายหมู่บ้าน / อสม.`, `รอคัดกรอง`, `คัดกรองแล้ว` | Overview renders SQL aggregates + unit heatmap; lazy Action Plan drills down & exports PDPA-safe worksheets; lazy Wait & Screened paginate (`50`/page), filter by village / `ปกติ`/`เสี่ยง`, and export `.xlsx` |
+| A5 | Cascading filters & fiscal year | Switch `เลือกปีงบประมาณ`, select `ตำบล` and `หน่วยบริการ` | Header year updates; unit options cascade by tambon; `ล้างตัวกรอง` resets cleanly |
+| A6 | Service-Unit Scoping & PDPA | Login as `UNIT_ADMIN` / `STAFF` | Sees only assigned service unit(s) (`unit_code`), `PDPA` header badge visible, names masked server-side, `/personal`, `/admin`, and `/sync` return `403` / redirect to `/` |
+| A7 | Logout | Click `ออกจากระบบ` | Calls `POST /api/auth/logout`, clears `HttpOnly` cookie + TanStack Query cache, navigates to `/login` |
 
-### B — Sync Console (`/sync`, `SUPER_ADMIN` only)
-
-| ID | Test | Steps | Expected |
-|---|---|---|---|
-| B1 | AuthZ guard | Login as `STAFF` / `UNIT_ADMIN` and navigate to `/sync` | Redirected to `/`; `Sync Console` button hidden in header; API `/api/sync/*` returns `403` |
-| B2 | Full Sync & `X-CF-Colo` | As `SUPER_ADMIN` on `/sync`, click `NCDs` | Calls `POST /api/sync/fetch-raw`, streams `colo=BKK` (or `local`), lazy-loads SheetJS, strips `เลขบัตรประชาชน`, stages/chunks/commits into D1, invalidates dashboard caches |
-| B3 | Content-hash skip | Click `NCDs` again with unchanged workbook | `POST /api/sync/touch` returns `skipped: true`; logs `ข้ามการเขียน D1` (1 D1 row write) |
-| B4 | Mid-sync failure rollback | Inject error during `/api/sync/chunk` | Calls `POST /api/sync/abort`; previously committed active data remains 100% intact |
-
-### C — Mobile Responsive (`390×844` / `375×667`) & Desktop (`1440×900`)
-
-Verify after any UI change in `src/client/`:
+### B — Personal Registry (`/personal`, `SUPER_ADMIN` & `ADMIN` only)
 
 | ID | Test | Steps | Expected |
-|---|---|---|---|
-| D1 | Dashboard tabs & zero overflow | Open `/` at `390×844` | `documentElement.scrollWidth <= window.innerWidth`; 3 tabs fit without page horizontal scroll |
-| D2 | Wide table → card list | NCDs & CARB at `390×844` | `MobileCardList` renders stacked cards with wrapped status chips |
-| D3 | Narrow table sticky col | Elderly → `รอ` / `แล้ว` at `390×844` | Compact sub-tab labels (`รอ (N)` / `แล้ว (N)`); horizontal table scroll with sticky `ชื่อ-นามสกุล` column |
-| D4 | Charts & touch targets | Mobile viewport across all tabs | Charts adapt height (`useIsMobile`); native `<select>` uses `h-10 sm:h-9 text-base sm:text-sm` (≥40px touch target, prevents iOS zoom) |
-| D5 | Sync Console & Login mobile | Open `/sync` & `/login` at `390×844` | Zero horizontal overflow; 2×2 module button grid; scrollable dark `Terminal` |
+| --- | --- | --- | --- |
+| B1 | Role gate | Open `/personal` as `UNIT_ADMIN` / `STAFF` vs `ADMIN` / `SUPER_ADMIN` | Non-district roles redirected to `/` (`403`); district roles access read-only `/personal` |
+| B2 | Tab 1 `ทะเบียนรายชื่อ` & Detail Modal | Filter by `สังกัดหน่วยบริการ`, `ช่องว่าง 3 หมอ`, exact 13-digit CID, open Detail Modal | Table displays `cid_masked` only; Detail Modal decrypts full CID read-only and writes `VIEW_PERSONAL_DETAIL` (`personal_id` only) to `audit_log` |
+| B3 | Tab 2 `วิเคราะห์กลุ่มเปราะบาง & 3 หมอ` | Open Tab 2, click KPI card / disease bar / unit drill-down, export Excel | Lazy-fetches `/api/personal/analytics`, drills down to Tab 1 with `detailState=synced` + matching filters, exports Zero-PII aggregate `.xlsx` |
 
-> **Verified 2026-12-20 (`playwright-cli` against local Vite + Miniflare D1):** All 23 assertions across A1–A6, B1–B3, D1–D5, and STAFF PDPA masking passed with `0px` mobile overflow.
+### C — Admin Portal (`/admin`, `SUPER_ADMIN` only)
+
+| ID | Test | Steps | Expected |
+| --- | --- | --- | --- |
+| C1 | Role gate | Open `/admin` as `ADMIN` / `UNIT_ADMIN` / `STAFF` | Redirected to `/`; `/api/admin/*` returns `403` |
+| C2 | Users & Instant Revocation | Add/edit user with `unit_code`, then disable (`active = 0`) | Disabled user's next request immediately returns `401`; self-lockout blocked |
+| C3 | Units, Areas (85 villages) & Audit Log | Edit unit `hospcode9`, Bulk Assign villages, inspect `บันทึกการใช้งาน` | Active `elderly_wait_records.unit_code` updates immediately; audit log records non-PII mutation events |
+
+### D — Sync Console (`/sync`, `SUPER_ADMIN` only) & Deploy Guard
+
+| ID | Test | Steps | Expected |
+| --- | --- | --- | --- |
+| D1 | Full Sync, Session Reuse & `X-CF-Colo` | Trigger `ALL` or `NCDs` on `/sync` | Reuses encrypted `moph_upstream_session` (`colo=BKK` / `local`), strips `เลขบัตรประชาชน`, commits atomically, captures daily `unit_progress_snapshots` |
+| D2 | Content-hash skip & failure rollback | Re-sync unchanged dataset; inject chunk error | Unchanged skips via `/api/sync/touch` (1 row write); mid-sync error calls `/api/sync/abort` preserving prior committed data |
+| D3 | Fail-closed deploy guard dry-run | Run `node scripts/deploy-worker.mjs staging --dry-run` & `production --dry-run` | Verifies `.wrangler/deploy/config.json` target (`3doctor-staging` / `3doctor` + real D1 IDs) and blocks local/mismatched builds |
+
+### E — Mobile Responsive (`390×844` / `375×667`) & Desktop (`1440×900`)
+
+| ID | Test | Steps | Expected |
+| --- | --- | --- | --- |
+| E1 | Zero horizontal overflow | Open `/`, `/personal`, `/admin`, `/sync`, `/login` at `390×844` | `documentElement.scrollWidth <= window.innerWidth` on every route |
+| E2 | Card lists & sticky columns | Check Overview/NCDs/CARB (`MobileCardList`) and Elderly/Personal tables at `390×844` | Stacked cards render cleanly; narrow tables keep sticky name column |
+| E3 | Touch targets & iOS zoom | Inspect native `<select>`, inputs, filter pills, and chart heights | `h-10 sm:h-9 text-base sm:text-sm`, `min-h-10` pills, `useIsMobile()` adaptive chart heights |
 
 ---
 
-## 🎯 Access Scoping, Instant Revocation & PDPA Verification
+## 🎯 Live Staging / Production Checklist (Authorized Rollout Only)
 
-### Automated Offline Coverage (`pnpm test`)
-- `src/shared/auth.test.ts` & `src/shared/pdpa.test.ts` — RBAC ranks, email normalization, fail-closed `['__NO_TAMBON__']`, `maskName()`, `maskPII()`.
-- `src/shared/excel-parser.test.ts` — unconditional stripping of `เลขบัตรประชาชน`, BE birth-year conversion, canonical SHA-256 `contentHash`.
-- `src/worker/middleware/auth.test.ts`, `src/worker/routes/auth.test.ts`, `src/worker/routes/dashboard.test.ts`, `src/worker/routes/sync.test.ts` — live `users.active = 1` instant revocation, CSRF `X-Requested-With: 3doctor-spa` + Origin/Referer checks, SQL Tambon scoping, server-side PDPA masking, and D1 `CHECK` rejection of `เลขบัตรประชาชน`.
-
-### Live Staging / Production Checklist (Authorized Rollout Only — `#20`)
 1. `curl -fsS https://<worker-domain>/api/health` → confirm `{"ok":true,"env":"<env>","database":"connected","colo":"BKK"}`.
-2. Login via Google OAuth + PKCE as `SUPER_ADMIN`, `UNIT_ADMIN`, and `STAFF`:
-   - `SUPER_ADMIN`: `Admin` badge, no `PDPA` badge, full unmasked district-wide data, `/sync` accessible.
-   - `UNIT_ADMIN` / `STAFF`: role badge + `PDPA` badge, no `Sync Console` button, `/sync` redirects to `/`, Network JSON responses contain masked names (`ทด** หน**`) and only assigned `ตำบล`.
-3. **Instant Revocation:** Update `users.active = 0` in D1 → user's next request immediately returns `401` and redirects to `/login`.
-4. **Zero National IDs in D1:** Verify `SELECT COUNT(*) FROM elderly_wait_records WHERE instr(record_json, 'เลขบัตรประชาชน') > 0;` returns `0`.
-5. **Live `colo: "BKK"` Auto-Sync Runner:** Run `WORKER_URL=https://<worker-domain> SYNC_RUNNER_TOKEN=<token> node scripts/th-sync-runner.mjs --module ALL` from Thailand host and verify `colo=BKK` and committed row counts in `sync_runs`.
+2. Verify all 4 RBAC roles (`SUPER_ADMIN`, `ADMIN`, `UNIT_ADMIN`, `STAFF`), instant revocation (`users.active = 0` → immediate `401`), and zero plaintext `เลขบัตรประชาชน` in `elderly_wait_records`:
+   ```bash
+   pnpm exec wrangler d1 execute DB --remote --env <env> \
+     --command "SELECT COUNT(*) FROM elderly_wait_records WHERE instr(record_json, 'เลขบัตรประชาชน') > 0;"
+   ```
+3. Verify Thailand systemd timers (`systemctl --user list-timers '3doctor*'`) show both `3doctor-sync.timer` (daily `08:00 ICT`) and `3doctor-personal-sync.timer` (weekly Sunday `03:00 ICT`) active.
 
 ---
 
 ## 📚 Related Docs
 
-- [docs/deployment.md](deployment.md) — Cloudflare D1 provisioning, secrets, legacy `2569` import, deploy & cron runbook
-- [scripts/rollout-wizard.sh](../scripts/rollout-wizard.sh) — Interactive Rollout Wizard for `#20`
+- [docs/deployment.md](deployment.md) — Cloudflare D1 provisioning, secrets, migrations, deploy guard & systemd timers
+- [scripts/rollout-wizard.sh](../scripts/rollout-wizard.sh) — Interactive Rollout Wizard
 - [docs/ADMIN_GUIDE.md](ADMIN_GUIDE.md) & [docs/USER_GUIDE.md](USER_GUIDE.md) — Operational manuals
 - [AGENTS.md](../AGENTS.md) & [docs/agent-workflow.md](agent-workflow.md) — Governance guardrails & browser QA boundaries
-- [PRODUCT.md](../PRODUCT.md) | [DESIGN.md](../DESIGN.md) | [GLOSSARY.md](../GLOSSARY.md) | [ADR-0007](adr/0007-cloudflare-workers-d1-single-worker-migration.md)
+- [PRODUCT.md](../PRODUCT.md) | [DESIGN.md](../DESIGN.md) | [GLOSSARY.md](../GLOSSARY.md) | [docs/adr/](adr/)
