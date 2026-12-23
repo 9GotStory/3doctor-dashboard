@@ -199,6 +199,12 @@ function verifyGovernanceHygiene(trackedFiles) {
     }
   }
 
+  // `strict-origin` keeps page query strings out of the Referer header, including same-origin requests
+  const indexHtml = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
+  if (!/<meta\s+name="referrer"\s+content="strict-origin"\s*\/?>/.test(indexHtml)) {
+    failures.push('index.html must declare <meta name="referrer" content="strict-origin" />');
+  }
+
   // 7. Lean quality-only CI invariants across all workflow files
   const workflowsDir = path.join(REPO_ROOT, '.github', 'workflows');
   const workflowFiles = fs.existsSync(workflowsDir)
