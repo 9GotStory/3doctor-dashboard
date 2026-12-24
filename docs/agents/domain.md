@@ -4,7 +4,7 @@ How engineering skills consume this repository's domain documentation when explo
 
 ## Before Exploring, Read These
 
-- **`GLOSSARY.md`** at the repo root (canonical domain terms: e.g., roles, Tambon scoping, modules, sheets, PDPA masking).
+- **`GLOSSARY.md`** at the repo root (canonical domain terms: e.g., roles, Service-Unit Scoping, modules, D1 tables, PDPA masking).
 - **`docs/adr/`**: read Architecture Decision Records touching the area you are about to modify.
 
 If `GLOSSARY.md` or `docs/adr/` do not exist yet, **proceed silently**. Do not flag their absence or invent unverified domain terms upfront. They are established in Governance Track T2 (`#4`) and updated lazily via `/domain-modeling` when new terms or architectural decisions are resolved.
@@ -19,8 +19,11 @@ Single-context layout:
 ├── docs/adr/
 │   ├── 0000-template.md
 │   └── ...
-├── src/               # Google Apps Script backend (.gs)
-└── frontend/          # React + Vite + Tailwind v4 SPA
+├── migrations/        # Cloudflare D1 schema
+└── src/
+    ├── client/        # React + Vite + Tailwind v4 SPA
+    ├── worker/        # Hono JSON API on Cloudflare Workers
+    └── shared/        # Schemas, RBAC, PDPA masking and parsers used by both
 ```
 
 ## Use the Glossary's Vocabulary
