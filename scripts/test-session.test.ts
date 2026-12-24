@@ -8,7 +8,7 @@ import { runTestSession } from './test-session.mjs';
 const STAGING_DB_ID = '11111111-2222-3333-4444-555555555555';
 const PRODUCTION_DB_ID = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
 const DUMMY_DB_ID = '00000000-0000-0000-0000-000000000000';
-const STAGING_URL = 'https://3doctor-staging.example.test';
+const STAGING_URL = 'https://3doctor-staging.example.workers.dev';
 
 let root: string;
 
@@ -87,7 +87,27 @@ describe('test-session.mjs (ADR-0015, #54)', () => {
       ['staging without a URL', ['create', '--env', 'staging', '--role', 'STAFF']],
       [
         'the Production host as the staging URL',
-        ['create', '--env', 'staging', '--role', 'STAFF', '--url', 'https://3doctor.example.test'],
+        [
+          'create',
+          '--env',
+          'staging',
+          '--role',
+          'STAFF',
+          '--url',
+          'https://3doctor.example.workers.dev',
+        ],
+      ],
+      [
+        'a staging URL outside workers.dev',
+        [
+          'create',
+          '--env',
+          'staging',
+          '--role',
+          'STAFF',
+          '--url',
+          'https://3doctor-staging.example.test',
+        ],
       ],
       [
         'a plain HTTP staging URL',
@@ -98,7 +118,7 @@ describe('test-session.mjs (ADR-0015, #54)', () => {
           '--role',
           'STAFF',
           '--url',
-          'http://3doctor-staging.example.test',
+          'http://3doctor-staging.example.workers.dev',
         ],
       ],
     ])('%s', async (_label, argv) => {
@@ -152,7 +172,7 @@ describe('test-session.mjs (ADR-0015, #54)', () => {
       expect(state.cookies).toHaveLength(1);
       expect(state.cookies[0]).toMatchObject({
         name: '__Host-3doctor_session',
-        domain: '3doctor-staging.example.test',
+        domain: '3doctor-staging.example.workers.dev',
         path: '/',
         httpOnly: true,
         secure: true,

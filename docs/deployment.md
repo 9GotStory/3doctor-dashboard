@@ -136,7 +136,7 @@ pnpm deploy:staging
 ```bash
 # --unit defaults to the first active unit; --url defaults to $WORKER_URL
 pnpm test-session create --env staging --role STAFF \
-  --url https://<staging-worker-domain> --unit <code>[,<code>]
+  --url https://3doctor-staging.<account>.workers.dev --unit <code>[,<code>]
 
 playwright-cli open about:blank
 playwright-cli state-load <printed-path>

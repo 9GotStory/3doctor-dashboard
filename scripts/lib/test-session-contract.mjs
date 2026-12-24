@@ -30,6 +30,27 @@ function auditStatement({ email, scope, action, details }) {
   return `INSERT INTO audit_log (timestamp_ict, email, scope, action, details) VALUES (strftime('%Y-%m-%d %H:%M:%S', 'now', '+7 hours'), ${values})`;
 }
 
+/**
+ * Resolves `--unit` (default: first active unit) to active codes and the tambons they cover,
+ * the way `/admin` fills `users.tambon`. `rows` come from `UNIT_LOOKUP_SQL`.
+ */
+export function resolveUnits(requested, rows) {
+  const activeCodes = new Set(rows.map((r) => r.code));
+  if (activeCodes.size === 0) {
+    throw new Error('No active units in this database. For local, run pnpm db:prepare:local.');
+  }
+  const units =
+    requested === undefined
+      ? [...activeCodes].slice(0, 1)
+      : [...new Set(requested.split(',').map((code) => code.trim()))];
+  const unknown = units.filter((code) => !activeCodes.has(code));
+  if (unknown.length > 0) {
+    throw new Error(`--unit must name active units; not active: "${unknown.join(', ')}".`);
+  }
+  const covered = rows.filter((r) => units.includes(r.code) && r.tambon).map((r) => r.tambon);
+  return { units, tambons: [...new Set(covered)].sort() };
+}
+
 export async function createSessionToken() {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   const rawToken = btoa(String.fromCharCode(...bytes))

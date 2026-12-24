@@ -6,14 +6,16 @@ import {
   buildRevokeStatements,
   buildStorageState,
   createSessionToken,
+  resolveUnits,
   UNIT_LOOKUP_SQL,
   type TestSessionRole,
 } from '../../../scripts/lib/test-session-contract.mjs';
 import { createSession, getSessionCookieConfig, SESSION_TTL_SEC } from '../services/session';
+import { computeCoveredTambonsForUnits } from '../services/unit-resolution';
 import type { WorkerAppEnv, WorkerBindings } from '../types';
 import { getAuthUser, requireAuth } from './auth';
 
-const STAGING_ORIGIN = 'https://3doctor-staging.example.test';
+const STAGING_ORIGIN = 'https://3doctor-staging.example.workers.dev';
 const OTHER_USER = 'other-user@example.test';
 
 const app = new Hono<WorkerAppEnv>();
@@ -134,11 +136,20 @@ describe('Test Session contract with scripts/test-session.mjs', () => {
         "INSERT INTO villages (code, subdistrict_code, tambon, village_no, name_th, unit_code, active) VALUES ('v1', '540603', 'ห้วยหม้าย', 1, 'x', '1', 1), ('v2', '540601', 'บ้านหนุน', 1, 'y', '0', 1)",
       ),
     ]);
-    const { results } = await env.DB.prepare(UNIT_LOOKUP_SQL).all();
+    const { results } = await env.DB.prepare(UNIT_LOOKUP_SQL).all<{
+      code: string;
+      tambon: string;
+    }>();
     expect(results).toEqual([
       { code: '1', tambon: 'บ้านกลาง' },
       { code: '1', tambon: 'ห้วยหม้าย' },
       { code: '2', tambon: '' },
     ]);
+    for (const units of [['1'], ['2'], ['1', '2']]) {
+      expect(resolveUnits(units.join(','), results)).toEqual({
+        units,
+        tambons: await computeCoveredTambonsForUnits(env.DB, units),
+      });
+    }
   });
 });

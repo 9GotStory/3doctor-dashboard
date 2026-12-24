@@ -27,6 +27,7 @@ import {
   buildRevokeStatements,
   buildStorageState,
   createSessionToken,
+  resolveUnits,
   TEST_ACCOUNT_BY_ROLE,
   UNIT_LOOKUP_SQL,
 } from './lib/test-session-contract.mjs';
@@ -96,11 +97,15 @@ function loadStagingConfig(cwd) {
   return staging;
 }
 
-/** The cookie must only ever be saved for the Staging Worker's own host. */
+/** The cookie is saved only for the Staging Worker's `workers.dev` host, never Production's. */
 function resolveStagingHost(rawUrl, workerName) {
   const url = URL.parse(rawUrl ?? '');
-  if (!url || url.protocol !== 'https:' || !url.hostname.startsWith(`${workerName}.`)) {
-    throw new Error(`--url (or WORKER_URL) must be the Staging origin, https://${workerName}.<…>.`);
+  const [name, account, ...rest] = url?.hostname.split('.') ?? [];
+  const isStagingHost = name === workerName && account && rest.join('.') === 'workers.dev';
+  if (url?.protocol !== 'https:' || !isStagingHost) {
+    throw new Error(
+      `--url (or WORKER_URL) must be https://${workerName}.<account>.workers.dev, the Staging origin.`,
+    );
   }
   return url.hostname;
 }
@@ -120,24 +125,6 @@ function spawnWrangler(cwd, args) {
     throw new Error(`wrangler exited with ${res.status}\n${res.stderr}${res.stdout}`.trim());
   }
   return res.stdout;
-}
-
-/** Resolves `--unit` (default: first active unit) to active codes and the tambons they cover. */
-function resolveUnits(requested, rows) {
-  const activeCodes = new Set(rows.map((r) => r.code));
-  if (activeCodes.size === 0) {
-    throw new Error('No active units in this database. For local, run pnpm db:prepare:local.');
-  }
-  const units =
-    requested === undefined
-      ? [...activeCodes].slice(0, 1)
-      : [...new Set(requested.split(',').map((code) => code.trim()))];
-  const unknown = units.filter((code) => !activeCodes.has(code));
-  if (unknown.length > 0) {
-    throw new Error(`--unit must name active units; not active: "${unknown.join(', ')}".`);
-  }
-  const covered = rows.filter((r) => units.includes(r.code) && r.tambon).map((r) => r.tambon);
-  return { units, tambons: [...new Set(covered)].sort() };
 }
 
 async function createTestSession(opts, { execute, hosts, stateDir, out }) {
@@ -170,7 +157,7 @@ export async function runTestSession(argv, deps = {}) {
   const {
     cwd = REPO_ROOT,
     stateDir = path.join(os.homedir(), '.config', '3doctor-test-session'),
-    env = process.env,
+    env: processEnv = process.env,
     runWrangler = (args) => spawnWrangler(cwd, args),
     out = console.log,
     err = console.error,
@@ -183,7 +170,7 @@ export async function runTestSession(argv, deps = {}) {
       const staging = loadStagingConfig(cwd);
       target = ['--remote', '--env', 'staging'];
       if (opts.command === 'create') {
-        hosts = [resolveStagingHost(opts.url ?? env.WORKER_URL, staging.name)];
+        hosts = [resolveStagingHost(opts.url ?? processEnv.WORKER_URL, staging.name)];
       }
     }
 
