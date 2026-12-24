@@ -477,8 +477,8 @@ describe('th-sync-runner.mjs --force (Forced Re-Resolve, #48)', () => {
     ['นาย', 'ทดสอบ สอง', 'บ้านหนุน'],
   ]);
 
-  /** Mock Worker whose `/touch` always reports unchanged data, as in a re-resolve run. */
-  async function startUnchangedDataWorker({ failChunk = false } = {}) {
+  /** Mock Worker whose `/touch` reports unchanged data by default, as in a re-resolve run. */
+  async function startMockWorker({ unchanged = true, failChunk = false } = {}) {
     const calls: Array<{ path: string; json: Record<string, unknown> }> = [];
     const url = await startMockServer((req, body, res) => {
       const reqPath = req.url ?? '/';
@@ -490,7 +490,7 @@ describe('th-sync-runner.mjs --force (Forced Re-Resolve, #48)', () => {
       }
       const failed = failChunk && reqPath === '/api/sync/chunk';
       const replies: Record<string, unknown> = {
-        '/api/sync/touch': { matched: true, skipped: true },
+        '/api/sync/touch': { matched: unchanged, skipped: unchanged },
         '/api/sync/stage': { runId: 'run-force', status: 'staged' },
         '/api/sync/chunk': { runId: 'run-force', inserted: 2, receivedRows: 2 },
         '/api/sync/commit': { runId: 'run-force', rowCount: 2, updatedAt: '24/12/2569 09:00' },
@@ -514,7 +514,7 @@ describe('th-sync-runner.mjs --force (Forced Re-Resolve, #48)', () => {
   }
 
   it('commits unchanged data without calling /api/sync/touch and logs the forced run', async () => {
-    const worker = await startUnchangedDataWorker();
+    const worker = await startMockWorker();
 
     const result = await runForce(worker.url, ['--module', 'NCDS', '--year', '2569']);
 
@@ -530,25 +530,25 @@ describe('th-sync-runner.mjs --force (Forced Re-Resolve, #48)', () => {
   });
 
   it.each([
-    ['missing --module', []],
-    ['ALL', ['--module', 'ALL']],
-    ['an unknown module', ['--module', 'NOPE']],
-    ['PERSONAL', ['--module', 'PERSONAL']],
-    ['PERSONAL_LIST', ['--module', 'PERSONAL_LIST']],
-    ['PERSONAL_DETAIL', ['--module', 'PERSONAL_DETAIL']],
-  ])('rejects %s before any network request', async (label, moduleArgs) => {
-    const worker = await startUnchangedDataWorker();
+    ['missing --module', [], false],
+    ['ALL', ['--module', 'ALL'], false],
+    ['an unknown module', ['--module', 'NOPE'], false],
+    ['PERSONAL', ['--module', 'PERSONAL'], true],
+    ['PERSONAL_LIST', ['--module', 'PERSONAL_LIST'], true],
+    ['PERSONAL_DETAIL', ['--module', 'PERSONAL_DETAIL'], true],
+  ])('rejects %s before any network request', async (_label, moduleArgs, pointsToForceRefresh) => {
+    const worker = await startMockWorker();
 
     const result = await runForce(worker.url, [...moduleArgs, '--year', '2569']);
 
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('--force requires an explicit --module');
-    expect(result.stderr.includes('--force-refresh')).toBe(label.startsWith('PERSONAL'));
+    expect(result.stderr.includes('--force-refresh')).toBe(pointsToForceRefresh);
     expect(worker.calls).toHaveLength(0);
   });
 
   it('accepts --module ELDERLY as both elderly datasets', async () => {
-    const worker = await startUnchangedDataWorker();
+    const worker = await startMockWorker();
 
     await runForce(worker.url, ['--module', 'ELDERLY', '--year', '2569', '--dry-run']);
 
@@ -556,17 +556,30 @@ describe('th-sync-runner.mjs --force (Forced Re-Resolve, #48)', () => {
   });
 
   it('only fetches and parses with --dry-run', async () => {
-    const worker = await startUnchangedDataWorker();
+    const worker = await startMockWorker();
 
     const result = await runForce(worker.url, ['--module', 'NCDS', '--year', '2569', '--dry-run']);
 
     expect(result.status).toBe(0);
     expect(worker.paths()).toEqual(['/api/sync/fetch-raw']);
     expect(result.stdout).toContain('would stage & commit 2 rows');
+    expect(result.stderr).toContain('nothing will be staged');
+  });
+
+  it('still checks /api/sync/touch for --dry-run without --force', async () => {
+    const worker = await startMockWorker({ unchanged: false });
+
+    const result = await runRunnerCli(['--module', 'NCDS', '--year', '2569', '--dry-run'], {
+      WORKER_URL: worker.url,
+      SYNC_RUNNER_TOKEN: 'synthetic-dry-run-token',
+    });
+
+    expect(result.status).toBe(0);
+    expect(worker.paths()).toEqual(['/api/sync/fetch-raw', '/api/sync/touch']);
   });
 
   it('aborts the staged run and exits with an error when a chunk fails', async () => {
-    const worker = await startUnchangedDataWorker({ failChunk: true });
+    const worker = await startMockWorker({ failChunk: true });
 
     const result = await runForce(worker.url, [
       '--module',

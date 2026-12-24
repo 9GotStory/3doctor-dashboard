@@ -241,16 +241,16 @@ Because `https://3doctor.hss.moph.go.th` enforces a Thailand-only Geo-IP firewal
 
 The runner automatically computes the current Thai fiscal year (`Asia/Bangkok`, UTC+7) and rolls over on **October 1 00:00:00 ICT** (`2569` → `2570` → `2571`, ...).
 
-### 7.1 Forced Re-Resolve (จับคู่หน่วยบริการใหม่)
+### 7.1 จับคู่หน่วยบริการใหม่ (Forced Re-Resolve)
 
-Service units are resolved while rows are ingested, so the Content-Hash Skip keeps the old mapping when only the unit or registry data has improved. `--force` skips `/api/sync/touch` and ingests the unchanged dataset again.
+`ELDERLY_OK` service units are resolved while rows are ingested, so the Content-Hash Skip keeps the old mapping when only the unit or registry data has improved. `--force` skips `/api/sync/touch` and ingests the unchanged dataset again.
 
 1. In `/admin` → `หน่วยบริการ`, resolve every unmapped `hospcode` banner first. Tier 2.5 joins through `units.hospcode9`. The script does not enforce this.
 2. Note the current `ยังไม่ระบุหน่วยบริการ` count for the year.
 3. Run on Staging, check the result, then run on Production, one fiscal year at a time:
 
    ```bash
-   # The environment file selects the target: use a Staging file first, then prod.env
+   # The environment file selects the target. Create a Staging file the same way as prod.env above
    set -a; source ~/.config/3doctor-sync/<staging-or-prod>.env; set +a
 
    # Optional: fetch and parse only, with no D1 writes to the dataset

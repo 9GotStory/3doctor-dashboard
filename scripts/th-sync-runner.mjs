@@ -199,7 +199,7 @@ export function parseCliArgs(argv, env = process.env) {
   return opts;
 }
 
-/** Fails before any network request unless `--force` names one dataset (Forced Re-Resolve). */
+/** Fails before any network request unless `--force` has an explicit dataset module or `ELDERLY`. */
 function assertForceModule(moduleArg) {
   if (FORCE_MODULE_ARGS.includes(moduleArg)) return;
   const personalHint = PERSONAL_MODULE_MODES.has(moduleArg)
@@ -693,7 +693,9 @@ export async function runSyncRunner(
 
   if (opts.force) {
     log.warn(
-      '⚠️ Forced Re-Resolve (--force): skipping /api/sync/touch and re-ingesting every row even when the source data is unchanged',
+      opts.dryRun
+        ? '⚠️ Forced Re-Resolve (--force --dry-run): fetching and parsing only, nothing will be staged'
+        : '⚠️ Forced Re-Resolve (--force): skipping /api/sync/touch and re-ingesting every row even when the source data is unchanged',
     );
   }
 
