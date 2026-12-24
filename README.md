@@ -107,6 +107,7 @@ pnpm deploy:production
 │   ├── verify-governance.mjs ← Governance + PDPA/synthetic data verifier
 │   ├── import-legacy-sheets.mjs
 │   ├── seed-song-areas-from-thaiphc.mjs
+│   ├── test-session.mjs     ← Test Sessions for local & Staging without Google login (ADR-0015)
 │   └── rollout-wizard.sh
 ├── src/
 │   ├── client/              ← React 19 + Vite 8 + Tailwind v4 + shadcn/ui + TanStack Query v5 + Recharts 3
