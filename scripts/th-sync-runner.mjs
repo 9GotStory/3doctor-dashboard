@@ -9,7 +9,7 @@
  * Pipeline per module:
  *   1. POST /api/sync/fetch-raw  (Worker Proxy-Fetch -> streams raw .xlsx + X-CF-Colo)
  *   2. Shared `src/shared/excel-parser.ts` (SheetJS parse, strips เลขบัตรประชาชน, SHA-256 hash)
- *   3. POST /api/sync/touch      (1 D1 row write skip when content_hash is unchanged)
+ *   3. POST /api/sync/touch      (1 D1 row write skip when content_hash is unchanged; bypassed by --force)
  *   4. POST /api/sync/stage -> POST /api/sync/chunk (~250 rows) -> POST /api/sync/commit
  *      (calls POST /api/sync/abort on mid-sync failure so active data stays 100% intact)
  *
@@ -20,7 +20,7 @@
  * Usage:
  *   node scripts/th-sync-runner.mjs [--url <origin>] [--module ALL|NCDS|CARB|ELDERLY_WAIT|ELDERLY_OK|ELDERLY]
  *     [--year <YYYY_BE>] [--chunk-size 250] [--max-retries 2] [--retry-delay-ms 5000]
- *     [--inter-module-delay-ms 2000] [--dry-run] [--now <ISO>]
+ *     [--inter-module-delay-ms 2000] [--force] [--dry-run] [--now <ISO>]
  */
 
 import { pathToFileURL } from 'node:url';
@@ -38,6 +38,7 @@ const DEFAULT_PERSONAL_BATCH_DELAY_MS = 1000;
 const REQUEST_TIMEOUT_MS = 60_000;
 
 const PERSONAL_MODULE_MODES = new Set(['PERSONAL', 'PERSONAL_LIST', 'PERSONAL_DETAIL']);
+const FORCE_MODULE_ARGS = ['NCDS', 'CARB', 'ELDERLY_WAIT', 'ELDERLY_OK', 'ELDERLY'];
 
 function createTimeoutSignal(ms) {
   if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
@@ -93,6 +94,7 @@ export function parseCliArgs(argv, env = process.env) {
     forceRefresh: false,
     batchDelayMs: DEFAULT_PERSONAL_BATCH_DELAY_MS,
     dryRun: false,
+    force: false,
     nowIso: (env.SYNC_NOW_ISO ?? '').trim(),
     help: false,
   };
@@ -182,6 +184,9 @@ export function parseCliArgs(argv, env = process.env) {
       case '--dry-run':
         opts.dryRun = true;
         break;
+      case '--force':
+        opts.force = true;
+        break;
       case '--now':
         opts.nowIso = next().trim();
         break;
@@ -192,6 +197,17 @@ export function parseCliArgs(argv, env = process.env) {
 
   opts.workerUrl = opts.workerUrl.replace(/\/+$/, '');
   return opts;
+}
+
+/** Fails before any network request unless `--force` has an explicit dataset module or `ELDERLY`. */
+function assertForceModule(moduleArg) {
+  if (FORCE_MODULE_ARGS.includes(moduleArg)) return;
+  const personalHint = PERSONAL_MODULE_MODES.has(moduleArg)
+    ? '. To re-fetch personal registry details, use --force-refresh instead'
+    : '';
+  throw new Error(
+    `--force requires an explicit --module (one of ${FORCE_MODULE_ARGS.join(', ')})${personalHint}`,
+  );
 }
 
 function createSafeLogger(maskPII, secretToken, logStream = console) {
@@ -249,6 +265,7 @@ async function syncSingleModuleOnce({
   budgetYear,
   chunkSize,
   dryRun,
+  force,
   shared,
   log,
 }) {
@@ -288,24 +305,26 @@ async function syncSingleModuleOnce({
     `🧮 [${moduleKey}] Parsed ${parsed.rowCount} rows (hash=${parsed.contentHash.slice(0, 12)}...)`,
   );
 
-  // 3. Content-hash skip check (1 D1 row write when unchanged)
-  const touch = await postJson(
-    fetchFn,
-    `${workerUrl}/api/sync/touch`,
-    token,
-    {
-      moduleKey,
-      budgetYear,
-      contentHash: parsed.contentHash,
-      source: 'runner',
-      colo,
-    },
-    maskPII,
-  );
+  // 3. Content-hash skip check (1 D1 row write when unchanged); a forced run always re-ingests
+  if (!force) {
+    const touch = await postJson(
+      fetchFn,
+      `${workerUrl}/api/sync/touch`,
+      token,
+      {
+        moduleKey,
+        budgetYear,
+        contentHash: parsed.contentHash,
+        source: 'runner',
+        colo,
+      },
+      maskPII,
+    );
 
-  if (touch?.skipped === true) {
-    log.info(`⏭️ [${moduleKey}] Content unchanged — skipped rewrite (${parsed.rowCount} rows)`);
-    return { moduleKey, status: 'skipped', rowCount: parsed.rowCount, colo };
+    if (touch?.skipped === true) {
+      log.info(`⏭️ [${moduleKey}] Content unchanged — skipped rewrite (${parsed.rowCount} rows)`);
+      return { moduleKey, status: 'skipped', rowCount: parsed.rowCount, colo };
+    }
   }
 
   if (dryRun) {
@@ -617,12 +636,16 @@ export async function runSyncRunner(
         '  --refresh-older-than-days <N>  Rolling Stage 2 refresh for details older than N days',
         '  --force-refresh                Force Stage 2 re-fetch even if detail already synced',
         '  --batch-delay-ms <ms>          Delay between Personal Worker batches (default: 1000)',
-        '  --dry-run                      Fetch, parse, and check /api/sync/touch without committing',
+        '  --force                        Forced Re-Resolve: skip /api/sync/touch and re-ingest unchanged data to match service units again',
+        '                                 (requires --module NCDS | CARB | ELDERLY_WAIT | ELDERLY_OK | ELDERLY; do not use in scheduled timers)',
+        '  --dry-run                      Fetch, parse, and check /api/sync/touch without committing (with --force: fetch and parse only)',
         '  --now <ISO>                    Override clock for fiscal year rollover testing',
       ].join('\n'),
     );
     return { ok: true, results: [] };
   }
+
+  if (opts.force) assertForceModule(opts.moduleArg);
 
   const log = createSafeLogger(maskPII, opts.token, logStream);
 
@@ -668,6 +691,14 @@ export async function runSyncRunner(
     `▶ Starting TH Sync Runner: budgetYear=${budgetYear}, modules=[${modules.join(', ')}], chunkSize=${opts.chunkSize}, maxRetries=${opts.maxRetries}`,
   );
 
+  if (opts.force) {
+    log.warn(
+      opts.dryRun
+        ? '⚠️ Forced Re-Resolve (--force --dry-run): fetching and parsing only, nothing will be staged'
+        : '⚠️ Forced Re-Resolve (--force): skipping /api/sync/touch and re-ingesting every row even when the source data is unchanged',
+    );
+  }
+
   const results = [];
   let failedCount = 0;
 
@@ -691,6 +722,7 @@ export async function runSyncRunner(
           budgetYear,
           chunkSize: opts.chunkSize,
           dryRun: opts.dryRun,
+          force: opts.force,
           shared,
           log,
         });

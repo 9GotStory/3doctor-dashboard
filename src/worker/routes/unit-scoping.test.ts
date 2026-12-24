@@ -603,4 +603,51 @@ describe('Service-Unit Scoping & Inline unit_code Resolution (ADR-0009, #28)', (
     ).json()) as { total: number };
     expect(superRes.total).toBe(5);
   });
+
+  it('fills an empty unit_code when an identical ELDERLY_OK dataset is re-ingested after the registry gains a match (Forced Re-Resolve, #48)', async () => {
+    const rows = [
+      {
+        rowIndex: 0,
+        tambon: 'บ้านกลาง',
+        prefix: 'นาย',
+        full_name: 'คัดกรอง จับคู่ใหม่',
+        birth_year_be: '2490',
+        summary_result: 'ปกติ',
+        screener: 'นางอสม เพิ่งเข้าทะเบียน',
+        dim1: 'ปกติ',
+        dim2: 'ปกติ',
+        dim3: 'ปกติ',
+        dim4: 'ปกติ',
+        dim5: 'ปกติ',
+        dim6: 'ปกติ',
+        dim7: 'ปกติ',
+        dim8: 'ปกติ',
+        dim9: 'ปกติ',
+      },
+    ];
+    const screenedTotal = async (cookie: string) => {
+      const res = await app.request(
+        `${HTTPS_ORIGIN}/api/elderly/screened?budgetYear=2570`,
+        { headers: cookieHeader(cookie) },
+        testEnv,
+      );
+      return ((await res.json()) as { total: number }).total;
+    };
+
+    await env.DB.prepare('DELETE FROM personal_records').run();
+    await syncModule('ELDERLY_OK', rows, '4');
+    expect(await screenedTotal(wangdinCookie)).toBe(0);
+    expect(await screenedTotal(superCookie)).toBe(1);
+
+    await env.DB.prepare(
+      `INSERT INTO personal_records (
+         personal_id, hospcode, tambon, doctor1_name, is_active, detail_synced_at
+       ) VALUES ('700010', 'GA0006415', 'บ้านกลาง', 'นางอสม เพิ่งเข้าทะเบียน', 1, '2026-12-24T01:00:00Z')`,
+    ).run();
+    await syncModule('ELDERLY_OK', rows, '4');
+
+    expect(await screenedTotal(wangdinCookie)).toBe(1);
+    expect(await screenedTotal(songHospCookie)).toBe(0);
+    expect(await screenedTotal(superCookie)).toBe(1);
+  });
 });
