@@ -171,7 +171,7 @@ gitleaks git . --redact=100
 - [ADR-0012](docs/adr/0012-yoy-comparison-and-unit-progress-snapshots.md) — YoY Comparison & Daily Unit Progress Snapshots
 - [ADR-0013](docs/adr/0013-personal-analytics-and-elderly-unit-resolution.md) — Personal Registry Vulnerable-Group Analytics & Elderly Unit-Resolution Boost
 - [ADR-0014](docs/adr/0014-url-state-and-return-to-link.md) — Dashboard URL State & Return-to-Link After Login
-- [ADR-0015](docs/adr/0015-operator-issued-test-sessions.md) — Operator-Issued Test Sessions for Local and Staging (Proposed)
+- [ADR-0015](docs/adr/0015-operator-issued-test-sessions.md) — Operator-Issued Test Sessions for Local and Staging
 
 ## 🏷️ Release Milestones
 
