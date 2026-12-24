@@ -8,7 +8,7 @@ Read-on-demand playbook for executing engineering and UI tasks proportionally ac
 2. **Layer 2 — Project Rules SSOT:** Root [AGENTS.md](../AGENTS.md) plus single-line [CLAUDE.md](../CLAUDE.md) (`@AGENTS.md`).
 3. **Layer 3 — Read-on-Demand Workflow & Domain/Design Docs:** This playbook, `docs/agents/*`, and (when present) `PRODUCT.md`, `DESIGN.md`, `GLOSSARY.md`, and `docs/adr/`.
 
-> **Offline Independence Invariant:** Running lint, typecheck, tests, builds, and secret scans requires **zero** AI agents, **zero** Global Skills, **zero** GAS credentials, and **zero** external network access.
+> **Offline Independence Invariant:** Running lint, typecheck, tests, builds, and secret scans requires **zero** AI agents, **zero** Global Skills, **zero** Cloudflare credentials, and **zero** external network access.
 
 ## 1. Proportional Workflow Matrix (6 Task Types)
 
@@ -25,23 +25,23 @@ Select the lightest workflow justified by impact, complexity, and risk. All core
 | **Refactoring** | Minor / localized       | Behavior-preserving cleanup with existing tests green → Gate                                                     | **Explicitly skip `codebase-design`** for minor structural cleanups                          |
 | **Maintenance** | Routine chores / docs   | Direct scoped execution → Gate                                                                                   | Skip grilling, specs, tickets, and UI tools unless introducing breaking/architectural change |
 
-- **Gate:** Refers to the unified offline verification gate (`npm run verify`, activated in T3 `#5`) plus secret scans (`gitleaks dir . --redact=100`). Dependency installation (`npm --prefix frontend ci`) remains strictly separated from offline verification.
+- **Gate:** Refers to the unified offline verification gate (`pnpm verify`) plus secret scans (`gitleaks dir . --redact=100`). Dependency installation (`pnpm install --frozen-lockfile`) remains strictly separated from offline verification.
 
 ## 2. Impact-Driven 3-Tier Frontend Design Overlay
 
-Frontend design rigor is **decoupled from task type**. Choose **None / Tier 1 / Tier 2 / Tier 3** strictly by **UI impact, complexity, and risk** — never by task label alone (for example, a GAS-only **New Feature** uses **None**, while a visual **Bug Fix** may use **Tier 1**).
+Frontend design rigor is **decoupled from task type**. Choose **None / Tier 1 / Tier 2 / Tier 3** strictly by **UI impact, complexity, and risk** — never by task label alone (for example, a Worker-only **New Feature** uses **None**, while a visual **Bug Fix** may use **Tier 1**).
 
 | UI Tier    | When to Select                                                               | Required Frontend Tools & Sequence                                                                                                                                                                                                               |
 | ---------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **None**   | Backend (`src/*.gs`), Sheets logic, scripts, docs, CI, hygiene, non-UI tasks | **Skip all frontend design skills completely.**                                                                                                                                                                                                  |
+| **None**   | Worker API (`src/worker/`), D1 migrations, scripts, docs, CI, hygiene, non-UI tasks | **Skip all frontend design skills completely.**                                                                                                                                                                                                  |
 | **Tier 1** | Low-impact or localized UI tweak (copy, spacing, state fix, one control)     | `impeccable` (scoped polish/fix) → targeted real-browser verification with `playwright-cli`.                                                                                                                                                     |
 | **Tier 2** | Moderate-impact UI (new screen, component flow, or multi-state surface)      | Read project `DESIGN.md` (when present) → **PO Design Approval** (mandatory for new UI surfaces) → **implement & craft** (`impeccable`) → static audit (`web-design-guidelines`) → desktop/mobile check (`playwright-cli`).                      |
 | **Tier 3** | High-impact UI (greenfield visual direction or major multi-surface redesign) | `frontend-design` (creative direction) → `impeccable` (visual system & Open `DESIGN.md` Spec; `PRODUCT.md` optional) → **PO Design Approval** (mandatory) → **implement** → `web-design-guidelines` → full-flow desktop/mobile `playwright-cli`. |
 
-### GAS & Cloudflare Pages Browser Verification Boundaries
+### Local & Staging Browser Verification Boundaries
 
-- **Offline Frontend Browser QA (Default):** Run host-level `playwright-cli` against the local `frontend/` dev or preview server using **100% synthetic mocked API responses**. Never touch live Google Sheets, never run `clasp push`/`redeploy`, and never expose live PII or OAuth credentials during offline UI checks.
-- **Live GAS + Cloudflare Pages Verification (Explicitly Authorized Only):** Only when verifying a live connected deployment with explicit user approval, use `playwright-cli` to verify real browser OAuth 2.0 + PKCE login, CORS behavior, the Apps Script HTTP `302` redirect to `script.googleusercontent.com`, JSON response parsing (rather than HTML login/error pages), and RBAC/Tambon/PDPA scoping without capturing real citizen PII in committed artifacts.
+- **Offline Browser QA (Default):** Run host-level `playwright-cli` against the local dev server (`pnpm db:prepare:local`, then `pnpm dev`) using **100% synthetic seed data or mocked API responses**. Sign in with a local Test Session (`pnpm test-session create --env local`, [ADR-0015](adr/0015-operator-issued-test-sessions.md)). Never touch the Staging or Production D1 databases, never deploy, and never expose live PII or OAuth credentials during offline UI checks.
+- **Live Staging Verification (Explicitly Authorized Only):** Only when verifying a live deployment with explicit user approval, use `playwright-cli` on Staging to verify the session cookie, JSON API responses (rather than HTML error pages), security headers, and RBAC / Service-Unit Scoping / PDPA masking without capturing real citizen PII in committed artifacts. `pnpm test-session create --env staging` (`STAFF` and `UNIT_ADMIN` only, always followed by `revoke`) needs no separate approval. A real Google OAuth 2.0 + PKCE login is checked by the user.
 
 ## 3. Cross-Cutting Guardrails
 
@@ -53,8 +53,8 @@ Frontend design rigor is **decoupled from task type**. Choose **None / Tier 1 / 
   1. **Layer 1 — Network-Isolated Offline Verification Matrix** (dependency installation strictly separated from offline execution):
      - Standard offline verification pass
      - No-Global-Skills / isolated empty `HOME` and agent homes pass (proving zero runtime dependency on host Global Skills)
-     - `.impeccable/` artifact resilience pass (temporary untracked `.impeccable/` artifacts ignored by Git & `.claspignore` with zero impact on verification, then cleanly removed)
-     - Separate security & compliance checks: `gitleaks dir . --redact=100` and `gitleaks git . --redact=100` (0 leaks), PDPA synthetic-fixture verification, zero bundled local skills/hooks/MCP configs, single-line `CLAUDE.md`, and exact `.claspignore` manifest (`appsscript.json` + 13 `src/*.gs`).
+     - `.impeccable/` artifact resilience pass (temporary untracked `.impeccable/` artifacts ignored by Git with zero impact on verification, then cleanly removed)
+     - Separate security & compliance checks: `gitleaks dir . --redact=100` and `gitleaks git . --redact=100` (0 leaks), PDPA synthetic-fixture verification, zero bundled local skills/hooks/MCP configs, and single-line `CLAUDE.md`.
   2. **Layer 2 — Live Read-Only 3-Agent Discovery & Global Config Invariance:**
      - Record **BEFORE SHA-256** checksums across `~/.claude/*`, `~/.codex/*`, `~/.gemini/*`, and `~/.agents/*`.
      - Run live read-only discovery across **Claude Code**, **Codex CLI** (via real `codex exec`), and **Antigravity (`agy`)**.
@@ -69,7 +69,7 @@ Frontend design rigor is **decoupled from task type**. Choose **None / Tier 1 / 
 
 - **Project-level `DESIGN.md` (Open `DESIGN.md` Spec):** Document the As-Is design system strictly from the live frontend (scheduled in T2). Honor an existing `DESIGN.md` whenever present; never silently overwrite an incumbent design system or invent tokens without explicit PO confirmation.
 - **As-Is `PRODUCT.md`:** Prefer existing repository documentation (`README.md`, `GLOSSARY.md`, `docs/adr/`, GitHub Issues) and extract `PRODUCT.md` strictly from verified live system behavior — **never fabricate product or design requirements by guessing**.
-- **`.impeccable/` runtime artifacts:** Ignored by default via `.gitignore` and `.claspignore`. Never commit `.impeccable/` runtime files without explicit project-level approval.
+- **`.impeccable/` runtime artifacts:** Ignored by default via `.gitignore`. Never commit `.impeccable/` runtime files without explicit project-level approval.
 
 ## 5. Graceful Degradation Contract
 

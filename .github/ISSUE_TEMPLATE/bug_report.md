@@ -1,6 +1,6 @@
 ---
 name: Bug Report
-about: Report a reproducible defect in the React frontend, GAS backend, or tooling
+about: Report a reproducible defect in the React client, Worker API, sync runner, or tooling
 title: 'bug: '
 labels:
   - needs-triage
@@ -23,10 +23,10 @@ labels:
 
 ## Environment
 
-- **Target:** Local Frontend (`cd frontend && npm run dev`) / GAS `/dev` / Production (`3doctor-dashboard`)
-- **Node / npm / Browser:**
+- **Target:** Local (`pnpm dev`) / Staging (`3doctor-staging`) / Production (`3doctor`) / Sync host
+- **Node / pnpm / Browser:**
 
-> Never paste `.env*` values, `.clasp*.json` contents, `ScriptProperties` secrets, OAuth tokens, citizen PIDs, or real PII.
+> Never paste `.env*` or `.dev.vars` values, Worker Secrets, OAuth tokens, citizen PIDs, or real PII.
 
 ## Related Issue / PR
 

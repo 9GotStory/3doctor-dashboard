@@ -18,9 +18,11 @@ labels:
 
 ## Affected Scope
 
-- [ ] Frontend (`frontend/`)
-- [ ] GAS Backend (`src/*.gs`)
-- [ ] Google Sheet Schema (`GLOSSARY.md` / `docs/adr/`)
+- [ ] Client (`src/client/`)
+- [ ] Worker API (`src/worker/`)
+- [ ] Shared schemas, RBAC, masking or parsers (`src/shared/`)
+- [ ] D1 schema (`migrations/`)
+- [ ] Sync runner or timers (`scripts/`)
 - [ ] Governance, Tooling, CI, or Docs
 
 ## Acceptance Criteria
