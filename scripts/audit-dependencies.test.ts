@@ -58,6 +58,17 @@ describe('audit-dependencies', () => {
     expect(output).toContain('https://github.com/advisories/GHSA-jg5c-8mvg-5wph');
   });
 
+  it('says so when a vulnerability has no fixed version', () => {
+    const { status, output } = runAudit({
+      stdout: FINDING.replace('">=12.10.0"', 'null'),
+      status: 1,
+    });
+
+    expect(status).toBe(1);
+    expect(output).toContain('no fixed version');
+    expect(output).not.toContain('null');
+  });
+
   it.each([
     [
       'an error report',

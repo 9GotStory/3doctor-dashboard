@@ -32,7 +32,7 @@ try {
 if (!report?.advisories) {
   console.error(report?.error?.message ?? audit.error?.message ?? audit.stderr);
   console.error(
-    '⚠️ AUDIT INCOMPLETE: no result from the registry. This is not a finding; run it again.',
+    '⚠️ AUDIT INCOMPLETE: this is not a finding. If the cause above is a registry error, run it again.',
   );
   process.exitCode = 2;
 } else if (audit.status === 0) {
@@ -40,8 +40,9 @@ if (!report?.advisories) {
 } else {
   for (const advisory of Object.values(report.advisories)) {
     const { severity, module_name, patched_versions, title, url } = advisory;
-    console.error(`${severity}: ${module_name} (fixed in ${patched_versions}): ${title}\n  ${url}`);
+    const fix = patched_versions ? `fixed in ${patched_versions}` : 'no fixed version';
+    console.error(`${severity}: ${module_name} (${fix}): ${title}\n  ${url}`);
   }
-  console.error('❌ VULNERABLE: upgrade the packages above.');
+  console.error('❌ VULNERABLE: upgrade or replace the packages above.');
   process.exitCode = 1;
 }

@@ -31,6 +31,5 @@ jobs:
         with:
           node-version-file: '.nvmrc'
 
-      # Exit 1 = high or critical vulnerability. Exit 2 = the registry did not answer; re-run the job.
       - name: Audit production dependencies
         run: node scripts/audit-dependencies.mjs

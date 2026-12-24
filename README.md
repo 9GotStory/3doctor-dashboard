@@ -111,6 +111,7 @@ Timers รันจาก sync checkout แยกที่มีเฉพาะ 
 │   ├── import-legacy-sheets.mjs
 │   ├── seed-song-areas-from-thaiphc.mjs
 │   ├── test-session.mjs     ← Test Sessions for local & Staging without Google login (ADR-0015)
+│   ├── audit-dependencies.mjs ← Online vulnerability audit (CI, not part of pnpm verify)
 │   └── rollout-wizard.sh
 ├── src/
 │   ├── client/              ← React 19 + Vite 8 + Tailwind v4 + shadcn/ui + TanStack Query v5 + Recharts 3

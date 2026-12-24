@@ -8,7 +8,7 @@
 ## 1. Security & CI Invariants
 
 - **Quality-Only CI:** `.github/workflows/ci.yml` runs strictly with `permissions: contents: read` and **zero** Cloudflare deploy tokens or remote D1 secrets.
-- **Dependency Audit (online, separate from `pnpm verify`):** `.github/workflows/audit.yml` runs `node scripts/audit-dependencies.mjs` on every pull request and every Monday at 08:00 ICT. Exit code `1` (`VULNERABLE`) means a high or critical advisory: upgrade the named package. Exit code `2` (`AUDIT INCOMPLETE`) means the registry did not answer: re-run the job.
+- **Dependency Audit (online, separate from `pnpm verify`):** `.github/workflows/audit.yml` runs `node scripts/audit-dependencies.mjs` on every pull request and every Monday at 08:00 ICT. Exit code `1` (`VULNERABLE`) means a high or critical advisory: upgrade or replace the named package. Exit code `2` (`AUDIT INCOMPLETE`) means the audit did not finish: read the logged cause, and re-run the job if it is a registry error.
 - **Manual Human-Authorized Deployments:** Staging and Production D1 provisioning, remote migrations, secret rotation, and `wrangler deploy` are executed manually from a maintainer workstation.
 - **Secrets Hygiene:** Never place `OAUTH_CLIENT_ID`, `OAUTH_CLIENT_SECRET`, `LOGIN_PID`, `LOGIN_PASSWORD`, `SYNC_RUNNER_TOKEN`, or `PERSONAL_PII_KEY` in `wrangler.jsonc`, Git, or CI secrets. Use `wrangler secret put --env <env>` (and ignored `.dev.vars` for optional local real-service dev).
 - **Interactive Wizard:** Run `bash scripts/rollout-wizard.sh` to step through Phases 0–4 interactively with `[y/N]` confirmation gates before every remote action.
