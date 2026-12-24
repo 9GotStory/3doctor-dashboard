@@ -4,6 +4,12 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as excelLib from '@/lib/excel';
+import {
+  sendMouseDown,
+  sendSelectChange,
+  settleBeforeRender,
+  withUnflushedEvents,
+} from '../test/unflushed-events';
 import { createAppRoutes } from '../router';
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -560,6 +566,10 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
       return { router, visited, search: () => decodeURIComponent(router.state.location.search) };
     }
 
+    /** For waits that also load a page's or tab's code, which is slow on a busy machine. */
+    const LAZY_LOAD = { timeout: 15_000 };
+    const filtersLoaded = () => screen.findByRole('option', { name: /ต\.บ้านกลาง/ }, LAZY_LOAD);
+
     it('searches without ever putting the text in the page URL', async () => {
       const user = userEvent.setup();
       const { visited, search } = renderPersonal('/personal?tambon=บ้านกลาง&page=3');
@@ -597,14 +607,12 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
       const user = userEvent.setup();
       const { router, search } = renderPersonal('/personal');
 
-      await screen.findByRole('option', { name: /ต\.บ้านกลาง/ });
+      await filtersLoaded();
       await user.selectOptions(screen.getByLabelText('กรองตามตำบล'), 'บ้านกลาง');
       await waitFor(() => expect(search()).toBe('?tambon=บ้านกลาง'));
       await user.click(screen.getByRole('tab', { name: /วิเคราะห์กลุ่มเปราะบาง/ }));
       await waitFor(() => expect(search()).toBe('?tambon=บ้านกลาง&tab=analytics'));
-      await user.click(
-        await screen.findByRole('button', { name: /ขาดหมอคนที่ 1/ }, { timeout: 5_000 }),
-      );
+      await user.click(await screen.findByRole('button', { name: /ขาดหมอคนที่ 1/ }, LAZY_LOAD));
       await waitFor(() => expect(search()).toBe('?doctorGap=missing_doctor1'));
 
       await act(() => router.navigate(-1));
@@ -612,6 +620,86 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
       await act(() => router.navigate(-1));
       expect(search()).toBe('?tambon=บ้านกลาง');
       expect(screen.getByLabelText('กรองตามตำบล')).toHaveValue('บ้านกลาง');
+    }, 30_000);
+
+    describe('when the next action arrives before the page has re-rendered (#59)', () => {
+      const analyticsTab = () => screen.getByRole('tab', { name: /วิเคราะห์กลุ่มเปราะบาง/ });
+      const tambonSelect = () => screen.getByLabelText('กรองตามตำบล');
+      const detailSelect = () => screen.getByLabelText('กรองตามสถานะการดึงรายละเอียด');
+
+      it('keeps the filter when a tab is clicked', async () => {
+        const { search } = renderPersonal('/personal');
+        await filtersLoaded();
+
+        await withUnflushedEvents(async () => {
+          sendSelectChange(tambonSelect(), 'บ้านกลาง');
+          await settleBeforeRender(() => search() === '?tambon=บ้านกลาง');
+          sendMouseDown(analyticsTab());
+          await waitFor(() => expect(analyticsTab()).toHaveAttribute('aria-selected', 'true'));
+        });
+
+        expect(search()).toBe('?tambon=บ้านกลาง&tab=analytics');
+      });
+
+      it('keeps the first filter when a second one is changed', async () => {
+        const { search } = renderPersonal('/personal');
+        await filtersLoaded();
+
+        await withUnflushedEvents(async () => {
+          sendSelectChange(tambonSelect(), 'บ้านกลาง');
+          await settleBeforeRender(() => search() === '?tambon=บ้านกลาง');
+          sendSelectChange(detailSelect(), 'synced');
+          await waitFor(() => expect(detailSelect()).toHaveValue('synced'));
+        });
+
+        expect(search()).toBe('?tambon=บ้านกลาง&detailState=synced');
+        expect(tambonSelect()).toHaveValue('บ้านกลาง');
+      });
+
+      it('does not bring back a change that Back has already undone', async () => {
+        const { router, search } = renderPersonal('/personal');
+        await filtersLoaded();
+
+        await withUnflushedEvents(async () => {
+          sendMouseDown(analyticsTab());
+          await settleBeforeRender(() => search() === '?tab=analytics');
+          void router.navigate(-1);
+          await settleBeforeRender(() => search() === '');
+          await new Promise((resolve) => setTimeout(resolve, 50));
+          sendSelectChange(tambonSelect(), 'บ้านกลาง');
+          await waitFor(() => expect(tambonSelect()).toHaveValue('บ้านกลาง'));
+        });
+
+        expect(search()).toBe('?tambon=บ้านกลาง');
+      });
+    });
+
+    it('checks the role when the page is opened, but not when a filter changes after idling', async () => {
+      const answerAs = fetchMock.getMockImplementation()!;
+      let role = 'ADMIN';
+      let authChecks = 0;
+      fetchMock.mockImplementation((input, init) => {
+        if (!String(input).startsWith('/api/auth/me')) return answerAs(input, init);
+        authChecks += 1;
+        return Promise.resolve(
+          jsonResponse({ authorized: true, email: 'officer@example.test', role, tambon: '' }),
+        );
+      });
+      const user = userEvent.setup();
+      const { router, search } = renderPersonal('/personal');
+      await filtersLoaded();
+      expect(authChecks).toBe(1);
+
+      const sixMinutesLater = Date.now() + 6 * 60 * 1000;
+      vi.spyOn(Date, 'now').mockImplementation(() => sixMinutesLater);
+      await user.selectOptions(screen.getByLabelText('กรองตามตำบล'), 'บ้านกลาง');
+      await waitFor(() => expect(search()).toBe('?tambon=บ้านกลาง'));
+      expect(authChecks).toBe(1);
+
+      role = 'STAFF';
+      await act(() => router.navigate('/no-such-page'));
+      await act(() => router.navigate('/personal'));
+      expect(router.state.location.pathname).toBe('/');
     });
   });
 });

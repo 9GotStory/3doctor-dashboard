@@ -6,14 +6,16 @@ import { formatUnitName } from '@/lib/unit';
 interface Props {
   options: DashboardUnitOption[];
   selected: string[];
-  onChange: (v: string[]) => void;
+  /** Reports the option, not a new list: `selected` can be one render behind a quick second click. */
+  onToggle: (code: string) => void;
+  onClear: () => void;
 }
 
 /**
  * UnitMultiSelect — accessible checkbox disclosure dropdown for selecting one or more
  * Song District service units (รพ.สต. / รพ.) in GlobalFilterBar.
  */
-export function UnitMultiSelect({ options, selected, onChange }: Props) {
+export function UnitMultiSelect({ options, selected, onToggle, onClear }: Props) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const panelId = useId();
@@ -83,10 +85,6 @@ export function UnitMultiSelect({ options, selected, onChange }: Props) {
         ? (selectedLabels[0] ?? selected[0])
         : `${selected.length} หน่วยบริการ`;
 
-  function toggle(code: string) {
-    onChange(selected.includes(code) ? selected.filter((v) => v !== code) : [...selected, code]);
-  }
-
   return (
     <div ref={containerRef} className="relative">
       <button
@@ -151,7 +149,7 @@ export function UnitMultiSelect({ options, selected, onChange }: Props) {
                 type="checkbox"
                 className="sr-only"
                 checked={selected.length === 0}
-                onChange={() => onChange([])}
+                onChange={onClear}
               />
               <span className="text-sm font-medium">ทุกหน่วยบริการ ({options.length} แห่ง)</span>
             </label>
@@ -182,7 +180,7 @@ export function UnitMultiSelect({ options, selected, onChange }: Props) {
                     type="checkbox"
                     className="sr-only"
                     checked={isSelected}
-                    onChange={() => toggle(u.code)}
+                    onChange={() => onToggle(u.code)}
                   />
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-medium leading-tight truncate">

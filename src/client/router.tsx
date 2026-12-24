@@ -1,5 +1,10 @@
 import { isDistrictRole, ROLES } from '@shared/index';
-import { redirect, type LoaderFunctionArgs, type RouteObject } from 'react-router';
+import {
+  redirect,
+  type LoaderFunctionArgs,
+  type RouteObject,
+  type ShouldRevalidateFunctionArgs,
+} from 'react-router';
 import type { QueryClient } from '@tanstack/react-query';
 import { RouteHydrateFallback } from '@/components/route-fallback';
 import { authQueryOptions } from '@/features/auth/queries';
@@ -45,6 +50,11 @@ function redirectToLogin(request: Request): Response {
   return redirect('/login');
 }
 
+/** Filters live in the query string; changing one is not a page visit to re-authorize. */
+function isPageVisit({ currentUrl, nextUrl }: ShouldRevalidateFunctionArgs): boolean {
+  return currentUrl.pathname !== nextUrl.pathname;
+}
+
 export function createAppRoutes(queryClient: QueryClient): RouteObject[] {
   async function authLoader({ request }: LoaderFunctionArgs) {
     const user = await resolveAuthenticatedUser(queryClient);
@@ -82,14 +92,14 @@ export function createAppRoutes(queryClient: QueryClient): RouteObject[] {
     {
       path: '/',
       loader: authLoader,
-      // Filters live in the query string; changing one is not a page visit to re-authorize.
-      shouldRevalidate: ({ currentUrl, nextUrl }) => currentUrl.pathname !== nextUrl.pathname,
+      shouldRevalidate: isPageVisit,
       HydrateFallback: RouteHydrateFallback,
       lazy: () => import('@/pages/dashboard-page').then((m) => ({ Component: m.DashboardPage })),
     },
     {
       path: '/personal',
       loader: districtAdminLoader,
+      shouldRevalidate: isPageVisit,
       HydrateFallback: RouteHydrateFallback,
       lazy: () => import('@/pages/personal-page').then((m) => ({ Component: m.PersonalPage })),
     },

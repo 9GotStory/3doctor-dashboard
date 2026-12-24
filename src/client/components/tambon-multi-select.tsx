@@ -4,13 +4,15 @@ import { ChevronDown, Check } from 'lucide-react';
 interface Props {
   options: string[];
   selected: string[];
-  onChange: (v: string[]) => void;
+  /** Reports the option, not a new list: `selected` can be one render behind a quick second click. */
+  onToggle: (value: string) => void;
+  onClear: () => void;
 }
 
 /**
  * TambonMultiSelect — accessible checkbox disclosure dropdown for multi-tambon comparison.
  */
-export function TambonMultiSelect({ options, selected, onChange }: Props) {
+export function TambonMultiSelect({ options, selected, onToggle, onClear }: Props) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -49,10 +51,6 @@ export function TambonMultiSelect({ options, selected, onChange }: Props) {
       : selected.length <= 2
         ? selected.join(', ')
         : `${selected.length} ตำบล`;
-
-  function toggle(value: string) {
-    onChange(selected.includes(value) ? selected.filter((v) => v !== value) : [...selected, value]);
-  }
 
   return (
     <div ref={containerRef} className="relative">
@@ -95,7 +93,7 @@ export function TambonMultiSelect({ options, selected, onChange }: Props) {
               type="checkbox"
               className="sr-only"
               checked={selected.length === 0}
-              onChange={() => onChange([])}
+              onChange={onClear}
             />
             <span className="text-sm font-medium">ทุกตำบล</span>
           </label>
@@ -120,7 +118,7 @@ export function TambonMultiSelect({ options, selected, onChange }: Props) {
                   type="checkbox"
                   className="sr-only"
                   checked={isSelected}
-                  onChange={() => toggle(t)}
+                  onChange={() => onToggle(t)}
                 />
                 <span className="text-sm">{t}</span>
               </label>

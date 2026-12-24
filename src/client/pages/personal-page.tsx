@@ -46,6 +46,7 @@ import {
   personalSummaryQueryOptions,
   type PersonalListQueryParams,
 } from '@/features/personal/queries';
+import { useLatestSearchParams } from '@/hooks/use-latest-search-params';
 import { formatUnitName } from '@/lib/unit';
 import type { PersonalListItem } from '@/types/api';
 
@@ -90,6 +91,7 @@ function formatHospcodeLabel(hospcode: string, unitName: string): string {
 
 export function PersonalPage() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const getLatestSearchParams = useLatestSearchParams();
   const [search, setSearch] = useState('');
   const filters = useMemo(
     () => ({ ...parsePersonalFilters(searchParams), search }),
@@ -103,13 +105,13 @@ export function PersonalPage() {
   // Links made before ADR-0014 may still carry search text: drop it without applying it.
   useEffect(() => {
     if (!searchParams.has('search')) return;
-    const next = new URLSearchParams(searchParams);
+    const next = getLatestSearchParams();
     next.delete('search');
     setSearchParams(next, { replace: true });
-  }, [searchParams, setSearchParams]);
+  }, [searchParams, getLatestSearchParams, setSearchParams]);
 
   function handleTabChange(nextTab: string) {
-    const next = new URLSearchParams(searchParams);
+    const next = getLatestSearchParams();
     if (nextTab === 'analytics') {
       next.set('tab', 'analytics');
     } else {
@@ -126,7 +128,7 @@ export function PersonalPage() {
   } = useQuery(personalListQueryOptions(filters));
 
   function updateFilter<K extends keyof PersonalUrlFilters>(key: K, value: PersonalUrlFilters[K]) {
-    const next = new URLSearchParams(searchParams);
+    const next = getLatestSearchParams();
     const strVal = String(value);
     const isDefault =
       (key === 'page' && strVal === '1') ||

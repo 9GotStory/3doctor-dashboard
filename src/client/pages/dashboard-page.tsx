@@ -21,6 +21,7 @@ import { ChunkErrorBoundary } from '@/components/error-boundary';
 import { TambonMultiSelect } from '@/components/tambon-multi-select';
 import { UnitMultiSelect } from '@/components/unit-multi-select';
 import { useAuth } from '@/hooks/use-auth';
+import { useLatestSearchParams } from '@/hooks/use-latest-search-params';
 import {
   parseDashboardView,
   resolveDashboardView,
@@ -58,6 +59,10 @@ const ElderlyDashboard = lazy(() =>
 const EMPTY_UNIT_OPTIONS: DashboardUnitOption[] = [];
 const EMPTY_STRINGS: string[] = [];
 
+function toggleValue(values: string[], value: string): string[] {
+  return values.includes(value) ? values.filter((v) => v !== value) : [...values, value];
+}
+
 function DashboardSkeleton() {
   return (
     <div className="space-y-4 p-4 sm:p-6">
@@ -82,10 +87,12 @@ function GlobalFilterBar({
   onBudgetYearChange,
   tambons,
   selectedTambons,
-  onTambonsChange,
+  onTambonToggle,
+  onTambonsClear,
   unitOptions,
   selectedUnits,
-  onUnitsChange,
+  onUnitToggle,
+  onUnitsClear,
   onClearFilters,
   canSelectMultipleUnits,
   unitsError,
@@ -97,10 +104,12 @@ function GlobalFilterBar({
   onBudgetYearChange: (year: string) => void;
   tambons: string[];
   selectedTambons: string[];
-  onTambonsChange: (v: string[]) => void;
+  onTambonToggle: (tambon: string) => void;
+  onTambonsClear: () => void;
   unitOptions: DashboardUnitOption[];
   selectedUnits: string[];
-  onUnitsChange: (v: string[]) => void;
+  onUnitToggle: (code: string) => void;
+  onUnitsClear: () => void;
   onClearFilters: () => void;
   canSelectMultipleUnits: boolean;
   unitsError?: boolean;
@@ -150,7 +159,8 @@ function GlobalFilterBar({
         <TambonMultiSelect
           options={tambons}
           selected={selectedTambons}
-          onChange={onTambonsChange}
+          onToggle={onTambonToggle}
+          onClear={onTambonsClear}
         />
       )}
 
@@ -158,7 +168,8 @@ function GlobalFilterBar({
         <UnitMultiSelect
           options={visibleUnitOptions}
           selected={selectedUnits}
-          onChange={onUnitsChange}
+          onToggle={onUnitToggle}
+          onClear={onUnitsClear}
         />
       )}
 
@@ -232,6 +243,7 @@ export function DashboardPage() {
   const { data: user } = useAuth();
   const tabsRef = useRef<HTMLDivElement>(null);
   const [searchParams, setSearchParams] = useSearchParams();
+  const getLatestSearchParams = useLatestSearchParams();
   const [showRejectedNotice, setShowRejectedNotice] = useState(false);
   // Deactivated units keep an overview row while they have data, but are not selectable options.
   const [drilledUnits, setDrilledUnits] = useState(EMPTY_STRINGS);
@@ -320,12 +332,19 @@ export function DashboardPage() {
 
   useEffect(() => {
     if (!isViewSettled) return;
+    // A newer URL is about to render; cleaning this one would overwrite it.
+    if (getLatestSearchParams().toString() !== searchParams.toString()) return;
     const cleaned = serializeDashboardView(view);
     if (cleaned.toString() !== searchParams.toString()) setSearchParams(cleaned, { replace: true });
-  }, [isViewSettled, view, searchParams, setSearchParams]);
+  }, [isViewSettled, view, searchParams, getLatestSearchParams, setSearchParams]);
 
-  function updateView(patch: Partial<DashboardView>, history: 'push' | 'replace') {
-    const next = { ...view, ...patch };
+  function updateView(
+    change: Partial<DashboardView> | ((latest: DashboardView) => Partial<DashboardView>),
+    history: 'push' | 'replace',
+  ) {
+    const { view: latest } = parseDashboardView(getLatestSearchParams());
+    const patch = typeof change === 'function' ? change(latest) : change;
+    const next = { ...latest, ...patch };
     if (next.tab === defaultTab) next.tab = null;
     // A comparison belongs to one fiscal year on the overview tab.
     if (patch.tab || patch.year) next.compare = null;
@@ -378,10 +397,16 @@ export function DashboardPage() {
               onBudgetYearChange={(year) => updateView({ year }, 'replace')}
               tambons={tambonOptions}
               selectedTambons={globalTambons}
-              onTambonsChange={(tambons) => updateView({ tambons }, 'replace')}
+              onTambonToggle={(tambon) =>
+                updateView(({ tambons }) => ({ tambons: toggleValue(tambons, tambon) }), 'replace')
+              }
+              onTambonsClear={() => updateView({ tambons: [] }, 'replace')}
               unitOptions={unitOptions}
               selectedUnits={globalUnits}
-              onUnitsChange={(units) => updateView({ units }, 'replace')}
+              onUnitToggle={(code) =>
+                updateView(({ units }) => ({ units: toggleValue(units, code) }), 'replace')
+              }
+              onUnitsClear={() => updateView({ units: [] }, 'replace')}
               onClearFilters={() => updateView({ tambons: [], units: [] }, 'replace')}
               canSelectMultipleUnits={canSelectMultipleUnits}
               unitsError={isUnitsError}
