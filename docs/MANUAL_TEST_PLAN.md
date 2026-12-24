@@ -13,7 +13,7 @@
 | **Client, Shared & Script Vitest Suite** | Every PR / client, shared, or script change | `pnpm test:client` (JSDOM + RTL + shared domain + CLI runner/importer/deploy-guard tests) |
 | **Worker + Miniflare D1 Integration Suite** | Every PR / worker or SQL change | `pnpm test:worker` (`@cloudflare/vitest-plugin`, real local SQLite D1 migrations `0001`–`0008`) |
 | **Deployment Preflight & Guard Dry-Run** | Before any Staging/Prod deploy | `node scripts/deploy-worker.mjs staging --dry-run` / `production --dry-run` |
-| **Offline Browser QA (Desktop + Mobile)** | After UI/client changes (Tier 2/3) | `playwright-cli` against local `pnpm dev` + seeded local Miniflare D1 (`pnpm db:reset:local && pnpm db:seed:local`) |
+| **Offline Browser QA (Desktop + Mobile)** | After UI/client changes (Tier 2/3) | `playwright-cli` against local `pnpm dev` + seeded local Miniflare D1 (`pnpm db:prepare:local`) and `pnpm test-session` |
 | **Live Staging / Production Verification** | Human-authorized rollout only | Live `colo: "BKK"` health check, Google OAuth PKCE, 4-Tier RBAC, Service-Unit Scoping, `/admin`, `/personal`, `/sync`, & `scripts/th-sync-runner.mjs` |
 
 ---
@@ -51,9 +51,19 @@ gitleaks git . --redact=100
 ### Prerequisites (Local Synthetic Miniflare D1)
 
 ```bash
-pnpm db:reset:local && pnpm db:seed:local
+pnpm db:prepare:local   # migrations + synthetic rows; safe to run again
 pnpm dev --host 127.0.0.1 --port 5173
+
+# Sign in as any role without Google (ADR-0015); prints the path of a browser-state file
+pnpm test-session create --env local --role SUPER_ADMIN
+playwright-cli open about:blank
+playwright-cli state-load <printed-path>
+playwright-cli goto http://127.0.0.1:5173/
+
+pnpm test-session revoke --env local
 ```
+
+Opening one person's details in `/personal` also needs a `PERSONAL_PII_KEY` in `.dev.vars`; without it the API returns `503`.
 
 ### A — Authentication, 4-Tier RBAC & Dashboard (`/login`, `/auth/callback`, `/`)
 
