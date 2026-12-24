@@ -316,3 +316,147 @@ During the first 7 days after Production cutover, legacy GAS `@160` (`git tag ga
 2. Pause both syncs on the Thailand host ([§7](#7-automated-daily-auto-sync-on-thailand-host-scriptsth-sync-runnermjs)) while diagnosing any Worker/D1 issue.
 3. Inspect Cloudflare Workers Observability logs and D1 `sync_runs` (`SELECT * FROM sync_runs ORDER BY started_at DESC LIMIT 20;`).
 4. Note: `sync_run_id` atomic staging guarantees that any mid-sync failure leaves previously committed D1 data 100% intact.
+
+---
+
+## 10. Backup & Restore (D1)
+
+| What happened | Use | Reaches back |
+| --- | --- | --- |
+| Wrong `UPDATE` or `DELETE`, bad migration, corrupted data | [Time Travel](#101-restore-with-time-travel) | 30 days (Workers Paid) |
+| Database or Cloudflare account lost, or the damage is older than 30 days | [Encrypted export](#103-restore-from-an-export) | 12 months |
+
+A new sync brings back the current 3doctor data. It does **not** bring back `unit_progress_snapshots` (the daily trend), `audit_log`, `users` or `units`. Only these two backups do.
+
+A restore changes live data. Get the maintainer's approval first.
+
+### 10.1 Restore with Time Travel
+
+[Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/) is always on and costs nothing. A restore **overwrites the whole database in place**: every change after the chosen time is lost, and running queries are cancelled.
+
+1. Pause both sync timers on the Thailand host ([§7](#7-automated-daily-auto-sync-on-thailand-host-scriptsth-sync-runnermjs)).
+2. Choose a time just before the damage, with its time zone. Check that it can be used, and write down the current bookmark:
+
+   ```bash
+   T="2026-12-24T09:30:00+07:00"   # Gregorian year. On a Thai locale, plain `date` prints 2569
+   pnpm exec wrangler d1 time-travel info DB --env production --timestamp "$T"
+   pnpm exec wrangler d1 time-travel info DB --env production   # current bookmark, for undo
+   ```
+
+   A time before the database was created (2026-12-21) gives an `internal error`.
+
+3. Restore. The output ends with the bookmark that undoes it:
+
+   ```bash
+   pnpm exec wrangler d1 time-travel restore DB --env production --timestamp "$T"
+   ```
+
+4. Check `/`, `/personal` and `/sync`. If a migration ran after the chosen time, also deploy the Worker version from before it.
+5. Check `/admin` → `ผู้ใช้งาน`: accounts that were closed after the chosen time are active again.
+6. Resume the sync timers.
+
+To undo, restore to the bookmark from step 3: `pnpm exec wrangler d1 time-travel restore DB --env production --bookmark <bookmark>`.
+
+### 10.2 Monthly encrypted export
+
+The export holds names, addresses and health data in plain text. It must be encrypted **before** it reaches a disk.
+
+- **When:** once a month, in the evening after office hours. The export blocks other database requests, so keep away from the syncs (daily `08:00`, Sunday `03:00`–`07:00`).
+- **Where:** `~/3doctor-backups` on the maintainer's workstation, outside every repository and cloud-synced folder, plus one offline copy.
+- **How long:** the last 12 monthly files.
+- **Passphrase:** the maintainer holds it. Without it the backup cannot be opened.
+- **`PERSONAL_PII_KEY`:** national IDs inside the backup stay encrypted with this Worker Secret and cannot be read without it. Cloudflare never shows a secret again, so keep a copy, separate from the backups. Without it, clear `personal_records` and sync the registry again.
+
+Needs `age` and `zstd` (`sudo dnf install age zstd`). Run from the repository, as one block. It asks for the passphrase twice:
+
+```bash
+(
+  set -euo pipefail
+  umask 077
+  export LC_ALL=C                          # Gregorian year in the file name
+  OUT=~/3doctor-backups/3doctor-$(date +%F).sql.zst.age
+  RAM=$(mktemp -d -p "$XDG_RUNTIME_DIR")   # in memory, readable only by you
+  trap 'rm -rf "$RAM"' EXIT
+  mkdir -p ~/3doctor-backups
+
+  # Wrangler prints and logs a link to the unencrypted file that works for an hour.
+  # Keep it off the screen and out of ~/.config/.wrangler/logs.
+  WRANGLER_LOG_PATH="$RAM" pnpm exec wrangler d1 export DB --remote --env production -y \
+    --output "$RAM/export.sql" > /dev/null
+
+  zstd -q -c "$RAM/export.sql" | age -p -o "$OUT.part"
+  mv "$OUT.part" "$OUT"
+  ls -l "$OUT"
+)
+```
+
+Then copy the file to the offline disk. List the files that are past the 12 months, check them, and delete them by hand in both places:
+
+```bash
+ls -1 ~/3doctor-backups/3doctor-*.age | head -n -12
+```
+
+### 10.3 Restore from an export
+
+Restore into a **new, empty** database. The export creates its own tables, so it fails on a database that already has them.
+
+1. Decrypt into memory:
+
+   ```bash
+   RAM=$(mktemp -d -p "$XDG_RUNTIME_DIR")
+   age -d ~/3doctor-backups/3doctor-<date>.sql.zst.age | zstd -q -d -o "$RAM/export.sql"
+   ```
+
+2. Create the database, put the new `database_id` under `env.production` in `wrangler.jsonc`, and import. Do not apply the migrations: the export contains the tables and the migration history.
+
+   ```bash
+   pnpm exec wrangler d1 create 3doctor-dashboard-db-production-<date>
+   pnpm exec wrangler d1 execute DB --remote --env production --file "$RAM/export.sql"
+   ```
+
+3. Compare the row counts of every table. No output means that they match:
+
+   ```bash
+   WRANGLER_LOG_PATH="$RAM" pnpm exec wrangler d1 export DB --remote --env production -y \
+     --output "$RAM/restored.sql" > /dev/null
+   rows() { grep -oE '^INSERT INTO "[a-z0-9_]+"' "$1" | sort | uniq -c; }
+   diff <(rows "$RAM/export.sql") <(rows "$RAM/restored.sql")
+   ```
+
+4. End the old sign-ins, and delete the unencrypted files:
+
+   ```bash
+   pnpm exec wrangler d1 execute DB --remote --env production \
+     --command "DELETE FROM sessions; DELETE FROM oauth_states; DELETE FROM moph_upstream_session;"
+   rm -rf "$RAM"
+   ```
+
+5. On a new account, set the Worker secrets again ([§4](#4-configuring-worker-secrets)) with the **original** `PERSONAL_PII_KEY`. Then run `pnpm deploy:production`, check `/admin` → `ผู้ใช้งาน`, and run both syncs.
+
+### 10.4 Restore rehearsal
+
+Rehearse once a year, and after a migration that changes many tables. This restores into a throwaway local database in memory, never into Staging or Production. Run it from the repository, as one block:
+
+```bash
+(
+  set -euo pipefail
+  umask 077
+  RAM=$(mktemp -d -p "$XDG_RUNTIME_DIR")
+  trap 'rm -rf "$RAM"' EXIT
+  export WRANGLER_LOG_PATH="$RAM"
+  age -d ~/3doctor-backups/3doctor-<date>.sql.zst.age | zstd -q -d -o "$RAM/export.sql"
+
+  echo '{ "name": "drill", "d1_databases": [{ "binding": "DRILL", "database_name": "drill", "database_id": "00000000-0000-0000-0000-000000000000" }] }' > "$RAM/wrangler.jsonc"
+  pnpm exec wrangler --cwd "$RAM" d1 execute DRILL --local -y --file "$RAM/export.sql" > /dev/null
+  pnpm exec wrangler --cwd "$RAM" d1 export DRILL --local --output "$RAM/restored.sql" > /dev/null
+
+  rows() { grep -oE '^INSERT INTO "[a-z0-9_]+"' "$1" | sort | uniq -c; }
+  rows "$RAM/restored.sql"
+  diff <(rows "$RAM/export.sql") <(rows "$RAM/restored.sql") && echo "Row counts match in every table"
+)
+```
+
+| Date | Data | Result |
+| --- | --- | --- |
+| 2026-12-24 | Synthetic, 32,803 rows, 42 MB of SQL | Row counts and contents match in every table. The import took 2 to 5 minutes |
+

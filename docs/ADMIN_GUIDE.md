@@ -151,6 +151,7 @@ pnpm deploy:production
   journalctl --user -u 3doctor-sync.service -n 50 --no-pager
   journalctl --user -u 3doctor-personal-sync.service -n 50 --no-pager
   ```
+- **"แก้หรือลบข้อมูลผิด ต้องการย้อนกลับ":** หยุดซิงก์ แล้วใช้ Time Travel ย้อนได้ไม่เกิน 30 วัน ตาม [docs/deployment.md §10.1](deployment.md#101-restore-with-time-travel) การย้อนจะทับข้อมูลทั้งฐาน จึงต้องให้ผู้ดูแลอนุมัติก่อน หากเกิน 30 วันหรือฐานข้อมูลหาย ใช้ไฟล์สำรองตาม [§10.3](deployment.md#103-restore-from-an-export)
 
 ---
 
@@ -161,10 +162,9 @@ pnpm deploy:production
 - ตรวจสถานะ `3doctor-sync.timer` และ `3doctor-personal-sync.timer` และตรวจแบนเนอร์ unmapped `hospcode` ใน `/admin` แท็บ `หน่วยบริการ`
 
 ### รายเดือน
-- สำรองข้อมูล D1 นอก Git:
-  ```bash
-  pnpm exec wrangler d1 export DB --remote --env production --output /tmp/backup-$(date +%F).sql
-  ```
+- สำรองข้อมูล D1 แบบเข้ารหัสตาม [docs/deployment.md §10.2](deployment.md#102-monthly-encrypted-export) ทำช่วงเย็นนอกเวลาทำงาน เพราะระหว่าง export ผู้ใช้จะเปิดข้อมูลไม่ได้ชั่วคราว แล้วคัดลอกไปเก็บบนดิสก์ออฟไลน์อีก 1 ชุด เก็บย้อนหลัง 12 เดือน
+  - **ห้าม export ลงดิสก์โดยไม่เข้ารหัส** เพราะไฟล์มีชื่อ ที่อยู่ และข้อมูลสุขภาพ
+  - เก็บรหัสผ่านของไฟล์สำรอง และสำเนา `PERSONAL_PII_KEY` แยกจากไฟล์สำรอง หากไม่มี key นี้จะอ่านเลขบัตรประชาชนในไฟล์สำรองไม่ได้
 - ทบทวนและปิดสิทธิ์บัญชีที่ไม่ได้ใช้งานแล้วใน `/admin` และ Google Cloud Console
 
 ---
