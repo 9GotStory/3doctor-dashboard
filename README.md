@@ -81,7 +81,7 @@ pnpm deploy:production
 
 เนื่องจาก `3doctor.hss.moph.go.th` จำกัดเฉพาะ IP ในประเทศไทย จึงรัน `scripts/th-sync-runner.mjs` ผ่าน `systemd --user` timers บนเครื่องในประเทศไทย (Cloudflare Anycast route ผ่าน `colo: "BKK"` อัตโนมัติ, ใช้ `SYNC_RUNNER_TOKEN` เท่านั้น):
 - **รายวัน (`08:00 น. ICT`):** `3doctor-sync.timer` → `--module ALL` (4 โมดูล + เปลี่ยนปีงบประมาณอัตโนมัติ 1 ต.ค. + บันทึก `unit_progress_snapshots` รายวัน)
-- **รายสัปดาห์ (`วันอาทิตย์ 03:00 น. ICT`):** `3doctor-personal-sync.timer` → `--module PERSONAL --detail-limit 2000 --refresh-older-than-days 30`
+- **รายสัปดาห์ (`วันอาทิตย์ 03:00 น. ICT`):** `3doctor-personal-sync.timer` → `--module PERSONAL --detail-limit 17000 --refresh-older-than-days 13` (รีเฟรชครบทุกคนทุก 2 สัปดาห์)
 
 Timers รันจาก sync checkout แยกที่มีเฉพาะ `main` ลองซ้ำเองเมื่อล้มเหลว และแจ้งเตือนบนหน้าจอเมื่อลองครบแล้ว (`scripts/systemd/`)
 

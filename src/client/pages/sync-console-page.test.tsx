@@ -134,4 +134,56 @@ describe('SyncConsolePage', () => {
       { timeout: 4000 },
     );
   });
+
+  it('continues a detail sync past failed people and logs how many failed', async () => {
+    const batches: unknown[] = [];
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url.startsWith('/api/auth/me')) {
+        return jsonResponse({
+          authorized: true,
+          email: 'admin@example.test',
+          role: 'SUPER_ADMIN',
+          tambon: '',
+        });
+      }
+      if (url === '/api/sync/personal/sync-detail-batch') {
+        batches.push(JSON.parse(String(init?.body)));
+        const isFirst = batches.length === 1;
+        return jsonResponse({
+          start: isFirst ? 0 : 2,
+          nextStart: 2,
+          enrichedCount: isFirst ? 13 : 4,
+          writtenCount: isFirst ? 13 : 4,
+          failedCount: isFirst ? 2 : 0,
+          hasMore: isFirst,
+          colo: 'BKK',
+        });
+      }
+      return jsonResponse({}, 404);
+    });
+
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <RouterProvider
+          router={createMemoryRouter([{ path: '/sync', element: <SyncConsolePage /> }], {
+            initialEntries: ['/sync'],
+          })}
+        />
+      </QueryClientProvider>,
+    );
+    await userEvent.setup().click(await screen.findByRole('button', { name: /Stage 2/ }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('log').textContent).toContain(
+        'ไม่มีรายการรอดึงแล้ว (ดึงรายละเอียดเพิ่ม 17 ราย, ไม่สำเร็จ 2 ราย)',
+      );
+    });
+    expect(batches).toEqual([
+      { start: 0, maxModals: 15 },
+      { start: 2, maxModals: 15 },
+    ]);
+  });
 });

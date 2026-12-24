@@ -351,14 +351,10 @@ describe('th-sync-runner.mjs', () => {
         res.end(
           JSON.stringify({
             start: parsed.start,
-            nextStart: detailCall === 1 ? 15 : 25,
-            recordsTotal: 800,
-            listPagesScanned: 1,
-            rowsScanned: 15,
-            enrichedCount: Number(parsed.maxModals ?? 10),
-            writtenCount: Number(parsed.maxModals ?? 10),
-            skippedCount: 0,
-            failedCount: 0,
+            nextStart: detailCall === 1 ? 3 : 4,
+            enrichedCount: detailCall === 1 ? 12 : 9,
+            writtenCount: detailCall === 1 ? 12 : 9,
+            failedCount: detailCall === 1 ? 3 : 1,
             hasMore: true,
             colo: 'BKK',
           }),
@@ -393,10 +389,85 @@ describe('th-sync-runner.mjs', () => {
     expect(detailCall).toBe(2);
     // Second list batch carries scanId from first batch
     expect(seen[1]?.body.scanId).toBe('scan-test-1');
-    // Second detail batch caps maxModals to remaining allowance (25 - 15 = 10)
-    expect(seen[2]?.body.refreshOlderThanDays).toBe(30);
-    expect(seen[3]?.body.maxModals).toBe(10);
+    // Failed people count towards the limit too: it caps the upstream requests (25 - 12 - 3 = 10)
+    expect(seen.slice(2).map((call) => call.body)).toEqual([
+      { start: 0, maxModals: 15, refreshOlderThanDays: 30 },
+      { start: 3, maxModals: 10, refreshOlderThanDays: 30 },
+    ]);
     expect(result.stdout).toContain('Reached --detail-limit=25');
+  });
+
+  it('sends one fixed cut-off for every batch of a --force-refresh run', async () => {
+    const cutOffs: unknown[] = [];
+    const url = await startMockServer((_req, body, res) => {
+      cutOffs.push((JSON.parse(body) as Record<string, unknown>).refreshBefore);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          start: 0,
+          nextStart: 0,
+          enrichedCount: 15,
+          writtenCount: 0,
+          failedCount: 0,
+          hasMore: cutOffs.length < 3,
+          colo: 'BKK',
+        }),
+      );
+    });
+
+    const before = Date.now();
+    const result = await runRunnerCli(
+      ['--module', 'PERSONAL_DETAIL', '--force-refresh', '--batch-delay-ms', '5'],
+      { WORKER_URL: url, SYNC_RUNNER_TOKEN: 'synthetic-force-refresh-token' },
+    );
+
+    expect(result.status).toBe(0);
+    expect(cutOffs).toHaveLength(3);
+    expect(new Set(cutOffs).size).toBe(1);
+    const cutOffMs = Date.parse(String(cutOffs[0]));
+    expect(cutOffMs).toBeGreaterThanOrEqual(before);
+    expect(cutOffMs).toBeLessThanOrEqual(Date.now());
+  });
+
+  it('fails the run when upstream details are down, so that the timer retries and alerts', async () => {
+    let batches = 0;
+    const url = await startMockServer((_req, body, res) => {
+      batches += 1;
+      const { start, maxModals } = JSON.parse(body) as { start: number; maxModals: number };
+      // Batch 5 still works. From batch 6 on, nobody can be fetched.
+      const failedCount = batches === 5 ? 0 : maxModals;
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          start,
+          nextStart: start + failedCount,
+          enrichedCount: maxModals - failedCount,
+          writtenCount: 0,
+          failedCount,
+          hasMore: true,
+          colo: 'BKK',
+        }),
+      );
+    });
+
+    const result = await runRunnerCli(
+      ['--module', 'PERSONAL_DETAIL', '--detail-limit', '1000', '--batch-delay-ms', '0'],
+      { WORKER_URL: url, SYNC_RUNNER_TOKEN: 'synthetic-outage-token' },
+    );
+
+    expect(result.status).toBe(1);
+    expect(batches).toBe(15);
+    expect(result.stderr).toContain('10 batches in a row');
+  });
+
+  it('refuses --start-offset for PERSONAL_DETAIL, which has no list position', async () => {
+    const result = await runRunnerCli(['--module', 'PERSONAL_DETAIL', '--start-offset', '500'], {
+      WORKER_URL: 'http://127.0.0.1:9',
+      SYNC_RUNNER_TOKEN: 'synthetic-offset-token',
+    });
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('--start-offset applies only to the list scan');
   });
 
   it('supports --module PERSONAL_LIST --list-limit for quota-safe multi-day backfill with fullScan=false', async () => {

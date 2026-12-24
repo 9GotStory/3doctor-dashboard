@@ -9,7 +9,8 @@ OnFailure=3doctor-sync-alert@%p.service
 Type=oneshot
 WorkingDirectory=%h/.local/share/3doctor-sync/app
 EnvironmentFile=%h/.config/3doctor-sync/prod.env
-ExecStart=%h/.local/share/3doctor-sync/node scripts/th-sync-runner.mjs --module PERSONAL --detail-limit 2000 --refresh-older-than-days 30 --detail-batch-size 15 --batch-delay-ms 1000
+# About 32,700 people: half of them each week, so everyone is refreshed every two weeks.
+ExecStart=%h/.local/share/3doctor-sync/node scripts/th-sync-runner.mjs --module PERSONAL --detail-limit 17000 --refresh-older-than-days 13 --detail-batch-size 15 --batch-delay-ms 1000
 Restart=on-failure
 RestartSec=1h
 # Without "direct", OnFailure= runs after every failed attempt (systemd 254 or later).

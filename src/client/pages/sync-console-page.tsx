@@ -190,28 +190,30 @@ export function SyncConsolePage() {
     });
 
     try {
-      let cursor = 0;
+      let start = 0;
       let batch = 0;
       let totalEnriched = 0;
-      let totalSkipped = 0;
+      let totalFailed = 0;
 
-      while (!personalStopRef.current && totalEnriched < personalDetailLimit) {
+      while (!personalStopRef.current) {
+        const remaining = personalDetailLimit - totalEnriched - totalFailed;
+        if (remaining <= 0) break;
         batch += 1;
-        const remaining = Math.min(15, personalDetailLimit - totalEnriched);
         const res = await api.syncPersonalDetailBatch({
-          start: cursor,
-          length: 500,
-          maxModals: Math.max(1, remaining),
+          start,
+          maxModals: Math.min(15, remaining),
         });
-        cursor = res.nextStart;
+        start = res.nextStart;
         totalEnriched += res.enrichedCount;
-        totalSkipped += res.skippedCount;
+        totalFailed += res.failedCount;
         appendLog(
-          `⏳ [PERSONAL Stage 2] ชุด #${batch}: ดึงรายละเอียดแล้ว +${res.enrichedCount} (รวม ${totalEnriched}/${personalDetailLimit}), ข้าม ${totalSkipped}, offset=${cursor}/${res.recordsTotal} (colo=${res.colo})`,
+          `⏳ [PERSONAL Stage 2] ชุด #${batch}: ดึงรายละเอียดแล้ว +${res.enrichedCount} (รวม ${totalEnriched}/${personalDetailLimit}), ไม่สำเร็จ ${totalFailed} (colo=${res.colo})`,
         );
 
         if (!res.hasMore) {
-          appendLog(`✅ สแกนครบทุกรายการแล้ว (ดึงรายละเอียดเพิ่ม ${totalEnriched} ราย)`);
+          appendLog(
+            `✅ ไม่มีรายการรอดึงแล้ว (ดึงรายละเอียดเพิ่ม ${totalEnriched} ราย, ไม่สำเร็จ ${totalFailed} ราย)`,
+          );
           break;
         }
       }

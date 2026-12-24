@@ -35,6 +35,8 @@ const DEFAULT_PERSONAL_PAGE_LENGTH = 500;
 const DEFAULT_PERSONAL_LIST_PAGES = 3;
 const DEFAULT_PERSONAL_DETAIL_BATCH = 15;
 const DEFAULT_PERSONAL_BATCH_DELAY_MS = 1000;
+// A few people can fail for their own reasons. This many whole batches means upstream is down.
+const MAX_FAILED_DETAIL_BATCHES_IN_A_ROW = 10;
 const REQUEST_TIMEOUT_MS = 60_000;
 
 const PERSONAL_MODULE_MODES = new Set(['PERSONAL', 'PERSONAL_LIST', 'PERSONAL_DETAIL']);
@@ -529,22 +531,24 @@ async function runPersonalRegistrySync({ opts, fetchFn, shared, log }) {
   }
 
   if (runStage2) {
-    let cursor = runStage1 ? 0 : opts.startOffset;
+    // One cut-off for the whole run, so that a person fetched in this run is not due again.
+    const refreshBefore = opts.forceRefresh ? new Date().toISOString() : undefined;
+    let start = 0;
     let totalEnriched = 0;
     let totalWritten = 0;
-    let totalSkipped = 0;
     let totalFailed = 0;
-    let recordsTotal = 0;
+    let failedBatchesInARow = 0;
     let batchNum = 0;
 
     log.info(
-      `▶ [PERSONAL_DETAIL] Starting Stage 2 incremental detail sync (start=${cursor}, batchSize=${opts.detailBatchSize}, detailLimit=${opts.detailLimit || 'unlimited'}, refreshOlderThanDays=${opts.refreshOlderThanDays || 'off'})`,
+      `▶ [PERSONAL_DETAIL] Starting Stage 2 incremental detail sync (batchSize=${opts.detailBatchSize}, detailLimit=${opts.detailLimit || 'unlimited'}, refreshOlderThanDays=${opts.refreshOlderThanDays || 'off'})`,
     );
 
     while (true) {
-      if (opts.detailLimit > 0 && totalEnriched >= opts.detailLimit) {
+      const totalRequested = totalEnriched + totalFailed;
+      if (opts.detailLimit > 0 && totalRequested >= opts.detailLimit) {
         log.info(
-          `⏹️ [PERSONAL_DETAIL] Reached --detail-limit=${opts.detailLimit}. Resume with --module PERSONAL_DETAIL --start-offset ${cursor}`,
+          `⏹️ [PERSONAL_DETAIL] Reached --detail-limit=${opts.detailLimit}. The next run continues with the people who are still due`,
         );
         break;
       }
@@ -552,7 +556,7 @@ async function runPersonalRegistrySync({ opts, fetchFn, shared, log }) {
       batchNum += 1;
       const remainingAllowance =
         opts.detailLimit > 0
-          ? Math.min(opts.detailBatchSize, opts.detailLimit - totalEnriched)
+          ? Math.min(opts.detailBatchSize, opts.detailLimit - totalRequested)
           : opts.detailBatchSize;
 
       const res = await postJsonWithRetry({
@@ -560,10 +564,9 @@ async function runPersonalRegistrySync({ opts, fetchFn, shared, log }) {
         url: `${opts.workerUrl}/api/sync/personal/sync-detail-batch`,
         token: opts.token,
         payload: {
-          start: cursor,
-          length: opts.pageLength,
-          maxModals: Math.max(1, remainingAllowance),
-          forceRefresh: opts.forceRefresh,
+          start,
+          maxModals: remainingAllowance,
+          ...(refreshBefore ? { refreshBefore } : {}),
           ...(opts.refreshOlderThanDays > 0
             ? { refreshOlderThanDays: opts.refreshOlderThanDays }
             : {}),
@@ -575,23 +578,29 @@ async function runPersonalRegistrySync({ opts, fetchFn, shared, log }) {
         label: `PERSONAL_DETAIL#${batchNum}`,
       });
 
-      recordsTotal = res.recordsTotal ?? recordsTotal;
       totalEnriched += res.enrichedCount ?? 0;
       totalWritten += res.writtenCount ?? 0;
-      totalSkipped += res.skippedCount ?? 0;
       totalFailed += res.failedCount ?? 0;
-      cursor = res.nextStart;
+      start = res.nextStart;
 
       log.info(
-        `   ↳ [PERSONAL_DETAIL] batch #${batchNum}: nextStart=${cursor}/${recordsTotal} (enriched=${totalEnriched}, skipped=${totalSkipped}, failed=${totalFailed}, colo=${res.colo})`,
+        `   ↳ [PERSONAL_DETAIL] batch #${batchNum}: enriched=${totalEnriched}, failed=${totalFailed} (colo=${res.colo})`,
       );
+
+      failedBatchesInARow =
+        res.failedCount > 0 && res.enrichedCount === 0 ? failedBatchesInARow + 1 : 0;
+      if (failedBatchesInARow >= MAX_FAILED_DETAIL_BATCHES_IN_A_ROW) {
+        throw new Error(
+          `PERSONAL_DETAIL stopped: nobody could be fetched in ${failedBatchesInARow} batches in a row (enriched=${totalEnriched}, failed=${totalFailed})`,
+        );
+      }
 
       if (!res.hasMore) break;
       if (opts.batchDelayMs > 0) await sleep(opts.batchDelayMs);
     }
 
     log.info(
-      `✅ [PERSONAL_DETAIL] Finished: enriched=${totalEnriched}, written=${totalWritten}, skipped=${totalSkipped}, failed=${totalFailed}, nextStart=${cursor}`,
+      `✅ [PERSONAL_DETAIL] Finished: enriched=${totalEnriched}, written=${totalWritten}, failed=${totalFailed}`,
     );
     results.push({
       moduleKey: 'PERSONAL_DETAIL',
@@ -599,7 +608,6 @@ async function runPersonalRegistrySync({ opts, fetchFn, shared, log }) {
       enrichedCount: totalEnriched,
       writtenCount: totalWritten,
       failedCount: totalFailed,
-      nextStart: cursor,
     });
   }
 
@@ -631,9 +639,9 @@ export async function runSyncRunner(
         '  --list-pages-per-batch <N>     Personal list pages per Worker call (1..5, default: 3)',
         '  --list-limit <N>               Stop Stage 1 after scanning N rows (0 = unlimited; disables fullScan deactivation)',
         '  --detail-batch-size <N>        Personal detail modals per Worker call (1..20, default: 15)',
-        '  --detail-limit <N>             Stop Stage 2 after enriching N records (0 = unlimited)',
-        '  --start-offset <N>             Resume cursor for PERSONAL_LIST / PERSONAL_DETAIL (default: 0)',
-        '  --refresh-older-than-days <N>  Rolling Stage 2 refresh for details older than N days',
+        '  --detail-limit <N>             Stop Stage 2 after requesting N people, failed ones included (0 = unlimited)',
+        '  --start-offset <N>             Resume cursor for the Stage 1 list scan (default: 0)',
+        '  --refresh-older-than-days <N>  Rolling Stage 2 refresh for details older than N days, oldest first',
         '  --force-refresh                Force Stage 2 re-fetch even if detail already synced',
         '  --batch-delay-ms <ms>          Delay between Personal Worker batches (default: 1000)',
         '  --force                        Forced Re-Resolve: skip /api/sync/touch and re-ingest unchanged data to match service units again',
@@ -660,6 +668,12 @@ export async function runSyncRunner(
 
   if (!opts.token) {
     throw new Error('Missing SYNC_RUNNER_TOKEN environment variable');
+  }
+
+  if (opts.moduleArg === 'PERSONAL_DETAIL' && opts.startOffset > 0) {
+    throw new Error(
+      '--start-offset applies only to the list scan. PERSONAL_DETAIL always continues with the people who are still due',
+    );
   }
 
   if (PERSONAL_MODULE_MODES.has(opts.moduleArg)) {

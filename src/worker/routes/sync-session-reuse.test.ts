@@ -310,7 +310,7 @@ describe('MOPH upstream session reuse & auto re-login (#24)', () => {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${TEST_RUNNER_TOKEN}`,
         },
-        body: JSON.stringify({ start: 0, length: 25, maxModals: 5 }),
+        body: JSON.stringify({ maxModals: 5 }),
       },
       testEnv,
     );
@@ -748,7 +748,7 @@ describe('MOPH upstream session reuse & auto re-login (#24)', () => {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${TEST_RUNNER_TOKEN}`,
         },
-        body: JSON.stringify({ start: 0, length: 25, maxModals: 5, forceRefresh: true }),
+        body: JSON.stringify({ maxModals: 5, refreshBefore: new Date(clockMs).toISOString() }),
       },
       testEnv,
     );
@@ -770,7 +770,7 @@ describe('MOPH upstream session reuse & auto re-login (#24)', () => {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${TEST_RUNNER_TOKEN}`,
         },
-        body: JSON.stringify({ start: 0, length: 25, maxModals: 5, forceRefresh: true }),
+        body: JSON.stringify({ maxModals: 5, refreshBefore: new Date(clockMs).toISOString() }),
       },
       testEnv,
     );

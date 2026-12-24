@@ -431,53 +431,50 @@ export async function finalizePersonalListScan(
   return { deactivatedCount, activeCount, detailSyncedCount };
 }
 
+export interface PersonalDetailTarget {
+  personalId: string;
+  /** Decrypted for the upstream request only: never log, store or return it. */
+  rawCid: string;
+}
+
 /**
- * Filters a candidate list of `personal_id`s down to those requiring Stage 2 `modalPersonal` fetch.
+ * Picks the active people whose details are due: never fetched or changed upstream first, then
+ * the oldest. A fetched person leaves this queue, so repeated calls reach everyone at any limit.
+ * `skip` passes over people who already failed in this run and therefore stay at the front.
  */
-export async function filterPersonalIdsNeedingDetail(
+export async function selectPersonalDetailTargets(
   db: D1Database,
-  personalIds: readonly string[],
-  options: { forceRefresh: boolean; refreshBeforeIso?: string },
-): Promise<Set<string>> {
-  if (personalIds.length === 0) return new Set();
-  if (options.forceRefresh) return new Set(personalIds);
+  options: { refreshBeforeMs?: number; skip: number; limit: number; piiKeyHex: string },
+): Promise<{ targets: PersonalDetailTarget[]; unreadableCount: number; hasMore: boolean }> {
+  // Same format as the stored timestamps, which compare as text. '' matches nothing.
+  const refreshBefore =
+    options.refreshBeforeMs === undefined ? '' : new Date(options.refreshBeforeMs).toISOString();
 
-  const lookupStmts: D1PreparedStatement[] = [];
-  for (let i = 0; i < personalIds.length; i += ID_LOOKUP_BATCH_SIZE) {
-    const slice = personalIds.slice(i, i + ID_LOOKUP_BATCH_SIZE);
-    const placeholders = slice.map(() => '?').join(', ');
-    lookupStmts.push(
-      db
-        .prepare(
-          `SELECT personal_id, detail_synced_at
-           FROM personal_records
-           WHERE personal_id IN (${placeholders})`,
-        )
-        .bind(...slice),
-    );
-  }
+  // Ordered by idx_personal_active_detail_pending. NULL sorts first in SQLite.
+  const { results } = await db
+    .prepare(
+      `SELECT personal_id, cid_encrypted
+       FROM personal_records
+       WHERE is_active = 1 AND (detail_synced_at IS NULL OR detail_synced_at < ?)
+       ORDER BY detail_synced_at, personal_id
+       LIMIT ? OFFSET ?`,
+    )
+    .bind(refreshBefore, options.limit + 1, options.skip)
+    .all<{ personal_id: string; cid_encrypted: string }>();
 
-  const lookupResults = lookupStmts.length > 0 ? await db.batch(lookupStmts) : [];
-  const syncedMap = new Map<string, string | null>();
-  for (const res of lookupResults) {
-    for (const row of (res.results ?? []) as Array<{
-      personal_id: string;
-      detail_synced_at: string | null;
-    }>) {
-      syncedMap.set(row.personal_id, row.detail_synced_at);
+  const due = results.slice(0, options.limit);
+  const { aesKey } = await derivePersonalPiiKeys(options.piiKeyHex);
+  const targets: PersonalDetailTarget[] = [];
+  let unreadableCount = 0;
+  for (const row of due) {
+    try {
+      const rawCid = await decryptPersonalPiiWithKey(row.cid_encrypted, aesKey);
+      targets.push({ personalId: row.personal_id, rawCid });
+    } catch {
+      unreadableCount += 1;
     }
   }
-
-  const needed = new Set<string>();
-  for (const id of personalIds) {
-    const syncedAt = syncedMap.get(id);
-    if (!syncedAt) {
-      needed.add(id);
-    } else if (options.refreshBeforeIso && syncedAt < options.refreshBeforeIso) {
-      needed.add(id);
-    }
-  }
-  return needed;
+  return { targets, unreadableCount, hasMore: results.length > options.limit };
 }
 
 /**
@@ -486,12 +483,12 @@ export async function filterPersonalIdsNeedingDetail(
  */
 export async function upsertPersonalDetailBatch(
   db: D1Database,
-  items: ReadonlyArray<{ detail: ParsedPersonalModalDetail; listStatus?: string }>,
-  options: { piiKeyHex: string; colo: string; recordsTotal?: number; nowMs: number },
+  details: readonly ParsedPersonalModalDetail[],
+  options: { piiKeyHex: string; colo: string; nowMs: number },
 ): Promise<{ written: number; unchanged: number }> {
-  if (items.length === 0) return { written: 0, unchanged: 0 };
+  if (details.length === 0) return { written: 0, unchanged: 0 };
 
-  const ids = items.map((i) => i.detail.personalId);
+  const ids = details.map((d) => d.personalId);
   const lookupStmts: D1PreparedStatement[] = [];
   for (let i = 0; i < ids.length; i += ID_LOOKUP_BATCH_SIZE) {
     const slice = ids.slice(i, i + ID_LOOKUP_BATCH_SIZE);
@@ -520,31 +517,29 @@ export async function upsertPersonalDetailBatch(
 
   const toWrite: Array<{
     detail: ParsedPersonalModalDetail;
-    listStatus: string;
     cidEncrypted: string;
     cidHmac: string;
     doctor1CidEncrypted: string;
   }> = [];
   const toStampOnly: string[] = [];
 
-  for (const entry of items) {
-    const existing = existingMap.get(entry.detail.personalId);
-    if (existing && existing.detail_hash === entry.detail.detailHash && existing.detail_synced_at) {
-      toStampOnly.push(entry.detail.personalId);
+  for (const detail of details) {
+    const existing = existingMap.get(detail.personalId);
+    if (existing && existing.detail_hash === detail.detailHash && existing.detail_synced_at) {
+      toStampOnly.push(detail.personalId);
       continue;
     }
 
     const [cidEncrypted, cidHmac, doctor1CidEncrypted] = await Promise.all([
-      entry.detail.rawCid ? encryptPersonalPiiWithKey(entry.detail.rawCid, derivedKeys.aesKey) : '',
-      entry.detail.rawCid ? computeCidHmacWithKey(entry.detail.rawCid, derivedKeys.hmacKey) : '',
-      entry.detail.doctor1RawCid
-        ? encryptPersonalPiiWithKey(entry.detail.doctor1RawCid, derivedKeys.aesKey)
+      detail.rawCid ? encryptPersonalPiiWithKey(detail.rawCid, derivedKeys.aesKey) : '',
+      detail.rawCid ? computeCidHmacWithKey(detail.rawCid, derivedKeys.hmacKey) : '',
+      detail.doctor1RawCid
+        ? encryptPersonalPiiWithKey(detail.doctor1RawCid, derivedKeys.aesKey)
         : '',
     ]);
 
     toWrite.push({
-      detail: entry.detail,
-      listStatus: entry.listStatus ?? '',
+      detail,
       cidEncrypted,
       cidHmac,
       doctor1CidEncrypted,
@@ -558,7 +553,7 @@ export async function upsertPersonalDetailBatch(
     const placeholders = slice
       .map(
         () =>
-          '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)',
+          '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)',
       )
       .join(', ');
     const params: (string | number)[] = [];
@@ -570,7 +565,6 @@ export async function upsertPersonalDetailBatch(
         d.cidMasked,
         item.cidEncrypted,
         item.cidHmac,
-        item.listStatus,
         d.hospcode,
         d.prefix,
         d.firstName,
@@ -607,7 +601,7 @@ export async function upsertPersonalDetailBatch(
       db
         .prepare(
           `INSERT INTO personal_records (
-             personal_id, cid_masked, cid_encrypted, cid_hmac, list_status,
+             personal_id, cid_masked, cid_encrypted, cid_hmac,
              hospcode, prefix, first_name, last_name, sex,
              birth_day, birth_month, birth_year_be, telephone,
              address, moo, soi, road, tambon, amphoe, changwat,
@@ -620,7 +614,6 @@ export async function upsertPersonalDetailBatch(
              cid_masked = CASE WHEN excluded.cid_masked != '' THEN excluded.cid_masked ELSE personal_records.cid_masked END,
              cid_encrypted = CASE WHEN excluded.cid_encrypted != '' THEN excluded.cid_encrypted ELSE personal_records.cid_encrypted END,
              cid_hmac = CASE WHEN excluded.cid_hmac != '' THEN excluded.cid_hmac ELSE personal_records.cid_hmac END,
-             list_status = CASE WHEN excluded.list_status != '' THEN excluded.list_status ELSE personal_records.list_status END,
              hospcode = excluded.hospcode,
              prefix = excluded.prefix,
              first_name = excluded.first_name,
@@ -690,11 +683,10 @@ export async function upsertPersonalDetailBatch(
   await db
     .prepare(
       `INSERT INTO personal_sync_meta (
-         id, records_total, active_count, detail_synced_count,
+         id, active_count, detail_synced_count,
          last_detail_sync_at, last_status, last_colo, updated_at
-       ) VALUES (1, ?, ?, ?, ?, ?, ?, ?)
+       ) VALUES (1, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
-         records_total = CASE WHEN excluded.records_total > 0 THEN excluded.records_total ELSE personal_sync_meta.records_total END,
          active_count = excluded.active_count,
          detail_synced_count = excluded.detail_synced_count,
          last_detail_sync_at = excluded.last_detail_sync_at,
@@ -702,15 +694,7 @@ export async function upsertPersonalDetailBatch(
          last_colo = excluded.last_colo,
          updated_at = excluded.updated_at`,
     )
-    .bind(
-      options.recordsTotal ?? 0,
-      activeCount,
-      detailSyncedCount,
-      formattedTime,
-      lastStatus,
-      options.colo,
-      nowIso,
-    )
+    .bind(activeCount, detailSyncedCount, formattedTime, lastStatus, options.colo, nowIso)
     .run();
 
   return {
