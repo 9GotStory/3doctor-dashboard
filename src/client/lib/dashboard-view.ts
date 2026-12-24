@@ -4,14 +4,11 @@
  * Links that were already shared cannot be corrected, so never rename a parameter or tab value:
  * add new names and keep reading the old ones. Free text must never be added here.
  */
+import { MAX_TAMBON_FILTER_COUNT, MAX_UNIT_FILTER_COUNT } from '@shared/index';
 import { normalizeBudgetYear } from '@/lib/budget-year';
 
 const DASHBOARD_TABS = ['overview', 'ncds', 'carb', 'elderly'] as const;
 export type DashboardTab = (typeof DASHBOARD_TABS)[number];
-
-/** Same limits as the Worker's `tambon` / `unit` query filters. */
-const MAX_TAMBONS = 50;
-const MAX_UNITS = 25;
 
 export interface DashboardView {
   /** `null` = not chosen, so the default fiscal year on the day of opening applies. */
@@ -74,18 +71,28 @@ export function parseDashboardView(params: URLSearchParams): DashboardViewResult
   };
 }
 
+/** Separate from the full check because the user's units are loaded for this year. */
+export function resolveLinkedYear(
+  view: DashboardView,
+  years: readonly string[] | null,
+): string | null {
+  return view.year && isAllowed(view.year, years) ? view.year : null;
+}
+
 /** Removes every value the user cannot select and normalizes defaults to `null`. */
 export function resolveDashboardView(
   parsed: DashboardViewResult,
   context: DashboardViewContext,
 ): DashboardViewResult {
   const { view } = parsed;
-  const year = view.year && isAllowed(view.year, context.years) ? view.year : null;
+  const year = resolveLinkedYear(view, context.years);
   const tab = view.tab === 'overview' && !context.canViewOverview ? null : view.tab;
   const tambons = view.tambons
     .filter((name) => isAllowed(name, context.tambons))
-    .slice(0, MAX_TAMBONS);
-  const units = view.units.filter((code) => isAllowed(code, context.unitCodes)).slice(0, MAX_UNITS);
+    .slice(0, MAX_TAMBON_FILTER_COUNT);
+  const units = view.units
+    .filter((code) => isAllowed(code, context.unitCodes))
+    .slice(0, MAX_UNIT_FILTER_COUNT);
   const canCompare =
     view.compare !== null &&
     (tab ?? context.defaultTab) === 'overview' &&

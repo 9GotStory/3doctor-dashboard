@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { isDistrictRole } from '@shared/index';
 import { useQuery } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   Activity,
@@ -20,10 +21,10 @@ import { ChunkErrorBoundary } from '@/components/error-boundary';
 import { TambonMultiSelect } from '@/components/tambon-multi-select';
 import { UnitMultiSelect } from '@/components/unit-multi-select';
 import { useAuth } from '@/hooks/use-auth';
-import { useUrlParams, type HistoryMode } from '@/hooks/use-url-params';
 import {
   parseDashboardView,
   resolveDashboardView,
+  resolveLinkedYear,
   serializeDashboardView,
   type DashboardTab,
   type DashboardView,
@@ -230,8 +231,10 @@ function RejectedFiltersNotice({ onDismiss }: { onDismiss: () => void }) {
 export function DashboardPage() {
   const { data: user } = useAuth();
   const tabsRef = useRef<HTMLDivElement>(null);
-  const [searchParams, updateUrlParams] = useUrlParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [showRejectedNotice, setShowRejectedNotice] = useState(false);
+  // Deactivated units keep an overview row while they have data, but are not selectable options.
+  const [drilledUnits, setDrilledUnits] = useState(EMPTY_STRINGS);
   const linkedView = useMemo(() => parseDashboardView(searchParams), [searchParams]);
 
   const fallbackCurrentYear = useMemo(() => getCurrentBudgetYear(), []);
@@ -254,11 +257,7 @@ export function DashboardPage() {
   );
   // Without the list of fiscal years a linked year cannot be judged, so it is kept as is.
   const knownYears = validBudgetYears ? budgetYears : null;
-  const linkedYear = linkedView.view.year;
-  const activeBudgetYear =
-    linkedYear && (knownYears === null || knownYears.includes(linkedYear))
-      ? linkedYear
-      : defaultBudgetYear;
+  const activeBudgetYear = resolveLinkedYear(linkedView.view, knownYears) ?? defaultBudgetYear;
   const yearOptions = budgetYears.includes(activeBudgetYear)
     ? budgetYears
     : [activeBudgetYear, ...budgetYears];
@@ -291,7 +290,7 @@ export function DashboardPage() {
         compareYears: validBudgetYears?.syncedYears ?? null,
         defaultYear: defaultBudgetYear,
         tambons: unitsData?.tambons ?? null,
-        unitCodes: unitsData?.units.map((u) => u.code) ?? null,
+        unitCodes: unitsData ? [...unitsData.units.map((u) => u.code), ...drilledUnits] : null,
         defaultTab,
         canViewOverview: showOverviewTab,
       }),
@@ -301,6 +300,7 @@ export function DashboardPage() {
       validBudgetYears,
       defaultBudgetYear,
       unitsData,
+      drilledUnits,
       defaultTab,
       showOverviewTab,
     ],
@@ -321,13 +321,15 @@ export function DashboardPage() {
   useEffect(() => {
     if (!isViewSettled) return;
     const cleaned = serializeDashboardView(view);
-    if (cleaned.toString() !== searchParams.toString()) updateUrlParams(cleaned, 'replace');
-  }, [isViewSettled, view, searchParams, updateUrlParams]);
+    if (cleaned.toString() !== searchParams.toString()) setSearchParams(cleaned, { replace: true });
+  }, [isViewSettled, view, searchParams, setSearchParams]);
 
-  function updateView(patch: Partial<DashboardView>, history: HistoryMode) {
+  function updateView(patch: Partial<DashboardView>, history: 'push' | 'replace') {
     const next = { ...view, ...patch };
     if (next.tab === defaultTab) next.tab = null;
-    updateUrlParams(serializeDashboardView(next), history);
+    // A comparison belongs to one fiscal year on the overview tab.
+    if (patch.tab || patch.year) next.compare = null;
+    setSearchParams(serializeDashboardView(next), { replace: history === 'replace' });
   }
 
   const selectedUnitLabels = useMemo(() => {
@@ -337,7 +339,8 @@ export function DashboardPage() {
   }, [globalUnits, unitOptions]);
 
   function handleDrillDown(unitCode: string, targetTab: DrilldownModuleTab) {
-    updateView({ tambons: [], units: [unitCode], tab: targetTab, compare: null }, 'push');
+    setDrilledUnits((codes) => (codes.includes(unitCode) ? codes : [...codes, unitCode]));
+    updateView({ tambons: [], units: [unitCode], tab: targetTab }, 'push');
     if (tabsRef.current && typeof tabsRef.current.scrollIntoView === 'function') {
       const reduceMotion =
         typeof window !== 'undefined' &&
@@ -363,14 +366,16 @@ export function DashboardPage() {
         <main id="main-content" ref={tabsRef}>
           <Tabs
             value={activeTab}
-            onValueChange={(tab) => updateView({ tab: tab as DashboardTab, compare: null }, 'push')}
+            // Automatic activation reacts to focus: it would push twice per click and undo Back.
+            activationMode="manual"
+            onValueChange={(tab) => updateView({ tab: tab as DashboardTab }, 'push')}
             className="bg-card border rounded-2xl"
           >
             <GlobalFilterBar
               budgetYear={activeBudgetYear}
               budgetYears={yearOptions}
               isBudgetYearsPending={isBudgetYearsPending}
-              onBudgetYearChange={(year) => updateView({ year, compare: null }, 'replace')}
+              onBudgetYearChange={(year) => updateView({ year }, 'replace')}
               tambons={tambonOptions}
               selectedTambons={globalTambons}
               onTambonsChange={(tambons) => updateView({ tambons }, 'replace')}

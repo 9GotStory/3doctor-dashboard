@@ -42,6 +42,10 @@ export const elderlyWaitResponseSchema = z.object({
   error: z.string().optional(),
 });
 
+/** Most values one `tambon` / `unit` filter may hold, in API queries and in View Links. */
+export const MAX_TAMBON_FILTER_COUNT = 50;
+export const MAX_UNIT_FILTER_COUNT = 25;
+
 export const dashboardUnitOptionSchema = z.object({
   code: z.string(),
   name: z.string(),

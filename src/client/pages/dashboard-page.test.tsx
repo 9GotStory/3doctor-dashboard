@@ -356,6 +356,45 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
       await waitFor(() => expect(search()).toBe('?tambons=บ้านกลาง&compare=2569'));
     });
 
+    it('drills into a deactivated unit that the overview still reports', async () => {
+      vi.spyOn(api, 'getMe').mockResolvedValue(superAdmin);
+      vi.spyOn(api, 'getDashboardUnits').mockResolvedValue(ONE_UNIT);
+      const user = userEvent.setup();
+      const { search } = renderDashboard(superAdmin);
+
+      // 6411 has a row in the overview but is not among the selectable units
+      const drillBtns = await screen.findAllByRole(
+        'button',
+        { name: 'เจาะดู 5 บทบาท NCDs ของ รพ.สต.บ้านหนุน' },
+        { timeout: 5_000 },
+      );
+      await user.click(drillBtns[0]!);
+
+      expect(await screen.findByText(/อสม\. 1 ราย/, {}, { timeout: 5_000 })).toBeInTheDocument();
+      expect(search()).toBe('?tab=ncds&units=6411');
+      expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
+    });
+
+    it('stays on the restored tab when the window regains focus after Back', async () => {
+      vi.spyOn(api, 'getMe').mockResolvedValue(superAdmin);
+      const user = userEvent.setup();
+      const { router, search } = renderDashboard(superAdmin);
+
+      const ncdsTab = await screen.findByRole('tab', { name: /5 บทบาท NCDs/ });
+      await user.click(ncdsTab);
+      await waitFor(() => expect(search()).toBe('?tab=ncds'));
+      await act(() => router.navigate(-1));
+
+      // Returning to the window refocuses the tab that was clicked last
+      act(() => {
+        ncdsTab.blur();
+        ncdsTab.focus();
+      });
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      expect(search()).toBe('');
+      expect(activeTab()).toHaveTextContent('ภาพรวมหน่วยบริการ');
+    });
+
     it('clears all filters in a single update', async () => {
       vi.spyOn(api, 'getMe').mockResolvedValue(superAdmin);
       const user = userEvent.setup();

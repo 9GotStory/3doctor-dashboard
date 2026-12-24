@@ -20,6 +20,7 @@ import {
   Users,
 } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { ChunkErrorBoundary } from '@/components/error-boundary';
 import { Header } from '@/components/layout/header';
 import { Badge } from '@/components/ui/badge';
@@ -45,7 +46,6 @@ import {
   personalSummaryQueryOptions,
   type PersonalListQueryParams,
 } from '@/features/personal/queries';
-import { useUrlParams } from '@/hooks/use-url-params';
 import { formatUnitName } from '@/lib/unit';
 import type { PersonalListItem } from '@/types/api';
 
@@ -89,7 +89,7 @@ function formatHospcodeLabel(hospcode: string, unitName: string): string {
 }
 
 export function PersonalPage() {
-  const [searchParams, updateUrlParams] = useUrlParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState('');
   const filters = useMemo(
     () => ({ ...parsePersonalFilters(searchParams), search }),
@@ -105,8 +105,8 @@ export function PersonalPage() {
     if (!searchParams.has('search')) return;
     const next = new URLSearchParams(searchParams);
     next.delete('search');
-    updateUrlParams(next, 'replace');
-  }, [searchParams, updateUrlParams]);
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
 
   function handleTabChange(nextTab: string) {
     const next = new URLSearchParams(searchParams);
@@ -115,7 +115,7 @@ export function PersonalPage() {
     } else {
       next.delete('tab');
     }
-    updateUrlParams(next, 'push');
+    setSearchParams(next);
   }
 
   const { data: summary, isPending: isSummaryPending } = useQuery(personalSummaryQueryOptions);
@@ -144,7 +144,7 @@ export function PersonalPage() {
       next.delete('page');
     }
 
-    updateUrlParams(next, 'replace');
+    setSearchParams(next, { replace: true });
   }
 
   function handleSearchSubmit(e: React.FormEvent) {
@@ -156,7 +156,7 @@ export function PersonalPage() {
   function handleResetFilters() {
     setSearchInput('');
     setSearch('');
-    updateUrlParams(new URLSearchParams(), 'replace');
+    setSearchParams(new URLSearchParams(), { replace: true });
   }
 
   function handleDrillDownFromAnalytics(patch: PersonalAnalyticsDrilldownPatch) {
@@ -172,7 +172,7 @@ export function PersonalPage() {
     }
     setSearchInput('');
     setSearch('');
-    updateUrlParams(next, 'push');
+    setSearchParams(next);
   }
 
   const hasActiveFilters =
@@ -295,6 +295,8 @@ export function PersonalPage() {
         {/* Main Read-Only 2-Tab Registry Shell */}
         <Tabs
           value={activeTab}
+          // Automatic activation reacts to focus: it would push twice per click and undo Back.
+          activationMode="manual"
           onValueChange={handleTabChange}
           className="bg-card border rounded-2xl gap-0 overflow-hidden"
         >
