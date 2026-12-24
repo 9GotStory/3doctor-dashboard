@@ -144,7 +144,7 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
 
 - **PDPA Data Minimization & Encrypted National ID Storage**
   - **`ELDERLY_WAIT` (Zero-Storage):** `เลขบัตรประชาชน` is stripped in `src/shared/excel-parser.ts` and rejected by Zod ingest schemas & D1 `CHECK` constraint so citizen national IDs never enter `elderly_wait_records`.
-  - **`ทะเบียนประชากร` (`personal_records`, Encrypted-at-Rest):** National IDs (`citizen_cid`, `doctor1_cid`) are encrypted inside the Worker using **AES-256-GCM** (`PERSONAL_PII_KEY`) with `cid_masked` (`X-XXXX-XXXXX-XX-X`) for table display and `cid_hmac` (HMAC-SHA-256 blind index) for exact 13-digit lookup. Full decryption is restricted to `SUPER_ADMIN` / `ADMIN` on `GET /api/personal/:personalId` with `VIEW_PERSONAL_DETAIL` audit logging (`personal_id` only).
+  - **`ทะเบียนประชากร` (`personal_records`, Encrypted-at-Rest):** National IDs (`citizen_cid`, `doctor1_cid`) are encrypted inside the Worker using **AES-256-GCM** (`PERSONAL_PII_KEY`) with `cid_masked` (`X-XXXX-XXXXX-XX-X`) for table display and `cid_hmac` (HMAC-SHA-256 blind index) for exact 13-digit lookup. Only `SUPER_ADMIN` / `ADMIN` can see a full national ID, on `GET /api/personal/:personalId` with `VIEW_PERSONAL_DETAIL` audit logging (`personal_id` only). Stage 2 of the registry sync also decrypts it, in Worker RAM only, to request details from upstream.
   - _Avoid_: persisting plaintext `เลขบัตรประชาชน` in D1, logging raw national IDs, or relying solely on client-side hiding.
 
 ---

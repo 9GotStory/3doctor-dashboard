@@ -429,6 +429,37 @@ describe('th-sync-runner.mjs', () => {
     expect(cutOffMs).toBeLessThanOrEqual(Date.now());
   });
 
+  it('fails the run when upstream details are down, so that the timer retries and alerts', async () => {
+    let batches = 0;
+    const url = await startMockServer((_req, body, res) => {
+      batches += 1;
+      const { start, maxModals } = JSON.parse(body) as { start: number; maxModals: number };
+      // Batch 5 still works. From batch 6 on, nobody can be fetched.
+      const failedCount = batches === 5 ? 0 : maxModals;
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          start,
+          nextStart: start + failedCount,
+          enrichedCount: maxModals - failedCount,
+          writtenCount: 0,
+          failedCount,
+          hasMore: true,
+          colo: 'BKK',
+        }),
+      );
+    });
+
+    const result = await runRunnerCli(
+      ['--module', 'PERSONAL_DETAIL', '--detail-limit', '1000', '--batch-delay-ms', '0'],
+      { WORKER_URL: url, SYNC_RUNNER_TOKEN: 'synthetic-outage-token' },
+    );
+
+    expect(result.status).toBe(1);
+    expect(batches).toBe(15);
+    expect(result.stderr).toContain('10 batches in a row');
+  });
+
   it('refuses --start-offset for PERSONAL_DETAIL, which has no list position', async () => {
     const result = await runRunnerCli(['--module', 'PERSONAL_DETAIL', '--start-offset', '500'], {
       WORKER_URL: 'http://127.0.0.1:9',

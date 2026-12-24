@@ -39,6 +39,7 @@ Upgrade `ROLES` and `ROLE_RANK` (`migrations/0002_personal_registry_and_four_tie
 - **Reopen ADR-0007 ONLY for `personal_records`:** `elderly_wait_records` retains strict zero-storage of `เลขบัตรประชาชน`.
 - Inside `personal_records`, never store plaintext 13-digit national IDs in D1. Instead, encrypt `citizen_cid` (`cid_encrypted`) and `doctor1_cid` (`doctor1_cid_encrypted`) using **AES-256-GCM** with Cloudflare Worker Secret `PERSONAL_PII_KEY` (256-bit key), store `cid_masked` (`X-XXXX-XXXXX-XX-X`) for safe table display, and store `cid_hmac` (HMAC-SHA-256 blind index) for exact 13-digit national ID search without exposing plaintext in D1.
 - `/personal` table renders `cid_masked` only; full 13-digit national IDs are decrypted on-demand exclusively inside `GET /api/personal/:personalId` for `SUPER_ADMIN` / `ADMIN` and recorded via `VIEW_PERSONAL_DETAIL` in `audit_log` (logging `personal_id` only — never raw national IDs or names).
+  - _Amended by `#64`: Stage 2 also decrypts `cid_encrypted`, in Worker RAM only, to request `modalPersonal`. No user ever receives that value._
 - No bulk Excel export is exposed on `/personal` in Phase 1 to limit unencrypted offline PII sprawl.
 
 ### 4. Two-Stage Incremental Resumable Sync (`fetch_personal` + `modalPersonal`)

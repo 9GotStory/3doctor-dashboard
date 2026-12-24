@@ -35,6 +35,8 @@ const DEFAULT_PERSONAL_PAGE_LENGTH = 500;
 const DEFAULT_PERSONAL_LIST_PAGES = 3;
 const DEFAULT_PERSONAL_DETAIL_BATCH = 15;
 const DEFAULT_PERSONAL_BATCH_DELAY_MS = 1000;
+// A few people can fail for their own reasons. This many whole batches means upstream is down.
+const MAX_FAILED_DETAIL_BATCHES_IN_A_ROW = 10;
 const REQUEST_TIMEOUT_MS = 60_000;
 
 const PERSONAL_MODULE_MODES = new Set(['PERSONAL', 'PERSONAL_LIST', 'PERSONAL_DETAIL']);
@@ -535,6 +537,7 @@ async function runPersonalRegistrySync({ opts, fetchFn, shared, log }) {
     let totalEnriched = 0;
     let totalWritten = 0;
     let totalFailed = 0;
+    let failedBatchesInARow = 0;
     let batchNum = 0;
 
     log.info(
@@ -583,6 +586,14 @@ async function runPersonalRegistrySync({ opts, fetchFn, shared, log }) {
       log.info(
         `   ↳ [PERSONAL_DETAIL] batch #${batchNum}: enriched=${totalEnriched}, failed=${totalFailed} (colo=${res.colo})`,
       );
+
+      failedBatchesInARow =
+        res.failedCount > 0 && res.enrichedCount === 0 ? failedBatchesInARow + 1 : 0;
+      if (failedBatchesInARow >= MAX_FAILED_DETAIL_BATCHES_IN_A_ROW) {
+        throw new Error(
+          `PERSONAL_DETAIL stopped: nobody could be fetched in ${failedBatchesInARow} batches in a row (enriched=${totalEnriched}, failed=${totalFailed})`,
+        );
+      }
 
       if (!res.hasMore) break;
       if (opts.batchDelayMs > 0) await sleep(opts.batchDelayMs);

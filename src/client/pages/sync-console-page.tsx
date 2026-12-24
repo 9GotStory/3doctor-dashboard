@@ -195,11 +195,13 @@ export function SyncConsolePage() {
       let totalEnriched = 0;
       let totalFailed = 0;
 
-      while (!personalStopRef.current && totalEnriched + totalFailed < personalDetailLimit) {
+      while (!personalStopRef.current) {
+        const remaining = personalDetailLimit - totalEnriched - totalFailed;
+        if (remaining <= 0) break;
         batch += 1;
         const res = await api.syncPersonalDetailBatch({
           start,
-          maxModals: Math.min(15, personalDetailLimit - totalEnriched - totalFailed),
+          maxModals: Math.min(15, remaining),
         });
         start = res.nextStart;
         totalEnriched += res.enrichedCount;
