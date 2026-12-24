@@ -163,7 +163,7 @@ export function OverviewTrendChart({
           {isLoading ? (
             <div role="status">
               <span className="sr-only">กำลังโหลดข้อมูลแนวโน้มความก้าวหน้า…</span>
-              <Skeleton className="h-[260px] w-full rounded-lg" />
+              <Skeleton className="h-[240px] md:h-[280px] w-full rounded-lg" />
             </div>
           ) : isError || data?.error ? (
             <div

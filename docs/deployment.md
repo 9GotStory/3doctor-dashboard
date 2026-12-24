@@ -167,7 +167,36 @@ Because `https://3doctor.hss.moph.go.th` enforces a Thailand-only Geo-IP firewal
 
 2. Configure `systemd --user` timers (recommended on Linux workstations) or `crontab -e`:
 
-   - **Daily 4-module sync (`08:00 ICT`):** `3doctor-sync.service` + `3doctor-sync.timer` running `node scripts/th-sync-runner.mjs --module ALL` with `EnvironmentFile=%h/.config/3doctor-sync/prod.env`.
+   The host clock must use the `Asia/Bangkok` time zone, or add `Asia/Bangkok` to the end of each `OnCalendar` value.
+
+   - **Daily 4-module sync (`08:00 ICT`):**
+     - `~/.config/systemd/user/3doctor-sync.service`:
+       ```ini
+       [Unit]
+       Description=3Doctor Dashboard Daily Sync (4 modules)
+       After=network-online.target
+       Wants=network-online.target
+
+       [Service]
+       Type=oneshot
+       WorkingDirectory=/path/to/3doctor-dashboard
+       EnvironmentFile=%h/.config/3doctor-sync/prod.env
+       ExecStart=/usr/bin/env bash -lc 'node scripts/th-sync-runner.mjs --module ALL'
+       StandardOutput=journal
+       StandardError=journal
+       ```
+     - `~/.config/systemd/user/3doctor-sync.timer`:
+       ```ini
+       [Unit]
+       Description=Run 3Doctor Dashboard Daily Sync (08:00 ICT)
+
+       [Timer]
+       OnCalendar=*-*-* 08:00:00
+       Persistent=true
+
+       [Install]
+       WantedBy=timers.target
+       ```
    - **Weekly Personal Registry incremental refresh (Sunday `03:00 ICT`):**
      - `~/.config/systemd/user/3doctor-personal-sync.service`:
        ```ini
@@ -197,7 +226,8 @@ Because `https://3doctor.hss.moph.go.th` enforces a Thailand-only Geo-IP firewal
        [Install]
        WantedBy=timers.target
        ```
-     - Enable with `systemctl --user daemon-reload && systemctl --user enable --now 3doctor-personal-sync.timer`.
+
+   Enable both with `systemctl --user daemon-reload && systemctl --user enable --now 3doctor-sync.timer 3doctor-personal-sync.timer`.
 
    Or via `crontab -e`:
 

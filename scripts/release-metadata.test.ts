@@ -49,6 +49,8 @@ describe('rollout wizard (scripts/rollout-wizard.sh)', () => {
   it('deploys only through the guarded script, after offering migrations', () => {
     expect(wizard).toContain('pnpm "deploy:${target_env}"');
     expect(wizard).not.toMatch(/wrangler deploy/);
+    expect(wizard).toContain('d1 migrations apply');
+    expect(wizard).toContain('migrations/*.sql');
     expect(wizard.indexOf('d1 migrations apply')).toBeLessThan(
       wizard.indexOf('pnpm "deploy:${target_env}"'),
     );
