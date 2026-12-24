@@ -12,6 +12,7 @@ import {
   Users,
 } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router';
+import { PageTitle } from '@/components/page-title';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
@@ -42,6 +43,13 @@ const ROLE_CONFIG: Record<string, { label: string; ariaLabel: string; className:
   },
 };
 
+const DASHBOARD_NAMES = { heading: 'Dashboard อสม.', tabTitle: 'แดชบอร์ด' };
+const PAGE_NAMES: Record<string, { heading: string; tabTitle: string }> = {
+  '/personal': { heading: 'ทะเบียนประชากร 3หมอ', tabTitle: 'ข้อมูลประชากร' },
+  '/admin': { heading: 'จัดการระบบ', tabTitle: 'จัดการระบบ' },
+  '/sync': { heading: 'Sync Console', tabTitle: 'Sync Console' },
+};
+
 export function Header({ budgetYear }: { budgetYear?: string } = {}) {
   const { data: user } = useAuth();
   const navigate = useNavigate();
@@ -57,13 +65,7 @@ export function Header({ budgetYear }: { budgetYear?: string } = {}) {
   const onPersonalPage = location.pathname === '/personal';
   const onAdminPage = location.pathname === '/admin';
   const onDashboard = location.pathname === '/';
-  const pageTitle = onSyncPage
-    ? 'Sync Console'
-    : onPersonalPage
-      ? 'ทะเบียนประชากร 3หมอ'
-      : onAdminPage
-        ? 'จัดการระบบ'
-        : 'Dashboard อสม.';
+  const page = PAGE_NAMES[location.pathname] ?? DASHBOARD_NAMES;
 
   const logoutMutation = useMutation({
     mutationFn: () => api.logout(),
@@ -76,7 +78,7 @@ export function Header({ budgetYear }: { budgetYear?: string } = {}) {
 
   return (
     <>
-      <title>{`${pageTitle} — สสอ.สอง`}</title>
+      <PageTitle page={page.tabTitle} />
 
       <header className="flex items-start justify-between gap-2 sm:gap-3 mb-4 sm:mb-6 flex-wrap">
         <div className="min-w-0">
@@ -87,7 +89,7 @@ export function Header({ budgetYear }: { budgetYear?: string } = {}) {
             </span>
           </div>
           <h1 className="text-xl sm:text-3xl font-extrabold leading-snug text-balance">
-            {pageTitle}
+            {page.heading}
           </h1>
           {onDashboard && (
             <p className="hidden sm:block text-base text-muted-foreground mt-1">

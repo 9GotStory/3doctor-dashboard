@@ -1,0 +1,8 @@
+# Security headers for the SPA served by Workers Static Assets. `/api/*` sets its own in the Worker.
+# `style-src 'unsafe-inline'` is needed by sonner, which injects a <style> element.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()

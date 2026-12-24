@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# 3Doctor Dashboard v6.0.0 — Interactive Rollout & Cutover Wizard (Issue #20, ADR-0007)
+# 3Doctor Dashboard v6.x — Interactive Rollout & Cutover Wizard (ADR-0007)
 #
 # Guides a human operator step-by-step through Cloudflare D1 provisioning,
 # Worker Secret configuration, Google Cloud Console OAuth parallel-run setup,
 # legacy 2569 Sheets import, Staging live QA, Production cutover, and Thailand
-# daily cron configuration.
+# host systemd timers.
 #
 # Safety invariants:
 #   - Every remote/mutating action requires explicit [y/N] confirmation.
@@ -135,12 +135,14 @@ configure_secrets_for_env() {
     "LOGIN_PID"
     "LOGIN_PASSWORD"
     "SYNC_RUNNER_TOKEN"
+    "PERSONAL_PII_KEY"
   )
 
   info "Worker Secrets required for ${BOLD}${target_env}${RESET}: ${secrets[*]}"
-  info "Tip: generate a 256-bit SYNC_RUNNER_TOKEN locally with: openssl rand -hex 32"
+  info "Tip: generate distinct 256-bit SYNC_RUNNER_TOKEN and PERSONAL_PII_KEY values per environment with: openssl rand -hex 32"
+  warn "Skip PERSONAL_PII_KEY if ${target_env} already has one: replacing it makes stored national IDs unreadable."
 
-  if confirm "Run 'wrangler secret put' interactively for all 5 secrets on ${target_env}?"; then
+  if confirm "Run 'wrangler secret put' interactively for all ${#secrets[@]} secrets on ${target_env}?"; then
     for key in "${secrets[@]}"; do
       printf "\n"
       info "Setting ${BOLD}${key}${RESET} on env=${target_env} (input is masked by Wrangler)..."
@@ -163,7 +165,12 @@ deploy_and_verify_env() {
 
   pnpm "preflight:${target_env}"
 
-  if confirm "Apply remote D1 migrations (migrations/0001_init.sql) to ${target_env}?"; then
+  info "Migrations in this repository (already-applied ones are skipped):"
+  local migration
+  for migration in migrations/*.sql; do
+    printf "  - %s\n" "${migration#migrations/}"
+  done
+  if confirm "Apply pending remote D1 migrations to ${target_env}?"; then
     pnpm exec wrangler d1 migrations apply DB --remote --env "$target_env"
     ok "Remote D1 migrations applied to ${target_env}"
   fi
@@ -186,14 +193,17 @@ deploy_and_verify_env() {
     fi
   fi
 
-  if confirm "Build & deploy Cloudflare Worker + Static Assets to ${target_env} (CLOUDFLARE_ENV=${target_env} pnpm build && wrangler deploy)?"; then
-    CLOUDFLARE_ENV="$target_env" pnpm build
-    pnpm exec wrangler deploy
+  if confirm "Build & deploy Cloudflare Worker + Static Assets to ${target_env} (pnpm deploy:${target_env})?"; then
+    pnpm "deploy:${target_env}"
     ok "Deployed ${target_env}"
   fi
 
+  local worker_name="3doctor"
+  if [[ "$target_env" == "staging" ]]; then
+    worker_name="3doctor-staging"
+  fi
   local worker_url=""
-  read -r -p "Enter deployed ${target_env} Worker URL (e.g. https://3doctor-dashboard-${target_env}.<subdomain>.workers.dev, or leave blank to skip): " worker_url
+  read -r -p "Enter deployed ${target_env} Worker URL (e.g. https://${worker_name}.<subdomain>.workers.dev, or leave blank to skip): " worker_url
   worker_url="${worker_url%/}"
 
   if [[ -n "$worker_url" ]]; then
@@ -221,8 +231,8 @@ deploy_and_verify_env() {
     fi
 
     printf "\n%sLive QA Checklist for %s:%s\n" "$BOLD" "$target_env" "$RESET"
-    printf "  [ ] Login via Google OAuth + PKCE as SUPER_ADMIN -> verify / and /sync\n"
-    printf "  [ ] Login as UNIT_ADMIN / STAFF -> verify Tambon scoping + PDPA name masking + /sync denied\n"
+    printf "  [ ] Login via Google OAuth + PKCE as SUPER_ADMIN -> verify /, /personal, /admin and /sync\n"
+    printf "  [ ] Login as UNIT_ADMIN / STAFF -> verify Service-Unit Scoping + PDPA name masking + /personal, /admin, /sync denied\n"
     printf "  [ ] Instant revocation test -> set users.active = 0 in D1 -> next request returns 401 immediately\n"
     printf "  [ ] Verify 0 raw เลขบัตรประชาชน in D1 elderly_wait_records\n"
     printf "  [ ] Run Manual Sync from /sync -> verify X-CF-Colo=BKK & Terminal progress\n\n"
@@ -230,11 +240,11 @@ deploy_and_verify_env() {
   fi
 }
 
-print_cron_and_closeout() {
-  header "Phase 4: Thailand Host Daily Auto-Sync & Cutover Closeout"
+print_timers_and_closeout() {
+  header "Phase 4: Thailand Host Auto-Sync & Cutover Closeout"
 
   cat <<'EOF'
-1) Configure daily Auto-Sync on your Thailand workstation / mini-PC / VPS:
+1) Configure Auto-Sync on your Thailand workstation / mini-PC / VPS:
 
    Create a restricted env file (0600, OUTSIDE this git repository):
      mkdir -p ~/.config/3doctor-sync
@@ -244,25 +254,28 @@ print_cron_and_closeout() {
      ENV
      chmod 600 ~/.config/3doctor-sync/prod.env
 
-   Add a daily cron entry (`crontab -e`) running at 08:00 ICT (after 00:00 UTC D1 quota reset):
-     0 8 * * * bash -lc 'set -a; source ~/.config/3doctor-sync/prod.env; set +a; cd /path/to/3doctor-dashboard && node scripts/th-sync-runner.mjs --module ALL' >> ~/.config/3doctor-sync/sync.log 2>&1
+   Install both systemd --user timers by following docs/deployment.md section 7
+   (this wizard does not install them):
+     - 3doctor-sync.timer           daily 08:00 ICT          --module ALL
+     - 3doctor-personal-sync.timer  weekly Sunday 03:00 ICT  --module PERSONAL
+
+   Check them with:
+     systemctl --user list-timers '3doctor*'
 
 2) Parallel-Run Rollback Window (7 days):
    - Keep legacy GAS @160 (`gas-deployed/v5.7.0`) and `https://3doctor-dashboard.pages.dev`
      accessible read-only for 7 days after Production cutover.
 
-3) Final Milestone Verification & Issue Closeout:
+3) Final Verification:
    - Run: pnpm verify
    - Run: gitleaks git . --redact=100
-   - Open PR / merge `feat/cloudflare-workers-d1-migration` -> `main`
-   - Comment live verification evidence and close GitHub Issues #20, #7, and #12.
 EOF
 }
 
 main() {
-  header "3Doctor Dashboard v6.0.0 — Cloudflare Workers + D1 Rollout Wizard (#20)"
+  header "3Doctor Dashboard v6.x — Cloudflare Workers + D1 Rollout Wizard"
   info "Repository: ${REPO_ROOT}"
-  info "Spec: #12 | Rollout Ticket: #20 | Architecture: ADR-0007"
+  info "Architecture: ADR-0007 | Runbook: docs/deployment.md"
 
   check_prereqs
 
@@ -287,7 +300,7 @@ main() {
     deploy_and_verify_env "production"
   fi
 
-  print_cron_and_closeout
+  print_timers_and_closeout
   ok "Rollout Wizard finished."
 }
 

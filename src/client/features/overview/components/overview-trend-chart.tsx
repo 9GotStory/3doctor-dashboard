@@ -1,22 +1,18 @@
-import { useId, useMemo, useState } from 'react';
+import { lazy, Suspense, useId, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import {
-  CartesianGrid,
-  Legend,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
 import { AlertCircle, ChevronDown, ChevronUp, Info, TrendingUp } from 'lucide-react';
+import { ChunkErrorBoundary } from '@/components/error-boundary';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/card-skeleton';
-import { useIsMobile } from '@/hooks/use-media-query';
-import type { DashboardTrendPoint } from '@/types/api';
 import { dashboardTrendsQueryOptions, type TrendDaysRange } from '../queries';
+import type { TrendChartDatum } from './trend-line-chart';
+
+const importTrendLineChart = () => import('./trend-line-chart');
+// Recharts is most of this tab's JavaScript, so it loads only when the card is opened
+const TrendLineChart = lazy(() =>
+  importTrendLineChart().then((m) => ({ default: m.TrendLineChart })),
+);
 
 const THAI_SHORT_MONTHS = [
   'ม.ค.',
@@ -38,11 +34,6 @@ const RANGE_OPTIONS: ReadonlyArray<{ value: TrendDaysRange; label: string }> = [
   { value: 90, label: '90 วัน' },
   { value: 365, label: 'ทั้งปี' },
 ];
-
-interface TrendChartDatum extends DashboardTrendPoint {
-  shortDate: string;
-  fullDate: string;
-}
 
 /**
  * Formats an ISO calendar date (`YYYY-MM-DD`, already in Asia/Bangkok) into Thai Buddhist Era
@@ -68,63 +59,6 @@ function formatThaiSnapshotDate(isoDate: string): { shortDate: string; fullDate:
   };
 }
 
-function TrendTooltip({
-  active,
-  payload,
-}: {
-  active?: boolean;
-  payload?: Array<{ payload: TrendChartDatum }>;
-}) {
-  const first = payload?.[0];
-  if (!active || !first) return null;
-  const point = first.payload;
-
-  return (
-    <div className="rounded-lg border bg-popover text-popover-foreground shadow-lg p-3 text-xs space-y-1.5 min-w-[190px] max-w-[calc(100vw-3rem)]">
-      <div className="font-semibold text-sm border-b pb-1">{point.fullDate}</div>
-      <div className="flex items-center justify-between gap-4 tabular-nums">
-        <span className="inline-flex items-center gap-1.5 text-teal-700 font-medium">
-          <span className="size-2 rounded-full bg-teal-600" aria-hidden="true" />
-          NCDs เฉลี่ย
-        </span>
-        <span className="font-semibold">
-          {point.ncdsAvgPercent}%{' '}
-          <span className="font-normal text-muted-foreground">
-            ({point.ncdsTotal.toLocaleString('th-TH')} ราย)
-          </span>
-        </span>
-      </div>
-      <div className="flex items-center justify-between gap-4 tabular-nums">
-        <span className="inline-flex items-center gap-1.5 text-orange-700 font-medium">
-          <span className="size-2 rounded-full bg-orange-600" aria-hidden="true" />
-          นับคาร์บ เฉลี่ย
-        </span>
-        <span className="font-semibold">
-          {point.carbAvgPercent}%{' '}
-          <span className="font-normal text-muted-foreground">
-            ({point.carbTotal.toLocaleString('th-TH')} ราย)
-          </span>
-        </span>
-      </div>
-      <div className="flex items-center justify-between gap-4 tabular-nums">
-        <span className="inline-flex items-center gap-1.5 text-violet-700 font-medium">
-          <span className="size-2 rounded-full bg-violet-600" aria-hidden="true" />
-          คัดกรองผู้สูงอายุ
-        </span>
-        <span className="font-semibold">
-          {point.elderlyCoveragePercent}%{' '}
-          <span className="font-normal text-muted-foreground">
-            ({point.elderlyScreened.toLocaleString('th-TH')} คน)
-          </span>
-        </span>
-      </div>
-      <div className="pt-1 border-t text-[11px] text-muted-foreground tabular-nums">
-        รอคัดกรอง {point.elderlyWait.toLocaleString('th-TH')} คน · เสี่ยง {point.elderlyRiskPercent}%
-      </div>
-    </div>
-  );
-}
-
 export function OverviewTrendChart({
   budgetYear,
   tambons,
@@ -134,7 +68,6 @@ export function OverviewTrendChart({
   tambons: string[];
   units: string[];
 }) {
-  const isMobile = useIsMobile();
   const panelId = useId();
   const [expanded, setExpanded] = useState(false);
   const [days, setDays] = useState<TrendDaysRange>(30);
@@ -152,6 +85,12 @@ export function OverviewTrendChart({
     });
   }, [data?.points]);
 
+  function handleToggle() {
+    // Start the chunk alongside the data request; a failure surfaces in ChunkErrorBoundary
+    if (!expanded) importTrendLineChart().catch(() => undefined);
+    setExpanded(!expanded);
+  }
+
   const latestPoint = chartData[chartData.length - 1];
   const chartAriaLabel = latestPoint
     ? `กราฟเส้นแนวโน้มความก้าวหน้าตามเวลา จำนวน ${chartData.length} วัน ล่าสุด ${latestPoint.fullDate}: NCDs ${latestPoint.ncdsAvgPercent}%, นับคาร์บ ${latestPoint.carbAvgPercent}%, คัดกรองผู้สูงอายุ ${latestPoint.elderlyCoveragePercent}%`
@@ -162,7 +101,7 @@ export function OverviewTrendChart({
       <CardHeader className="p-0">
         <button
           type="button"
-          onClick={() => setExpanded((prev) => !prev)}
+          onClick={handleToggle}
           aria-expanded={expanded}
           aria-controls={expanded ? panelId : undefined}
           className={`flex w-full items-center justify-between gap-3 px-4 py-3.5 sm:px-6 text-left hover:bg-muted/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
@@ -224,7 +163,7 @@ export function OverviewTrendChart({
           {isLoading ? (
             <div role="status">
               <span className="sr-only">กำลังโหลดข้อมูลแนวโน้มความก้าวหน้า…</span>
-              <Skeleton className="h-[260px] w-full rounded-lg" />
+              <Skeleton className="h-[240px] md:h-[280px] w-full rounded-lg" />
             </div>
           ) : isError || data?.error ? (
             <div
@@ -274,63 +213,20 @@ export function OverviewTrendChart({
                 </div>
               )}
 
-              <div role="img" aria-label={chartAriaLabel} className="w-full min-w-0">
-                <ResponsiveContainer width="100%" height={isMobile ? 240 : 280} minWidth={0}>
-                  <LineChart
-                    data={chartData}
-                    margin={{ top: 10, right: isMobile ? 8 : 20, left: 0, bottom: 4 }}
-                  >
-                    <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
-                    <XAxis
-                      dataKey="shortDate"
-                      tick={{ fontSize: isMobile ? 10 : 11 }}
-                      minTickGap={20}
-                    />
-                    <YAxis
-                      domain={[0, 100]}
-                      unit="%"
-                      tick={{ fontSize: isMobile ? 10 : 11 }}
-                      width={isMobile ? 44 : 48}
-                    />
-                    <Tooltip content={<TrendTooltip />} />
-                    <Legend
-                      wrapperStyle={{ fontSize: '12px', paddingTop: '8px' }}
-                      iconType="circle"
-                      formatter={(value) => <span className="text-foreground">{value}</span>}
-                    />
-                    <Line
-                      type="monotone"
-                      dataKey="ncdsAvgPercent"
-                      name="5 บทบาท NCDs"
-                      stroke="#0d9488"
-                      strokeWidth={2.5}
-                      dot={chartData.length <= 14 ? { r: 3.5, strokeWidth: 1.5 } : false}
-                      activeDot={{ r: 5 }}
-                      isAnimationActive={false}
-                    />
-                    <Line
-                      type="monotone"
-                      dataKey="carbAvgPercent"
-                      name="ชวนนับคาร์บ"
-                      stroke="#ea580c"
-                      strokeWidth={2.5}
-                      dot={chartData.length <= 14 ? { r: 3.5, strokeWidth: 1.5 } : false}
-                      activeDot={{ r: 5 }}
-                      isAnimationActive={false}
-                    />
-                    <Line
-                      type="monotone"
-                      dataKey="elderlyCoveragePercent"
-                      name="คัดกรองผู้สูงอายุ"
-                      stroke="#7c3aed"
-                      strokeWidth={2.5}
-                      dot={chartData.length <= 14 ? { r: 3.5, strokeWidth: 1.5 } : false}
-                      activeDot={{ r: 5 }}
-                      isAnimationActive={false}
-                    />
-                  </LineChart>
-                </ResponsiveContainer>
-              </div>
+              <ChunkErrorBoundary>
+                <Suspense
+                  fallback={
+                    <div role="status">
+                      <span className="sr-only">กำลังโหลดกราฟ…</span>
+                      <Skeleton className="h-[240px] md:h-[280px] w-full rounded-lg" />
+                    </div>
+                  }
+                >
+                  <div role="img" aria-label={chartAriaLabel} className="w-full min-w-0">
+                    <TrendLineChart data={chartData} />
+                  </div>
+                </Suspense>
+              </ChunkErrorBoundary>
             </div>
           )}
         </CardContent>

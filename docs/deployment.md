@@ -114,13 +114,14 @@ pnpm deploy:staging
    - Login as `SUPER_ADMIN` → verify `/` (Executive Overview + YoY + Trends + all modules), `/personal` (2 tabs), `/admin` (4 tabs), and `/sync`.
    - Login as `ADMIN` → verify district-wide unmasked `/` and `/personal`; confirm `/admin` and `/sync` return `403` / redirect to `/`.
    - Login as `UNIT_ADMIN` / `STAFF` → verify Service-Unit Scoping (`users.unit_code`), `PDPA` header badge, server-masked names (`maskName`), and `/personal`, `/admin`, `/sync` redirect back to `/`.
-3. **Instant Revocation:** Set `active = 0` for a test user in Staging D1 → next API request must immediately return HTTP `401` and redirect to `/login` (without waiting for the 1-hour session TTL).
-4. **PDPA Data Minimization:** Confirm zero raw `เลขบัตรประชาชน` exist in D1:
+3. **SPA security headers (`public/_headers`):** `curl -fsSI https://<staging-worker-domain>/personal` must show `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin` and `Permissions-Policy`. While logged in, confirm that fonts, charts, toasts and Excel export work. One `script-src eval` console report from Zod's feature probe is expected and harmless.
+4. **Instant Revocation:** Set `active = 0` for a test user in Staging D1 → next API request must immediately return HTTP `401` and redirect to `/login` (without waiting for the 1-hour session TTL).
+5. **PDPA Data Minimization:** Confirm zero raw `เลขบัตรประชาชน` exist in D1:
    ```bash
    pnpm exec wrangler d1 execute DB --remote --env staging \
      --command "SELECT COUNT(*) AS forbidden_count FROM elderly_wait_records WHERE instr(record_json, 'เลขบัตรประชาชน') > 0;"
    ```
-5. **Live `colo: "BKK"` Manual Sync & TH Sync Runner:**
+6. **Live `colo: "BKK"` Manual Sync & TH Sync Runner:**
    - Trigger `NCDs` (or `ALL`) from `/sync` for the current fiscal year (`2570`) → verify `Terminal` shows `colo=BKK` and commits rows; click again to confirm `/api/sync/touch` skip.
    - Run headless runner test from Thailand:
      ```bash
@@ -166,7 +167,36 @@ Because `https://3doctor.hss.moph.go.th` enforces a Thailand-only Geo-IP firewal
 
 2. Configure `systemd --user` timers (recommended on Linux workstations) or `crontab -e`:
 
-   - **Daily 4-module sync (`08:00 ICT`):** `3doctor-sync.service` + `3doctor-sync.timer` running `node scripts/th-sync-runner.mjs --module ALL` with `EnvironmentFile=%h/.config/3doctor-sync/prod.env`.
+   The host clock must use the `Asia/Bangkok` time zone, or add `Asia/Bangkok` to the end of each `OnCalendar` value.
+
+   - **Daily 4-module sync (`08:00 ICT`):**
+     - `~/.config/systemd/user/3doctor-sync.service`:
+       ```ini
+       [Unit]
+       Description=3Doctor Dashboard Daily Sync (4 modules)
+       After=network-online.target
+       Wants=network-online.target
+
+       [Service]
+       Type=oneshot
+       WorkingDirectory=/path/to/3doctor-dashboard
+       EnvironmentFile=%h/.config/3doctor-sync/prod.env
+       ExecStart=/usr/bin/env bash -lc 'node scripts/th-sync-runner.mjs --module ALL'
+       StandardOutput=journal
+       StandardError=journal
+       ```
+     - `~/.config/systemd/user/3doctor-sync.timer`:
+       ```ini
+       [Unit]
+       Description=Run 3Doctor Dashboard Daily Sync (08:00 ICT)
+
+       [Timer]
+       OnCalendar=*-*-* 08:00:00
+       Persistent=true
+
+       [Install]
+       WantedBy=timers.target
+       ```
    - **Weekly Personal Registry incremental refresh (Sunday `03:00 ICT`):**
      - `~/.config/systemd/user/3doctor-personal-sync.service`:
        ```ini
@@ -196,7 +226,8 @@ Because `https://3doctor.hss.moph.go.th` enforces a Thailand-only Geo-IP firewal
        [Install]
        WantedBy=timers.target
        ```
-     - Enable with `systemctl --user daemon-reload && systemctl --user enable --now 3doctor-personal-sync.timer`.
+
+   Enable both with `systemctl --user daemon-reload && systemctl --user enable --now 3doctor-sync.timer 3doctor-personal-sync.timer`.
 
    Or via `crontab -e`:
 
