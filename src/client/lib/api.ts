@@ -440,6 +440,7 @@ export const api = {
     search?: string;
     dateFrom?: string;
     dateTo?: string;
+    hideSync?: boolean;
   }) =>
     apiGet<AdminAuditLogsResponse>('/admin/audit-logs', {
       page: params.page ? String(params.page) : undefined,
@@ -447,5 +448,6 @@ export const api = {
       search: params.search,
       dateFrom: params.dateFrom,
       dateTo: params.dateTo,
+      hideSync: params.hideSync ? '1' : undefined,
     }),
 };
