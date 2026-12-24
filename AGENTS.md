@@ -17,7 +17,7 @@ Read [docs/agent-workflow.md](docs/agent-workflow.md), `docs/agents/`, and (when
 - `CLAUDE.md` — Single-line cross-platform Claude Code import adapter (`@AGENTS.md`).
 - `docs/agent-workflow.md` — Read-on-demand proportional execution workflow, impact-driven 3-tier UI overlay, browser verification boundaries, Graceful Degradation, One Issue per Session, and Manual Opt-In Global Skills Bootstrap.
 - `docs/agents/` — Repository Matt Pocock agent metadata (`issue-tracker.md`, `triage-labels.md`, `domain.md`).
-- `docs/adr/` — Architecture Decision Records (`0001`–`0014`).
+- `docs/adr/` — Architecture Decision Records (`0001`–`0015`).
 - `docs/deployment.md`, `docs/USER_GUIDE.md`, `docs/ADMIN_GUIDE.md`, `docs/MANUAL_TEST_PLAN.md` — Deployment runbooks, user/admin manuals, and test procedures.
 
 ## Quick Routing

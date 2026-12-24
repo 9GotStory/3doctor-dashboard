@@ -16,7 +16,7 @@ Single Cloudflare Worker (React 19 Static Assets + Hono API) + Cloudflare D1 (**
 - **[PRODUCT.md](PRODUCT.md)** — As-Is Product Truth & Core Modules (v6.x)
 - **[DESIGN.md](DESIGN.md)** — As-Is Design System Snapshot (Open `DESIGN.md` Spec — Mandatory PO Design Approval Gate)
 - **[GLOSSARY.md](GLOSSARY.md)** — Canonical Domain Vocabulary & 17-Table D1 Entity Mapping
-- **[docs/adr/](docs/adr/)** — Architecture Decision Records (`0001`–`0014`)
+- **[docs/adr/](docs/adr/)** — Architecture Decision Records (`0001`–`0015`)
 - **[docs/agents/](docs/agents/)** — Issue Tracker (`issue-tracker.md`), Triage Labels (`triage-labels.md`), Domain Metadata (`domain.md`)
 - **[docs/archive/README.md](docs/archive/README.md)** — ดัชนีเอกสารประวัติศาสตร์ v4.x–v5.x และไฟล์ legacy HTML
 
@@ -125,7 +125,7 @@ pnpm deploy:production
 ├── docs/
 │   ├── USER_GUIDE.md, ADMIN_GUIDE.md, deployment.md, MANUAL_TEST_PLAN.md
 │   ├── agent-workflow.md
-│   ├── adr/                 ← Architecture Decision Records (`0001`–`0014`)
+│   ├── adr/                 ← Architecture Decision Records (`0001`–`0015`)
 │   ├── agents/              ← issue-tracker, triage-labels, domain metadata
 │   └── archive/             ← legacy-index.html + historical v4.x–v5.x plans
 └── README.md
@@ -171,6 +171,7 @@ gitleaks git . --redact=100
 - [ADR-0012](docs/adr/0012-yoy-comparison-and-unit-progress-snapshots.md) — YoY Comparison & Daily Unit Progress Snapshots
 - [ADR-0013](docs/adr/0013-personal-analytics-and-elderly-unit-resolution.md) — Personal Registry Vulnerable-Group Analytics & Elderly Unit-Resolution Boost
 - [ADR-0014](docs/adr/0014-url-state-and-return-to-link.md) — Dashboard URL State & Return-to-Link After Login
+- [ADR-0015](docs/adr/0015-operator-issued-test-sessions.md) — Operator-Issued Test Sessions for Local and Staging (Proposed)
 
 ## 🏷️ Release Milestones
 
