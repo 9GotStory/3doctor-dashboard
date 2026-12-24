@@ -1,4 +1,9 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  defaultScheduler,
+  notifyManager,
+  QueryClient,
+  QueryClientProvider,
+} from '@tanstack/react-query';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
@@ -6,6 +11,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authQueryOptions } from '@/features/auth/queries';
 import { api } from '@/lib/api';
 import type { AuthUser } from '@/types/api';
+import {
+  sendMouseDown,
+  sendSelectChange,
+  settleBeforeRender,
+  withUnflushedEvents,
+} from '../test/unflushed-events';
 import { DashboardPage } from './dashboard-page';
 
 function renderDashboard(user: AuthUser, initialEntry = '/') {
@@ -413,6 +424,74 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
       expect(new Set(visited.filter((s) => !s.includes('units')))).toEqual(
         new Set(['?year=2569&tab=ncds']),
       );
+    });
+
+    describe('when the next action arrives before the page has re-rendered (#59)', () => {
+      const ncdsTab = () => screen.getByRole('tab', { name: /5 บทบาท NCDs/ });
+
+      it('keeps the filter when a tab is clicked', async () => {
+        vi.spyOn(api, 'getMe').mockResolvedValue(superAdmin);
+        const { search } = renderDashboard(superAdmin);
+        await screen.findByRole('button', { name: /^ตำบล:/ });
+
+        await withUnflushedEvents(async () => {
+          sendSelectChange(yearSelect(), '2569');
+          await settleBeforeRender(() => search() === '?year=2569');
+          sendMouseDown(ncdsTab());
+          await waitFor(() => expect(ncdsTab()).toHaveAttribute('aria-selected', 'true'));
+        });
+
+        expect(search()).toBe('?year=2569&tab=ncds');
+        expect(yearSelect()).toHaveValue('2569');
+      });
+
+      it.each([
+        { menu: /^ตำบล:/, first: 'บ้านกลาง', second: 'บ้านหนุน', result: '?tambons=บ้านกลาง,บ้านหนุน' },
+        { menu: /^หน่วยบริการ:/, first: /บ้านวังดิน/, second: /บ้านหนุน/, result: '?units=6415,6411' },
+      ])('keeps both options picked in the menu $menu', async ({ menu, first, second, result }) => {
+        vi.spyOn(api, 'getMe').mockResolvedValue(superAdmin);
+        const user = userEvent.setup();
+        const { search } = renderDashboard(superAdmin);
+        await user.click(await screen.findByRole('button', { name: menu }));
+        const firstOption = screen.getByRole('checkbox', { name: first });
+        const secondOption = screen.getByRole('checkbox', { name: second });
+
+        await withUnflushedEvents(async () => {
+          firstOption.click();
+          await settleBeforeRender(() => search() !== '');
+          secondOption.click();
+          await waitFor(() => expect(secondOption).toBeChecked());
+        });
+
+        expect(search()).toBe(result);
+      });
+
+      it('keeps the clicked tab when the unit options arrive and an invalid filter is removed', async () => {
+        vi.spyOn(api, 'getMe').mockResolvedValue(superAdmin);
+        let deliverUnits: (units: typeof ONE_UNIT) => void = () => {};
+        vi.spyOn(api, 'getDashboardUnits').mockReturnValue(
+          new Promise((resolve) => {
+            deliverUnits = resolve;
+          }),
+        );
+        const { search } = renderDashboard(superAdmin, '/?units=6415,9999');
+        await waitFor(() => expect(api.getDashboardUnits).toHaveBeenCalled());
+
+        // Let the query result reach React before the pending navigation renders
+        notifyManager.setScheduler(queueMicrotask);
+        try {
+          await withUnflushedEvents(async () => {
+            sendMouseDown(ncdsTab());
+            await settleBeforeRender(() => search() === '?tab=ncds&units=6415,9999');
+            deliverUnits(ONE_UNIT);
+            await waitFor(() => expect(search()).not.toContain('9999'));
+          });
+        } finally {
+          notifyManager.setScheduler(defaultScheduler);
+        }
+
+        expect(search()).toBe('?tab=ncds&units=6415');
+      });
     });
 
     it('stops comparing when the fiscal year changes', async () => {
