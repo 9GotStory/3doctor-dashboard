@@ -1,4 +1,9 @@
-import { notifyManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  defaultScheduler,
+  notifyManager,
+  QueryClient,
+  QueryClientProvider,
+} from '@tanstack/react-query';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
@@ -482,7 +487,7 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
             await waitFor(() => expect(search()).not.toContain('9999'));
           });
         } finally {
-          notifyManager.setScheduler((notify) => setTimeout(notify, 0));
+          notifyManager.setScheduler(defaultScheduler);
         }
 
         expect(search()).toBe('?tab=ncds&units=6415');

@@ -656,6 +656,29 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
         expect(tambonSelect()).toHaveValue('บ้านกลาง');
       });
 
+      it('starts the filtered list at page 1 when next page is clicked on the old list', async () => {
+        const answer = fetchMock.getMockImplementation()!;
+        fetchMock.mockImplementation((input, init) =>
+          String(input).startsWith('/api/personal?')
+            ? Promise.resolve(
+                jsonResponse({ records: [], total: 200, page: 3, pages: 4, pageSize: 50 }),
+              )
+            : answer(input, init),
+        );
+        const { search } = renderPersonal('/personal?page=3');
+        await filtersLoaded();
+        const nextPage = (await screen.findAllByRole('button', { name: 'หน้าถัดไป' }))[0]!;
+
+        await withUnflushedEvents(async () => {
+          sendSelectChange(tambonSelect(), 'บ้านกลาง');
+          await settleBeforeRender(() => search() === '?tambon=บ้านกลาง');
+          nextPage.click();
+          await waitFor(() => expect(tambonSelect()).toHaveValue('บ้านกลาง'));
+        });
+
+        expect(search()).toBe('?tambon=บ้านกลาง');
+      });
+
       it('does not bring back a change that Back has already undone', async () => {
         const { router, search } = renderPersonal('/personal');
         await filtersLoaded();
@@ -665,6 +688,7 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
           await settleBeforeRender(() => search() === '?tab=analytics');
           void router.navigate(-1);
           await settleBeforeRender(() => search() === '');
+          // Long enough for React to render, so nothing is pending any more
           await new Promise((resolve) => setTimeout(resolve, 50));
           sendSelectChange(tambonSelect(), 'บ้านกลาง');
           await waitFor(() => expect(tambonSelect()).toHaveValue('บ้านกลาง'));

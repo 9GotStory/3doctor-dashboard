@@ -149,6 +149,12 @@ export function PersonalPage() {
     setSearchParams(next, { replace: true });
   }
 
+  function handlePageChange(nextPage: number) {
+    // The page number belongs to the list on screen, which a newer URL is about to replace.
+    if (getLatestSearchParams().toString() !== searchParams.toString()) return;
+    updateFilter('page', nextPage);
+  }
+
   function handleSearchSubmit(e: React.FormEvent) {
     e.preventDefault();
     setSearch(searchInput.trim());
@@ -531,7 +537,7 @@ export function PersonalPage() {
                     pageSize={pageSize}
                     total={total}
                     startIndex={startIndex}
-                    onPageChange={(nextPage) => updateFilter('page', nextPage)}
+                    onPageChange={handlePageChange}
                     renderCard={(r, idx) => (
                       <div className="space-y-2">
                         <div className="flex items-start justify-between gap-2">
@@ -704,7 +710,7 @@ export function PersonalPage() {
                             variant="outline"
                             size="sm"
                             disabled={page <= 1}
-                            onClick={() => updateFilter('page', page - 1)}
+                            onClick={() => handlePageChange(page - 1)}
                             aria-label="หน้าก่อนหน้า"
                           >
                             <ChevronLeft className="size-4" aria-hidden="true" />
@@ -717,7 +723,7 @@ export function PersonalPage() {
                             variant="outline"
                             size="sm"
                             disabled={page >= totalPages}
-                            onClick={() => updateFilter('page', page + 1)}
+                            onClick={() => handlePageChange(page + 1)}
                             aria-label="หน้าถัดไป"
                           >
                             <ChevronRight className="size-4" aria-hidden="true" />

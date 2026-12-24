@@ -1,9 +1,9 @@
+type ActGlobal = typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+
 /**
  * Sends events the way a browser does. Testing Library flushes every render before the next event,
  * which hides bugs that need a second click to arrive while React is still rendering the first.
  */
-type ActGlobal = typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-
 export async function withUnflushedEvents(actions: () => Promise<void>): Promise<void> {
   const actGlobal = globalThis as ActGlobal;
   const previous = actGlobal.IS_REACT_ACT_ENVIRONMENT;
