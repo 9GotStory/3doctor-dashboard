@@ -166,7 +166,8 @@ describe('AdminPage (/admin — 4 tabs, Tier 2 UI)', () => {
       total: 1,
       page: 1,
       pages: 1,
-      actions: ['ADMIN_USER_CREATE'],
+      actions: ['ADMIN_USER_CREATE', 'RUN_FETCH'],
+      hiddenSyncCount: 2183,
     });
   });
 
@@ -211,5 +212,27 @@ describe('AdminPage (/admin — 4 tabs, Tier 2 UI)', () => {
     await waitFor(() => {
       expect(screen.getAllByText('ADMIN_USER_CREATE').length).toBeGreaterThan(0);
     });
+  }, 15_000);
+
+  it('hides sync rows in the audit log until asked, and always says how many are hidden (#75)', async () => {
+    const user = userEvent.setup();
+    renderAdminPage();
+    await user.click(await screen.findByRole('tab', { name: 'บันทึกการใช้งาน' }));
+
+    expect(await screen.findByText(/ซ่อนการซิงก์ 2,183 รายการ/)).toBeInTheDocument();
+    expect(api.getAdminAuditLogs).toHaveBeenLastCalledWith(
+      expect.objectContaining({ hideSync: true, page: 1 }),
+    );
+
+    await user.click(screen.getByRole('checkbox', { name: 'แสดงการซิงก์ด้วย' }));
+    await waitFor(() =>
+      expect(api.getAdminAuditLogs).toHaveBeenLastCalledWith(
+        expect.objectContaining({ hideSync: false, page: 1 }),
+      ),
+    );
+
+    // Picking one event makes the control meaningless, so it goes away.
+    await user.selectOptions(screen.getByLabelText('กรองตามประเภทเหตุการณ์'), 'RUN_FETCH');
+    expect(screen.queryByRole('checkbox', { name: 'แสดงการซิงก์ด้วย' })).not.toBeInTheDocument();
   }, 15_000);
 });

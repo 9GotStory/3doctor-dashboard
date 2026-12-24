@@ -23,6 +23,7 @@ export function AdminAuditTab() {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  const [showSync, setShowSync] = useState(false);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -32,12 +33,20 @@ export function AdminAuditTab() {
   }, [searchInput]);
 
   const { data, isPending, isError, refetch } = useQuery(
-    adminAuditLogsQueryOptions({ page, action, search: debouncedSearch, dateFrom, dateTo }),
+    adminAuditLogsQueryOptions({
+      page,
+      action,
+      search: debouncedSearch,
+      dateFrom,
+      dateTo,
+      hideSync: !showSync,
+    }),
   );
 
   const records = data?.records ?? [];
   const actions = data?.actions ?? [];
   const total = data?.total ?? 0;
+  const hiddenSyncCount = data?.hiddenSyncCount ?? 0;
   const pages = data?.pages ?? 0;
   const currentPage = data?.page ?? page;
 
@@ -126,8 +135,29 @@ export function AdminAuditTab() {
         )}
       </div>
 
-      <div className="text-xs text-muted-foreground tabular-nums">
-        พบทั้งหมด {total.toLocaleString('th-TH')} รายการ (อ่านอย่างเดียว • 50 รายการ/หน้า)
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-muted-foreground tabular-nums">
+        <p role="status">
+          พบทั้งหมด {total.toLocaleString('th-TH')} รายการ (อ่านอย่างเดียว • 50 รายการ/หน้า)
+          {hiddenSyncCount > 0 && (
+            <span className="block font-medium text-foreground sm:ml-2 sm:inline">
+              ซ่อนการซิงก์ {hiddenSyncCount.toLocaleString('th-TH')} รายการ
+            </span>
+          )}
+        </p>
+        {!action && (
+          <label className="flex min-h-10 sm:min-h-9 cursor-pointer items-center gap-2 text-sm text-foreground">
+            <input
+              type="checkbox"
+              checked={showSync}
+              onChange={(e) => {
+                setShowSync(e.target.checked);
+                setPage(1);
+              }}
+              className="size-4 rounded border-input accent-primary"
+            />
+            <span>แสดงการซิงก์ด้วย</span>
+          </label>
+        )}
       </div>
 
       {isPending ? (
