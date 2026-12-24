@@ -176,7 +176,7 @@ curl -fsS https://<production-worker-domain>/api/health
 
 Because `https://3doctor.hss.moph.go.th` enforces a Thailand-only Geo-IP firewall (`uproxy-3`) and Workers Cron Triggers do not guarantee `colo: "BKK"`, automated daily syncing runs from a Thailand workstation/mini-PC/VPS calling the Production Worker over HTTPS (Cloudflare Anycast routes Thailand traffic to `colo: "BKK"` automatically; MOPH credentials remain strictly inside Cloudflare Worker Secrets).
 
-1. Create a `0600` environment file **outside** the repository:
+1. Create a `0600` environment file **outside** the repository. Skip this step if the file already exists:
 
    ```bash
    mkdir -p ~/.config/3doctor-sync
@@ -187,79 +187,69 @@ Because `https://3doctor.hss.moph.go.th` enforces a Thailand-only Geo-IP firewal
    chmod 600 ~/.config/3doctor-sync/prod.env
    ```
 
-2. Configure `systemd --user` timers (recommended on Linux workstations) or `crontab -e`:
+2. Create the **sync checkout**. The timers run only this copy, so branches in a development checkout never reach Production:
 
-   The host clock must use the `Asia/Bangkok` time zone, or add `Asia/Bangkok` to the end of each `OnCalendar` value.
-
-   - **Daily 4-module sync (`08:00 ICT`):**
-     - `~/.config/systemd/user/3doctor-sync.service`:
-       ```ini
-       [Unit]
-       Description=3Doctor Dashboard Daily Sync (4 modules)
-       After=network-online.target
-       Wants=network-online.target
-
-       [Service]
-       Type=oneshot
-       WorkingDirectory=/path/to/3doctor-dashboard
-       EnvironmentFile=%h/.config/3doctor-sync/prod.env
-       ExecStart=/usr/bin/env bash -lc 'node scripts/th-sync-runner.mjs --module ALL'
-       StandardOutput=journal
-       StandardError=journal
-       ```
-     - `~/.config/systemd/user/3doctor-sync.timer`:
-       ```ini
-       [Unit]
-       Description=Run 3Doctor Dashboard Daily Sync (08:00 ICT)
-
-       [Timer]
-       OnCalendar=*-*-* 08:00:00
-       Persistent=true
-
-       [Install]
-       WantedBy=timers.target
-       ```
-   - **Weekly Personal Registry incremental refresh (Sunday `03:00 ICT`):**
-     - `~/.config/systemd/user/3doctor-personal-sync.service`:
-       ```ini
-       [Unit]
-       Description=3Doctor Dashboard Weekly Personal Registry Refresh
-       After=network-online.target
-       Wants=network-online.target
-
-       [Service]
-       Type=oneshot
-       WorkingDirectory=/path/to/3doctor-dashboard
-       EnvironmentFile=%h/.config/3doctor-sync/prod.env
-       ExecStart=/usr/bin/env bash -lc 'node scripts/th-sync-runner.mjs --module PERSONAL --detail-limit 2000 --refresh-older-than-days 30 --detail-batch-size 15 --batch-delay-ms 1000'
-       StandardOutput=journal
-       StandardError=journal
-       ```
-     - `~/.config/systemd/user/3doctor-personal-sync.timer`:
-       ```ini
-       [Unit]
-       Description=Run 3Doctor Personal Registry Incremental Refresh weekly (Sunday 03:00 ICT)
-
-       [Timer]
-       OnCalendar=Sun *-*-* 03:00:00
-       RandomizedDelaySec=15m
-       Persistent=true
-
-       [Install]
-       WantedBy=timers.target
-       ```
-
-   Enable both with `systemctl --user daemon-reload && systemctl --user enable --now 3doctor-sync.timer 3doctor-personal-sync.timer`.
-
-   Or via `crontab -e`:
-
-   ```cron
-   # Dashboard 4 modules (NCDS, CARB, ELDERLY_WAIT, ELDERLY_OK) — daily 08:00 ICT
-   0 8 * * * bash -lc 'set -a; source ~/.config/3doctor-sync/prod.env; set +a; cd /path/to/3doctor-dashboard && node scripts/th-sync-runner.mjs --module ALL' >> ~/.config/3doctor-sync/sync.log 2>&1
-
-   # Optional: Personal Registry weekly incremental refresh — Sunday 03:00 ICT
-   0 3 * * 0 bash -lc 'set -a; source ~/.config/3doctor-sync/prod.env; set +a; cd /path/to/3doctor-dashboard && node scripts/th-sync-runner.mjs --module PERSONAL --detail-limit 2000 --refresh-older-than-days 30 --detail-batch-size 15 --batch-delay-ms 1000' >> ~/.config/3doctor-sync/personal-sync.log 2>&1
+   ```bash
+   S=~/.local/share/3doctor-sync
+   mkdir -p "$S"
+   git clone --branch main --single-branch https://github.com/9GotStory/3doctor-dashboard.git "$S/app"
+   pnpm -C "$S/app" install --frozen-lockfile --prod
+   # The timers use this exact Node.js, whatever the shell's version manager selects later
+   ln -sfn "$(readlink -f "$(command -v node)")" "$S/node"
    ```
+
+   Never switch branches or edit files in it.
+
+3. Install the units from [`scripts/systemd/`](../scripts/systemd/) and enable lingering, so that the timers run with nobody logged in:
+
+   ```bash
+   mkdir -p ~/.config/systemd/user
+   install -m 644 "$S"/app/scripts/systemd/3doctor-* ~/.config/systemd/user/
+   systemctl --user daemon-reload
+   systemctl --user enable --now 3doctor-sync.timer 3doctor-personal-sync.timer
+   loginctl enable-linger   # applies to all of this user's units, not only these
+   ```
+
+| Timer | Schedule | Runs | If it fails |
+| --- | --- | --- | --- |
+| `3doctor-sync.timer` | Daily `08:00 ICT`, up to 10 minutes later | `--module ALL` | 4 attempts, one hour apart |
+| `3doctor-personal-sync.timer` | Sunday `03:00 ICT`, up to 15 minutes later | `--module PERSONAL` with refresh limits | 3 attempts, one hour apart |
+
+- One hour after the last failed attempt, `3doctor-sync-alert@.service` shows one desktop notification. If nobody is logged in, it tries every 5 minutes until the notification can be shown. It contains only the unit name.
+- A retry is safe: the 4-module sync skips modules that are already up to date, and the Personal Registry refresh continues with the details that are still due.
+- The weekly run counts as failed only when a whole request fails. Single registry details that could not be fetched are only counted in the log (`failed=`).
+- The units need systemd 254 or later (`RestartMode=direct`).
+- A run missed while the host was off or asleep starts when the host is back.
+
+**Update the sync checkout** after each Production deploy:
+
+```bash
+S=~/.local/share/3doctor-sync
+git -C "$S/app" pull --ff-only
+pnpm -C "$S/app" install --frozen-lockfile --prod
+install -m 644 "$S"/app/scripts/systemd/3doctor-* ~/.config/systemd/user/
+systemctl --user daemon-reload
+```
+
+If `.nvmrc` changed, or the linked Node.js version was removed, run the `ln -sfn` line from step 2 again.
+
+**Check, run or pause the syncs.** For the weekly refresh, use `3doctor-personal-sync` instead of `3doctor-sync`:
+
+```bash
+systemctl --user list-timers '3doctor*'
+journalctl --user -u 3doctor-sync.service -n 50 --no-pager
+
+# Run now. reset-failed is needed once the retries are used up
+systemctl --user reset-failed 3doctor-sync.service
+systemctl --user start --no-block 3doctor-sync.service
+
+# Pause, also across a reboot. The second line cancels a pending retry
+systemctl --user disable --now 3doctor-sync.timer
+systemctl --user stop 3doctor-sync.service
+
+# Resume. A run missed during the pause may start immediately
+systemctl --user enable --now 3doctor-sync.timer
+```
 
 The runner automatically computes the current Thai fiscal year (`Asia/Bangkok`, UTC+7) and rolls over on **October 1 00:00:00 ICT** (`2569` → `2570` → `2571`, ...).
 
@@ -287,7 +277,7 @@ The runner automatically computes the current Thai fiscal year (`Asia/Bangkok`, 
 - Always pass `--year`: auto-detection selects only the current fiscal year.
 - Do not re-resolve years before 2569: the registry reflects current affiliation and could assign the wrong unit to older data.
 - The last-updated time and that day's progress snapshot change even though the source data did not. The audit log does not mark the run as forced.
-- Never add `--force` to the systemd timers (or cron entries) above.
+- Never add `--force` to the systemd units above.
 - `--force` accepts only `NCDS`, `CARB`, `ELDERLY_WAIT`, `ELDERLY_OK` or `ELDERLY`. To fetch registry details again, use `--force-refresh` with `--module PERSONAL_DETAIL`.
 
 ---
@@ -321,6 +311,6 @@ pnpm exec wrangler d1 execute DB --remote --env production \
 During the first 7 days after Production cutover, legacy GAS `@160` (`git tag gas-deployed/v5.7.0`) and `https://3doctor-dashboard.pages.dev` remain untouched in read-only mode:
 
 1. Direct staff back to `https://3doctor-dashboard.pages.dev` (whose OAuth Redirect URI stays active in Google Cloud Console).
-2. Pause the Thailand host cron job (`crontab -e`) while diagnosing any Worker/D1 issue.
+2. Pause both syncs on the Thailand host ([§7](#7-automated-daily-auto-sync-on-thailand-host-scriptsth-sync-runnermjs)) while diagnosing any Worker/D1 issue.
 3. Inspect Cloudflare Workers Observability logs and D1 `sync_runs` (`SELECT * FROM sync_runs ORDER BY started_at DESC LIMIT 20;`).
 4. Note: `sync_run_id` atomic staging guarantees that any mid-sync failure leaves previously committed D1 data 100% intact.

@@ -64,7 +64,20 @@
 - **รายวัน (`08:00 น. ICT`):** `3doctor-sync.timer` → `node scripts/th-sync-runner.mjs --module ALL` (เปลี่ยนปีงบประมาณอัตโนมัติทุกวันที่ 1 ต.ค. และบันทึก `unit_progress_snapshots` รายวัน)
 - **รายสัปดาห์ (`วันอาทิตย์ 03:00 น. ICT`):** `3doctor-personal-sync.timer` → `node scripts/th-sync-runner.mjs --module PERSONAL --detail-limit 2000 --refresh-older-than-days 30 --detail-batch-size 15 --batch-delay-ms 1000`
 
-ดูคำสั่งติดตั้งและตรวจสอบ timer ใน [docs/deployment.md §7](deployment.md#7-automated-daily-auto-sync-on-thailand-host-scriptsth-sync-runnermjs)
+การทำงานของ timer:
+- **รันจาก sync checkout เท่านั้น** (`~/.local/share/3doctor-sync/app` ซึ่งมีเฉพาะ `main`) การสลับ branch ในโฟลเดอร์พัฒนาจึงไม่กระทบ Production ห้ามสลับ branch หรือแก้ไฟล์ในโฟลเดอร์นี้
+- **ลองซ้ำเองเมื่อล้มเหลว** ห่างกันครั้งละ 1 ชั่วโมง
+- **แจ้งเตือนบนหน้าจอ** `ซิงก์ข้อมูล 3Doctor ไม่สำเร็จ` 1 ครั้ง หลังความพยายามครั้งสุดท้ายล้มเหลว 1 ชั่วโมง หากยังไม่มีใคร login จะรอแสดงเมื่อ login
+- **ทำงานได้แม้ไม่มีใคร login** เพราะเปิด lingering ไว้ แต่เครื่องต้องเปิดอยู่ หากเครื่องปิดหรือ sleep ตอนถึงเวลา ระบบจะรันให้เมื่อเครื่องกลับมา
+
+เมื่อเห็นการแจ้งเตือน ให้ดูสาเหตุใน log แก้ไข แล้วสั่งรันใหม่ (หากเป็นรอบรายสัปดาห์ ให้ใช้ `3doctor-personal-sync` แทน `3doctor-sync`) รอบรายวันควรรันใหม่ภายในวันเดียวกัน เพราะวันที่ไม่มีการซิงก์สำเร็จจะขาดหายจากกราฟแนวโน้มถาวร:
+```bash
+journalctl --user -u 3doctor-sync.service -n 50 --no-pager
+systemctl --user reset-failed 3doctor-sync.service
+systemctl --user start --no-block 3doctor-sync.service
+```
+
+**หลัง deploy Production ทุกครั้ง** ให้อัปเดต sync checkout ด้วย ดูคำสั่งติดตั้ง อัปเดต และหยุดชั่วคราวใน [docs/deployment.md §7](deployment.md#7-automated-daily-auto-sync-on-thailand-host-scriptsth-sync-runnermjs)
 
 ### 2.3 จับคู่หน่วยบริการใหม่ (Forced Re-Resolve)
 
@@ -83,7 +96,7 @@
 - **ระบุ `--year` ทุกครั้ง** เพราะการตรวจปีอัตโนมัติเลือกเฉพาะปีงบประมาณปัจจุบัน
 - **ไม่จับคู่ใหม่ให้ปีก่อน 2569** เพราะทะเบียนประชากรแสดงสังกัดปัจจุบัน อาจจับคู่ข้อมูลเก่าผิดหน่วย
 - เวลาอัปเดตล่าสุดและ snapshot ความก้าวหน้าของวันนั้นจะเปลี่ยน แม้ข้อมูลต้นทางไม่เปลี่ยน และ audit log ไม่ได้ระบุว่าเป็นการรันแบบ `--force`
-- **ห้ามใส่ `--force` ใน systemd timers** หรือ cron
+- **ห้ามใส่ `--force` ใน systemd units**
 - `--force` ใช้กับ `NCDS`, `CARB`, `ELDERLY_WAIT`, `ELDERLY_OK` หรือ `ELDERLY` เท่านั้น หากต้องการดึงรายละเอียดทะเบียนประชากรใหม่ให้ใช้ `--force-refresh` คู่กับ `--module PERSONAL_DETAIL`
 
 ---
@@ -113,6 +126,8 @@ pnpm deploy:staging
 # หลังทดสอบ Staging ผ่าน
 pnpm exec wrangler d1 migrations apply DB --remote --env production
 pnpm deploy:production
+
+# จากนั้นอัปเดต sync checkout บนเครื่องที่รัน Auto-Sync (docs/deployment.md §7)
 ```
 
 ---

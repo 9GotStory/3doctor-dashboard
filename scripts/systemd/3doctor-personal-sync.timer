@@ -1,0 +1,10 @@
+[Unit]
+Description=Run the 3Doctor Dashboard Personal Registry refresh on Sundays at 03:00 ICT
+
+[Timer]
+OnCalendar=Sun *-*-* 03:00:00 Asia/Bangkok
+RandomizedDelaySec=15m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

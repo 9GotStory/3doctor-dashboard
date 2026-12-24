@@ -40,7 +40,7 @@ gitleaks git . --redact=100
 | `pnpm typecheck` | Strict TypeScript (`noUncheckedIndexedAccess`, `verbatimModuleSyntax`) across `tsconfig.client.json`, `tsconfig.worker.json`, and `tsconfig.node.json` |
 | `pnpm lint` | ESLint 10 + React 19 hooks rules + `no-restricted-imports` guardrails preventing Worker/shared modules from pulling SheetJS (`xlsx`) or React |
 | `pnpm format:check` | Prettier code style compliance |
-| `pnpm test:client` | Client SPA suites (`App`, `dashboard-page`, `personal-page`, `admin-page`, `sync-console-page`, `overview`, `ncds`, `carb`, `elderly`, `api`, `auth`, `sync-client`), shared domain suites (`auth`, `budget-year`, `pdpa`, `excel-parser`, `personal-parser`, Zod v4 `schemas`), and CLI script suites (`deployment-preflight`, `deploy-worker`, `th-sync-runner`, `import-legacy-sheets`) |
+| `pnpm test:client` | Client SPA suites (`App`, `dashboard-page`, `personal-page`, `admin-page`, `sync-console-page`, `overview`, `ncds`, `carb`, `elderly`, `api`, `auth`, `sync-client`), shared domain suites (`auth`, `budget-year`, `pdpa`, `excel-parser`, `personal-parser`, Zod v4 `schemas`), and CLI script suites (`deployment-preflight`, `deploy-worker`, `th-sync-runner`, `systemd-units`, `import-legacy-sheets`) |
 | `pnpm test:worker` | Real Miniflare + D1 (`migrations/0001_init.sql` – `0008_unit_progress_snapshots.sql`) integration tests covering `/api/health`, Google OAuth PKCE + HttpOnly cookies + instant revocation + CSRF, 4-Tier RBAC, Service-Unit Scoping + PDPA masking, Executive Overview + YoY + Daily Snapshots, Lazy Elderly Wait & Action Plan, `/personal` list/detail/analytics + AES-256-GCM/HMAC + Tier 2.5 `elderly_ok` unit resolution, `/admin` CRUD + Bulk Assign, and Worker Sync Proxy + `moph_upstream_session` cache + atomic ingest/abort |
 | `pnpm build` | Dual Vite 8 production build (`dist/3doctor_dashboard_local/` Worker bundle without SheetJS + code-split `dist/client/` SPA chunks with lazy SheetJS & lazy analytics tabs) |
 
@@ -121,7 +121,7 @@ Opening one person's details in `/personal` also needs a `PERSONAL_PII_KEY` in `
    pnpm exec wrangler d1 execute DB --remote --env <env> \
      --command "SELECT COUNT(*) FROM elderly_wait_records WHERE instr(record_json, 'เลขบัตรประชาชน') > 0;"
    ```
-3. Verify Thailand systemd timers (`systemctl --user list-timers '3doctor*'`) show both `3doctor-sync.timer` (daily `08:00 ICT`) and `3doctor-personal-sync.timer` (weekly Sunday `03:00 ICT`) active.
+3. Verify Thailand systemd timers (`systemctl --user list-timers '3doctor*'`) show both `3doctor-sync.timer` (daily `08:00 ICT`) and `3doctor-personal-sync.timer` (weekly Sunday `03:00 ICT`) active, `loginctl show-user "$USER" -p Linger` shows `Linger=yes`, and `git -C ~/.local/share/3doctor-sync/app status` shows a clean `main`.
 
 ---
 
