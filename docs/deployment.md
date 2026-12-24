@@ -214,10 +214,11 @@ Because `https://3doctor.hss.moph.go.th` enforces a Thailand-only Geo-IP firewal
 | Timer | Schedule | Runs | If it fails |
 | --- | --- | --- | --- |
 | `3doctor-sync.timer` | Daily `08:00 ICT`, up to 10 minutes later | `--module ALL` | 4 attempts, one hour apart |
-| `3doctor-personal-sync.timer` | Sunday `03:00 ICT`, up to 15 minutes later | `--module PERSONAL` with refresh limits | 3 attempts, one hour apart |
+| `3doctor-personal-sync.timer` | Sunday `03:00 ICT`, up to 15 minutes later | `--module PERSONAL --detail-limit 17000 --refresh-older-than-days 13` | 3 attempts, one hour apart |
 
 - One hour after the last failed attempt, `3doctor-sync-alert@.service` shows one desktop notification. If nobody is logged in, it tries every 5 minutes until the notification can be shown. It contains only the unit name.
 - A retry is safe: the 4-module sync skips modules that are already up to date, and the Personal Registry refresh continues with the details that are still due.
+- The weekly run fetches details of new and changed people first, then the oldest details. It stops after 17,000 requests (about one hour), so everyone is refreshed every two weeks. Raise `--detail-limit` before the registry reaches 34,000 people.
 - The weekly run counts as failed only when a whole request fails. Single registry details that could not be fetched are only counted in the log (`failed=`).
 - The units need systemd 254 or later (`RestartMode=direct`).
 - A run missed while the host was off or asleep starts when the host is back.

@@ -17,9 +17,9 @@ import { resolveRequestColo } from '../lib/colo';
 import { getAuthUser, requireAuth } from '../middleware/auth';
 import { resolveTargetBudgetYear } from '../repositories/dashboard';
 import {
-  filterPersonalIdsNeedingDetail,
   finalizePersonalListScan,
   queryPersonalSyncStatus,
+  selectPersonalDetailTargets,
   upsertPersonalDetailBatch,
   upsertPersonalListBatch,
 } from '../repositories/personal';
@@ -763,94 +763,21 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
         if (!init.ok) return init.response;
         const { colo, pid, password, piiKey, sessionHandle } = init;
 
-        const refreshBeforeIso = body.refreshOlderThanDays
-          ? new Date(nowMs - body.refreshOlderThanDays * 86_400_000).toISOString()
-          : undefined;
+        const refreshBeforeMs = body.refreshBefore
+          ? Date.parse(body.refreshBefore)
+          : body.refreshOlderThanDays
+            ? nowMs - body.refreshOlderThanDays * 86_400_000
+            : undefined;
 
-        let cursor = body.start;
-        let recordsTotal = 0;
-        let listPagesScanned = 0;
-        let rowsScanned = 0;
-        let skippedCount = 0;
-        let hasMore = true;
+        const { targets, unreadableCount, hasMore } = await selectPersonalDetailTargets(c.env.DB, {
+          refreshBeforeMs,
+          skip: body.start,
+          limit: body.maxModals,
+          piiKeyHex: piiKey,
+        });
 
-        const targets: Array<{ personalId: string; rawCid: string; listStatus: string }> = [];
-
-        for (let pageIdx = 0; pageIdx < body.maxListPages; pageIdx++) {
-          if (targets.length >= body.maxModals) break;
-
-          const fetched = await fetchPersonalListPageWithAutoRelogin(sessionHandle, {
-            start: cursor,
-            length: body.length,
-            draw: pageIdx + 1,
-            fetchFn: options.fetchFn,
-            maxAttempts: 2,
-            secrets: [pid, password],
-            timestampMs: nowMs + pageIdx,
-          });
-
-          if (!fetched.ok) {
-            c.header('X-CF-Colo', colo);
-            return c.json(
-              {
-                error: {
-                  code: fetched.code,
-                  message: fetched.message,
-                },
-              },
-              502,
-            );
-          }
-
-          listPagesScanned += 1;
-          recordsTotal = fetched.page.recordsTotal;
-          const returnedCount = fetched.page.rawRowCount;
-
-          if (returnedCount === 0) {
-            hasMore = false;
-            break;
-          }
-
-          const neededIds = await filterPersonalIdsNeedingDetail(
-            c.env.DB,
-            fetched.page.rows.map((r) => r.personalId),
-            { forceRefresh: body.forceRefresh, refreshBeforeIso },
-          );
-
-          let consumedRows = 0;
-          for (const row of fetched.page.rows) {
-            consumedRows += 1;
-            rowsScanned += 1;
-            if (!neededIds.has(row.personalId)) {
-              skippedCount += 1;
-              continue;
-            }
-            targets.push({
-              personalId: row.personalId,
-              rawCid: row.rawCid,
-              listStatus: row.listStatus,
-            });
-            if (targets.length >= body.maxModals) {
-              break;
-            }
-          }
-
-          // Advance cursor strictly by rows actually inspected so remaining rows in a partial
-          // page are visited on the next resumable batch call.
-          if (targets.length >= body.maxModals && consumedRows < fetched.page.rows.length) {
-            cursor += consumedRows;
-          } else {
-            cursor += returnedCount;
-          }
-
-          if (recordsTotal > 0 && cursor >= recordsTotal) {
-            hasMore = false;
-            break;
-          }
-        }
-
-        const fetchedDetails: Array<{ detail: ParsedPersonalModalDetail; listStatus: string }> = [];
-        let failedCount = 0;
+        const fetchedDetails: ParsedPersonalModalDetail[] = [];
+        let failedCount = unreadableCount;
 
         for (let i = 0; i < targets.length; i += DETAIL_FETCH_CONCURRENCY) {
           const wave = targets.slice(i, i + DETAIL_FETCH_CONCURRENCY);
@@ -873,7 +800,7 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
           for (const { target, res } of waveResults) {
             if (res.ok) {
               sessionHandle.mergeCookies(res.rotatedCookies);
-              fetchedDetails.push({ detail: res.detail, listStatus: target.listStatus });
+              fetchedDetails.push(res.detail);
             } else if (res.sessionExpired && sessionHandle.canRetryOnExpiry) {
               expiredTargets.push(target);
             } else {
@@ -886,23 +813,22 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
             const refreshed = await sessionHandle.refreshOnce();
             if (refreshed.ok) {
               const retryResults = await Promise.all(
-                expiredTargets.map(async (target) => {
-                  const res = await fetchPersonalModalDetail({
+                expiredTargets.map((target) =>
+                  fetchPersonalModalDetail({
                     session: sessionHandle.session,
                     personalId: target.personalId,
                     rawCid: target.rawCid,
                     fetchFn: options.fetchFn,
                     maxAttempts: 1,
                     secrets: [pid, password],
-                  });
-                  return { target, res };
-                }),
+                  }),
+                ),
               );
               let retrySawExpiry = false;
-              for (const { target, res } of retryResults) {
+              for (const res of retryResults) {
                 if (res.ok) {
                   sessionHandle.mergeCookies(res.rotatedCookies);
-                  fetchedDetails.push({ detail: res.detail, listStatus: target.listStatus });
+                  fetchedDetails.push(res.detail);
                 } else {
                   if (res.sessionExpired) retrySawExpiry = true;
                   failedCount += 1;
@@ -931,12 +857,14 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
 
         await sessionHandle.persistIfChanged();
 
+        // Fetched people left the queue; failed ones still lead it, so the next batch skips them.
+        const nextStart = body.start + failedCount;
+
         let writtenCount = 0;
         if (fetchedDetails.length > 0) {
           const upserted = await upsertPersonalDetailBatch(c.env.DB, fetchedDetails, {
             piiKeyHex: piiKey,
             colo,
-            recordsTotal,
             nowMs,
           });
           writtenCount = upserted.written;
@@ -945,7 +873,7 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
             email: user.email,
             scope: 'ALL',
             action: 'RUN_FETCH',
-            details: `PERSONAL_DETAIL enriched=${fetchedDetails.length} written=${writtenCount} failed=${failedCount} nextStart=${cursor} colo=${colo}`,
+            details: `PERSONAL_DETAIL enriched=${fetchedDetails.length} written=${writtenCount} failed=${failedCount} nextStart=${nextStart} colo=${colo}`,
             now: new Date(nowMs),
           });
         }
@@ -954,13 +882,9 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
         return c.json(
           {
             start: body.start,
-            nextStart: cursor,
-            recordsTotal,
-            listPagesScanned,
-            rowsScanned,
+            nextStart,
             enrichedCount: fetchedDetails.length,
             writtenCount,
-            skippedCount,
             failedCount,
             hasMore,
             colo,

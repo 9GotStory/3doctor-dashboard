@@ -62,7 +62,9 @@
 ### 2.2 Auto-Sync บนเครื่องในประเทศไทย (`scripts/th-sync-runner.mjs`)
 ตั้งเวลาผ่าน `systemd --user` timers (ใช้ไฟล์ `~/.config/3doctor-sync/prod.env` เก็บ `WORKER_URL` และ `SYNC_RUNNER_TOKEN` เท่านั้น — ไม่มีรหัสผ่าน 3doctor บนเครื่อง):
 - **รายวัน (`08:00 น. ICT`):** `3doctor-sync.timer` → `node scripts/th-sync-runner.mjs --module ALL` (เปลี่ยนปีงบประมาณอัตโนมัติทุกวันที่ 1 ต.ค. และบันทึก `unit_progress_snapshots` รายวัน)
-- **รายสัปดาห์ (`วันอาทิตย์ 03:00 น. ICT`):** `3doctor-personal-sync.timer` → `node scripts/th-sync-runner.mjs --module PERSONAL --detail-limit 2000 --refresh-older-than-days 30 --detail-batch-size 15 --batch-delay-ms 1000`
+- **รายสัปดาห์ (`วันอาทิตย์ 03:00 น. ICT`):** `3doctor-personal-sync.timer` → `node scripts/th-sync-runner.mjs --module PERSONAL --detail-limit 17000 --refresh-older-than-days 13 --detail-batch-size 15 --batch-delay-ms 1000`
+  - ดึงคนใหม่และคนที่ข้อมูลในรายชื่อเปลี่ยนก่อน แล้วตามด้วยคนที่รายละเอียดเก่าที่สุด สัปดาห์ละไม่เกิน 17,000 คำขอ (ราว 1 ชั่วโมง) รายละเอียดของทุกคนจึงใหม่ทุก 2 สัปดาห์
+  - หากทะเบียนใกล้ถึง 34,000 ราย ให้เพิ่ม `--detail-limit` เพราะ 2 รอบจะไม่ครบทุกคน
 
 การทำงานของ timer:
 - **รันจาก sync checkout เท่านั้น** (`~/.local/share/3doctor-sync/app` ซึ่งมีเฉพาะ `main`) การสลับ branch ในโฟลเดอร์พัฒนาจึงไม่กระทบ Production ห้ามสลับ branch หรือแก้ไฟล์ในโฟลเดอร์นี้

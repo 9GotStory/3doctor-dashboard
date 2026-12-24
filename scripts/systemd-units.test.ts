@@ -103,6 +103,18 @@ describe.each([
   });
 });
 
+describe('Personal Registry refresh cycle (#64)', () => {
+  it('refreshes all of about 32,700 people every two weekly runs', () => {
+    const argv = parseUnit('3doctor-personal-sync.service').get('ExecStart')!.split(' ');
+    const option = (name: string) => Number(argv[argv.indexOf(name) + 1]);
+
+    expect(2 * option('--detail-limit')).toBeGreaterThan(32_700);
+    // At 14 days or more, the run two weeks later could start too early and skip people.
+    expect(option('--refresh-older-than-days')).toBeGreaterThan(7);
+    expect(option('--refresh-older-than-days')).toBeLessThan(14);
+  });
+});
+
 describe('sync failure alert (3doctor-sync-alert@.service)', () => {
   it('keeps trying until a desktop session can show the notification', () => {
     const alert = parseUnit('3doctor-sync-alert@.service');

@@ -1038,6 +1038,13 @@ export async function fetchPersonalModalDetail(options: FetchPersonalModalDetail
 
   try {
     const detail = await parsePersonalModalHtml(html, options.personalId);
+    if (detail.personalId !== options.personalId) {
+      return {
+        ok: false,
+        code: 'UPSTREAM_PERSONAL_DETAIL_FAILED',
+        message: `Upstream modalPersonal returned another person for id=${options.personalId}`,
+      };
+    }
     return { ok: true, detail, rotatedCookies: extractCookiesFromResponse(res) };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);

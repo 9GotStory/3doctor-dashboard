@@ -11,7 +11,6 @@ export const UNASSIGNED_HOSPCODE_FILTER = '__UNASSIGNED__' as const;
 export const MAX_PERSONAL_LIST_PAGES_PER_CALL = 5 as const;
 export const MAX_PERSONAL_DETAIL_MODALS_PER_CALL = 20 as const;
 export const DEFAULT_PERSONAL_DETAIL_MODALS_PER_CALL = 15 as const;
-export const MAX_PERSONAL_DETAIL_LIST_PAGES_PER_CALL = 5 as const;
 
 export const personalSyncStatusResponseSchema = z.object({
   recordsTotal: z.number().int().nonnegative(),
@@ -51,28 +50,24 @@ export const personalSyncListBatchResponseSchema = z.object({
 });
 
 export const personalSyncDetailBatchRequestSchema = z.object({
+  /** `nextStart` of the previous batch in the same run: how many failed people to skip. */
   start: z.number().int().nonnegative().default(0),
-  length: z.number().int().min(25).max(1000).default(500),
   maxModals: z
     .number()
     .int()
     .min(1)
     .max(MAX_PERSONAL_DETAIL_MODALS_PER_CALL)
     .default(DEFAULT_PERSONAL_DETAIL_MODALS_PER_CALL),
-  maxListPages: z.number().int().min(1).max(MAX_PERSONAL_DETAIL_LIST_PAGES_PER_CALL).default(3),
-  forceRefresh: z.boolean().default(false),
   refreshOlderThanDays: z.number().int().min(1).max(3650).optional(),
+  /** Refreshes details fetched before this moment. Wins over `refreshOlderThanDays`. */
+  refreshBefore: z.iso.datetime().optional(),
 });
 
 export const personalSyncDetailBatchResponseSchema = z.object({
   start: z.number().int().nonnegative(),
   nextStart: z.number().int().nonnegative(),
-  recordsTotal: z.number().int().nonnegative(),
-  listPagesScanned: z.number().int().nonnegative(),
-  rowsScanned: z.number().int().nonnegative(),
   enrichedCount: z.number().int().nonnegative(),
   writtenCount: z.number().int().nonnegative(),
-  skippedCount: z.number().int().nonnegative(),
   failedCount: z.number().int().nonnegative(),
   hasMore: z.boolean(),
   colo: z.string(),

@@ -385,7 +385,7 @@ describe('Personal Registry sync & read-only routes + 4-tier RBAC (ADR-0008)', (
     expect(rawDbRow?.cid_encrypted).not.toContain(SYNTHETIC_CITIZEN_1_CID);
     expect(rawDbRow?.cid_hmac).toMatch(/^[0-9a-f]{64}$/);
 
-    // 2. Stage 2 Detail Sync (1 modal first to verify resumable cursor, then remaining)
+    // 2. Stage 2 Detail Sync (1 modal first, then the next call continues with the rest)
     const detailBatch1Res = await app.request(
       '/api/sync/personal/sync-detail-batch',
       {
@@ -394,14 +394,14 @@ describe('Personal Registry sync & read-only routes + 4-tier RBAC (ADR-0008)', (
           'Content-Type': 'application/json',
           Authorization: `Bearer ${TEST_RUNNER_TOKEN}`,
         },
-        body: JSON.stringify({ start: 0, length: 25, maxModals: 1 }),
+        body: JSON.stringify({ start: 0, maxModals: 1 }),
       },
       testEnv,
     );
     expect(detailBatch1Res.status).toBe(200);
     const detailBatch1 = personalSyncDetailBatchResponseSchema.parse(await detailBatch1Res.json());
     expect(detailBatch1.enrichedCount).toBe(1);
-    expect(detailBatch1.nextStart).toBe(1);
+    expect(detailBatch1.nextStart).toBe(0);
     expect(detailBatch1.hasMore).toBe(true);
 
     // Check unassigned hospcode filter before batch 2 runs
@@ -415,7 +415,7 @@ describe('Personal Registry sync & read-only routes + 4-tier RBAC (ADR-0008)', (
     expect(unassignedList.total).toBe(1);
     expect(unassignedList.records[0]?.personalId).toBe('900002');
 
-    // Run Stage 2 batch 2 from nextStart=1
+    // Run Stage 2 batch 2 from the returned nextStart
     const detailBatch2Res = await app.request(
       '/api/sync/personal/sync-detail-batch',
       {
@@ -424,7 +424,7 @@ describe('Personal Registry sync & read-only routes + 4-tier RBAC (ADR-0008)', (
           'Content-Type': 'application/json',
           Authorization: `Bearer ${TEST_RUNNER_TOKEN}`,
         },
-        body: JSON.stringify({ start: detailBatch1.nextStart, length: 25, maxModals: 5 }),
+        body: JSON.stringify({ start: detailBatch1.nextStart, maxModals: 5 }),
       },
       testEnv,
     );
