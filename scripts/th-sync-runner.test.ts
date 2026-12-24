@@ -467,3 +467,129 @@ describe('th-sync-runner.mjs', () => {
     expect(badYear.stderr).toContain('Invalid --year');
   });
 });
+
+describe('th-sync-runner.mjs --force (Forced Re-Resolve, #48)', () => {
+  const syntheticWorkbook = buildSyntheticWorkbookBuffer([
+    ['รายงาน NCDs'],
+    [''],
+    ['คำนำหน้า', 'ชื่อ-นามสกุล', 'ตำบล'],
+    ['นาง', 'ทดสอบ หนึ่ง', 'บ้านกลาง'],
+    ['นาย', 'ทดสอบ สอง', 'บ้านหนุน'],
+  ]);
+
+  /** Mock Worker whose `/touch` always reports unchanged data, as in a re-resolve run. */
+  async function startUnchangedDataWorker({ failChunk = false } = {}) {
+    const calls: Array<{ path: string; json: Record<string, unknown> }> = [];
+    const url = await startMockServer((req, body, res) => {
+      const reqPath = req.url ?? '/';
+      calls.push({ path: reqPath, json: JSON.parse(body) as Record<string, unknown> });
+      if (reqPath === '/api/sync/fetch-raw') {
+        res.writeHead(200, { 'X-CF-Colo': 'BKK' });
+        res.end(syntheticWorkbook);
+        return;
+      }
+      const failed = failChunk && reqPath === '/api/sync/chunk';
+      const replies: Record<string, unknown> = {
+        '/api/sync/touch': { matched: true, skipped: true },
+        '/api/sync/stage': { runId: 'run-force', status: 'staged' },
+        '/api/sync/chunk': { runId: 'run-force', inserted: 2, receivedRows: 2 },
+        '/api/sync/commit': { runId: 'run-force', rowCount: 2, updatedAt: '24/12/2569 09:00' },
+        '/api/sync/abort': { runId: 'run-force', status: 'aborted' },
+      };
+      res.writeHead(failed ? 500 : 200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify(
+          failed ? { error: { code: 'ERR', message: 'chunk failed' } } : replies[reqPath],
+        ),
+      );
+    });
+    return { url, calls, paths: () => calls.map((c) => c.path) };
+  }
+
+  function runForce(url: string, args: string[]) {
+    return runRunnerCli(
+      [...args, '--force', '--retry-delay-ms', '0', '--inter-module-delay-ms', '0'],
+      { WORKER_URL: url, SYNC_RUNNER_TOKEN: 'synthetic-force-token' },
+    );
+  }
+
+  it('commits unchanged data without calling /api/sync/touch and logs the forced run', async () => {
+    const worker = await startUnchangedDataWorker();
+
+    const result = await runForce(worker.url, ['--module', 'NCDS', '--year', '2569']);
+
+    expect(result.status).toBe(0);
+    expect(worker.paths()).toEqual([
+      '/api/sync/fetch-raw',
+      '/api/sync/stage',
+      '/api/sync/chunk',
+      '/api/sync/commit',
+    ]);
+    expect(worker.calls[1]?.json).toMatchObject({ moduleKey: 'NCDS', budgetYear: '2569' });
+    expect(result.stderr).toContain('Forced Re-Resolve');
+  });
+
+  it.each([
+    ['missing --module', []],
+    ['ALL', ['--module', 'ALL']],
+    ['an unknown module', ['--module', 'NOPE']],
+    ['PERSONAL', ['--module', 'PERSONAL']],
+    ['PERSONAL_LIST', ['--module', 'PERSONAL_LIST']],
+    ['PERSONAL_DETAIL', ['--module', 'PERSONAL_DETAIL']],
+  ])('rejects %s before any network request', async (label, moduleArgs) => {
+    const worker = await startUnchangedDataWorker();
+
+    const result = await runForce(worker.url, [...moduleArgs, '--year', '2569']);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('--force requires an explicit --module');
+    expect(result.stderr.includes('--force-refresh')).toBe(label.startsWith('PERSONAL'));
+    expect(worker.calls).toHaveLength(0);
+  });
+
+  it('accepts --module ELDERLY as both elderly datasets', async () => {
+    const worker = await startUnchangedDataWorker();
+
+    await runForce(worker.url, ['--module', 'ELDERLY', '--year', '2569', '--dry-run']);
+
+    expect(worker.calls.map((c) => c.json.moduleKey)).toEqual(['ELDERLY_WAIT', 'ELDERLY_OK']);
+  });
+
+  it('only fetches and parses with --dry-run', async () => {
+    const worker = await startUnchangedDataWorker();
+
+    const result = await runForce(worker.url, ['--module', 'NCDS', '--year', '2569', '--dry-run']);
+
+    expect(result.status).toBe(0);
+    expect(worker.paths()).toEqual(['/api/sync/fetch-raw']);
+    expect(result.stdout).toContain('would stage & commit 2 rows');
+  });
+
+  it('aborts the staged run and exits with an error when a chunk fails', async () => {
+    const worker = await startUnchangedDataWorker({ failChunk: true });
+
+    const result = await runForce(worker.url, [
+      '--module',
+      'NCDS',
+      '--year',
+      '2569',
+      '--max-retries',
+      '1',
+    ]);
+
+    expect(result.status).toBe(1);
+    expect(worker.paths()).toEqual([
+      '/api/sync/fetch-raw',
+      '/api/sync/stage',
+      '/api/sync/chunk',
+      '/api/sync/abort',
+    ]);
+  });
+
+  it('documents --force in --help', async () => {
+    const result = await runRunnerCli(['--help'], {});
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toMatch(/--force\s+Forced Re-Resolve/);
+  });
+});

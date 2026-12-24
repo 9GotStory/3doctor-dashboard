@@ -241,6 +241,33 @@ Because `https://3doctor.hss.moph.go.th` enforces a Thailand-only Geo-IP firewal
 
 The runner automatically computes the current Thai fiscal year (`Asia/Bangkok`, UTC+7) and rolls over on **October 1 00:00:00 ICT** (`2569` → `2570` → `2571`, ...).
 
+### 7.1 Forced Re-Resolve (จับคู่หน่วยบริการใหม่)
+
+Service units are resolved while rows are ingested, so the Content-Hash Skip keeps the old mapping when only the unit or registry data has improved. `--force` skips `/api/sync/touch` and ingests the unchanged dataset again.
+
+1. In `/admin` → `หน่วยบริการ`, resolve every unmapped `hospcode` banner first. Tier 2.5 joins through `units.hospcode9`. The script does not enforce this.
+2. Note the current `ยังไม่ระบุหน่วยบริการ` count for the year.
+3. Run on Staging, check the result, then run on Production, one fiscal year at a time:
+
+   ```bash
+   # The environment file selects the target: use a Staging file first, then prod.env
+   set -a; source ~/.config/3doctor-sync/<staging-or-prod>.env; set +a
+
+   # Optional: fetch and parse only, with no D1 writes to the dataset
+   node scripts/th-sync-runner.mjs --module ELDERLY_OK --year 2569 --force --dry-run
+
+   node scripts/th-sync-runner.mjs --module ELDERLY_OK --year 2569 --force
+   node scripts/th-sync-runner.mjs --module ELDERLY_OK --year 2570 --force
+   ```
+
+4. Compare the count again.
+
+- Always pass `--year`: auto-detection selects only the current fiscal year.
+- Do not re-resolve years before 2569: the registry reflects current affiliation and could assign the wrong unit to older data.
+- The last-updated time and that day's progress snapshot change even though the source data did not. The audit log does not mark the run as forced.
+- Never add `--force` to the systemd timers (or cron entries) above.
+- `--force` accepts only `NCDS`, `CARB`, `ELDERLY_WAIT`, `ELDERLY_OK` or `ELDERLY`. To fetch registry details again, use `--force-refresh` with `--module PERSONAL_DETAIL`.
+
 ---
 
 ## 8. Emergency Admin CLI Operations (Fallback to `/admin` Portal)
