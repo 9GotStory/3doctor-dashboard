@@ -12,6 +12,7 @@ import {
   Users,
 } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router';
+import { PageTitle } from '@/components/page-title';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
@@ -64,6 +65,13 @@ export function Header({ budgetYear }: { budgetYear?: string } = {}) {
       : onAdminPage
         ? 'จัดการระบบ'
         : 'Dashboard อสม.';
+  const tabTitle = onSyncPage
+    ? 'Sync Console'
+    : onPersonalPage
+      ? 'ข้อมูลประชากร'
+      : onAdminPage
+        ? 'จัดการระบบ'
+        : 'แดชบอร์ด';
 
   const logoutMutation = useMutation({
     mutationFn: () => api.logout(),
@@ -76,7 +84,7 @@ export function Header({ budgetYear }: { budgetYear?: string } = {}) {
 
   return (
     <>
-      <title>{`${pageTitle} — สสอ.สอง`}</title>
+      <PageTitle page={tabTitle} />
 
       <header className="flex items-start justify-between gap-2 sm:gap-3 mb-4 sm:mb-6 flex-wrap">
         <div className="min-w-0">

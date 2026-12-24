@@ -6,7 +6,7 @@
  * isolate. Import `@shared/excel-parser` directly from browser/CLI callers; type-only
  * exports are provided below.
  */
-export const APP_VERSION = '6.0.0-alpha.0' as const;
+export const APP_VERSION = '6.4.0' as const;
 
 export * from './auth';
 export * from './budget-year';

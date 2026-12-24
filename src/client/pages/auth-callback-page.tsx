@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, Loader2 } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router';
+import { PageTitle } from '@/components/page-title';
 import { Card, CardContent } from '@/components/ui/card';
 import { authQueryOptions } from '@/features/auth/queries';
 import { exchangeOAuthCode } from '@/lib/api';
@@ -87,6 +88,7 @@ export function AuthCallbackPage() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-muted/30 p-4">
+      <PageTitle page="เข้าสู่ระบบ" />
       <Card className="max-w-md w-full">
         <CardContent className="py-12 text-center space-y-4">
           {status === 'exchanging' && (
