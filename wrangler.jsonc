@@ -6,6 +6,8 @@
   "compatibility_flags": ["nodejs_compat"],
   "observability": {
     "enabled": true,
+    // Keep user-entered search text and filters out of Workers Logs
+    "redact_query_string": true,
   },
   "assets": {
     "not_found_handling": "single-page-application",

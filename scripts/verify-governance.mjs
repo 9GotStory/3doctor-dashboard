@@ -163,6 +163,18 @@ function verifyGovernanceHygiene(trackedFiles) {
     if (wrangler.assets?.not_found_handling !== 'single-page-application') {
       failures.push('wrangler.jsonc assets.not_found_handling must be "single-page-application"');
     }
+    // `observability` is inherited by named environments unless they override it as a whole
+    const observabilityConfigs = [
+      ['observability', wrangler.observability],
+      ...Object.entries(wrangler.env ?? {})
+        .filter(([, cfg]) => cfg?.observability !== undefined)
+        .map(([envName, cfg]) => [`env.${envName}.observability`, cfg.observability]),
+    ];
+    for (const [label, observability] of observabilityConfigs) {
+      if (observability?.redact_query_string !== true) {
+        failures.push(`wrangler.jsonc ${label}.redact_query_string must be true`);
+      }
+    }
     const secretVarNames = [
       'LOGIN_PID',
       'LOGIN_PASSWORD',
@@ -185,6 +197,12 @@ function verifyGovernanceHygiene(trackedFiles) {
         }
       }
     }
+  }
+
+  // `strict-origin` keeps page query strings out of the Referer header, including same-origin requests
+  const indexHtml = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
+  if (!/<meta\s+name="referrer"\s+content="strict-origin"\s*\/?>/.test(indexHtml)) {
+    failures.push('index.html must declare <meta name="referrer" content="strict-origin" />');
   }
 
   // 7. Lean quality-only CI invariants across all workflow files
