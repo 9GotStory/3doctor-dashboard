@@ -100,6 +100,10 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
   - **`maskPII(text)`**: defense-in-depth log redaction utility scrubbing 13-digit Thai national IDs (plain or dashed), Thai mobile numbers (`06`/`08`/`09`, `+66`), and sensitive JSON keys (`tel`, `phone`, `mobile`, `ชื่อ-นามสกุล`, `fullName`, `name`, `เลขบัตรประชาชน`, `idCard`, `pid`).
   - _Avoid_: client-side-only masking, wildcard substring header matching (`indexOf('ชื่อ')`), logging raw citizen PII/PIDs.
 
+- **ลิงก์มุมมอง (`View Link` — [ADR-0014](docs/adr/0014-url-state-and-return-to-link.md))**
+  A link that reopens the same Dashboard view: module tab, fiscal year, comparison year, and ตำบล / service-unit filters. It describes what to show and never grants access, so each recipient sees only the data within their own Service-Unit Scoping. Without a chosen fiscal year it follows the default year on the day it is opened.
+  - _Avoid_: `share permission`, `public link`, or treating a link as proof of access.
+
 - **Sync Console (`/sync`)**
   `SUPER_ADMIN`-only administrative view (`src/client/pages/sync-console-page.tsx`, dark surface) backed by `/api/sync/*` (`src/worker/routes/sync.ts`) and `src/client/lib/sync-client.ts`. Reuses cached AES-256-GCM encrypted CodeIgniter 4 cookies in `moph_upstream_session` (`20-min` TTL, `#24`) for `POST /api/sync/fetch-raw` at `colo: "BKK"`, parses `.xlsx` externally via `@shared/excel-parser` (stripping `เลขบัตรประชาชน`), checks `POST /api/sync/touch`, or runs `stage` → `chunk` → atomic `commit` (`abort` on failure) and captures daily progress snapshots (`unit_progress_snapshots`). Supports module keys `NCDS`, `CARB`, `ELDERLY_WAIT`, `ELDERLY_OK`, `ELDERLY`, `ALL`, and `PERSONAL` (`PERSONAL_LIST` / `PERSONAL_DETAIL`).
   - _Avoid_: `sync.html` (legacy retired HTML file), `admin panel` (refer to `/admin` as Admin Portal and `/sync` as Sync Console), parsing `.xlsx` inside Worker requests, or assuming legacy CI3 `ci_session`-only login without CSRF refresh.
@@ -122,6 +126,10 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
 
 - **Content-Hash Skip (`POST /api/sync/touch`)**
   D1 write-efficiency optimization: before staging chunks, the caller computes a deterministic SHA-256 `content_hash` of the canonicalized dataset; when unchanged, `/api/sync/touch` updates only `sync_meta` timestamps (`1` row write) and ensures a daily snapshot exists (`skipIfExistsForDate: true`).
+
+- **จับคู่หน่วยบริการใหม่ (`Forced Re-Resolve`)**
+  Operator-initiated re-sync of a dataset whose source content has not changed, bypassing the Content-Hash Skip so that every record is matched to a service unit again using the current unit and registry data.
+  - _Avoid_: confusing it with `--force-refresh`, which fetches ทะเบียนประชากร details from the source again and does not re-match service units.
 
 - **Atomic Staging Swap (`sync_run_id`)**
   Zero-downtime chunked D1 ingest (`POST /api/sync/stage` → `POST /api/sync/chunk` → `POST /api/sync/commit` / `POST /api/sync/abort`). Active reads filter by `sync_meta.active_run_id`; on verified commit (`received_rows === expected_rows`), `active_run_id` swaps atomically, older runs are pruned, and `captureDailyProgressSnapshot()` updates today's Bangkok snapshot idempotently.
