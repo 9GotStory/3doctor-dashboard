@@ -1,0 +1,35 @@
+name: Dependency Audit (Online)
+
+# Separate from ci.yml: this check needs the npm registry, and `pnpm verify` must stay offline.
+on:
+  pull_request:
+  schedule:
+    - cron: '0 1 * * 1' # Mondays 08:00 ICT
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: audit-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    name: Dependency Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js 26 LTS (.nvmrc)
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+
+      - name: Audit production dependencies
+        run: node scripts/audit-dependencies.mjs

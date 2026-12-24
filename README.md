@@ -92,7 +92,7 @@ Timers รันจาก sync checkout แยกที่มีเฉพาะ 
 ```text
 3doctor-dashboard/
 ├── .dev.vars.example        ← ตัวอย่างตัวแปร Worker Secrets สำหรับ dev ในเครื่อง (ห้าม commit .dev.vars)
-├── .github/workflows/       ← quality-only CI workflow + issue/PR templates
+├── .github/workflows/       ← quality-only CI + dependency audit workflows, issue/PR templates
 ├── .nvmrc                   ← Node.js 26 pin
 ├── AGENTS.md                ← Canonical Project Rules SSOT
 ├── CLAUDE.md                ← single-line Claude Code adapter (@AGENTS.md)
@@ -111,6 +111,7 @@ Timers รันจาก sync checkout แยกที่มีเฉพาะ 
 │   ├── import-legacy-sheets.mjs
 │   ├── seed-song-areas-from-thaiphc.mjs
 │   ├── test-session.mjs     ← Test Sessions for local & Staging without Google login (ADR-0015)
+│   ├── audit-dependencies.mjs ← Online vulnerability audit (CI, not part of pnpm verify)
 │   └── rollout-wizard.sh
 ├── src/
 │   ├── client/              ← React 19 + Vite 8 + Tailwind v4 + shadcn/ui + TanStack Query v5 + Recharts 3
