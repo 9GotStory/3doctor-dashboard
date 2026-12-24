@@ -12,7 +12,7 @@ Read [docs/agent-workflow.md](docs/agent-workflow.md), `docs/agents/`, and (when
 - `src/worker/` — Hono 4 + Zod v4 JSON API mounted under `/api/*` (`routes/`, `repositories/`, `services/`, `middleware/`, `lib/`), tested with `@cloudflare/vitest-plugin` (Miniflare + D1).
 - `src/shared/` — Isomorphic schemas, RBAC, PDPA masking, budget-year normalization, Excel & Personal Registry parsers, and AES-256-GCM/HMAC crypto shared by client, worker, and CLI scripts.
 - `migrations/` — Ordered Cloudflare D1 SQL migrations (`0001_init.sql` through `0008_unit_progress_snapshots.sql`, 17 tables total).
-- `scripts/` — Operational & verification scripts (`th-sync-runner.mjs`, `verify-governance.mjs`, `deployment-preflight.mjs`, `import-legacy-sheets.mjs`, `seed-song-areas-from-thaiphc.mjs`, `test-session.mjs`, `rollout-wizard.sh`) and the Thailand host's sync timer units (`systemd/`).
+- `scripts/` — Operational & verification scripts (`th-sync-runner.mjs`, `verify-governance.mjs`, `deployment-preflight.mjs`, `import-legacy-sheets.mjs`, `seed-song-areas-from-thaiphc.mjs`, `test-session.mjs`, `audit-dependencies.mjs`, `rollout-wizard.sh`) and the Thailand host's sync timer units (`systemd/`).
 - `wrangler.jsonc` — Single Worker + Static Assets + D1 binding config (`local` dummy ID `0000...`, `env.staging`, `env.production`).
 - `CLAUDE.md` — Single-line cross-platform Claude Code import adapter (`@AGENTS.md`).
 - `docs/agent-workflow.md` — Read-on-demand proportional execution workflow, impact-driven 3-tier UI overlay, browser verification boundaries, Graceful Degradation, One Issue per Session, and Manual Opt-In Global Skills Bootstrap.
@@ -69,6 +69,8 @@ pnpm verify
 # 3. Secret scan (separate from PDPA/synthetic data verifier; must report 0 leaks)
 gitleaks dir . --redact=100
 ```
+
+`node scripts/audit-dependencies.mjs` checks production dependencies for known vulnerabilities. It needs the network, so it runs in its own CI workflow (`audit.yml`) and must stay out of `pnpm verify`.
 
 `pnpm verify` executes:
 - `pnpm verify:governance` — governance hygiene (`CLAUDE.md`, zero bundled skills/hooks/MCP, untracked `.dev.vars`, `.impeccable/` ignore rules, `wrangler.jsonc` invariants, quality-only CI) + separate PDPA / synthetic data / artifact compliance (`pnpm verify:pdpa`).

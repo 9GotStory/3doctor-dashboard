@@ -92,7 +92,7 @@ Timers รันจาก sync checkout แยกที่มีเฉพาะ 
 ```text
 3doctor-dashboard/
 ├── .dev.vars.example        ← ตัวอย่างตัวแปร Worker Secrets สำหรับ dev ในเครื่อง (ห้าม commit .dev.vars)
-├── .github/workflows/       ← quality-only CI workflow + issue/PR templates
+├── .github/workflows/       ← quality-only CI + dependency audit workflows, issue/PR templates
 ├── .nvmrc                   ← Node.js 26 pin
 ├── AGENTS.md                ← Canonical Project Rules SSOT
 ├── CLAUDE.md                ← single-line Claude Code adapter (@AGENTS.md)
