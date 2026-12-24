@@ -6,6 +6,7 @@ import { PageTitle } from '@/components/page-title';
 import { Card, CardContent } from '@/components/ui/card';
 import { authQueryOptions } from '@/features/auth/queries';
 import { exchangeOAuthCode } from '@/lib/api';
+import { takeReturnPath } from '@/lib/return-path';
 import type { AuthUser } from '@/types/api';
 
 type Status = 'exchanging' | 'success' | 'error';
@@ -63,7 +64,7 @@ export function AuthCallbackPage() {
           queryClient.setQueryData(authQueryOptions.queryKey, result);
           setStatus('success');
           redirectTimer = window.setTimeout(() => {
-            void navigate('/', { replace: true });
+            void navigate(takeReturnPath(), { replace: true });
           }, 200);
         } else {
           setErrorMessage(result.error ?? 'Authorization failed');

@@ -19,8 +19,7 @@ import {
   Search,
   Users,
 } from 'lucide-react';
-import { lazy, Suspense, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { ChunkErrorBoundary } from '@/components/error-boundary';
 import { Header } from '@/components/layout/header';
 import { Badge } from '@/components/ui/badge';
@@ -46,6 +45,7 @@ import {
   personalSummaryQueryOptions,
   type PersonalListQueryParams,
 } from '@/features/personal/queries';
+import { useUrlParams } from '@/hooks/use-url-params';
 import { formatUnitName } from '@/lib/unit';
 import type { PersonalListItem } from '@/types/api';
 
@@ -61,7 +61,10 @@ function parseDoctorGap(raw: string | null): '' | PersonalDoctorGapFilter {
   return raw && DOCTOR_GAP_SET.has(raw) ? (raw as PersonalDoctorGapFilter) : '';
 }
 
-function parsePersonalFilters(searchParams: URLSearchParams): PersonalListQueryParams {
+/** Search text can hold a name or national ID, so it never comes from or enters the URL (ADR-0014). */
+type PersonalUrlFilters = Omit<PersonalListQueryParams, 'search'>;
+
+function parsePersonalFilters(searchParams: URLSearchParams): PersonalUrlFilters {
   const rawPage = Number.parseInt(searchParams.get('page') ?? '1', 10);
   const rawDetail = searchParams.get('detailState');
   const rawActive = searchParams.get('activeState');
@@ -76,7 +79,6 @@ function parsePersonalFilters(searchParams: URLSearchParams): PersonalListQueryP
     doctorGap: parseDoctorGap(searchParams.get('doctorGap')),
     detailState: rawDetail === 'synced' || rawDetail === 'pending' ? rawDetail : 'all',
     activeState: rawActive === 'inactive' || rawActive === 'all' ? rawActive : 'active',
-    search: searchParams.get('search') ?? '',
   };
 }
 
@@ -87,12 +89,24 @@ function formatHospcodeLabel(hospcode: string, unitName: string): string {
 }
 
 export function PersonalPage() {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const filters = useMemo(() => parsePersonalFilters(searchParams), [searchParams]);
+  const [searchParams, updateUrlParams] = useUrlParams();
+  const [search, setSearch] = useState('');
+  const filters = useMemo(
+    () => ({ ...parsePersonalFilters(searchParams), search }),
+    [searchParams, search],
+  );
   const activeTab: 'list' | 'analytics' =
     searchParams.get('tab') === 'analytics' ? 'analytics' : 'list';
-  const [searchInput, setSearchInput] = useState(filters.search);
+  const [searchInput, setSearchInput] = useState('');
   const [selectedPersonalId, setSelectedPersonalId] = useState<string | null>(null);
+
+  // Links made before ADR-0014 may still carry search text: drop it without applying it.
+  useEffect(() => {
+    if (!searchParams.has('search')) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete('search');
+    updateUrlParams(next, 'replace');
+  }, [searchParams, updateUrlParams]);
 
   function handleTabChange(nextTab: string) {
     const next = new URLSearchParams(searchParams);
@@ -101,7 +115,7 @@ export function PersonalPage() {
     } else {
       next.delete('tab');
     }
-    setSearchParams(next, { replace: true });
+    updateUrlParams(next, 'push');
   }
 
   const { data: summary, isPending: isSummaryPending } = useQuery(personalSummaryQueryOptions);
@@ -111,10 +125,7 @@ export function PersonalPage() {
     isFetching,
   } = useQuery(personalListQueryOptions(filters));
 
-  function updateFilter<K extends keyof PersonalListQueryParams>(
-    key: K,
-    value: PersonalListQueryParams[K],
-  ) {
+  function updateFilter<K extends keyof PersonalUrlFilters>(key: K, value: PersonalUrlFilters[K]) {
     const next = new URLSearchParams(searchParams);
     const strVal = String(value);
     const isDefault =
@@ -133,17 +144,19 @@ export function PersonalPage() {
       next.delete('page');
     }
 
-    setSearchParams(next, { replace: true });
+    updateUrlParams(next, 'replace');
   }
 
   function handleSearchSubmit(e: React.FormEvent) {
     e.preventDefault();
-    updateFilter('search', searchInput.trim());
+    setSearch(searchInput.trim());
+    updateFilter('page', 1);
   }
 
   function handleResetFilters() {
     setSearchInput('');
-    setSearchParams(new URLSearchParams(), { replace: true });
+    setSearch('');
+    updateUrlParams(new URLSearchParams(), 'replace');
   }
 
   function handleDrillDownFromAnalytics(patch: PersonalAnalyticsDrilldownPatch) {
@@ -158,7 +171,8 @@ export function PersonalPage() {
       next.set('detailState', patch.detailState);
     }
     setSearchInput('');
-    setSearchParams(next, { replace: true });
+    setSearch('');
+    updateUrlParams(next, 'push');
   }
 
   const hasActiveFilters =

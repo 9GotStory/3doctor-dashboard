@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { isDistrictRole } from '@shared/index';
 import { useQuery } from '@tanstack/react-query';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -8,8 +8,10 @@ import {
   Building2,
   Calendar,
   HeartPulse,
+  Info,
   LayoutGrid,
   Salad,
+  X,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Header } from '@/components/layout/header';
@@ -18,6 +20,14 @@ import { ChunkErrorBoundary } from '@/components/error-boundary';
 import { TambonMultiSelect } from '@/components/tambon-multi-select';
 import { UnitMultiSelect } from '@/components/unit-multi-select';
 import { useAuth } from '@/hooks/use-auth';
+import { useUrlParams, type HistoryMode } from '@/hooks/use-url-params';
+import {
+  parseDashboardView,
+  resolveDashboardView,
+  serializeDashboardView,
+  type DashboardTab,
+  type DashboardView,
+} from '@/lib/dashboard-view';
 import { formatUnitName } from '@/lib/unit';
 import {
   buildDashboardBudgetYears,
@@ -75,6 +85,7 @@ function GlobalFilterBar({
   unitOptions,
   selectedUnits,
   onUnitsChange,
+  onClearFilters,
   canSelectMultipleUnits,
   unitsError,
   onRetryUnits,
@@ -89,6 +100,7 @@ function GlobalFilterBar({
   unitOptions: DashboardUnitOption[];
   selectedUnits: string[];
   onUnitsChange: (v: string[]) => void;
+  onClearFilters: () => void;
   canSelectMultipleUnits: boolean;
   unitsError?: boolean;
   onRetryUnits?: () => void;
@@ -163,10 +175,7 @@ function GlobalFilterBar({
       {hasActiveFilters && (
         <button
           type="button"
-          onClick={() => {
-            onTambonsChange([]);
-            onUnitsChange([]);
-          }}
+          onClick={onClearFilters}
           className="min-h-10 sm:min-h-0 px-1.5 text-xs text-muted-foreground hover:text-foreground underline rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           ล้างตัวกรอง
@@ -195,13 +204,35 @@ function GlobalFilterBar({
   );
 }
 
+/** Same wording for "no access" and "does not exist", and never names the rejected value. */
+function RejectedFiltersNotice({ onDismiss }: { onDismiss: () => void }) {
+  return (
+    <div
+      role="status"
+      className="flex items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900"
+    >
+      <span className="inline-flex items-center gap-1.5">
+        <Info className="size-4 flex-shrink-0" aria-hidden="true" />
+        ตัวกรองบางรายการในลิงก์ใช้ไม่ได้ จึงแสดงข้อมูลตามสิทธิ์ของคุณ
+      </span>
+      <button
+        type="button"
+        onClick={onDismiss}
+        aria-label="ปิดข้อความแจ้งเตือน"
+        className="inline-flex size-10 sm:size-8 flex-shrink-0 items-center justify-center rounded-md hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <X className="size-4" aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
 export function DashboardPage() {
   const { data: user } = useAuth();
   const tabsRef = useRef<HTMLDivElement>(null);
-  const [globalTambons, setGlobalTambons] = useState<string[]>([]);
-  const [globalUnits, setGlobalUnits] = useState<string[]>([]);
-  const [selectedYear, setSelectedYear] = useState<string | null>(null);
-  const [selectedTab, setSelectedTab] = useState<string | null>(null);
+  const [searchParams, updateUrlParams] = useUrlParams();
+  const [showRejectedNotice, setShowRejectedNotice] = useState(false);
+  const linkedView = useMemo(() => parseDashboardView(searchParams), [searchParams]);
 
   const fallbackCurrentYear = useMemo(() => getCurrentBudgetYear(), []);
   const { data: budgetYearsData, isPending: isBudgetYearsPending } =
@@ -212,7 +243,6 @@ export function DashboardPage() {
     normalizeBudgetYear(validBudgetYears?.currentBudgetYear) ?? fallbackCurrentYear;
   const defaultBudgetYear =
     normalizeBudgetYear(validBudgetYears?.defaultBudgetYear) ?? currentBudgetYear;
-  const activeBudgetYear = selectedYear ?? defaultBudgetYear;
   const availableYears = validBudgetYears?.availableYears;
   const budgetYears = useMemo(
     () =>
@@ -222,10 +252,21 @@ export function DashboardPage() {
       ),
     [availableYears, defaultBudgetYear, currentBudgetYear],
   );
+  // Without the list of fiscal years a linked year cannot be judged, so it is kept as is.
+  const knownYears = validBudgetYears ? budgetYears : null;
+  const linkedYear = linkedView.view.year;
+  const activeBudgetYear =
+    linkedYear && (knownYears === null || knownYears.includes(linkedYear))
+      ? linkedYear
+      : defaultBudgetYear;
+  const yearOptions = budgetYears.includes(activeBudgetYear)
+    ? budgetYears
+    : [activeBudgetYear, ...budgetYears];
 
   const {
     data: unitsData,
     isError: isUnitsError,
+    isPending: isUnitsPending,
     refetch: refetchUnits,
   } = useQuery({
     ...dashboardUnitsQueryOptions(activeBudgetYear),
@@ -241,10 +282,53 @@ export function DashboardPage() {
     isDistrictRole(user) ||
     (unitsData ? unitOptions.length >= 2 : (user?.unitNames?.length ?? 0) >= 2);
   const showOverviewTab = canSelectMultipleUnits;
+  const defaultTab: DashboardTab = showOverviewTab ? 'overview' : 'ncds';
 
-  const defaultTab = showOverviewTab ? 'overview' : 'ncds';
-  const activeTab =
-    selectedTab && (selectedTab !== 'overview' || showOverviewTab) ? selectedTab : defaultTab;
+  const { view, hasRejectedFilters } = useMemo(
+    () =>
+      resolveDashboardView(linkedView, {
+        years: knownYears,
+        compareYears: validBudgetYears?.syncedYears ?? null,
+        defaultYear: defaultBudgetYear,
+        tambons: unitsData?.tambons ?? null,
+        unitCodes: unitsData?.units.map((u) => u.code) ?? null,
+        defaultTab,
+        canViewOverview: showOverviewTab,
+      }),
+    [
+      linkedView,
+      knownYears,
+      validBudgetYears,
+      defaultBudgetYear,
+      unitsData,
+      defaultTab,
+      showOverviewTab,
+    ],
+  );
+  const activeTab = view.tab ?? defaultTab;
+  const { tambons: globalTambons, units: globalUnits } = view;
+
+  const isViewSettled = Boolean(user) && !isBudgetYearsPending && !isUnitsPending;
+  // Linked filters must be checked before any module query can carry them.
+  const isModuleDataBlocked =
+    isBudgetYearsPending ||
+    (isUnitsPending && (globalTambons.length > 0 || globalUnits.length > 0));
+
+  if (isViewSettled && hasRejectedFilters && !showRejectedNotice) {
+    setShowRejectedNotice(true);
+  }
+
+  useEffect(() => {
+    if (!isViewSettled) return;
+    const cleaned = serializeDashboardView(view);
+    if (cleaned.toString() !== searchParams.toString()) updateUrlParams(cleaned, 'replace');
+  }, [isViewSettled, view, searchParams, updateUrlParams]);
+
+  function updateView(patch: Partial<DashboardView>, history: HistoryMode) {
+    const next = { ...view, ...patch };
+    if (next.tab === defaultTab) next.tab = null;
+    updateUrlParams(serializeDashboardView(next), history);
+  }
 
   const selectedUnitLabels = useMemo(() => {
     if (globalUnits.length === 0) return EMPTY_STRINGS;
@@ -253,9 +337,7 @@ export function DashboardPage() {
   }, [globalUnits, unitOptions]);
 
   function handleDrillDown(unitCode: string, targetTab: DrilldownModuleTab) {
-    setGlobalTambons([]);
-    setGlobalUnits([unitCode]);
-    setSelectedTab(targetTab);
+    updateView({ tambons: [], units: [unitCode], tab: targetTab, compare: null }, 'push');
     if (tabsRef.current && typeof tabsRef.current.scrollIntoView === 'function') {
       const reduceMotion =
         typeof window !== 'undefined' &&
@@ -281,26 +363,30 @@ export function DashboardPage() {
         <main id="main-content" ref={tabsRef}>
           <Tabs
             value={activeTab}
-            onValueChange={setSelectedTab}
+            onValueChange={(tab) => updateView({ tab: tab as DashboardTab, compare: null }, 'push')}
             className="bg-card border rounded-2xl"
           >
             <GlobalFilterBar
               budgetYear={activeBudgetYear}
-              budgetYears={budgetYears}
+              budgetYears={yearOptions}
               isBudgetYearsPending={isBudgetYearsPending}
-              onBudgetYearChange={setSelectedYear}
+              onBudgetYearChange={(year) => updateView({ year, compare: null }, 'replace')}
               tambons={tambonOptions}
               selectedTambons={globalTambons}
-              onTambonsChange={setGlobalTambons}
+              onTambonsChange={(tambons) => updateView({ tambons }, 'replace')}
               unitOptions={unitOptions}
               selectedUnits={globalUnits}
-              onUnitsChange={setGlobalUnits}
+              onUnitsChange={(units) => updateView({ units }, 'replace')}
+              onClearFilters={() => updateView({ tambons: [], units: [] }, 'replace')}
               canSelectMultipleUnits={canSelectMultipleUnits}
               unitsError={isUnitsError}
               onRetryUnits={() => {
                 void refetchUnits();
               }}
             />
+            {showRejectedNotice && (
+              <RejectedFiltersNotice onDismiss={() => setShowRejectedNotice(false)} />
+            )}
             <div className="overflow-x-auto">
               <TabsList className="bg-transparent border-b rounded-none p-0 h-auto flex w-max">
                 {showOverviewTab && (
@@ -332,7 +418,7 @@ export function DashboardPage() {
             {showOverviewTab && (
               <TabsContent value="overview" className="p-4 sm:p-6 mt-0">
                 <ChunkErrorBoundary>
-                  {isBudgetYearsPending ? (
+                  {isModuleDataBlocked ? (
                     <DashboardSkeleton />
                   ) : (
                     <Suspense fallback={<DashboardSkeleton />}>
@@ -340,6 +426,8 @@ export function DashboardPage() {
                         budgetYear={activeBudgetYear}
                         tambons={globalTambons}
                         units={globalUnits}
+                        compareYear={view.compare}
+                        onCompareYearChange={(compare) => updateView({ compare }, 'replace')}
                         onDrillDown={handleDrillDown}
                       />
                     </Suspense>
@@ -349,7 +437,7 @@ export function DashboardPage() {
             )}
             <TabsContent value="ncds" className="p-4 sm:p-6 mt-0">
               <ChunkErrorBoundary>
-                {isBudgetYearsPending ? (
+                {isModuleDataBlocked ? (
                   <DashboardSkeleton />
                 ) : (
                   <Suspense fallback={<DashboardSkeleton />}>
@@ -366,7 +454,7 @@ export function DashboardPage() {
             </TabsContent>
             <TabsContent value="carb" className="p-4 sm:p-6 mt-0">
               <ChunkErrorBoundary>
-                {isBudgetYearsPending ? (
+                {isModuleDataBlocked ? (
                   <DashboardSkeleton />
                 ) : (
                   <Suspense fallback={<DashboardSkeleton />}>
@@ -383,7 +471,7 @@ export function DashboardPage() {
             </TabsContent>
             <TabsContent value="elderly" className="p-4 sm:p-6 mt-0">
               <ChunkErrorBoundary>
-                {isBudgetYearsPending ? (
+                {isModuleDataBlocked ? (
                   <DashboardSkeleton />
                 ) : (
                   <Suspense fallback={<DashboardSkeleton />}>

@@ -4,6 +4,7 @@ import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 import { createBrowserRouter, RouterProvider, type DataRouter } from 'react-router';
 import { Toaster } from 'sonner';
 import { UNAUTHORIZED_EVENT } from '@/lib/api';
+import { rememberReturnPath } from '@/lib/return-path';
 import { createAppRoutes } from './router';
 
 const queryClient = new QueryClient({
@@ -40,6 +41,8 @@ export function UnauthorizedHandler({ router: activeRouter }: { router: DataRout
     function handleUnauthorized() {
       if (handlingRef.current) return;
       handlingRef.current = true;
+      const { pathname, search } = activeRouter.state.location;
+      rememberReturnPath(`${pathname}${search}`);
       void (async () => {
         try {
           await qc.cancelQueries();

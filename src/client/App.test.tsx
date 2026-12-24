@@ -245,4 +245,116 @@ describe('App routing, cookie auth guard, and OAuth callback', () => {
       expect(router.state.location.pathname).toBe('/login');
     });
   });
+
+  describe('return to the link after login (ADR-0014)', () => {
+    let signedInAs: string | null;
+
+    /** `signedInAs` drives every endpoint: `null` answers 401 like an expired session. */
+    function mockApi() {
+      fetchMock.mockImplementation((input) => {
+        const url =
+          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        if (url === '/api/auth/logout') {
+          signedInAs = null;
+          // A request still in flight during logout reports the ended session as expired.
+          window.dispatchEvent(new CustomEvent(UNAUTHORIZED_EVENT));
+          return Promise.resolve(jsonResponse({ success: true }));
+        }
+        if (url === '/api/auth/exchange') signedInAs = 'SUPER_ADMIN';
+        if (!signedInAs) {
+          return Promise.resolve(jsonResponse({ authorized: false, error: 'unauthorized' }, 401));
+        }
+        if (url.startsWith('/api/auth/')) {
+          return Promise.resolve(
+            jsonResponse({
+              authorized: true,
+              email: 'user@example.test',
+              role: signedInAs,
+              tambon: '',
+            }),
+          );
+        }
+        return Promise.resolve(jsonResponse({}, 404));
+      });
+    }
+
+    function currentPath(router: ReturnType<typeof renderAtPath>['router']) {
+      return decodeURIComponent(router.state.location.pathname + router.state.location.search);
+    }
+
+    async function expectPath(router: ReturnType<typeof renderAtPath>['router'], path: string) {
+      await waitFor(() => expect(currentPath(router)).toBe(path), { timeout: 5_000 });
+    }
+
+    beforeEach(() => {
+      signedInAs = null;
+      mockApi();
+    });
+
+    it('returns a signed-out visitor to the shared link, once', async () => {
+      const link = '/?year=2569&tab=elderly&units=00588';
+      const { router } = renderAtPath(link);
+      await expectPath(router, '/login');
+
+      await router.navigate('/auth/callback?code=c1&state=s1');
+      await expectPath(router, link);
+
+      await router.navigate('/auth/callback?code=c2&state=s2');
+      await expectPath(router, '/');
+    });
+
+    it('strips personal search text from the remembered link', async () => {
+      const { router } = renderAtPath('/personal?search=1234567890123&tab=analytics');
+      await expectPath(router, '/login');
+      expect(JSON.stringify({ ...sessionStorage })).not.toContain('1234567890123');
+
+      await router.navigate('/auth/callback?code=c3&state=s3');
+      await expectPath(router, '/personal?tab=analytics');
+    });
+
+    it('returns to the open view when the session expires during use', async () => {
+      signedInAs = 'SUPER_ADMIN';
+      const { router } = renderAtPath('/personal?tab=analytics&doctorGap=missing_any');
+      await screen.findByRole('heading', { name: /ทะเบียนประชากร 3หมอ/ });
+
+      signedInAs = null;
+      window.dispatchEvent(new CustomEvent(UNAUTHORIZED_EVENT));
+      await expectPath(router, '/login');
+
+      await router.navigate('/auth/callback?code=c4&state=s4');
+      await expectPath(router, '/personal?tab=analytics&doctorGap=missing_any');
+    });
+
+    it('still enforces the role of the user who signs in', async () => {
+      const { router } = renderAtPath('/sync');
+      await expectPath(router, '/login');
+
+      fetchMock.mockImplementation((input) =>
+        Promise.resolve(
+          String(input).startsWith('/api/auth/')
+            ? jsonResponse({
+                authorized: true,
+                email: 'staff@example.test',
+                role: 'STAFF',
+                tambon: 'บ้านกลาง',
+              })
+            : jsonResponse({}, 404),
+        ),
+      );
+      await router.navigate('/auth/callback?code=c5&state=s5');
+      await expectPath(router, '/');
+    });
+
+    it('forgets the destination on explicit logout', async () => {
+      signedInAs = 'SUPER_ADMIN';
+      const user = userEvent.setup();
+      const { router } = renderAtPath('/personal?tab=analytics');
+      await user.click(await screen.findByRole('button', { name: /ออกจากระบบ/ }));
+      await expectPath(router, '/login');
+
+      await waitFor(() => expect(sessionStorage.length).toBe(0));
+      await router.navigate('/auth/callback?code=c6&state=s6');
+      await expectPath(router, '/');
+    });
+  });
 });
