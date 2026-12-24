@@ -104,6 +104,10 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
   A link that reopens the same Dashboard view: module tab, fiscal year, comparison year, and ตำบล / service-unit filters. It describes what to show and never grants access, so each recipient sees only the data within their own Service-Unit Scoping. Without a chosen fiscal year it follows the default year on the day it is opened.
   - _Avoid_: `share permission`, `public link`, or treating a link as proof of access.
 
+- **เซสชันทดสอบ (`Test Session` — [ADR-0015](docs/adr/0015-operator-issued-test-sessions.md))**
+  A real session that an operator's script creates for a fixed test account, on local or Staging only, so that signed-in pages can be checked without Google login. The Worker applies the same role, scope and masking rules as for any user.
+  - _Avoid_: `login bypass`, `dev login`, or using one on Production.
+
 - **Sync Console (`/sync`)**
   `SUPER_ADMIN`-only administrative view (`src/client/pages/sync-console-page.tsx`, dark surface) backed by `/api/sync/*` (`src/worker/routes/sync.ts`) and `src/client/lib/sync-client.ts`. Reuses cached AES-256-GCM encrypted CodeIgniter 4 cookies in `moph_upstream_session` (`20-min` TTL, `#24`) for `POST /api/sync/fetch-raw` at `colo: "BKK"`, parses `.xlsx` externally via `@shared/excel-parser` (stripping `เลขบัตรประชาชน`), checks `POST /api/sync/touch`, or runs `stage` → `chunk` → atomic `commit` (`abort` on failure) and captures daily progress snapshots (`unit_progress_snapshots`). Supports module keys `NCDS`, `CARB`, `ELDERLY_WAIT`, `ELDERLY_OK`, `ELDERLY`, `ALL`, and `PERSONAL` (`PERSONAL_LIST` / `PERSONAL_DETAIL`).
   - _Avoid_: `sync.html` (legacy retired HTML file), `admin panel` (refer to `/admin` as Admin Portal and `/sync` as Sync Console), parsing `.xlsx` inside Worker requests, or assuming legacy CI3 `ci_session`-only login without CSRF refresh.
