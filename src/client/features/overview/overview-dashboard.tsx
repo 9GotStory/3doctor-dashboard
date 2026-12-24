@@ -136,11 +136,15 @@ export function OverviewDashboard({
   budgetYear,
   tambons,
   units,
+  compareYear,
+  onCompareYearChange,
   onDrillDown,
 }: {
   budgetYear?: string;
   tambons: string[];
   units: string[];
+  compareYear: string | null;
+  onCompareYearChange: (year: string | null) => void;
   onDrillDown?: (unitCode: string, targetTab: DrilldownModuleTab) => void;
 }) {
   const { data, isLoading, error } = useQuery(
@@ -148,10 +152,6 @@ export function OverviewDashboard({
   );
   const { data: budgetYearsData } = useQuery(budgetYearsQueryOptions);
 
-  const [compareYearState, setCompareYearState] = useState<{ baseYear: string; year: string }>({
-    baseYear: budgetYear ?? '',
-    year: '',
-  });
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<SortState | null>(null);
   const [exporting, setExporting] = useState(false);
@@ -167,11 +167,7 @@ export function OverviewDashboard({
   }, [budgetYearsData, currentYear]);
 
   const activeCompareYear =
-    compareYearState.baseYear === currentYear &&
-    compareYearState.year !== '' &&
-    compareYearOptions.includes(compareYearState.year)
-      ? compareYearState.year
-      : '';
+    compareYear !== null && compareYearOptions.includes(compareYear) ? compareYear : '';
 
   const compareQuery = useQuery({
     ...dashboardOverviewQueryOptions(activeCompareYear || undefined, tambons, units),
@@ -359,9 +355,7 @@ export function OverviewDashboard({
                 name="compareBudgetYear"
                 aria-label="เทียบกับปีงบประมาณ"
                 value={activeCompareYear}
-                onChange={(e) =>
-                  setCompareYearState({ baseYear: currentYear, year: e.target.value })
-                }
+                onChange={(e) => onCompareYearChange(e.target.value || null)}
                 className="h-10 sm:h-9 flex-1 sm:flex-initial min-w-0 rounded-md border border-input bg-background text-foreground px-3 text-base sm:text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <option value="">ไม่เปรียบเทียบรายปี</option>

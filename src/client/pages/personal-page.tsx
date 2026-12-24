@@ -19,7 +19,7 @@ import {
   Search,
   Users,
 } from 'lucide-react';
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { ChunkErrorBoundary } from '@/components/error-boundary';
 import { Header } from '@/components/layout/header';
@@ -61,7 +61,10 @@ function parseDoctorGap(raw: string | null): '' | PersonalDoctorGapFilter {
   return raw && DOCTOR_GAP_SET.has(raw) ? (raw as PersonalDoctorGapFilter) : '';
 }
 
-function parsePersonalFilters(searchParams: URLSearchParams): PersonalListQueryParams {
+/** Search text can hold a name or national ID, so it never comes from or enters the URL (ADR-0014). */
+type PersonalUrlFilters = Omit<PersonalListQueryParams, 'search'>;
+
+function parsePersonalFilters(searchParams: URLSearchParams): PersonalUrlFilters {
   const rawPage = Number.parseInt(searchParams.get('page') ?? '1', 10);
   const rawDetail = searchParams.get('detailState');
   const rawActive = searchParams.get('activeState');
@@ -76,7 +79,6 @@ function parsePersonalFilters(searchParams: URLSearchParams): PersonalListQueryP
     doctorGap: parseDoctorGap(searchParams.get('doctorGap')),
     detailState: rawDetail === 'synced' || rawDetail === 'pending' ? rawDetail : 'all',
     activeState: rawActive === 'inactive' || rawActive === 'all' ? rawActive : 'active',
-    search: searchParams.get('search') ?? '',
   };
 }
 
@@ -88,11 +90,23 @@ function formatHospcodeLabel(hospcode: string, unitName: string): string {
 
 export function PersonalPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const filters = useMemo(() => parsePersonalFilters(searchParams), [searchParams]);
+  const [search, setSearch] = useState('');
+  const filters = useMemo(
+    () => ({ ...parsePersonalFilters(searchParams), search }),
+    [searchParams, search],
+  );
   const activeTab: 'list' | 'analytics' =
     searchParams.get('tab') === 'analytics' ? 'analytics' : 'list';
-  const [searchInput, setSearchInput] = useState(filters.search);
+  const [searchInput, setSearchInput] = useState('');
   const [selectedPersonalId, setSelectedPersonalId] = useState<string | null>(null);
+
+  // Links made before ADR-0014 may still carry search text: drop it without applying it.
+  useEffect(() => {
+    if (!searchParams.has('search')) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete('search');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
 
   function handleTabChange(nextTab: string) {
     const next = new URLSearchParams(searchParams);
@@ -101,7 +115,7 @@ export function PersonalPage() {
     } else {
       next.delete('tab');
     }
-    setSearchParams(next, { replace: true });
+    setSearchParams(next);
   }
 
   const { data: summary, isPending: isSummaryPending } = useQuery(personalSummaryQueryOptions);
@@ -111,10 +125,7 @@ export function PersonalPage() {
     isFetching,
   } = useQuery(personalListQueryOptions(filters));
 
-  function updateFilter<K extends keyof PersonalListQueryParams>(
-    key: K,
-    value: PersonalListQueryParams[K],
-  ) {
+  function updateFilter<K extends keyof PersonalUrlFilters>(key: K, value: PersonalUrlFilters[K]) {
     const next = new URLSearchParams(searchParams);
     const strVal = String(value);
     const isDefault =
@@ -138,11 +149,13 @@ export function PersonalPage() {
 
   function handleSearchSubmit(e: React.FormEvent) {
     e.preventDefault();
-    updateFilter('search', searchInput.trim());
+    setSearch(searchInput.trim());
+    updateFilter('page', 1);
   }
 
   function handleResetFilters() {
     setSearchInput('');
+    setSearch('');
     setSearchParams(new URLSearchParams(), { replace: true });
   }
 
@@ -158,7 +171,8 @@ export function PersonalPage() {
       next.set('detailState', patch.detailState);
     }
     setSearchInput('');
-    setSearchParams(next, { replace: true });
+    setSearch('');
+    setSearchParams(next);
   }
 
   const hasActiveFilters =
@@ -281,6 +295,8 @@ export function PersonalPage() {
         {/* Main Read-Only 2-Tab Registry Shell */}
         <Tabs
           value={activeTab}
+          // Automatic activation reacts to focus: it would push twice per click and undo Back.
+          activationMode="manual"
           onValueChange={handleTabChange}
           className="bg-card border rounded-2xl gap-0 overflow-hidden"
         >

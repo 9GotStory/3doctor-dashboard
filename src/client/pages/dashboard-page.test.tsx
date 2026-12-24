@@ -1,26 +1,33 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router';
+import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authQueryOptions } from '@/features/auth/queries';
 import { api } from '@/lib/api';
 import type { AuthUser } from '@/types/api';
 import { DashboardPage } from './dashboard-page';
 
-function renderDashboard(user: AuthUser) {
+function renderDashboard(user: AuthUser, initialEntry = '/') {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   qc.setQueryData(authQueryOptions.queryKey, user);
 
-  return render(
+  const router = createMemoryRouter([{ path: '/', element: <DashboardPage /> }], {
+    initialEntries: [initialEntry],
+  });
+
+  const result = render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={['/']}>
-        <DashboardPage />
-      </MemoryRouter>
+      <RouterProvider router={router} />
     </QueryClientProvider>,
   );
+  return {
+    ...result,
+    router,
+    search: () => decodeURIComponent(router.state.location.search),
+  };
 }
 
 describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
@@ -269,4 +276,233 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
 
     expect(screen.getByText('ทุกหน่วยบริการ (1 แห่ง)')).toBeInTheDocument();
   }, 15_000);
+
+  describe('View Link (ADR-0014)', () => {
+    const NOTICE = 'ตัวกรองบางรายการในลิงก์ใช้ไม่ได้ จึงแสดงข้อมูลตามสิทธิ์ของคุณ';
+    const ONE_UNIT = {
+      budgetYear: '2570',
+      tambons: ['บ้านกลาง'],
+      units: [
+        {
+          code: '6415',
+          name: 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านวังดิน',
+          tambon: 'บ้านกลาง',
+          coveredTambons: ['บ้านกลาง'],
+          villageCount: 3,
+        },
+      ],
+    };
+    const yearSelect = () => screen.getByLabelText('เลือกปีงบประมาณ');
+    const activeTab = () => screen.getByRole('tab', { selected: true });
+
+    it('restores year, tab, filters and comparison from the URL', async () => {
+      vi.spyOn(api, 'getMe').mockResolvedValue(superAdmin);
+      const link = '?year=2570&tambons=บ้านกลาง&units=6415&compare=2569';
+      const { search } = renderDashboard(superAdmin, `/${link}`);
+
+      expect(await screen.findByLabelText('เทียบกับปีงบประมาณ', {}, { timeout: 5_000 })).toHaveValue(
+        '2569',
+      );
+      expect(yearSelect()).toHaveValue('2570');
+      expect(activeTab()).toHaveTextContent('ภาพรวมหน่วยบริการ');
+      expect(screen.getByRole('button', { name: 'ตำบล: บ้านกลาง' })).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: /หน่วยบริการ: รพ\.สต\.บ้านวังดิน/ }),
+      ).toBeInTheDocument();
+      expect(search()).toBe(link);
+      expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
+      // Every overview request already carried the filters
+      for (const [params] of vi.mocked(api.getDashboardOverview).mock.calls) {
+        expect(params).toMatchObject({ tambons: ['บ้านกลาง'], units: ['6415'] });
+      }
+    });
+
+    it('pushes tab changes, replaces filter changes, and restores the view with Back/Forward', async () => {
+      vi.spyOn(api, 'getMe').mockResolvedValue(superAdmin);
+      const user = userEvent.setup();
+      const { router, search } = renderDashboard(superAdmin);
+
+      await user.click(await screen.findByRole('tab', { name: /5 บทบาท NCDs/ }));
+      await waitFor(() => expect(search()).toBe('?tab=ncds'));
+
+      await user.selectOptions(yearSelect(), '2569');
+      await waitFor(() => expect(search()).toBe('?year=2569&tab=ncds'));
+      expect(yearSelect()).toHaveValue('2569');
+
+      await act(() => router.navigate(-1));
+      await waitFor(() => expect(search()).toBe(''));
+      expect(activeTab()).toHaveTextContent('ภาพรวมหน่วยบริการ');
+      expect(yearSelect()).toHaveValue('2570');
+
+      await act(() => router.navigate(1));
+      await waitFor(() => expect(activeTab()).toHaveTextContent('5 บทบาท NCDs'));
+      expect(yearSelect()).toHaveValue('2569');
+    });
+
+    it('records a drill-down as one history entry, and one Back undoes all of it', async () => {
+      vi.spyOn(api, 'getMe').mockResolvedValue(superAdmin);
+      const user = userEvent.setup();
+      const { router, search } = renderDashboard(superAdmin, '/?tambons=บ้านกลาง&compare=2569');
+
+      const drillBtns = await screen.findAllByRole(
+        'button',
+        { name: 'เจาะดู 5 บทบาท NCDs ของ รพ.สต.บ้านวังดิน' },
+        { timeout: 5_000 },
+      );
+      await user.click(drillBtns[0]!);
+      await waitFor(() => expect(search()).toBe('?tab=ncds&units=6415'));
+
+      await act(() => router.navigate(-1));
+      await waitFor(() => expect(search()).toBe('?tambons=บ้านกลาง&compare=2569'));
+    });
+
+    it('drills into a deactivated unit that the overview still reports', async () => {
+      vi.spyOn(api, 'getMe').mockResolvedValue(superAdmin);
+      vi.spyOn(api, 'getDashboardUnits').mockResolvedValue(ONE_UNIT);
+      const user = userEvent.setup();
+      const { search } = renderDashboard(superAdmin);
+
+      // 6411 has a row in the overview but is not among the selectable units
+      const drillBtns = await screen.findAllByRole(
+        'button',
+        { name: 'เจาะดู 5 บทบาท NCDs ของ รพ.สต.บ้านหนุน' },
+        { timeout: 5_000 },
+      );
+      await user.click(drillBtns[0]!);
+
+      expect(await screen.findByText(/อสม\. 1 ราย/, {}, { timeout: 5_000 })).toBeInTheDocument();
+      expect(search()).toBe('?tab=ncds&units=6411');
+      expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
+    });
+
+    it('stays on the restored tab when the window regains focus after Back', async () => {
+      vi.spyOn(api, 'getMe').mockResolvedValue(superAdmin);
+      const user = userEvent.setup();
+      const { router, search } = renderDashboard(superAdmin);
+
+      const ncdsTab = await screen.findByRole('tab', { name: /5 บทบาท NCDs/ });
+      await user.click(ncdsTab);
+      await waitFor(() => expect(search()).toBe('?tab=ncds'));
+      await act(() => router.navigate(-1));
+
+      // Returning to the window refocuses the tab that was clicked last
+      act(() => {
+        ncdsTab.blur();
+        ncdsTab.focus();
+      });
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      expect(search()).toBe('');
+      expect(activeTab()).toHaveTextContent('ภาพรวมหน่วยบริการ');
+    });
+
+    it('clears all filters in a single update', async () => {
+      vi.spyOn(api, 'getMe').mockResolvedValue(superAdmin);
+      const user = userEvent.setup();
+      const { router, search } = renderDashboard(
+        superAdmin,
+        '/?year=2569&tab=ncds&tambons=บ้านกลาง&units=6415',
+      );
+      const clear = await screen.findByRole('button', { name: 'ล้างตัวกรอง' });
+      const visited: string[] = [];
+      const unsubscribe = router.subscribe((state) => {
+        visited.push(state.location.search);
+      });
+      await user.click(clear);
+      await waitFor(() => expect(search()).toBe('?year=2569&tab=ncds'));
+      unsubscribe();
+      expect(new Set(visited.filter((s) => !s.includes('units')))).toEqual(
+        new Set(['?year=2569&tab=ncds']),
+      );
+    });
+
+    it('stops comparing when the fiscal year changes', async () => {
+      vi.spyOn(api, 'getMe').mockResolvedValue(superAdmin);
+      const user = userEvent.setup();
+      const { search } = renderDashboard(superAdmin);
+
+      await user.selectOptions(
+        await screen.findByLabelText('เทียบกับปีงบประมาณ', {}, { timeout: 5_000 }),
+        '2569',
+      );
+      await waitFor(() => expect(search()).toBe('?compare=2569'));
+      await user.selectOptions(yearSelect(), '2569');
+      await waitFor(() => expect(search()).toBe('?year=2569'));
+      expect(await screen.findByLabelText('เทียบกับปีงบประมาณ')).toHaveValue('');
+    });
+
+    it("shows STAFF only their own data when opening another unit's link", async () => {
+      vi.spyOn(api, 'getMe').mockResolvedValue(singleUnitStaff);
+      vi.spyOn(api, 'getDashboardUnits').mockResolvedValue(ONE_UNIT);
+      const elderlySpy = vi.spyOn(api, 'getElderlyJson').mockRejectedValue(new Error('offline'));
+      const user = userEvent.setup();
+      const { search } = renderDashboard(
+        singleUnitStaff,
+        '/?tab=elderly&tambons=บ้านหนุน&units=6411',
+      );
+
+      const notice = await screen.findByText(NOTICE);
+      await waitFor(() => expect(search()).toBe('?tab=elderly'));
+      await waitFor(() => expect(elderlySpy).toHaveBeenCalled());
+      expect(JSON.stringify(elderlySpy.mock.calls)).not.toMatch(/6411|บ้านหนุน/);
+      expect(document.body).not.toHaveTextContent(/6411|บ้านหนุน/);
+
+      await user.click(screen.getByRole('button', { name: 'ปิดข้อความแจ้งเตือน' }));
+      expect(notice).not.toBeInTheDocument();
+    });
+
+    it('keeps the valid units of a mixed link and shows the notice', async () => {
+      vi.spyOn(api, 'getMe').mockResolvedValue(superAdmin);
+      const { search } = renderDashboard(superAdmin, '/?units=99999,6411');
+
+      expect(await screen.findByText(NOTICE)).toBeInTheDocument();
+      await waitFor(() => expect(search()).toBe('?units=6411'));
+      await waitFor(() => expect(api.getDashboardOverview).toHaveBeenCalled());
+      expect(JSON.stringify(vi.mocked(api.getDashboardOverview).mock.calls)).not.toContain('99999');
+    });
+
+    it('never requests data for a fiscal year that is not available', async () => {
+      vi.spyOn(api, 'getMe').mockResolvedValue(superAdmin);
+      const { search } = renderDashboard(superAdmin, '/?year=2566');
+
+      expect(await screen.findByText(NOTICE)).toBeInTheDocument();
+      await waitFor(() => expect(search()).toBe(''));
+      expect(yearSelect()).toHaveValue('2570');
+      expect(api.getDashboardUnits).not.toHaveBeenCalledWith('2566');
+    });
+
+    it('opens the default tab silently when a single-unit user follows tab=overview', async () => {
+      vi.spyOn(api, 'getMe').mockResolvedValue(singleUnitStaff);
+      vi.spyOn(api, 'getDashboardUnits').mockResolvedValue(ONE_UNIT);
+      const { search } = renderDashboard(singleUnitStaff, '/?tab=overview&compare=2569');
+
+      await waitFor(() => expect(search()).toBe(''));
+      expect(activeTab()).toHaveTextContent('5 บทบาท NCDs');
+      expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
+    });
+
+    it('keeps the link intact and offers retry when the unit options cannot be loaded', async () => {
+      vi.spyOn(api, 'getMe').mockResolvedValue(superAdmin);
+      vi.spyOn(api, 'getDashboardUnits').mockRejectedValueOnce(new Error('offline'));
+      const user = userEvent.setup();
+      const { search } = renderDashboard(superAdmin, '/?units=99999');
+
+      await user.click(await screen.findByRole('button', { name: 'ลองใหม่' }));
+      // Checked only once the options are known
+      expect(await screen.findByText(NOTICE)).toBeInTheDocument();
+      await waitFor(() => expect(search()).toBe(''));
+    });
+
+    it('keeps the linked year selected when the fiscal-year list cannot be loaded', async () => {
+      vi.spyOn(api, 'getMe').mockResolvedValue(superAdmin);
+      vi.spyOn(api, 'getBudgetYears').mockRejectedValue(new Error('offline'));
+      const { search } = renderDashboard(superAdmin, '/?year=2566');
+
+      await waitFor(() => expect(api.getDashboardUnits).toHaveBeenCalledWith('2566'), {
+        timeout: 5_000,
+      });
+      expect(yearSelect()).toHaveValue('2566');
+      expect(search()).toBe('?year=2566');
+      expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
+    });
+  });
 });

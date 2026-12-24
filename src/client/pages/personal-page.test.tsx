@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -484,5 +484,134 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
       expect(requestedUrls.some((u) => u.includes('doctorGap=missing_doctor1'))).toBe(true);
     });
     expect(screen.getByLabelText('กรองตามช่องว่าง 3 หมอ')).toHaveValue('missing_doctor1');
+  });
+
+  describe('URL state (ADR-0014)', () => {
+    const listUrls: string[] = [];
+
+    beforeEach(() => {
+      listUrls.length = 0;
+      fetchMock.mockImplementation((input) => {
+        const url = decodeURIComponent(String(input)).replaceAll('+', ' ');
+        if (url.startsWith('/api/auth/me')) {
+          return Promise.resolve(
+            jsonResponse({
+              authorized: true,
+              email: 'district-admin@example.test',
+              role: 'ADMIN',
+              tambon: '',
+            }),
+          );
+        }
+        if (url === '/api/personal/summary') {
+          return Promise.resolve(
+            jsonResponse({
+              hospcodes: [],
+              unassignedHospcodeCount: 0,
+              tambons: [{ value: 'บ้านกลาง', count: 2 }],
+              statuses: [],
+              elderlyGroups: [],
+              oskStatuses: [],
+            }),
+          );
+        }
+        if (url === '/api/personal/analytics') {
+          return Promise.resolve(
+            jsonResponse({
+              totals: {
+                activeTotal: 1,
+                detailSyncedTotal: 1,
+                detailPendingTotal: 0,
+                detailCoveragePercent: 100,
+                elderlySocial: 0,
+                elderlyHome: 0,
+                elderlyBedridden: 0,
+                elderlyUnspecified: 1,
+                oskMember: 0,
+                oskNonMember: 1,
+                withChronicDisease: 0,
+                missingDoctor1: 1,
+                missingDoctor2: 0,
+                missingDoctor3: 0,
+                missingAnyDoctor: 1,
+              },
+              diseases: [],
+              byUnit: [],
+              byTambon: [],
+            }),
+          );
+        }
+        if (url.startsWith('/api/personal')) {
+          listUrls.push(url);
+          return Promise.resolve(
+            jsonResponse({ records: [], total: 0, page: 1, pages: 0, pageSize: 50 }),
+          );
+        }
+        return Promise.resolve(jsonResponse({}, 404));
+      });
+    });
+
+    function renderPersonal(initialEntry: string) {
+      const { router } = renderAtPath(initialEntry);
+      const visited: string[] = [];
+      router.subscribe((state) => {
+        visited.push(decodeURIComponent(state.location.search));
+      });
+      return { router, visited, search: () => decodeURIComponent(router.state.location.search) };
+    }
+
+    it('searches without ever putting the text in the page URL', async () => {
+      const user = userEvent.setup();
+      const { visited, search } = renderPersonal('/personal?tambon=บ้านกลาง&page=3');
+
+      await user.type(await screen.findByLabelText('ค้นหาข้อมูลประชากร'), '1234567890123');
+      await user.click(screen.getByRole('button', { name: 'ค้นหา' }));
+
+      await waitFor(() =>
+        expect(listUrls.some((u) => u.includes('search=1234567890123'))).toBe(true),
+      );
+      // A new search starts from the first page and keeps the other filters
+      await waitFor(() => expect(search()).toBe('?tambon=บ้านกลาง'));
+
+      await user.selectOptions(screen.getByLabelText('กรองตามสถานะการดึงรายละเอียด'), 'synced');
+      await waitFor(() => expect(search()).toBe('?tambon=บ้านกลาง&detailState=synced'));
+      expect(listUrls.at(-1)).toContain('search=1234567890123');
+
+      await user.click(screen.getByRole('button', { name: 'ล้างตัวกรอง' }));
+      await waitFor(() => expect(search()).toBe(''));
+      await waitFor(() => expect(listUrls.at(-1)).not.toContain('search='));
+      expect(screen.getByLabelText('ค้นหาข้อมูลประชากร')).toHaveValue('');
+      expect(visited.join()).not.toMatch(/search|1234567890123/);
+    });
+
+    it('removes `search` from an old link without applying it', async () => {
+      const { search } = renderPersonal('/personal?search=นางทดสอบ&tambon=บ้านกลาง');
+
+      expect(await screen.findByLabelText('ค้นหาข้อมูลประชากร')).toHaveValue('');
+      await waitFor(() => expect(search()).toBe('?tambon=บ้านกลาง'));
+      await waitFor(() => expect(listUrls.length).toBeGreaterThan(0));
+      expect(listUrls.join()).not.toContain('นางทดสอบ');
+    });
+
+    it('pushes tab changes and drill-downs, and replaces filter changes', async () => {
+      const user = userEvent.setup();
+      const { router, search } = renderPersonal('/personal');
+
+      await screen.findByRole('option', { name: /ต\.บ้านกลาง/ });
+      await user.selectOptions(screen.getByLabelText('กรองตามตำบล'), 'บ้านกลาง');
+      await waitFor(() => expect(search()).toBe('?tambon=บ้านกลาง'));
+      await user.click(screen.getByRole('tab', { name: /วิเคราะห์กลุ่มเปราะบาง/ }));
+      await waitFor(() => expect(search()).toBe('?tambon=บ้านกลาง&tab=analytics'));
+      await user.click(
+        await screen.findByRole('button', { name: /ขาดหมอคนที่ 1/ }, { timeout: 5_000 }),
+      );
+      await waitFor(() => expect(search()).toBe('?doctorGap=missing_doctor1'));
+
+      await act(() => router.navigate(-1));
+      expect(search()).toBe('?tambon=บ้านกลาง&tab=analytics');
+      await act(() => router.navigate(-1));
+      expect(search()).toBe('?tambon=บ้านกลาง');
+      expect(screen.getByLabelText('กรองตามตำบล')).toHaveValue('บ้านกลาง');
+    });
   });
 });

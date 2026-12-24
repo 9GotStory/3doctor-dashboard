@@ -34,8 +34,6 @@ import { normalizeVillageNo } from '../services/unit-resolution';
 
 export const ELDERLY_SCREENED_PAGE_SIZE = 50 as const;
 export const ELDERLY_WAIT_PAGE_SIZE = 50 as const;
-export const MAX_TAMBON_FILTER_COUNT = 50 as const;
-export const MAX_UNIT_FILTER_COUNT = 25 as const;
 export const UNMAPPED_UNIT_LABEL = 'ยังไม่ระบุหน่วยบริการ';
 const MAX_BOUND_TAMBONS = 65 as const;
 const MAX_BOUND_UNITS = 25 as const;

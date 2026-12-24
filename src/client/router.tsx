@@ -1,9 +1,10 @@
 import { isDistrictRole, ROLES } from '@shared/index';
-import { redirect, type RouteObject } from 'react-router';
+import { redirect, type LoaderFunctionArgs, type RouteObject } from 'react-router';
 import type { QueryClient } from '@tanstack/react-query';
 import { RouteHydrateFallback } from '@/components/route-fallback';
 import { authQueryOptions } from '@/features/auth/queries';
 import { api } from '@/lib/api';
+import { rememberReturnPath } from '@/lib/return-path';
 import type { User } from '@/types/api';
 
 /**
@@ -37,23 +38,30 @@ async function resolveAuthenticatedUser(queryClient: QueryClient): Promise<User 
   return null;
 }
 
+/** Sends a signed-out user to `/login`, remembering the requested page (ADR-0014). */
+function redirectToLogin(request: Request): Response {
+  const { pathname, search } = new URL(request.url);
+  rememberReturnPath(`${pathname}${search}`);
+  return redirect('/login');
+}
+
 export function createAppRoutes(queryClient: QueryClient): RouteObject[] {
-  async function authLoader() {
+  async function authLoader({ request }: LoaderFunctionArgs) {
     const user = await resolveAuthenticatedUser(queryClient);
-    if (!user) throw redirect('/login');
+    if (!user) throw redirectToLogin(request);
     return null;
   }
 
-  async function superAdminLoader() {
+  async function superAdminLoader({ request }: LoaderFunctionArgs) {
     const user = await resolveAuthenticatedUser(queryClient);
-    if (!user) throw redirect('/login');
+    if (!user) throw redirectToLogin(request);
     if (user.role !== ROLES.SUPER_ADMIN) throw redirect('/');
     return null;
   }
 
-  async function districtAdminLoader() {
+  async function districtAdminLoader({ request }: LoaderFunctionArgs) {
     const user = await resolveAuthenticatedUser(queryClient);
-    if (!user) throw redirect('/login');
+    if (!user) throw redirectToLogin(request);
     if (!isDistrictRole(user)) throw redirect('/');
     return null;
   }
@@ -74,6 +82,8 @@ export function createAppRoutes(queryClient: QueryClient): RouteObject[] {
     {
       path: '/',
       loader: authLoader,
+      // Filters live in the query string; changing one is not a page visit to re-authorize.
+      shouldRevalidate: ({ currentUrl, nextUrl }) => currentUrl.pathname !== nextUrl.pathname,
       HydrateFallback: RouteHydrateFallback,
       lazy: () => import('@/pages/dashboard-page').then((m) => ({ Component: m.DashboardPage })),
     },

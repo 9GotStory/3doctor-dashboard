@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
 import { api } from '@/lib/api';
 import { getCurrentBudgetYear } from '@/lib/budget-year';
+import { clearReturnPath } from '@/lib/return-path';
 
 const ROLE_CONFIG: Record<string, { label: string; ariaLabel: string; className: string }> = {
   // aria-label includes visible text + Thai context — WCAG 2.5.3 Label in Name compliance
@@ -72,6 +73,8 @@ export function Header({ budgetYear }: { budgetYear?: string } = {}) {
     onSettled: async () => {
       await qc.cancelQueries();
       await navigate('/login', { replace: true });
+      // After navigating, so a late 401 from the ended session cannot store this page again.
+      clearReturnPath();
       qc.clear();
     },
   });

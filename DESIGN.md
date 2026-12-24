@@ -57,6 +57,7 @@ Extracted from `src/client/components/layout/header.tsx`, `ncds-table.tsx`, and 
 | Status Done chip (`✓` / `✓ N คน`) | `bg-emerald-100 text-emerald-700` | Rounded pill (`rounded-full`); uses `text-emerald-700` for WCAG 2.1 AA contrast |
 | YoY Delta indicators (`▲` / `▼`) | `text-emerald-700` (positive) / `text-red-700` (negative) / `text-muted-foreground` (neutral) | Always paired with explicit directional glyph (`▲` / `▼`) and numeric percentage-point/count sign — never color-only |
 | Status Pending chip | `bg-amber-50 text-amber-700` | Truncated pill (`max-w-[80px] truncate`, full text in `title`) |
+| Rejected View Link filters notice (`/`) | `border-b border-amber-200 bg-amber-50 text-amber-900 text-xs` | `role="status"` strip below the Global Filter Bar with a dismiss button; one generic wording that never names the rejected value |
 | Empty cell placeholder | `text-muted-foreground/30` | Em-dash (`—`) |
 
 ### 2.3 Dark Sync Console Surface (`src/client/pages/sync-console-page.tsx`, `terminal.tsx`, `features/sync/utils.ts`)

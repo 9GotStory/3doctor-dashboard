@@ -65,14 +65,16 @@ pnpm dev --host 127.0.0.1 --port 5173
 | A4 | `คัดกรองผู้สูงอายุ` 4 sub-tabs | Open Elderly → `ภาพรวม`, `ใบงานรายหมู่บ้าน / อสม.`, `รอคัดกรอง`, `คัดกรองแล้ว` | Overview renders SQL aggregates + unit heatmap; lazy Action Plan drills down & exports PDPA-safe worksheets; lazy Wait & Screened paginate (`50`/page), filter by village / `ปกติ`/`เสี่ยง`, and export `.xlsx` |
 | A5 | Cascading filters & fiscal year | Switch `เลือกปีงบประมาณ`, select `ตำบล` and `หน่วยบริการ` | Header year updates; unit options cascade by tambon; `ล้างตัวกรอง` resets cleanly |
 | A6 | Service-Unit Scoping & PDPA | Login as `UNIT_ADMIN` / `STAFF` | Sees only assigned service unit(s) (`unit_code`), `PDPA` header badge visible, names masked server-side, `/personal`, `/admin`, and `/sync` return `403` / redirect to `/` |
-| A7 | Logout | Click `ออกจากระบบ` | Calls `POST /api/auth/logout`, clears `HttpOnly` cookie + TanStack Query cache, navigates to `/login` |
+| A7 | Logout | Click `ออกจากระบบ` | Calls `POST /api/auth/logout`, clears `HttpOnly` cookie + TanStack Query cache, navigates to `/login`; the next login opens `/`, not the previous page |
+| A8 | View Link & return after login ([ADR-0014](adr/0014-url-state-and-return-to-link.md)) | Set year, tab, units and comparison, copy the URL, open it signed out, then login; press Back after a tab change and a drill-down | Same view after login; refresh keeps it; Back undoes a tab change or a whole drill-down in one step |
+| A9 | View Link with a narrower scope | Open another unit's link as `UNIT_ADMIN` / `STAFF` | Own data only, the generic notice is shown, rejected values disappear from the URL |
 
 ### B — Personal Registry (`/personal`, `SUPER_ADMIN` & `ADMIN` only)
 
 | ID | Test | Steps | Expected |
 | --- | --- | --- | --- |
 | B1 | Role gate | Open `/personal` as `UNIT_ADMIN` / `STAFF` vs `ADMIN` / `SUPER_ADMIN` | Non-district roles redirected to `/` (`403`); district roles access read-only `/personal` |
-| B2 | Tab 1 `ทะเบียนรายชื่อ` & Detail Modal | Filter by `สังกัดหน่วยบริการ`, `ช่องว่าง 3 หมอ`, exact 13-digit CID, open Detail Modal | Table displays `cid_masked` only; Detail Modal decrypts full CID read-only and writes `VIEW_PERSONAL_DETAIL` (`personal_id` only) to `audit_log` |
+| B2 | Tab 1 `ทะเบียนรายชื่อ` & Detail Modal | Filter by `สังกัดหน่วยบริการ`, `ช่องว่าง 3 หมอ`, exact 13-digit CID, open Detail Modal | Table displays `cid_masked` only; Detail Modal decrypts full CID read-only and writes `VIEW_PERSONAL_DETAIL` (`personal_id` only) to `audit_log`; the search text never appears in the page URL |
 | B3 | Tab 2 `วิเคราะห์กลุ่มเปราะบาง & 3 หมอ` | Open Tab 2, click KPI card / disease bar / unit drill-down, export Excel | Lazy-fetches `/api/personal/analytics`, drills down to Tab 1 with `detailState=synced` + matching filters, exports Zero-PII aggregate `.xlsx` |
 
 ### C — Admin Portal (`/admin`, `SUPER_ADMIN` only)

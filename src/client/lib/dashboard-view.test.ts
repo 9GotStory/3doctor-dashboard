@@ -1,0 +1,121 @@
+import { describe, expect, it } from 'vitest';
+import {
+  parseDashboardView,
+  resolveDashboardView,
+  serializeDashboardView,
+  type DashboardViewContext,
+} from './dashboard-view';
+
+const DISTRICT: DashboardViewContext = {
+  years: ['2570', '2569', '2568'],
+  compareYears: ['2569', '2568'],
+  defaultYear: '2570',
+  tambons: ['บ้านกลาง', 'บ้านหนุน'],
+  unitCodes: ['00588', '00589'],
+  defaultTab: 'overview',
+  canViewOverview: true,
+};
+
+/** What a recipient ends up with: the cleaned query string and whether to show the notice. */
+function open(search: string, context: Partial<DashboardViewContext> = {}) {
+  const { view, hasRejectedFilters } = resolveDashboardView(
+    parseDashboardView(new URLSearchParams(search)),
+    { ...DISTRICT, ...context },
+  );
+  return {
+    search: decodeURIComponent(serializeDashboardView(view).toString()),
+    hasRejectedFilters,
+  };
+}
+
+describe('dashboard View Link (ADR-0014)', () => {
+  it.each([
+    '',
+    'year=2569&tab=elderly&units=00588',
+    'year=2570&tambons=บ้านกลาง,บ้านหนุน&units=00588,00589&compare=2569',
+    'tab=carb&tambons=บ้านหนุน',
+  ])('round-trips %j unchanged', (search) => {
+    expect(open(search)).toEqual({ search, hasRejectedFilters: false });
+  });
+
+  it('omits the default tab but keeps a chosen year that equals the default year', () => {
+    expect(open('year=2570&tab=overview').search).toBe('year=2570');
+    expect(open('tab=ncds', { defaultTab: 'ncds', canViewOverview: false }).search).toBe('');
+  });
+
+  it('treats empty parameters as absent and collapses blanks and duplicates without a notice', () => {
+    expect(open('year=&tab=&tambons=,&units=&compare=')).toEqual({
+      search: '',
+      hasRejectedFilters: false,
+    });
+    expect(open('units=00588, 00588,,00589&units=00589')).toEqual({
+      search: 'units=00588,00589',
+      hasRejectedFilters: false,
+    });
+  });
+
+  it('drops parameters outside the contract, including free text', () => {
+    expect(open('year=2569&search=นางทดสอบ&fbclid=abc')).toEqual({
+      search: 'year=2569',
+      hasRejectedFilters: false,
+    });
+  });
+
+  it.each(['year=1999', 'year=25x9', 'year=2567', 'tambons=ต่างอำเภอ', 'units=99999'])(
+    'rejects %j with a notice',
+    (search) => {
+      expect(open(search)).toEqual({ search: '', hasRejectedFilters: true });
+    },
+  );
+
+  it('keeps the valid part of a mixed list', () => {
+    expect(open('units=99999,00589&tambons=บ้านกลาง,ต่างอำเภอ')).toEqual({
+      search: 'tambons=บ้านกลาง&units=00589',
+      hasRejectedFilters: true,
+    });
+  });
+
+  it.each([
+    'tab=secret',
+    'compare=abcd',
+    'compare=2567',
+    'compare=2570',
+    'year=2569&compare=2569',
+    'tab=ncds&compare=2569',
+  ])('falls back silently for tab/compare in %j', (search) => {
+    const result = open(search);
+    expect(result.hasRejectedFilters).toBe(false);
+    expect(result.search).not.toMatch(/compare|secret/);
+  });
+
+  it('falls back silently when the recipient has no overview tab', () => {
+    expect(
+      open('tab=overview&compare=2569', { defaultTab: 'ncds', canViewOverview: false }),
+    ).toEqual({ search: '', hasRejectedFilters: false });
+  });
+
+  it('caps lists at 50 tambons and 25 units, reporting the overflow', () => {
+    const codes = Array.from({ length: 26 }, (_, i) => `u${i + 1}`);
+    const names = Array.from({ length: 51 }, (_, i) => `t${i + 1}`);
+    const context = { unitCodes: codes, tambons: names };
+
+    expect(open(`units=${codes.slice(0, 25).join(',')}`, context).hasRejectedFilters).toBe(false);
+    expect(open(`units=${codes.join(',')}`, context)).toEqual({
+      search: `units=${codes.slice(0, 25).join(',')}`,
+      hasRejectedFilters: true,
+    });
+    expect(open(`tambons=${names.join(',')}`, context)).toEqual({
+      search: `tambons=${names.slice(0, 50).join(',')}`,
+      hasRejectedFilters: true,
+    });
+  });
+
+  it('keeps well-formed values it cannot check yet, but never a malformed year', () => {
+    const unknown = { years: null, compareYears: null, tambons: null, unitCodes: null };
+    expect(open('year=2569&units=99999&compare=2568', unknown)).toEqual({
+      search: 'year=2569&units=99999&compare=2568',
+      hasRejectedFilters: false,
+    });
+    expect(open('year=1999', unknown)).toEqual({ search: '', hasRejectedFilters: true });
+  });
+});

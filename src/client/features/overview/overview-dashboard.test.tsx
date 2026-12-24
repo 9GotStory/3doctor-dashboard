@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -6,13 +7,26 @@ import { api } from '@/lib/api';
 import * as excelLib from '@/lib/excel';
 import { OverviewDashboard } from './overview-dashboard';
 
+function OverviewHarness({ budgetYear }: { budgetYear: string }) {
+  const [compareYear, setCompareYear] = useState<string | null>(null);
+  return (
+    <OverviewDashboard
+      budgetYear={budgetYear}
+      tambons={[]}
+      units={[]}
+      compareYear={compareYear}
+      onCompareYearChange={setCompareYear}
+    />
+  );
+}
+
 function renderOverview(budgetYear = '2570') {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   const rendered = render(
     <QueryClientProvider client={qc}>
-      <OverviewDashboard budgetYear={budgetYear} tambons={[]} units={[]} />
+      <OverviewHarness budgetYear={budgetYear} />
     </QueryClientProvider>,
   );
   return { ...rendered, qc };
@@ -164,7 +178,7 @@ describe('OverviewDashboard Phase 4B YoY & Trends (#34, ADR-0012)', () => {
     vi.restoreAllMocks();
   });
 
-  it('loads zero extra YoY or trend queries by default, lazily fetches YoY deltas, exports YoY Excel columns, and resets compare year on budgetYear switch', async () => {
+  it('loads zero extra YoY or trend queries by default, lazily fetches YoY deltas, exports YoY Excel columns, and never compares a year with itself', async () => {
     const user = userEvent.setup();
     const downloadSpy = vi.spyOn(excelLib, 'downloadExcel').mockResolvedValue(undefined);
     const { rerender, qc } = renderOverview('2570');
@@ -215,10 +229,10 @@ describe('OverviewDashboard Phase 4B YoY & Trends (#34, ADR-0012)', () => {
       'ความเสี่ยงเทียบปี 2569 (%)': -5,
     });
 
-    // Switching base budgetYear prop to 2569 resets activeCompareYear cleanly
+    // The base year itself is not a comparison option
     rerender(
       <QueryClientProvider client={qc}>
-        <OverviewDashboard budgetYear="2569" tambons={[]} units={[]} />
+        <OverviewHarness budgetYear="2569" />
       </QueryClientProvider>,
     );
     await waitFor(() => {
