@@ -176,7 +176,7 @@ curl -fsS https://<production-worker-domain>/api/health
 
 Because `https://3doctor.hss.moph.go.th` enforces a Thailand-only Geo-IP firewall (`uproxy-3`) and Workers Cron Triggers do not guarantee `colo: "BKK"`, automated daily syncing runs from a Thailand workstation/mini-PC/VPS calling the Production Worker over HTTPS (Cloudflare Anycast routes Thailand traffic to `colo: "BKK"` automatically; MOPH credentials remain strictly inside Cloudflare Worker Secrets).
 
-1. Create a `0600` environment file **outside** the repository:
+1. Create a `0600` environment file **outside** the repository. Skip this step if the file already exists:
 
    ```bash
    mkdir -p ~/.config/3doctor-sync
@@ -212,12 +212,13 @@ Because `https://3doctor.hss.moph.go.th` enforces a Thailand-only Geo-IP firewal
 
 | Timer | Schedule | Runs | If it fails |
 | --- | --- | --- | --- |
-| `3doctor-sync.timer` | Daily `08:00 ICT` | `--module ALL` | 4 attempts, one hour apart |
-| `3doctor-personal-sync.timer` | Sunday `03:00 ICT` | `--module PERSONAL` with refresh limits | 3 attempts, one hour apart |
+| `3doctor-sync.timer` | Daily `08:00 ICT`, up to 10 minutes later | `--module ALL` | 4 attempts, one hour apart |
+| `3doctor-personal-sync.timer` | Sunday `03:00 ICT`, up to 15 minutes later | `--module PERSONAL` with refresh limits | 3 attempts, one hour apart |
 
 - One hour after the last failed attempt, `3doctor-sync-alert@.service` shows one desktop notification. If nobody is logged in, it tries every 5 minutes until the notification can be shown. It contains only the unit name.
 - A retry is safe: the 4-module sync skips modules that are already up to date, and the Personal Registry refresh continues with the details that are still due.
-- The units need systemd 254 or later (`RestartMode=direct`). The host clock must use the `Asia/Bangkok` time zone, or add `Asia/Bangkok` to the end of each `OnCalendar` value.
+- The weekly run counts as failed only when a whole request fails. Single registry details that could not be fetched are only counted in the log (`failed=`).
+- The units need systemd 254 or later (`RestartMode=direct`).
 - A run missed while the host was off or asleep starts when the host is back.
 
 **Update the sync checkout** after each Production deploy:
@@ -232,7 +233,7 @@ systemctl --user daemon-reload
 
 If `.nvmrc` changed, or the linked Node.js version was removed, run the `ln -sfn` line from step 2 again.
 
-**Check, run or pause the syncs:**
+**Check, run or pause the syncs.** For the weekly refresh, use `3doctor-personal-sync` instead of `3doctor-sync`:
 
 ```bash
 systemctl --user list-timers '3doctor*'
@@ -242,8 +243,12 @@ journalctl --user -u 3doctor-sync.service -n 50 --no-pager
 systemctl --user reset-failed 3doctor-sync.service
 systemctl --user start --no-block 3doctor-sync.service
 
-# Pause. Stopping only the timer leaves a pending retry active
-systemctl --user stop 3doctor-sync.timer 3doctor-sync.service
+# Pause, also across a reboot. The second line cancels a pending retry
+systemctl --user disable --now 3doctor-sync.timer
+systemctl --user stop 3doctor-sync.service
+
+# Resume. A run missed during the pause may start immediately
+systemctl --user enable --now 3doctor-sync.timer
 ```
 
 The runner automatically computes the current Thai fiscal year (`Asia/Bangkok`, UTC+7) and rolls over on **October 1 00:00:00 ICT** (`2569` → `2570` → `2571`, ...).
@@ -306,6 +311,6 @@ pnpm exec wrangler d1 execute DB --remote --env production \
 During the first 7 days after Production cutover, legacy GAS `@160` (`git tag gas-deployed/v5.7.0`) and `https://3doctor-dashboard.pages.dev` remain untouched in read-only mode:
 
 1. Direct staff back to `https://3doctor-dashboard.pages.dev` (whose OAuth Redirect URI stays active in Google Cloud Console).
-2. Pause both syncs on the Thailand host (`systemctl --user stop 3doctor-sync.timer 3doctor-sync.service 3doctor-personal-sync.timer 3doctor-personal-sync.service`) while diagnosing any Worker/D1 issue.
+2. Pause both syncs on the Thailand host ([§7](#7-automated-daily-auto-sync-on-thailand-host-scriptsth-sync-runnermjs)) while diagnosing any Worker/D1 issue.
 3. Inspect Cloudflare Workers Observability logs and D1 `sync_runs` (`SELECT * FROM sync_runs ORDER BY started_at DESC LIMIT 20;`).
 4. Note: `sync_run_id` atomic staging guarantees that any mid-sync failure leaves previously committed D1 data 100% intact.

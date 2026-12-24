@@ -2,7 +2,7 @@
 Description=Run the 3Doctor Dashboard daily sync at 08:00 ICT
 
 [Timer]
-OnCalendar=*-*-* 08:00:00
+OnCalendar=*-*-* 08:00:00 Asia/Bangkok
 RandomizedDelaySec=10m
 Persistent=true
 

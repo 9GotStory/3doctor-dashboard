@@ -31,15 +31,22 @@ function toSeconds(value: string | undefined): number {
 }
 
 describe.each([
-  { unit: '3doctor-sync', module: 'ALL', schedule: '*-*-* 08:00:00', period: DAY },
+  {
+    unit: '3doctor-sync',
+    module: 'ALL',
+    schedule: '*-*-* 08:00:00',
+    period: DAY,
+    longestRun: 0.25 * HOUR,
+  },
   {
     unit: '3doctor-personal-sync',
     module: 'PERSONAL',
     schedule: 'Sun *-*-* 03:00:00',
     period: 7 * DAY,
+    longestRun: 2 * HOUR,
   },
-])('scheduled sync unit $unit', ({ unit, module, schedule, period }) => {
-  it('runs the pinned checkout and nothing from a development checkout', () => {
+])('scheduled sync unit $unit', ({ unit, module, schedule, period, longestRun }) => {
+  it('runs the Sync Checkout and nothing from a development checkout', () => {
     const service = parseUnit(`${unit}.service`);
 
     expect(service.get('WorkingDirectory')).toBe('%h/.local/share/3doctor-sync/app');
@@ -81,15 +88,16 @@ describe.each([
 
     expect(attempts).toBeGreaterThan(1);
     // A window shorter than the retries never reaches the limit, so it would retry forever.
-    expect(window).toBeGreaterThan(retrySpan + attempts * HOUR);
-    // A window as long as the schedule would refuse the next scheduled run.
-    expect(window).toBeLessThan(period);
+    expect(window).toBeGreaterThan(retrySpan + attempts * longestRun);
+    // The window also refuses scheduled runs. Keep it short, so that a late catch-up run
+    // that fails does not block the next one.
+    expect(window).toBeLessThanOrEqual(period / 4);
   });
 
   it('keeps its schedule and catches up after downtime', () => {
     const timer = parseUnit(`${unit}.timer`);
 
-    expect(timer.get('OnCalendar')).toBe(schedule);
+    expect(timer.get('OnCalendar')).toBe(`${schedule} Asia/Bangkok`);
     expect(timer.get('Persistent')).toBe('true');
     expect(timer.get('WantedBy')).toBe('timers.target');
   });

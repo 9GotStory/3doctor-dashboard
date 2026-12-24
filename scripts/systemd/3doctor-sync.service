@@ -2,7 +2,7 @@
 Description=3Doctor Dashboard daily sync (4 modules)
 # 4 attempts, one hour apart. The alert follows one hour after the last attempt.
 StartLimitBurst=4
-StartLimitIntervalSec=12h
+StartLimitIntervalSec=6h
 OnFailure=3doctor-sync-alert@%p.service
 
 [Service]
