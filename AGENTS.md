@@ -9,7 +9,7 @@ Read [docs/agent-workflow.md](docs/agent-workflow.md), `docs/agents/`, and (when
 ## Repository Map
 
 - `src/client/` — React 19 + Vite 8 + TypeScript + Tailwind CSS v4 + shadcn/ui + TanStack Query v5 + React Router v8 + Recharts 3 + lazy SheetJS SPA served as Cloudflare Static Assets.
-- `src/worker/` — Hono 4 + Zod v4 JSON API mounted under `/api/*` (`routes/`, `repositories/`, `services/`, `middleware/`, `lib/`), tested with `@cloudflare/vitest-plugin` (Miniflare + D1).
+- `src/worker/` — Hono 5 + Zod v4 JSON API mounted under `/api/*` (`routes/`, `repositories/`, `services/`, `middleware/`, `lib/`), tested with `@cloudflare/vitest-plugin` (Miniflare + D1).
 - `src/shared/` — Isomorphic schemas, RBAC, PDPA masking, budget-year normalization, Excel & Personal Registry parsers, and AES-256-GCM/HMAC crypto shared by client, worker, and CLI scripts.
 - `migrations/` — Ordered Cloudflare D1 SQL migrations (`0001_init.sql` through `0008_unit_progress_snapshots.sql`, 17 tables total).
 - `scripts/` — Operational & verification scripts (`th-sync-runner.mjs`, `verify-governance.mjs`, `deployment-preflight.mjs`, `import-legacy-sheets.mjs`, `seed-song-areas-from-thaiphc.mjs`, `test-session.mjs`, `audit-dependencies.mjs`, `rollout-wizard.sh`) and the Thailand host's sync timer units (`systemd/`).

@@ -8,7 +8,7 @@
 
 - **Single Worker + Static Assets (`wrangler.jsonc`):**
   - **Client SPA (`src/client/`):** React 19 + Vite 8 + TypeScript + Tailwind CSS v4 + shadcn/ui + TanStack Query v5 + React Router v8 + Recharts 3 + lazy-loaded SheetJS, served as Static Assets (`not_found_handling: "single-page-application"`).
-  - **API Backend (`src/worker/`):** Hono 4 + Zod v4 JSON API mounted under `/api/*` (`assets.run_worker_first: ["/api/*"]`), sharing isomorphic domain/schema modules in `src/shared/`.
+  - **API Backend (`src/worker/`):** Hono 5 + Zod v4 JSON API mounted under `/api/*` (`assets.run_worker_first: ["/api/*"]`), sharing isomorphic domain/schema modules in `src/shared/`.
 - **Database (`migrations/0001_init.sql` – `migrations/0008_unit_progress_snapshots.sql`):** **17 Cloudflare D1 tables** — 8 operational tables (`users`, `units` with `hospcode9`/`service_type`/`subdistrict_code`, `audit_log`, `oauth_states`, `sessions`, `sync_runs`, `sync_meta`, `moph_upstream_session`) + 2 Song District area master tables (`subdistricts`, `villages`) + 4 year- and run-partitioned `WITHOUT ROWID` dataset tables (`ncds_records`, `carb_records`, `elderly_wait_records`, `elderly_ok_records`, each with `unit_code` and Paid D1 composite read index `idx_*_run_unit_tambon`) + 1 daily aggregate snapshot table (`unit_progress_snapshots`, `WITHOUT ROWID`, zero PII) + 2 non-fiscal-year Master Personal Registry tables (`personal_records`, `personal_sync_meta`).
 - **Rollback Baseline:** Legacy GAS `@160` (`gas-deployed/v5.7.0`) + `https://3doctor-dashboard.pages.dev` remain untouched in read-only parallel-run mode for 7 days after Production cutover.
 

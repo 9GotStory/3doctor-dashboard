@@ -120,7 +120,7 @@ Timers รันจาก sync checkout แยกที่มีเฉพาะ 
 │   │   ├── hooks/           ← use-auth, use-media-query, use-animated-logs
 │   │   ├── lib/             ← api client, auth, sync-client, unit formatters
 │   │   └── pages/           ← dashboard, personal, admin, sync-console, login, auth-callback, 404
-│   ├── worker/              ← Hono 4 + Zod v4 JSON API (`/api/*`)
+│   ├── worker/              ← Hono 5 + Zod v4 JSON API (`/api/*`)
 │   │   ├── routes/          ← auth, dashboard, ncds, carb, elderly, personal, admin, sync, health
 │   │   ├── repositories/    ← Parameterized D1 SQL queries & snapshot writers
 │   │   ├── services/        ← MOPH CI4 session/proxy, personal parser, unit resolution
