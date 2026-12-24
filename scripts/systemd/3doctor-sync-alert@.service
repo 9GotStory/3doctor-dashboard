@@ -1,0 +1,10 @@
+[Unit]
+Description=Desktop alert for failed %i
+# notify-send fails while nobody is logged in, so keep trying until it is shown.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/notify-send --urgency=critical --app-name=3Doctor "ซิงก์ข้อมูล 3Doctor ไม่สำเร็จ" "%i ลองซ้ำครบแล้วแต่ยังไม่สำเร็จ ดูสาเหตุด้วย: journalctl --user -u %i"
+Restart=on-failure
+RestartSec=5min

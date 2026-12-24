@@ -83,6 +83,8 @@ pnpm deploy:production
 - **รายวัน (`08:00 น. ICT`):** `3doctor-sync.timer` → `--module ALL` (4 โมดูล + เปลี่ยนปีงบประมาณอัตโนมัติ 1 ต.ค. + บันทึก `unit_progress_snapshots` รายวัน)
 - **รายสัปดาห์ (`วันอาทิตย์ 03:00 น. ICT`):** `3doctor-personal-sync.timer` → `--module PERSONAL --detail-limit 2000 --refresh-older-than-days 30`
 
+Timers รันจาก sync checkout แยกที่มีเฉพาะ `main` ลองซ้ำเองเมื่อล้มเหลว และแจ้งเตือนบนหน้าจอเมื่อลองครบแล้ว (`scripts/systemd/`)
+
 ดูรายละเอียดเต็มที่ [docs/deployment.md](docs/deployment.md)
 
 ## 📁 Project Structure
@@ -103,6 +105,7 @@ pnpm deploy:production
 ├── scripts/                 ← Operational & verification scripts
 │   ├── deploy-worker.mjs    ← Fail-closed staging/production deploy guard
 │   ├── deployment-preflight.mjs
+│   ├── systemd/             ← Daily/weekly sync timers, retry & failure-alert units
 │   ├── th-sync-runner.mjs   ← Headless Thailand auto-sync & PERSONAL backfill runner
 │   ├── verify-governance.mjs ← Governance + PDPA/synthetic data verifier
 │   ├── import-legacy-sheets.mjs

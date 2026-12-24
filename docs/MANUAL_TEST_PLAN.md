@@ -121,7 +121,7 @@ Opening one person's details in `/personal` also needs a `PERSONAL_PII_KEY` in `
    pnpm exec wrangler d1 execute DB --remote --env <env> \
      --command "SELECT COUNT(*) FROM elderly_wait_records WHERE instr(record_json, 'เลขบัตรประชาชน') > 0;"
    ```
-3. Verify Thailand systemd timers (`systemctl --user list-timers '3doctor*'`) show both `3doctor-sync.timer` (daily `08:00 ICT`) and `3doctor-personal-sync.timer` (weekly Sunday `03:00 ICT`) active.
+3. Verify Thailand systemd timers (`systemctl --user list-timers '3doctor*'`) show both `3doctor-sync.timer` (daily `08:00 ICT`) and `3doctor-personal-sync.timer` (weekly Sunday `03:00 ICT`) active, `loginctl show-user "$USER" -p Linger` shows `Linger=yes`, and `git -C ~/.local/share/3doctor-sync/app status` shows a clean `main`.
 
 ---
 

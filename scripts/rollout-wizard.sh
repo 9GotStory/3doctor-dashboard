@@ -254,8 +254,8 @@ print_timers_and_closeout() {
      ENV
      chmod 600 ~/.config/3doctor-sync/prod.env
 
-   Install both systemd --user timers by following docs/deployment.md section 7
-   (this wizard does not install them):
+   Create the sync checkout and install both systemd --user timers by following
+   docs/deployment.md section 7 (this wizard does not install them):
      - 3doctor-sync.timer           daily 08:00 ICT          --module ALL
      - 3doctor-personal-sync.timer  weekly Sunday 03:00 ICT  --module PERSONAL
 

@@ -1,0 +1,16 @@
+[Unit]
+Description=3Doctor Dashboard daily sync (4 modules)
+# 4 attempts, one hour apart. The alert follows one hour after the last attempt.
+StartLimitBurst=4
+StartLimitIntervalSec=12h
+OnFailure=3doctor-sync-alert@%p.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/.local/share/3doctor-sync/app
+EnvironmentFile=%h/.config/3doctor-sync/prod.env
+ExecStart=%h/.local/share/3doctor-sync/node scripts/th-sync-runner.mjs --module ALL
+Restart=on-failure
+RestartSec=1h
+# Without "direct", OnFailure= runs after every failed attempt (systemd 254 or later).
+RestartMode=direct

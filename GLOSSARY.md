@@ -128,6 +128,10 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
   Headless Node.js CLI scheduled daily (`08:00 ICT` via `3doctor-sync.timer`) on a Thailand host to trigger automatic multi-year syncing (including Oct-1 `getCurrentBudgetYear()` rollover) and resumable `PERSONAL` / `PERSONAL_LIST` / `PERSONAL_DETAIL` backfills. Authenticates via `SYNC_RUNNER_TOKEN` (`Authorization: Bearer`, timing-safe SHA-256 verification), keeping Cloudflare Anycast routed through **`colo: "BKK"`**.
   - _Avoid_: relying on Cloudflare Workers Cron Triggers (`scheduled()`) for direct `3doctor.hss.moph.go.th` requests (Cron does not guarantee Thailand `colo: "BKK"` and gets blocked by `uproxy-3`).
 
+- **Sync Checkout (`~/.local/share/3doctor-sync/app`)**
+  The copy of `main` on the Thailand host that the sync timers run. It is updated deliberately after a Production deploy and is separate from any development checkout.
+  - _Avoid_: pointing the timers at a development checkout, or switching branches in the Sync Checkout.
+
 - **Content-Hash Skip (`POST /api/sync/touch`)**
   D1 write-efficiency optimization: before staging chunks, the caller computes a deterministic SHA-256 `content_hash` of the canonicalized dataset; when unchanged, `/api/sync/touch` updates only `sync_meta` timestamps (`1` row write) and ensures a daily snapshot exists (`skipIfExistsForDate: true`).
 
