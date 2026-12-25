@@ -4,7 +4,7 @@
 - **Date:** 2026-12-26
 - **Scope:** Personal Registry API (`src/worker/repositories/personal*.ts`, `src/shared/personal-registry.ts`), `/personal` (`src/client/`), Privacy
 - **Supersedes in part:** [ADR-0013](0013-personal-analytics-and-elderly-unit-resolution.md) §2.1, `byUnit` only: the grouping by `hospcode` and the trailing row for a blank `hospcode` (see decision 2). Also [ADR-0008](0008-personal-registry-and-four-tier-rbac.md) §2, the fallback to the raw `hospcode` as the name of a unit. Everything else in both stands.
-- **Related:** [ADR-0014](0014-url-state-and-return-to-link.md), [ADR-0019](0019-unit-users-read-names-of-their-own-unit.md), [ADR-0020](0020-elderly-tab-definitions-and-person-level-registry-use.md), [Issue #108](https://github.com/9GotStory/3doctor-dashboard/issues/108), [Issue #109](https://github.com/9GotStory/3doctor-dashboard/issues/109), [Issue #110](https://github.com/9GotStory/3doctor-dashboard/issues/110)
+- **Related:** [ADR-0014](0014-url-state-and-return-to-link.md), [ADR-0019](0019-unit-users-read-names-of-their-own-unit.md), [ADR-0020](0020-elderly-tab-definitions-and-person-level-registry-use.md), [Issue #108](https://github.com/9GotStory/3doctor-dashboard/issues/108), [Issue #109](https://github.com/9GotStory/3doctor-dashboard/issues/109), [Issue #110](https://github.com/9GotStory/3doctor-dashboard/issues/110), [Issue #111](https://github.com/9GotStory/3doctor-dashboard/issues/111), [Issue #112](https://github.com/9GotStory/3doctor-dashboard/issues/112)
 
 ---
 
@@ -36,14 +36,16 @@ The registry (`personal_records`) does not answer this alone:
    - two or more homebound or bedridden people live there;
    - people aged 60 and over live there with children under 15, and nobody is aged 15 to 59.
 
-   Some units have almost no อสค. member on record. The page says that this may be missing data, and never that such a unit has no caregivers.
+   A home belongs to the unit and village of its members. The members can only have different units in a village that no unit looks after, and then the first member in the registry decides. A statement about the ages in a home needs the age of everybody in it: with one unknown age, the home is not counted as one without anybody aged 15 to 59, and an older person there does not count as living only with other older people.
+
+   Some units have almost no อสค. member on record: fewer than 5% of their homes have one (`FEW_OSK_HOME_SHARE`). This share is our own choice and only decides when the page shows the caution. The page says that this may be missing data, and never that such a unit has no caregivers.
 7. **Three doctors.** Complete when doctor 1, doctor 2 and doctor 3 all have a name.
-8. **Volunteer.** A name of doctor 1 within a tambon. Spaces in the name do not count. No official standard says how many people or households one อสม. should have, so the page compares and does not judge.
-9. **Age of a volunteer.** The age of the active person in the registry of the same tambon whose prefix, first name and last name are the name of doctor 1, not counting spaces. If nobody fits, or several people of different ages fit, the age is unknown and never guessed. The page shows how many are unknown.
+8. **Volunteer.** A name of doctor 1 within a tambon. Spaces in the name do not count. No official standard says how many people or households one อสม. should have, so the page compares and does not judge. A volunteer belongs to the unit where most of their people belong. The list can be narrowed to those with 30 people, 15 households, or 1 or 2 homebound or bedridden people or more. These are points to look at, not limits.
+9. **Age of a volunteer.** The age of the active person in the registry of the same tambon whose prefix, first name and last name are the name of doctor 1, not counting spaces. If nobody fits, or several people of different ages fit, the age is unknown and never guessed. The page shows how many are unknown. The bands are under 40, 40–49, 50–59, 60–69, and 70 and over.
 10. **Recorded disease.** A person has one when at least one of the disease groups is ticked. An empty list and "ไม่ทราบ / ไม่ระบุ" both mean not recorded. The share tells how complete the registry is. It is never shown as how common a disease is.
 11. **Usable phone number.** Ten digits that start with 0, not counting hyphens and spaces.
 12. **Aged 60 and over without a group.** Aged 60 or over, with details fetched, and with no dependency group or with "ไม่ระบุ / ไม่ใช่ผู้สูงอายุ".
-13. **Names.** `/personal` names อสม., doctor 2 and doctor 3 in its analytics, because only district roles open the page. Citizens are named only in the list and the detail dialog. The national ID of a doctor stays in the detail dialog.
+13. **Names.** `/personal` names อสม., doctor 2 and doctor 3 in its analytics, because only district roles open the page. Citizens are named only in the list and the detail dialog. The national ID of a doctor stays in the detail dialog. National IDs that appear more than once are counted by their blind index, and nothing is decrypted.
 14. **Links to a list.** Every figure that opens a list uses the filters of `GET /api/personal`, and the list holds as many people as the figure says. A link names an อสม. or a doctor by an opaque key, made like `screenerHash` (ADR-0011) with a purpose of its own. A name never enters a URL.
 15. **Filters.** They narrow each other. A value outside a fixed set is refused with 400. `tambon`, `status`, `oskStatus`, `disease` and `hospcode` are matched as they are, and a wrong value finds nobody. So a mistyped link never shows more people. `hospcode` is in existing links (ADR-0014). It takes the unit's 9-digit code, or the unit's own code when it has none, and finds the people of the resolved unit. A code that no unit has finds the people who carry it. `__UNASSIGNED__` finds the last group of decision 2. A filter for a missing doctor, phone number, unit code or dependency group leaves out people whose details wait to be fetched.
 
@@ -60,8 +62,22 @@ Synthetic registry of 40,000 people in 85 villages on a workstation, one request
 
 A page of the list with a household filter took about 0.25 s from start to end, and with the อสม. filter about 0.2 s. The analytics read the registry once instead of three times.
 
+The figures of the tabs, measured the same way, best of six requests. Start to end includes the work in the Worker.
+
+| Read | Start to end | Rows read |
+| --- | --- | --- |
+| `GET /api/personal/analytics` | 0.2 s | 80,000 |
+| `GET /api/personal/vulnerable` | 0.4 s | 80,000 |
+| `GET /api/personal/population` | 0.4 s | 80,000 |
+| `GET /api/personal/doctors` | 0.8 s | 320,000 |
+| `GET /api/personal/volunteers` | 0.8 s | 160,000 |
+| `GET /api/personal/completeness` | 0.5 s | 200,000 |
+
+Each is read when its tab opens, and never when `/personal` opens.
+
 ## Alternatives Considered
 
+- **One summary of the figures, computed when a refresh ends:** the tabs would open at once, and it needs a migration and a rule for what makes a summary out of date, such as a village moved to another unit in `/admin`. The measured cost does not justify it for a page that a few district users open. Reopen this if production shows otherwise.
 - **A household flag on each person, set when a refresh ends:** a household filter would read as little as the others. It needs a migration, writes to every person after each refresh, and is wrong between a change and the end of a refresh. The measured cost does not justify it for a page that a few district users open. Reopen this if production shows otherwise.
 - **The unit code first and the village second:** keeps the figures of today. It leaves the whole population of one unit without a unit, because that unit has no codes on record. Rejected.
 - **Age from the fiscal year, as on the elderly tab:** the registry has no fiscal year. Rejected.
@@ -80,7 +96,7 @@ A page of the list with a household filter took about 0.25 s from start to end, 
 - Unit codes that no unit has are no longer in the unit filter. `/admin` lists them.
 
 ### Invariants & Guardrails
-- Never return the name of a citizen or any national ID from `GET /api/personal/summary` or `GET /api/personal/analytics`.
+- Never return the name of a citizen or any national ID from an endpoint under `/api/personal` that returns figures. Only the list and the detail dialog have them.
 - Never open `/api/personal/*` to a role below `ADMIN`.
 - Never resolve a unit by a rule other than decision 2 on `/personal`. To challenge this:
   > _Contradicts ADR-0021 (registry analytics definitions), but worth reopening because…_

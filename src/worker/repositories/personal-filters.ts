@@ -125,7 +125,7 @@ function inElderlyGroup(group: string, ageYear: number): Condition {
 export const importVolunteerHmacKey = (secret: string) =>
   importOpaqueKeySecret('registry-volunteer-key-v1', secret);
 
-const compactName = (name: string) => name.replace(/\s+/g, '');
+export const compactName = (name: string) => name.replace(/\s+/g, '');
 
 /** Stands for one อสม. in a link: a doctor-1 name within a tambon, whatever its spacing. */
 export function computeVolunteerKey(tambon: string, doctor1Name: string, hmacKey: CryptoKey) {

@@ -25,7 +25,7 @@ const SQL_HAS_DISEASE = PERSONAL_DISEASE_FIELDS.filter((d) => d.name !== 'dise_n
   .join(' OR ');
 
 /** Columns in the order that `PersonTuple` reads them. */
-const PEOPLE_SQL = `
+const peopleSql = (withVolunteers: boolean) => `
   SELECT
     pr.tambon,
     ${SQL_VILLAGE_NO},
@@ -41,7 +41,8 @@ const PEOPLE_SQL = `
     ${DOCTOR_GAPS.missing_doctor1},
     ${DOCTOR_GAPS.missing_doctor2},
     ${DOCTOR_GAPS.missing_doctor3},
-    pr.detail_synced_at IS NOT NULL
+    pr.detail_synced_at IS NOT NULL,
+    ${withVolunteers ? 'pr.doctor1_name' : "''"}
   FROM personal_records pr
   WHERE pr.is_active = 1`;
 
@@ -62,6 +63,7 @@ type PersonTuple = [
   noDoctor2: Flag,
   noDoctor3: Flag,
   synced: Flag,
+  volunteer: string,
 ];
 
 export interface Household {
@@ -85,6 +87,8 @@ export interface RegistryPerson {
   phone: boolean;
   disease: boolean;
   missingDoctors: [boolean, boolean, boolean];
+  /** Name of doctor 1, when `loadRegistry` was asked for it. */
+  volunteer: string;
 }
 
 export interface Registry {
@@ -96,12 +100,16 @@ export interface Registry {
   households: Household[];
 }
 
-/** Reads the registry once, without names, addresses in full or national IDs. */
-export async function loadRegistry(db: D1Database, nowMs: number): Promise<Registry> {
+/** Reads the registry once, without a citizen's name, full address or national ID. */
+export async function loadRegistry(
+  db: D1Database,
+  nowMs: number,
+  { withVolunteers = false } = {},
+): Promise<Registry> {
   const [ageYear, units, rows] = await Promise.all([
     queryRegistryAgeYear(db, nowMs),
     RegistryUnits.load(db),
-    db.prepare(PEOPLE_SQL).raw<PersonTuple>(),
+    db.prepare(peopleSql(withVolunteers)).raw<PersonTuple>(),
   ]);
 
   const people: RegistryPerson[] = [];
@@ -124,7 +132,7 @@ export async function loadRegistry(db: D1Database, nowMs: number): Promise<Regis
       houseNumber,
       household,
       unit: units.resolve({ tambon, village_no: villageNo, hospcode }),
-      age: birthYear >= EARLIEST_BIRTH_YEAR && birthYear <= ageYear ? ageYear - birthYear : null,
+      age: ageInYear(ageYear, birthYear),
       sex,
       group: dependency,
       dependent: dependency === 'homebound' || dependency === 'bedridden',
@@ -132,12 +140,17 @@ export async function loadRegistry(db: D1Database, nowMs: number): Promise<Regis
       phone: phone === 1,
       disease: disease === 1,
       missingDoctors: [noDoctor1 === 1, noDoctor2 === 1, noDoctor3 === 1],
+      volunteer: row[15],
     };
     household?.members.push(person);
     if (synced) people.push(person);
   }
   return { ageYear, units, people, households: [...households.values()] };
 }
+
+/** `null` for a missing or impossible birth year (พ.ศ.). */
+export const ageInYear = (ageYear: number, birthYear: number) =>
+  birthYear >= EARLIEST_BIRTH_YEAR && birthYear <= ageYear ? ageYear - birthYear : null;
 
 export const isAged = (person: RegistryPerson, from: number, to = Number.POSITIVE_INFINITY) =>
   person.age !== null && person.age >= from && person.age <= to;

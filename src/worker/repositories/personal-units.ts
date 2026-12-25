@@ -83,9 +83,7 @@ export class RegistryUnits {
   }
 
   resolve({ tambon, village_no, hospcode }: RegistryPlace): RegistryUnit | null {
-    return (
-      this.byVillage.get(`${tambon}|${village_no}`)?.unit ?? this.byHospcode.get(hospcode) ?? null
-    );
+    return this.villageOf(tambon, village_no)?.unit ?? this.byHospcode.get(hospcode) ?? null;
   }
 
   /** Every village that has a unit, also one where nobody is registered. */
@@ -103,6 +101,26 @@ export class RegistryUnits {
     };
   }
 
+  /** The unit that a `hospcode` filter means, by its 9-digit code or its own code. */
+  find(filter: string): RegistryUnit | null {
+    return this.byHospcode.get(filter.toUpperCase()) ?? this.byCode.get(filter) ?? null;
+  }
+
+  /** The village of a person, if a unit looks after it. */
+  villageOf(tambon: string, villageNo: number): RegistryVillage | null {
+    return this.byVillage.get(`${tambon}|${villageNo}`) ?? null;
+  }
+
+  /** The registry row has the unit code of another unit than its village. */
+  codeDiffersFromVillage({ tambon, village_no, hospcode }: RegistryPlace): boolean {
+    const villageUnit = this.villageOf(tambon, village_no)?.unit;
+    if (!villageUnit || hospcode === '') return false;
+    // A unit without a 9-digit code can only be told from the units that have one
+    return villageUnit.hospcode9
+      ? villageUnit.hospcode9 !== hospcode
+      : this.byHospcode.has(hospcode);
+  }
+
   /** The people of a unit in SQL, by the same rule as `resolve`. */
   where(filter: string): { sql: string; params: string[] } {
     const withoutVillageUnit = `${SQL_VILLAGE} NOT IN (SELECT tambon, village_no FROM (${VILLAGES_WITH_UNIT_SQL}))`;
@@ -112,10 +130,9 @@ export class RegistryUnits {
         params: [],
       };
     }
-    const key = filter.toUpperCase();
-    const unit = this.byHospcode.get(key) ?? this.byCode.get(filter);
+    const unit = this.find(filter);
     // A code of the registry that no unit has: an old link to it still finds the people who carry it
-    if (!unit) return { sql: 'pr.hospcode = ?', params: [key] };
+    if (!unit) return { sql: 'pr.hospcode = ?', params: [filter.toUpperCase()] };
 
     const inVillages = `${SQL_VILLAGE} IN (SELECT tambon, village_no FROM (${VILLAGES_WITH_UNIT_SQL}) WHERE unit_code = ?)`;
     return unit.hospcode9

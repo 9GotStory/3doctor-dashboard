@@ -105,6 +105,122 @@ export const personalPopulationResponseSchema = z.object({
   }),
 });
 
+const doctorSchema = z.object({
+  name: z.string(),
+  people: count,
+  /** Service units and villages of these people. */
+  units: z.array(z.object(unitFields)),
+  villages: count,
+});
+
+/** How many volunteers have exactly `count` people or households. */
+const distributionSchema = z.array(z.object({ count, volunteers: count }));
+
+/** Names of doctors and อสม. are for district roles only, as all of `/api/personal/*`. */
+export const personalDoctorsResponseSchema = z.object({
+  ageYear: z.number().int(),
+  people: count,
+  /** Every combination of the three doctors, with those recorded as `true`. */
+  combinations: z.array(
+    z.object({ doctor1: z.boolean(), doctor2: z.boolean(), doctor3: z.boolean(), people: count }),
+  ),
+  units: z.array(
+    z.object({
+      ...unitFields,
+      people: count,
+      missingDoctor1: count,
+      missingDoctor2: count,
+      missingDoctor3: count,
+    }),
+  ),
+  doctor2: z.array(doctorSchema),
+  doctor3: z.array(doctorSchema),
+  volunteers: z.object({
+    total: count,
+    people: distributionSchema,
+    households: distributionSchema,
+    /** `null` without volunteers. */
+    medianPeople: z.number().nullable(),
+    medianHouseholds: z.number().nullable(),
+    unknownAge: count,
+    /** By first age. The first band holds everybody younger than the second. */
+    ageBands: z.array(z.object({ from: count, volunteers: count })),
+    /** People looked after by volunteers aged 60 and over. */
+    peopleOfAged60: count,
+    units: z.array(
+      z.object({
+        ...unitFields,
+        volunteers: count,
+        /** Volunteers whose age is known: the base of the two below. */
+        knownAge: count,
+        aged60: count,
+        aged70: count,
+      }),
+    ),
+  }),
+});
+
+export const personalVolunteersResponseSchema = z.object({
+  records: z.array(
+    z.object({
+      /** Value of the `volunteer` filter that lists their people. */
+      key: z.string(),
+      name: z.string(),
+      tambon: z.string(),
+      /** The unit where most of their people belong. */
+      unitKey: z.string(),
+      unitLabel: z.string(),
+      /** Villages of their people, the one with most people first. */
+      villages: z.array(z.object({ villageNo: count, villageName: z.string(), people: count })),
+      people: count,
+      households: count,
+      aged60: count,
+      dependents: count,
+      livingAlone: count,
+      age: count.nullable(),
+    }),
+  ),
+  total: count,
+  page: z.number().int().positive(),
+  pages: count,
+});
+
+const recordedSchema = z.object({ recorded: count, base: count });
+
+const completenessFields = {
+  unitCode: recordedSchema,
+  doctor1: recordedSchema,
+  doctor2: recordedSchema,
+  doctor3: recordedSchema,
+  /** Dependency group, of the people of these ages. */
+  group60To64: recordedSchema,
+  group65Up: recordedSchema,
+  /** Households with an อสค. member, of all households. */
+  homesWithOsk: recordedSchema,
+  phone: recordedSchema,
+  disease: recordedSchema,
+};
+
+export const personalCompletenessResponseSchema = z.object({
+  people: count,
+  district: z.object(completenessFields),
+  units: z.array(z.object({ ...unitFields, people: count, fields: z.object(completenessFields) })),
+  cautions: z.object({
+    diabetes: count,
+    hypertension: count,
+    /** National IDs that more than one person carries. */
+    repeatedIds: count,
+    repeatedIdsInSeveralVillages: count,
+    codeDiffersFromVillage: count,
+    withoutUnitCode: count,
+    /** Of those, the people whose village gives the unit. */
+    withoutUnitCodeResolved: count,
+  }),
+});
+
 export type RegistryGroupCounts = z.infer<typeof registryGroupCountsSchema>;
 export type PersonalVulnerableResponse = z.infer<typeof personalVulnerableResponseSchema>;
+export type PersonalDoctorsResponse = z.infer<typeof personalDoctorsResponseSchema>;
+export type PersonalVolunteersResponse = z.infer<typeof personalVolunteersResponseSchema>;
+export type PersonalCompletenessResponse = z.infer<typeof personalCompletenessResponseSchema>;
 export type PersonalPopulationResponse = z.infer<typeof personalPopulationResponseSchema>;

@@ -131,19 +131,23 @@ export async function queryPersonalVulnerable(
   };
   for (const v of units.villages) villageOf(v.tambon, v.village_no, v.name_th, v.unit.key);
 
-  const addEverywhere = (at: RegistryPerson, counts: Partial<RegistryGroupCounts>) => {
-    for (const sum of [
-      district,
-      unitTable.of(at.unit),
-      tambonOf(at.tambon),
-      villageOf(at.tambon, at.villageNo),
-    ]) {
-      add(sum, counts);
-    }
+  // First by unit and village, which are few, and from there to every sum
+  const places = new Map<string, { at: RegistryPerson; counts: RegistryGroupCounts }>();
+  const count = (at: RegistryPerson, counts: Partial<RegistryGroupCounts>) => {
+    const key = `${at.unit?.key ?? ''}|${at.tambon}|${at.villageNo}`;
+    const place = places.get(key) ?? { at, counts: emptyCounts() };
+    places.set(key, place);
+    add(place.counts, counts);
   };
-  for (const person of people) addEverywhere(person, countPerson(person));
+  for (const person of people) count(person, countPerson(person));
   // Neighbours in a village without a unit can have different unit codes; the first member decides
-  for (const home of households) addEverywhere(home.members[0]!, countHome(home));
+  for (const home of households) count(home.members[0]!, countHome(home));
+  for (const { at, counts } of places.values()) {
+    add(district, counts);
+    add(unitTable.of(at.unit), counts);
+    add(tambonOf(at.tambon), counts);
+    add(villageOf(at.tambon, at.villageNo), counts);
+  }
 
   const aged60Living = { alone: 0, onlyAged60: 0, withOthers: 0, unknown: 0 };
   for (const person of people) {
