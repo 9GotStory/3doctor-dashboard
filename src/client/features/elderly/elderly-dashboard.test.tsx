@@ -184,7 +184,12 @@ describe('the sections under the units (#105)', () => {
       updatedAt: '',
       totals: { waitTotal: 6, screenedTotal: 3, villageCount: 0, screenerCount: 2 },
       villages: [],
-      screeners: [screener('นางเริ่ม', 3), screener('นายรอ', 0)],
+      screeners: [
+        screener('นางเริ่ม', 3),
+        screener('นายรอ', 0),
+        // Not an อสม.: the people whose row names none
+        screener('ไม่ระบุ อสม.รับผิดชอบ', 0),
+      ],
     });
     const user = userEvent.setup();
     renderElderly();
@@ -194,6 +199,7 @@ describe('the sections under the units (#105)', () => {
     );
     expect((await screen.findAllByText('นายรอ')).length).toBeGreaterThan(0);
     expect(screen.queryByText('นางเริ่ม')).toBeNull();
+    expect(screen.queryByText('ไม่ระบุ อสม.รับผิดชอบ')).toBeNull();
     expect(history).toHaveBeenLastCalledWith(
       { section: 'list', group: null, only: [], sheets: 'volunteers', state: 'notStarted' },
       'push',

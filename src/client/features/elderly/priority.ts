@@ -1,3 +1,4 @@
+import type { ElderlySummaryResponse } from '@/types/api';
 import type { StageGroup, StageStep } from '@/features/report/stage-groups';
 import { describeShare, formatCount } from '@/features/overview/format';
 import type { ElderlyTrait } from '@/lib/dashboard-view';
@@ -91,11 +92,17 @@ export function describePriority(
     return 'ไม่มีผู้ใดในพื้นที่ที่เลือกมีผลการคัดกรองของปีก่อน จึงยังไม่ทราบว่าผู้ใดเคยพบความเสี่ยง';
   }
   const comparison = compareWaiting(yearOnYear, isRunning);
-  const expected = isRunning ? estimateRisk(yearOnYear) : null;
-  return expected === null
-    ? comparison
-    : `${comparison} หากผู้ที่ยังรอคัดกรองมีผลในสัดส่วนเดียวกับผู้ที่คัดกรองแล้วซึ่งมีผลของปีก่อนแบบเดียวกัน คาดว่าจะพบความเสี่ยงอีกประมาณ ${formatCount(expected)} คน`;
+  if (!isRunning) return comparison;
+  const expected = estimateRisk(yearOnYear);
+  if (expected === null) {
+    return `${comparison} ทั้งนี้ยังมีผู้ที่คัดกรองแล้วน้อยเกินกว่าจะประมาณได้ว่าจะพบความเสี่ยงอีกกี่คน`;
+  }
+  return `${comparison} หากผู้ที่ยังรอคัดกรองมีผลในสัดส่วนเดียวกับผู้ที่คัดกรองแล้วซึ่งมีผลของปีก่อนแบบเดียวกัน ${expected > 0 ? `คาดว่าจะพบความเสี่ยงอีกประมาณ ${formatCount(expected)} คน` : 'คาดว่าจะไม่พบความเสี่ยงเพิ่ม'}`;
 }
+
+/** Why nobody can be found by a dependency group. */
+export const explainRegistry = (status: ElderlySummaryResponse['registryStatus']) =>
+  status === 'failed' ? 'โหลดฐานข้อมูล อสม. ไม่สำเร็จ' : 'ยังไม่มีข้อมูลจากฐานข้อมูล อสม.';
 
 export interface PriorityGroup {
   trait: ElderlyTrait;
@@ -107,6 +114,7 @@ export interface PriorityGroup {
 
 export function buildPriorityGroups(
   { priority, registry }: Pick<ElderlyTotal, 'priority' | 'registry'>,
+  registryStatus: ElderlySummaryResponse['registryStatus'],
   isRunning: boolean,
 ): PriorityGroup[] {
   const { riskLastYear, aged80, homebound } = priority;
@@ -136,7 +144,7 @@ export function buildPriorityGroups(
       people: homebound,
       reason: registry
         ? `เดินทางมารับการคัดกรองเองได้ยาก แบ่งเป็นติดบ้าน ${formatCount(registry.dependency.homebound.waiting)} คน และติดเตียง ${formatCount(registry.dependency.bedridden.waiting)} คน`
-        : 'ยังไม่มีข้อมูลจากฐานข้อมูล อสม.',
+        : explainRegistry(registryStatus),
     },
   ];
 }

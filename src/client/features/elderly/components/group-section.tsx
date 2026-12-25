@@ -25,7 +25,7 @@ function PanelTable({ panel }: { panel: CoveragePanel }) {
   return (
     <div className="sr-only">
       <table>
-        <caption>สัดส่วนผู้สูงอายุที่คัดกรองแล้ว {panel.title}</caption>
+        <caption>สัดส่วนผู้สูงอายุที่คัดกรองแล้ว จำแนกตาม{panel.by}</caption>
         <thead>
           <tr>
             <th scope="col">กลุ่ม</th>
@@ -53,20 +53,28 @@ function Panel({
   panel,
   overall,
   registryStatus,
+  onRetry,
+  isRetrying,
 }: {
   panel: CoveragePanel;
   overall: number;
   registryStatus: ElderlySummaryResponse['registryStatus'];
+  /** Loads the page again, for a registry that could not be read. */
+  onRetry: () => unknown;
+  isRetrying: boolean;
 }) {
-  const { groups, isMissing, note, title, key } = panel;
+  const { groups, isMissing, note, by, key } = panel;
   return (
     <div className="min-w-0">
-      <h3 className="text-[17px] font-semibold">{title}</h3>
+      <h3 className="text-[17px] font-semibold">จำแนกตาม{by}</h3>
       {isMissing ? (
         key === 'lastYear' ? (
           <p className="py-2 text-[15px] text-kram-soft">ยังไม่มีข้อมูลของปีก่อน จึงยังแสดงส่วนนี้ไม่ได้</p>
         ) : (
-          <CareNotice problem={registryStatus === 'failed' ? 'failed' : 'empty'} />
+          <CareNotice
+            problem={registryStatus === 'failed' ? 'failed' : 'empty'}
+            {...(registryStatus === 'failed' && { onRetry, isRetrying })}
+          />
         )
       ) : (
         <>
@@ -92,15 +100,20 @@ function Panel({
 export function GroupSection({
   total,
   registryStatus,
+  onRetry,
+  isRetrying,
 }: {
   total: ElderlyTotal;
   registryStatus: ElderlySummaryResponse['registryStatus'];
+  /** Loads the page again, for a registry that could not be read. */
+  onRetry: () => unknown;
+  isRetrying: boolean;
 }) {
   const panels = useMemo(() => buildCoveragePanels(total), [total]);
   const overall = getCoverage(total);
   const hasSmallGroup = panels.some((panel) => panel.groups.some((g) => g.percent === null));
   return (
-    <section aria-labelledby="elderly-groups-heading">
+    <section aria-labelledby="elderly-groups-heading" tabIndex={-1} className="outline-none">
       <h2 id="elderly-groups-heading" className="text-xl font-semibold lg:text-2xl">
         {keepWords('มีผู้สูงอายุกลุ่มใดที่ได้รับการคัดกรองน้อยกว่ากลุ่มอื่นหรือไม่')}
       </h2>
@@ -130,6 +143,8 @@ export function GroupSection({
                   panel={panel}
                   overall={overall}
                   registryStatus={registryStatus}
+                  onRetry={onRetry}
+                  isRetrying={isRetrying}
                 />
               ))}
             </div>

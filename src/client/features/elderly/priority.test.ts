@@ -71,7 +71,16 @@ describe('describePriority', () => {
 
   it('gives a small group in people only', () => {
     const risk = { risk: 2, normal: 1, waiting: 4, notListed: 0 };
-    expect(describeFor(makeYearOnYear({ risk }))).toBe('ผู้ที่ปีก่อนพบความเสี่ยงยังรอคัดกรอง 4 คน จาก 7 คน');
+    expect(describeFor(makeYearOnYear({ risk }))).toBe(
+      'ผู้ที่ปีก่อนพบความเสี่ยงยังรอคัดกรอง 4 คน จาก 7 คน ทั้งนี้ยังมีผู้ที่คัดกรองแล้วน้อยเกินกว่าจะประมาณได้ว่าจะพบความเสี่ยงอีกกี่คน',
+    );
+  });
+
+  it('does not write "about 0"', () => {
+    const safe = { risk: 0, normal: 60, waiting: 20, notListed: 0 };
+    expect(describeFor(makeYearOnYear({ risk: safe, normal: safe, noResult: safe }))).toMatch(
+      /คาดว่าจะไม่พบความเสี่ยงเพิ่ม$/,
+    );
   });
 
   it('expects nothing more of a year that has ended', () => {
@@ -83,7 +92,7 @@ describe('describePriority', () => {
 
 describe('buildPriorityGroups', () => {
   it('gives each group its people and a reason', () => {
-    const groups = buildPriorityGroups(makeTotal(), true);
+    const groups = buildPriorityGroups(makeTotal(), 'failed', true);
     expect(groups.map((g) => [g.trait, g.people])).toEqual([
       ['riskLastYear', 12],
       ['aged80', 9],
@@ -91,7 +100,7 @@ describe('buildPriorityGroups', () => {
     ]);
     expect(groups[0]!.reason).toContain('2 คนพบตั้งแต่ 3 ด้านขึ้นไป');
     expect(groups[1]!.reason).toContain('3 คนพบความเสี่ยงในปีก่อนด้วย');
-    expect(groups[2]!.reason).toBe('ยังไม่มีข้อมูลจากฐานข้อมูล อสม.');
+    expect(groups[2]!.reason).toBe('โหลดฐานข้อมูล อสม. ไม่สำเร็จ');
   });
 
   it('never counts a missing year as nobody', () => {
@@ -101,7 +110,7 @@ describe('buildPriorityGroups', () => {
       homebound: 0,
       inAnyGroup: 9,
     };
-    const [risk, aged] = buildPriorityGroups(makeTotal({ priority }), true);
+    const [risk, aged] = buildPriorityGroups(makeTotal({ priority }), 'ok', true);
     expect(risk).toMatchObject({ people: null, reason: 'ยังไม่มีข้อมูลของปีก่อน' });
     expect(aged!.reason).toBe('เป็นกลุ่มที่มีอายุมากที่สุดในบัญชี');
   });

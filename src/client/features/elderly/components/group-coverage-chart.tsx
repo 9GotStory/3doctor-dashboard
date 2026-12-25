@@ -119,7 +119,7 @@ export function GroupCoverageChart({
         />
         <Bar dataKey="whole" shape={<GroupBar />} isAnimationActive={false} />
         {/* Not amber, which means today. The white edge shows it on a dark bar */}
-        <ReferenceLine x={overall} stroke="#fff" strokeWidth={5} />
+        <ReferenceLine x={overall} stroke="#fff" strokeWidth={4} />
         <ReferenceLine x={overall} stroke={INK} strokeWidth={2} />
       </BarChart>
     </ResponsiveContainer>

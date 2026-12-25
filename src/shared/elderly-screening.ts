@@ -63,6 +63,9 @@ export function getScreenerState(screened: number, waiting: number): ScreenerSta
   return screened > 0 ? 'partWay' : 'notStarted';
 }
 
+/** Stands for the volunteer on the work sheet of the people whose row names none. */
+export const UNNAMED_SCREENER_LABEL = 'ไม่ระบุ อสม.รับผิดชอบ';
+
 /** Volunteers who screened fewer people are not compared by the share they recorded as at risk. */
 export const MIN_COMPARED_PEOPLE = 5;
 

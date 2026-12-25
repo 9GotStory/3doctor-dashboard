@@ -58,7 +58,7 @@ describe('the captions', () => {
 
   it('names the group that is behind, or says that they are level', () => {
     expect(describePanel(find(panels, 'dependency'))).toBe(
-      'ผู้สูงอายุติดบ้านได้รับการคัดกรองน้อยที่สุด คือร้อยละ 30.0 ขณะที่กลุ่มที่มากที่สุดคือร้อยละ 70.0',
+      'ผู้สูงอายุติดบ้านได้รับการคัดกรองน้อยที่สุด คือร้อยละ 30.0 ขณะที่กลุ่มที่มากที่สุดคือร้อยละ 70.0 ทั้งนี้ไม่รวมกลุ่มที่มีไม่ถึง 10 คน',
     );
     expect(describePanel(find(panels, 'age'))).toBe(
       'ทุกกลุ่มคัดกรองแล้วใกล้เคียงกัน คือร้อยละ 58.0 ถึงร้อยละ 60.0',
@@ -72,13 +72,41 @@ describe('the captions', () => {
     expect(describePanel(panelsOf({})[0]!)).toBe('ไม่มีผู้สูงอายุที่ทราบกลุ่ม จึงเทียบกันไม่ได้');
   });
 
-  it('answers the question of the section', () => {
-    expect(describeCoverageGaps(panels, 60)).toBe(
-      'กลุ่มที่ได้รับการคัดกรองน้อยกว่ากลุ่มอื่นอย่างชัดเจน ได้แก่ ผู้สูงอายุติดบ้าน (ร้อยละ 30.0) ขณะที่ผู้สูงอายุทั้งหมดได้รับการคัดกรองร้อยละ 60.0',
+  it('says when a small group is left out of the claim', () => {
+    const [age] = panelsOf({
+      ageBands: [work(30, 20), work(29, 21), none, none, none, none, work(0, 9)],
+    });
+    expect(describePanel(age!)).toBe(
+      'ทุกกลุ่มคัดกรองแล้วใกล้เคียงกัน คือร้อยละ 58.0 ถึงร้อยละ 60.0 ทั้งนี้ไม่รวมกลุ่มที่มีไม่ถึง 10 คน',
     );
-    expect(describeCoverageGaps([find(panels, 'age')], 60)).toBe(
-      'ไม่มีกลุ่มใดได้รับการคัดกรองน้อยกว่ากลุ่มอื่นอย่างชัดเจน',
+  });
+
+  it('answers with every group that is clearly behind', () => {
+    const registry = makeRegistry();
+    registry.dependency.bedridden = work(4, 8);
+    expect(
+      describeCoverageGaps(
+        panelsOf({
+          registry,
+          yearOnYear: makeYearOnYear(),
+          ageBands: [work(30, 20), work(29, 21), none, none, none, none, none],
+        }),
+        60,
+      ),
+    ).toBe(
+      'กลุ่มที่ได้รับการคัดกรองน้อยกว่าผู้สูงอายุทั้งหมดอย่างชัดเจน ได้แก่ ผู้สูงอายุติดบ้าน (ร้อยละ 30.0) และผู้สูงอายุติดเตียง (ร้อยละ 33.3) ขณะที่ผู้สูงอายุทั้งหมดได้รับการคัดกรองร้อยละ 60.0',
     );
-    expect(describeCoverageGaps(panelsOf({}), 60)).toBe('แต่ละกลุ่มมีผู้สูงอายุน้อยเกินกว่าจะเทียบกันได้');
+  });
+
+  it('names what could not be compared', () => {
+    const onlyAge = panelsOf({
+      registry: null,
+      yearOnYear: null,
+      ageBands: [work(30, 20), work(29, 21), none, none, none, none, none],
+    });
+    expect(describeCoverageGaps(onlyAge, 60)).toBe(
+      'ไม่มีกลุ่มใดได้รับการคัดกรองน้อยกว่าผู้สูงอายุทั้งหมดอย่างชัดเจน ทั้งนี้ยังเทียบตามเพศ กลุ่มในฐานข้อมูล อสม. และผลของปีก่อนไม่ได้',
+    );
+    expect(describeCoverageGaps(panelsOf({}), 60)).toBe('ยังไม่มีข้อมูลพอให้เทียบการคัดกรองของแต่ละกลุ่ม');
   });
 });

@@ -20,7 +20,7 @@ import { api } from '@/lib/api';
 import { downloadExcel, formatLocalDate } from '@/lib/excel';
 import { getAccessibleHeatmapCellStyle } from '@/lib/heatmap';
 import type { ElderlySheets, SheetState } from '@/lib/dashboard-view';
-import { getScreenerState } from '@shared/index';
+import { getScreenerState, UNNAMED_SCREENER_LABEL } from '@shared/index';
 import { formatUnitName } from '@/lib/unit';
 import type { ElderlyActionPlanScreenerRow, ElderlyActionPlanVillageRow } from '@/types/api';
 import { elderlyActionPlanQueryOptions } from '../queries';
@@ -87,7 +87,13 @@ export function ElderlyActionPlanTab({
   const filteredScreeners = useMemo(() => {
     const q = search.trim().toLowerCase();
     const inState = state
-      ? screeners.filter((s) => getScreenerState(s.screenedCount, s.waitCount) === state)
+      ? // People without a named อสม. or a unit are a row too, but no อสม. (ADR-0020)
+        screeners.filter(
+          (s) =>
+            s.screenerName !== UNNAMED_SCREENER_LABEL &&
+            s.unitCode !== '' &&
+            getScreenerState(s.screenedCount, s.waitCount) === state,
+        )
       : screeners;
     if (!q) return inState;
     return inState.filter(

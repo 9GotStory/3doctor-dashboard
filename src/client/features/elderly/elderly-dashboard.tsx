@@ -9,12 +9,7 @@ import {
   ReportError,
   ReportSkeleton,
 } from '@/features/report/report-states';
-import {
-  NO_ELDERLY_VIEW,
-  type DashboardView,
-  type ElderlySection,
-  type ElderlyView,
-} from '@/lib/dashboard-view';
+import { type DashboardView, type ElderlySection, type ElderlyView } from '@/lib/dashboard-view';
 import { BacklogSection } from './components/backlog-section';
 import { ElderlyHeader } from './components/elderly-header';
 import { GroupSection } from './components/group-section';
@@ -37,8 +32,12 @@ const SECTION_TRIGGER =
   'scroll-mt-4 h-auto min-h-11 flex-none rounded-none border-0 border-b-2 border-transparent px-2 py-2 text-[15px] font-medium text-kram-soft hover:text-kram-ink data-[state=active]:border-kram-fill data-[state=active]:bg-transparent data-[state=active]:font-semibold data-[state=active]:text-kram-ink data-[state=active]:shadow-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-kram-fill focus-visible:outline-none sm:px-4 sm:text-[17px]';
 
 /** A section opens without what was chosen on the list before. */
-const { group, only, sheets, state } = NO_ELDERLY_VIEW;
-const NO_LIST_VIEW = { group, only, sheets, state };
+const NO_LIST_VIEW: Pick<ElderlyView, 'group' | 'only' | 'sheets' | 'state'> = {
+  group: null,
+  only: [],
+  sheets: null,
+  state: null,
+};
 
 // The parts that keep the previous design until their own issue replaces it
 const CLASSIC_PANEL = 'rounded-xl border border-kram-rule bg-white p-4 sm:p-5';
@@ -65,7 +64,7 @@ export function ElderlyDashboard({
   ) => void;
   onPickUnit: (unitCode: string) => void;
 }) {
-  const { data, isLoading, isPlaceholderData, error, refetch } = useQuery(
+  const { data, isLoading, isFetching, isPlaceholderData, error, refetch } = useQuery(
     elderlySummaryQueryOptions(budgetYear, tambons, units),
   );
   // Every pick rewrites the URL, and with it the array of tambons. The charts need stable data
@@ -188,11 +187,17 @@ export function ElderlyDashboard({
               />
               <PrioritySection
                 total={total}
+                registryStatus={data.registryStatus}
                 isRunning={year.isRunning}
                 budgetYear={data.budgetYear}
                 onOpenList={(trait) => openList({ group: 'waiting', only: [trait] })}
               />
-              <GroupSection total={total} registryStatus={data.registryStatus} />
+              <GroupSection
+                total={total}
+                registryStatus={data.registryStatus}
+                onRetry={refetch}
+                isRetrying={isFetching}
+              />
             </TabsContent>
             <TabsContent value="results" className="pt-6">
               <div className={CLASSIC_PANEL}>

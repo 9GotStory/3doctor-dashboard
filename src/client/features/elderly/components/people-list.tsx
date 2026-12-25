@@ -6,7 +6,7 @@ import { formatCount, joinThaiList, keepWords } from '@/features/overview/format
 import { ReportError } from '@/features/report/report-states';
 import type { ElderlyTrait } from '@/lib/dashboard-view';
 import { formatUnitName } from '@/lib/unit';
-import { TRAIT_NAMES } from '../priority';
+import { explainRegistry, TRAIT_NAMES } from '../priority';
 import { getGroupName } from '../progress';
 import { elderlyPeopleQueryOptions } from '../queries';
 
@@ -27,14 +27,16 @@ const describePlace = ({ villageNo, villageName, tambon }: Person) =>
 const DEPENDENCY_NAMES = { social: 'ติดสังคม', homebound: 'ติดบ้าน', bedridden: 'ติดเตียง' };
 
 /** Why someone may have to come first. */
-function describeNeeds({ lastYearRisks, dependency }: Person): string {
+function describeNeeds({ lastYearRisks, dependency }: Person, hasLastYear: boolean): string {
   const before =
     lastYearRisks === null
-      ? 'ไม่มีผลของปีก่อน'
+      ? hasLastYear
+        ? 'ไม่มีผลของปีก่อน'
+        : 'ยังไม่มีข้อมูลของปีก่อน'
       : lastYearRisks === 0
         ? 'ปีก่อนไม่พบความเสี่ยง'
         : `ปีก่อนพบความเสี่ยง ${lastYearRisks} ด้าน`;
-  return dependency ? `${before} กลุ่ม${DEPENDENCY_NAMES[dependency]}` : before;
+  return `${before} ${dependency ? `กลุ่ม${DEPENDENCY_NAMES[dependency]}` : 'ไม่มีข้อมูลกลุ่ม'}`;
 }
 
 /** Nobody is found, or nobody can be, because the source of a filter is missing. */
@@ -46,7 +48,7 @@ function explainEmpty(
     return 'ยังไม่มีข้อมูลของปีก่อน จึงยังแสดงรายชื่อนี้ไม่ได้';
   }
   if (only.includes('homebound') && registryStatus !== 'ok') {
-    return 'ยังไม่มีข้อมูลจากฐานข้อมูล อสม. จึงยังแสดงรายชื่อนี้ไม่ได้';
+    return `${explainRegistry(registryStatus)} จึงยังแสดงรายชื่อนี้ไม่ได้`;
   }
   return 'ไม่มีผู้สูงอายุในกลุ่มนี้ของพื้นที่ที่เลือก';
 }
@@ -118,7 +120,9 @@ export function PeopleList({
               </p>
               <p>
                 {keepWords(
-                  person.group === 'waiting' ? describeNeeds(person) : describeRisks(person),
+                  person.group === 'waiting'
+                    ? describeNeeds(person, data.hasLastYear)
+                    : describeRisks(person),
                 )}
                 {person.volunteer && (
                   <span className="block text-sm text-kram-soft">

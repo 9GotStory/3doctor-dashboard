@@ -1,6 +1,7 @@
 import { lazy, useMemo } from 'react';
 import { SCREENER_STATES } from '@shared/index';
 import { formatCount, keepWords } from '@/features/overview/format';
+import { formatBin } from '@/features/report/head-count-bins';
 import { LazyChart } from '@/features/report/lazy-chart';
 import { SegmentedBar } from '@/features/report/segmented-bar';
 import {
@@ -11,7 +12,7 @@ import {
   TOP_BACKLOG_BIN,
   type BacklogBin,
 } from '../backlog';
-import type { ElderlyTotal } from '../progress';
+import { nameWaitingPeople, type ElderlyTotal } from '../progress';
 import { getVolunteerSteps } from '../units';
 
 const BacklogChart = lazy(() =>
@@ -29,9 +30,7 @@ function BacklogTable({ bins, caption }: { bins: readonly BacklogBin[]; caption:
         <tbody>
           {bins.map(({ waiting, volunteers }) => (
             <tr key={waiting}>
-              <th scope="row">
-                {waiting} คน{waiting === TOP_BACKLOG_BIN && 'ขึ้นไป'}
-              </th>
+              <th scope="row">{formatBin(waiting, TOP_BACKLOG_BIN)}</th>
               <td>อสม. {formatCount(volunteers)} คน</td>
             </tr>
           ))}
@@ -57,7 +56,7 @@ export function BacklogSection({
   if (count === 0) return null;
 
   const yet = isRunning ? 'ยัง' : '';
-  const waits = isRunning ? 'ผู้รอคัดกรอง' : 'ผู้ที่ไม่ได้รับการคัดกรอง';
+  const waits = nameWaitingPeople(isRunning);
   const steps = getVolunteerSteps(isRunning);
   const waiting = SCREENER_STATES.reduce((sum, state) => sum + volunteers[state].waiting, 0);
   return (
@@ -71,7 +70,9 @@ export function BacklogSection({
               : `อสม. ที่${yet}ไม่ได้เริ่มมีงานค้างมากเพียงใด`,
         )}
       </h2>
-      <p className="mt-1 max-w-[90ch]">{keepWords(describeBacklog(volunteers, isRunning))}</p>
+      <p className="mt-1 max-w-[90ch]">
+        {keepWords(describeBacklog(volunteers, withoutVolunteer, isRunning))}
+      </p>
       <div
         className={`mt-4 rounded-xl border border-kram-rule bg-white ${waiting > 0 ? 'lg:grid lg:grid-cols-2' : ''}`}
       >
@@ -121,7 +122,7 @@ export function BacklogSection({
             </p>
             <LazyChart height={CHART_HEIGHT}>
               <div aria-hidden="true">
-                <BacklogChart bins={bins} height={CHART_HEIGHT} axisLabel={`จำนวน${waits} (คน)`} />
+                <BacklogChart bins={bins} height={CHART_HEIGHT} waits={waits} />
               </div>
             </LazyChart>
             <BacklogTable bins={bins} caption={`จำนวน อสม. จำแนกตามจำนวน${waits}`} />

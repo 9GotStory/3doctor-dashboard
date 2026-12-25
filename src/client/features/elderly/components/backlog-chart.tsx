@@ -1,5 +1,6 @@
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { formatCount, keepWords } from '@/features/overview/format';
+import { formatBin, formatBinTick } from '@/features/report/head-count-bins';
 import { TOP_BACKLOG_BIN, type BacklogBin } from '../backlog';
 
 const SOFT = '#525d7a';
@@ -8,7 +9,9 @@ const FILL = '#2b3f86';
 function BinTooltip({
   active,
   payload,
+  waits,
 }: {
+  waits: string;
   active?: boolean;
   payload?: ReadonlyArray<{ payload?: BacklogBin }>;
 }) {
@@ -17,9 +20,7 @@ function BinTooltip({
   return (
     <div className="rounded-lg border border-kram-control bg-white px-3.5 py-2.5 text-sm text-kram-ink shadow-lg">
       <p className="text-[15px] font-semibold">อสม. {formatCount(bin.volunteers)} คน</p>
-      <p>
-        {keepWords(`มีผู้รอคนละ ${bin.waiting} คน${bin.waiting === TOP_BACKLOG_BIN ? 'ขึ้นไป' : ''}`)}
-      </p>
+      <p>{keepWords(`มี${waits}คนละ ${formatBin(bin.waiting, TOP_BACKLOG_BIN)}`)}</p>
     </div>
   );
 }
@@ -28,11 +29,12 @@ function BinTooltip({
 export function BacklogChart({
   bins,
   height,
-  axisLabel,
+  waits,
 }: {
   bins: BacklogBin[];
   height: number;
-  axisLabel: string;
+  /** Whom the columns count per อสม. */
+  waits: string;
 }) {
   return (
     <ResponsiveContainer width="100%" height={height} minWidth={0}>
@@ -47,12 +49,12 @@ export function BacklogChart({
           dataKey="waiting"
           // On a narrow phone only some of them fit; the first and the open last one stay
           interval="equidistantPreserveStart"
-          tickFormatter={(n: number) => (n === TOP_BACKLOG_BIN ? `${n}+` : String(n))}
+          tickFormatter={(n: number) => formatBinTick(n, TOP_BACKLOG_BIN)}
           tick={{ fontSize: 14, fill: SOFT }}
           axisLine={{ stroke: '#bfc8db' }}
           tickLine={false}
           label={{
-            value: keepWords(axisLabel),
+            value: keepWords(`จำนวน${waits} (คน)`),
             position: 'bottom',
             offset: 4,
             fontSize: 14,
@@ -67,7 +69,10 @@ export function BacklogChart({
           axisLine={false}
           tickLine={false}
         />
-        <Tooltip content={<BinTooltip />} cursor={{ fill: 'rgba(22,31,61,.05)', stroke: 'none' }} />
+        <Tooltip
+          content={<BinTooltip waits={waits} />}
+          cursor={{ fill: 'rgba(22,31,61,.05)', stroke: 'none' }}
+        />
         <Bar dataKey="volunteers" fill={FILL} radius={[3, 3, 0, 0]} isAnimationActive={false} />
       </BarChart>
     </ResponsiveContainer>

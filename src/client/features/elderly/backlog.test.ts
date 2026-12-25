@@ -13,33 +13,39 @@ const states = (
 
 describe('describeBacklog', () => {
   it('gives the share who finished once started, and who holds the backlog', () => {
-    expect(describeBacklog(makeTotal().volunteers, true)).toBe(
+    expect(describeBacklog(makeTotal().volunteers, 0, true)).toBe(
       'อสม. ที่เริ่มคัดกรองแล้ว 5 คน คัดกรองครบแล้ว 3 คน คิดเป็นร้อยละ 60.0 ส่วน อสม. ที่ยังไม่ได้คัดกรองผู้ใด 5 คน รับผิดชอบผู้ที่ยังรอคัดกรอง 30 คน คิดเป็นร้อยละ 75.0 ของผู้ที่ยังรอคัดกรองทั้งหมด งานจึงค้างอยู่ที่การเริ่มต้นมากกว่าความเร็วหลังเริ่ม',
     );
   });
 
   it('draws no conclusion when the backlog is with those who have started', () => {
-    expect(describeBacklog(states([3, 2, 5], [30, 10]), true)).not.toContain('งานจึงค้าง');
-    expect(describeBacklog(states([1, 4, 5], [10, 30]), true)).not.toContain('งานจึงค้าง');
+    expect(describeBacklog(states([3, 2, 5], [30, 10]), 0, true)).not.toContain('งานจึงค้าง');
+    expect(describeBacklog(states([1, 4, 5], [10, 30]), 0, true)).not.toContain('งานจึงค้าง');
   });
 
   it('words a scope where every อสม. has started', () => {
-    expect(describeBacklog(states([3, 2, 0], [10, 0]), true)).toBe(
+    expect(describeBacklog(states([3, 2, 0], [10, 0]), 0, true)).toBe(
       'อสม. ทั้ง 5 คนเริ่มคัดกรองแล้ว ในจำนวนนี้คัดกรองครบแล้ว 3 คน คิดเป็นร้อยละ 60.0 ผู้ที่ยังรอคัดกรอง 10 คนอยู่ในความรับผิดชอบของ อสม. ที่คัดกรองแล้วบางส่วน 2 คน',
     );
   });
 
   it('words a scope where nobody has started, and one where everybody has finished', () => {
-    expect(describeBacklog(states([0, 0, 4], [0, 12]), true)).toBe(
+    expect(describeBacklog(states([0, 0, 4], [0, 12]), 0, true)).toBe(
       'ยังไม่มี อสม. คนใดเริ่มคัดกรอง จากทั้งหมด 4 คน มีผู้ที่ยังรอคัดกรอง 12 คน',
     );
-    expect(describeBacklog(states([4, 0, 0], [0, 0]), true)).toBe(
+    expect(describeBacklog(states([4, 0, 0], [0, 0]), 0, true)).toBe(
       'อสม. ทั้ง 4 คนคัดกรองผู้สูงอายุในความรับผิดชอบครบแล้ว',
     );
   });
 
+  it('leaves people without a named อสม. out of the share, and says so', () => {
+    const text = describeBacklog(makeTotal().volunteers, 20, true);
+    expect(text).toContain('คิดเป็นร้อยละ 75.0 ของผู้ที่ยังรอคัดกรองซึ่งบัญชีระบุชื่อ อสม.');
+    expect(text).not.toContain('ทั้งหมด');
+  });
+
   it('does not say "yet" about a year that has ended', () => {
-    const text = describeBacklog(makeTotal().volunteers, false);
+    const text = describeBacklog(makeTotal().volunteers, 0, false);
     expect(text).not.toContain('ยัง');
     expect(text).not.toContain('งานจึงค้าง');
   });

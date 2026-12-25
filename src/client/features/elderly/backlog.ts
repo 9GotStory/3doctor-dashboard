@@ -1,6 +1,6 @@
 import { SCREENER_STATES } from '@shared/index';
 import { describeShare, formatCount } from '@/features/overview/format';
-import type { ElderlyTotal } from './progress';
+import { nameWaitingPeople, type ElderlyTotal } from './progress';
 
 /** The last column of the histogram: this many people or more. */
 export const TOP_BACKLOG_BIN = 15;
@@ -12,7 +12,12 @@ export const sumVolunteers = (states: States) =>
   SCREENER_STATES.reduce((sum, state) => sum + states[state].volunteers, 0);
 
 /** Who holds the people still waiting: อสม. who have started, or those who have not. */
-export function describeBacklog(states: States, isRunning: boolean): string {
+export function describeBacklog(
+  states: States,
+  /** People waiting whose row names no อสม. */
+  withoutVolunteer: number,
+  isRunning: boolean,
+): string {
   const { finished, partWay, notStarted } = states;
   const total = sumVolunteers(states);
   const yet = isRunning ? 'ยัง' : '';
@@ -37,7 +42,7 @@ export function describeBacklog(states: States, isRunning: boolean): string {
     isRunning && finishedShare > 50 && idleShare > 50
       ? ' งานจึงค้างอยู่ที่การเริ่มต้นมากกว่าความเร็วหลังเริ่ม'
       : '';
-  return `อสม. ที่เริ่มคัดกรองแล้ว ${formatCount(started)} คน ${finishers} ส่วน อสม. ที่${yet}ไม่ได้คัดกรองผู้ใด ${formatCount(notStarted.volunteers)} คน รับผิดชอบ${waits} ${formatCount(notStarted.waiting)} คน คิดเป็น${describeShare(idleShare)} ของ${waits}ทั้งหมด${conclusion}`;
+  return `อสม. ที่เริ่มคัดกรองแล้ว ${formatCount(started)} คน ${finishers} ส่วน อสม. ที่${yet}ไม่ได้คัดกรองผู้ใด ${formatCount(notStarted.volunteers)} คน รับผิดชอบ${waits} ${formatCount(notStarted.waiting)} คน คิดเป็น${describeShare(idleShare)} ของ${waits}${withoutVolunteer > 0 ? 'ซึ่งบัญชีระบุชื่อ อสม.' : 'ทั้งหมด'}${conclusion}`;
 }
 
 export interface BacklogBin {
@@ -72,7 +77,7 @@ export function describeSpread(backlog: Backlog, isRunning: boolean): string {
   const volunteers = backlog.reduce((sum, b) => sum + b.volunteers, 0);
   const lead = `นับเฉพาะ อสม. ${formatCount(volunteers)} คนที่${isRunning ? 'ยังมีผู้รอคัดกรอง' : 'คัดกรองไม่ครบ'}`;
   const most = backlog.at(-1)?.waiting ?? 0;
-  const waits = isRunning ? 'ผู้รอคัดกรอง' : 'ผู้ที่ไม่ได้รับการคัดกรอง';
+  const waits = nameWaitingPeople(isRunning);
   if (backlog.length === 1) return `${lead} แต่ละคนมี${waits} ${formatCount(most)} คน`;
   // More than half of all อสม. are between the quartiles, both included
   const [low, high] = [findQuantile(backlog, 0.25), findQuantile(backlog, 0.75)];

@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import type { ElderlySummaryResponse } from '@/types/api';
 import { formatCount, keepWords } from '@/features/overview/format';
 import { StageBars, StageLegend } from '@/features/report/stage-bars';
 import type { StageGroup } from '@/features/report/stage-groups';
@@ -19,10 +20,7 @@ const ROW_HEIGHT = 64;
 
 function GroupName({ group }: { group: StageGroup }) {
   return (
-    <span
-      aria-hidden="true"
-      className="flex h-full flex-col justify-center px-1.5 text-sm leading-tight sm:text-[15px]"
-    >
+    <span className="flex h-full flex-col justify-center px-1.5 text-sm leading-tight sm:text-[15px]">
       {keepWords(group.name)}
       <span className="text-sm text-kram-soft">{formatCount(group.total)} คน</span>
     </span>
@@ -72,11 +70,13 @@ function PriorityRow({
 /** Last year's result against this year's status, and the people to screen first. */
 export function PrioritySection({
   total,
+  registryStatus,
   isRunning,
   budgetYear,
   onOpenList,
 }: {
   total: ElderlyTotal;
+  registryStatus: ElderlySummaryResponse['registryStatus'];
   isRunning: boolean;
   budgetYear: string;
   onOpenList: (trait: ElderlyTrait) => void;
@@ -140,7 +140,7 @@ export function PrioritySection({
               )}
             </p>
             <ul className="divide-y divide-kram-rule">
-              {buildPriorityGroups(total, isRunning).map((group) => (
+              {buildPriorityGroups(total, registryStatus, isRunning).map((group) => (
                 <PriorityRow
                   key={group.trait}
                   group={group}

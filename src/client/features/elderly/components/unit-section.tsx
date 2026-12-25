@@ -13,7 +13,7 @@ import { ChoiceButtons, UnitStageMix } from '@/features/report/unit-picking';
 import { UnitTracks } from '@/features/report/unit-tracks';
 import { useUnitPick, type UnitPick } from '@/features/report/use-unit-pick';
 import { useIsMobile } from '@/hooks/use-media-query';
-import { countPeople, getCoverage, getGroupName } from '../progress';
+import { countPeople, getCoverage, getGroupName, nameWaitingPeople } from '../progress';
 import {
   buildUnitPoints,
   buildUnitTracks,
@@ -163,7 +163,7 @@ function VillageRanking({
   const first = villages
     .slice(0, FIRST_VILLAGES)
     .reduce((sum, village) => sum + (village.stages.waiting ?? 0), 0);
-  const waits = isRunning ? 'ผู้รอคัดกรอง' : 'ผู้ที่ไม่ได้รับการคัดกรอง';
+  const waits = nameWaitingPeople(isRunning);
   const unitOf = (code: string) => groups.find((group) => group.code === code)?.unit;
   return (
     <>

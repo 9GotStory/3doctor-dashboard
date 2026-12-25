@@ -141,13 +141,14 @@ The นับคาร์บ stages use four steps of the ramp below: `#A3B0E0`,
 | How far has each unit come? | Bullet bars per unit in `#1E2E5C`: share screened, the "today" line, a marker for last year's result and, from `xl`, the number of people waiting |
 | How does a whole split in two or three? | 100% stacked horizontal bar per group, with head counts in the legend and tooltip |
 | What became of last year's groups? | 100% stacked horizontal bar per result of last year: at risk `#1E2E5C`, normal `#5268B8`, waiting `#8798D6`, on neither list `#DDE3F0` |
+| Which people should come first? | One row per priority group: a thin bar in `#8798D6` on a track that stands for everybody waiting, and a button with the count that opens the list |
 | How many people wait for each volunteer? | Histogram with one column per head count and an open last column (15 or more) |
 | Which groups are screened less than others? | Small multiples of horizontal bars on one scale, each with an ink line for the share of everybody on view. A group under 10 people shows its count and no bar |
 | Which villages hold the backlog? | Ranked horizontal bars, the first fifteen with a button for all. Never a treemap |
 | Which unit finds which dimension more often? | Heatmap table (HTML) in a single-hue ramp, with the figure in every cell. A cell is a button that opens the list |
 | What share did each volunteer record as at risk? | Histogram in fixed bins, with the two ends (everyone normal, everyone at risk) in the stronger colour |
 
-One colour means waiting (`#8798D6`) and one means screened (`#1E2E5C`), everywhere on the tab. A split of the screened people uses steps of the stage ramp between them, and `#DDE3F0` marks people who are on neither list this year. Volunteers use `#1E2E5C` (finished), `#6C80C9` (part-way) and `#C9D3F0` (not started).
+One colour means waiting (`#8798D6`) and one means screened (`#1E2E5C`), everywhere on the tab. A split of the screened people uses steps of the stage ramp between them, and `#DDE3F0` marks people who are on neither list this year. Volunteers use `#1E2E5C` (finished), `#6C80C9` (part-way) and `#C9D3F0` (not started); so do the people waiting where they are split by the state of their volunteer, because that bar stands under the volunteers' own.
 
 ---
 

@@ -29,6 +29,10 @@ const GROUP_NAMES: Record<ElderlyListGroup, string> = {
 export const getGroupName = (group: ElderlyListGroup, isRunning: boolean) =>
   group === 'waiting' && !isRunning ? 'ไม่ได้รับการคัดกรอง' : GROUP_NAMES[group];
 
+/** The people of the waiting group, inside a sentence. */
+export const nameWaitingPeople = (isRunning: boolean) =>
+  isRunning ? 'ผู้รอคัดกรอง' : 'ผู้ที่ไม่ได้รับการคัดกรอง';
+
 export interface GroupRow {
   group: ElderlyGroup;
   name: string;
