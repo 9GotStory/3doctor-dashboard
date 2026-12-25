@@ -232,7 +232,7 @@ deploy_and_verify_env() {
 
     printf "\n%sLive QA Checklist for %s:%s\n" "$BOLD" "$target_env" "$RESET"
     printf "  [ ] Login via Google OAuth + PKCE as SUPER_ADMIN -> verify /, /personal, /admin and /sync\n"
-    printf "  [ ] Login as UNIT_ADMIN / STAFF -> verify Service-Unit Scoping + PDPA name masking + /personal, /admin, /sync denied\n"
+    printf "  [ ] Login as UNIT_ADMIN / STAFF -> verify Service-Unit Scoping (full names, own unit only) + /personal, /admin, /sync denied\n"
     printf "  [ ] Instant revocation test -> set users.active = 0 in D1 -> next request returns 401 immediately\n"
     printf "  [ ] Verify 0 raw เลขบัตรประชาชน in D1 elderly_wait_records\n"
     printf "  [ ] Run Manual Sync from /sync -> verify X-CF-Colo=BKK & Terminal progress\n\n"

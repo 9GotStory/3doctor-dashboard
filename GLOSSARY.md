@@ -60,7 +60,7 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
   - _Avoid_: `NCD` (singular, when referring to the `NCDS` module), `chronic disease module`, assuming only 5 columns exist (self-screening + 5 roles = 6 tracked columns), or hardcoding `report_budget=2569`.
 
 - **นับคาร์บ (CARB)** *(ชวนนับคาร์บ — Carbohydrate Counting Module)*
-  Dashboard module (`CARB`, table `carb_records`, endpoint `GET /api/carb`, upstream export `export-carb-health` with dynamic `report_budget=<budgetYear>`) tracking carbohydrate-counting health promotion activities across **2 status columns** per อสม. (`CARB_STATUS_COLUMNS` in `src/shared/carb-stage.ts`):
+  Dashboard module (`CARB`, table `carb_records`, endpoint `GET /api/carb/summary`, upstream export `export-carb-health` with dynamic `report_budget=<budgetYear>`) tracking carbohydrate-counting health promotion activities across **2 status columns** per อสม. (`CARB_STATUS_COLUMNS` in `src/shared/carb-stage.ts`):
   1. `สถานะนับคาร์บตนเอง` (`นับคาร์บตนเอง` — self carb counting)
   2. `สถานะนับคาร์บประชาชน` (`นับคาร์บประชาชน` — helping citizens count carbs)
   - _Avoid_: `nutrition`, `diet`, `keto`, `carb tracker`, omitting `report_budget` on export.
@@ -68,7 +68,7 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
 - **คัดกรองผู้สูงอายุ 9 ด้าน** *(Elderly 9-Dimension Screening Module — [ADR-0011](docs/adr/0011-lazy-elderly-wait-action-plan-and-paid-read-indexes.md))*
   Dashboard module (`ELDERLY`, split into `elderly_wait_records` via `export-elderly-wait` and `elderly_ok_records` via `export-elderly-success` with dynamic `bgYear=<budgetYear>`). Served via four lazy/paginated endpoints:
   - `GET /api/elderly` — lightweight SQL overview (`wait.records: []`, `screened.summary` with `normal`, `risk`, per-`tambons`, per-`units`, and 9-dimension `dimCounts`).
-  - `GET /api/elderly/action-plan` — lazy pure-SQL village backlog and responsible-volunteer (`อสม.รับผิดชอบ`) breakdown with keyed HMAC-SHA-256 `screenerHash` tokens for PDPA-safe drill-down.
+  - `GET /api/elderly/action-plan` — lazy pure-SQL village backlog and responsible-volunteer (`อสม.รับผิดชอบ`) breakdown with keyed HMAC-SHA-256 `screenerHash` tokens that keep names out of URLs.
   - `GET /api/elderly/wait` — lazy server-paginated (`50`/page) waiting list with village, `screenerHash`, search, and sort filters.
   - `GET /api/elderly/screened` — lazy server-paginated (`50`/page) screened list with `ปกติ`/`เสี่ยง` filter and Buddhist Era (`พ.ศ.`) birth year conversion (`formatBirthYear()`).
   - _Avoid_: `senior module`, `geriatric`, `10 dimensions`, hardcoding `bgYear=2569`, or returning unpaginated `elderly_wait_records` / `elderly_ok_records` in `GET /api/elderly`.
@@ -149,8 +149,8 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
   Frozen role enum `ROLES` and numeric hierarchy `ROLE_RANK` in `src/shared/auth.ts`, enforced by `hasRole()` and `requireAuth()` in `src/worker/middleware/auth.ts`:
   - `SUPER_ADMIN` (rank `4`, UI badge `Super Admin`) — สสอ.สอง system administrators & operators; unrestricted district-wide view (`scope = []`), unmasked names, access to **ทะเบียนประชากร (`/personal`)**, and exclusive access to **Admin Portal (`/admin`)** and **Sync Console (`/sync`, `/api/sync/*`)**.
   - `ADMIN` (rank `3`, UI badge `Admin`) — สสอ.สอง district staff users; unrestricted district-wide view (`scope = []`), unmasked names, and read-only access to **ทะเบียนประชากร (`/personal`)**, without `/admin` or `/sync` access (`403`).
-  - `UNIT_ADMIN` (rank `2`, UI badge `หัวหน้า`) — รพ.สต. unit heads; Service-Unit scoped Dashboard view and server-side PDPA name masking. Denied `/personal`, `/admin`, and `/sync` (`403`).
-  - `STAFF` (rank `1`, UI badge `เจ้าหน้าที่`) — รพ.สต. / อสม. staff; same runtime scope and masking as `UNIT_ADMIN`, reserved as a distinct role tier for auditing and future permission refinement. Denied `/personal`, `/admin`, and `/sync` (`403`).
+  - `UNIT_ADMIN` (rank `2`, UI badge `หัวหน้า`) — รพ.สต. unit heads; Service-Unit scoped Dashboard view with unmasked names inside that scope ([ADR-0019](docs/adr/0019-unit-users-read-names-of-their-own-unit.md)). Denied `/personal`, `/admin`, and `/sync` (`403`).
+  - `STAFF` (rank `1`, UI badge `เจ้าหน้าที่`) — service-unit (รพ.สต.) staff only, because อสม. hold no account; same runtime scope and names as `UNIT_ADMIN`, reserved as a distinct role tier for auditing and future permission refinement. Denied `/personal`, `/admin`, and `/sync` (`403`).
   - _Avoid_: `USER`, `VIEWER`, `MANAGER`, `OWNER` (use exact enum names `SUPER_ADMIN`, `ADMIN`, `UNIT_ADMIN`, `STAFF`).
 
 - **ทะเบียนประชากร (`Personal Registry` / `PERSONAL` — [ADR-0008](docs/adr/0008-personal-registry-and-four-tier-rbac.md), [ADR-0013](docs/adr/0013-personal-analytics-and-elderly-unit-resolution.md))**
@@ -158,13 +158,13 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
   - _Avoid_: `patient registry`, `population dashboard`, storing plaintext `เลขบัตรประชาชน` in D1, or exposing personal registry rows to `UNIT_ADMIN`/`STAFF`.
 
 - **Service-Unit Scoping** *(Row-Level Access Scoping — [ADR-0009](docs/adr/0009-admin-portal-area-master-data-and-service-unit-scoping.md))*
-  Server-side data isolation enforced on every dashboard endpoint (`/api/dashboard/*`, `/api/ncds`, `/api/carb`, `/api/elderly/*`, `/api/tambons`). `resolveUserAccessScope()` returns unrestricted district-wide access for `SUPER_ADMIN`/`ADMIN`, resolves active `users.unit_code` assignments + their covered `villages` tambons for `UNIT_ADMIN`/`STAFF` (filtering both `tambon IN (...)` and `unit_code IN (...)` while excluding `unit_code = ''`), and fails closed (`['__NO_UNIT__']` / `['__NO_TAMBON__']`, 0 rows) when no active unit is assigned. Prevents cross-unit exposure inside subdistricts shared by 2–3 รพ.สต.
+  Server-side data isolation enforced on every dashboard endpoint (`/api/dashboard/*`, `/api/ncds`, `/api/carb/summary`, `/api/elderly/*`, `/api/tambons`). `resolveUserAccessScope()` returns unrestricted district-wide access for `SUPER_ADMIN`/`ADMIN`, resolves active `users.unit_code` assignments + their covered `villages` tambons for `UNIT_ADMIN`/`STAFF` (filtering both `tambon IN (...)` and `unit_code IN (...)` while excluding `unit_code = ''`), and fails closed (`['__NO_UNIT__']` / `['__NO_TAMBON__']`, 0 rows) when no active unit is assigned. Prevents cross-unit exposure inside subdistricts shared by 2–3 รพ.สต.
   - _Avoid_: client-only filtering or widening `UNIT_ADMIN`/`STAFF` scope beyond assigned active service units.
 
 - **PDPA Name Masking** *(Server-Side Personal Data Masking — `src/shared/pdpa.ts`)*
   In-transit and display privacy control complying with Thailand's Personal Data Protection Act (PDPA):
   - **`maskName(name)`**: length-based adaptive masking applied per whitespace-separated word (`len === 1` unchanged; `len 2–3` keeps 1 char + `*`; `len 4–6` keeps 2 chars + `**`; `len 7+` keeps 3 chars + `(len - 3)` stars).
-  - Applied **server-side** whenever `!isDistrictRole(user)` (`UNIT_ADMIN` / `STAFF`) across the exact whitelisted columns `ชื่อ-นามสกุล`, `ชื่อ`, `ผู้คัดกรอง`, and `อสม.รับผิดชอบ` (while keeping `คำนำหน้า` unmasked for readability).
+  - Every current role reads the names inside its own scope on the report pages ([ADR-0019](docs/adr/0019-unit-users-read-names-of-their-own-unit.md)), so **Service-Unit Scoping** is what protects names there. Applied **server-side** only when `masksReportNames(user)` says so (an unknown role), across the exact whitelisted columns `ชื่อ-นามสกุล`, `ชื่อ`, `ผู้คัดกรอง`, and `อสม.รับผิดชอบ` (while keeping `คำนำหน้า` unmasked for readability).
   - **`maskPII(text)`**: defense-in-depth log redaction utility scrubbing 13-digit Thai national IDs (plain or dashed), Thai mobile numbers (`06`/`08`/`09`, `+66`), and sensitive JSON keys (`tel`, `phone`, `mobile`, `ชื่อ-นามสกุล`, `fullName`, `name`, `เลขบัตรประชาชน`, `idCard`, `pid`).
   - _Avoid_: client-side-only masking, wildcard substring header matching (`indexOf('ชื่อ')`), logging raw citizen PII/PIDs.
 
@@ -173,7 +173,7 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
   - _Avoid_: `share permission`, `public link`, or treating a link as proof of access.
 
 - **เซสชันทดสอบ (`Test Session` — [ADR-0015](docs/adr/0015-operator-issued-test-sessions.md))**
-  A real session that an operator's script creates for a fixed test account, on local or Staging only, so that signed-in pages can be checked without Google login. The Worker applies the same role, scope and masking rules as for any user.
+  A real session that an operator's script creates for a fixed test account, on local or Staging only, so that signed-in pages can be checked without Google login. The Worker applies the same role, scope and name rules as for any user, so a check on Staging never captures a page that lists names.
   - _Avoid_: `login bypass`, `dev login`, or using one on Production.
 
 - **Sync Console (`/sync`)**
@@ -230,9 +230,9 @@ All 17 tables live in Cloudflare D1 (`DB` binding), preserving multi-year `budge
 | `sessions` | Auth Session Store | `token_hash` (SHA-256 hex) | Server-side rolling 1-hour sessions (`user_email`, `expires_at`, `created_at`, `last_seen_at`). Raw opaque token lives only in `HttpOnly; Secure; SameSite=Lax` cookie. |
 | `sync_meta` | Multi-Year Sync Pointer | `(budget_year, module_key)` | Live `active_run_id`, `content_hash`, `row_count`, `updated_at`, `last_run`, `last_status`. |
 | `sync_runs` | Staging & Audit Ledger | `run_id` | Tracks `staged` / `committed` / `aborted` chunked ingest runs (`expected_rows`, `received_rows`, `actor_email`, `source`). |
-| `ncds_records` | Multi-Year Data (`NCDS`) | `(sync_run_id, tambon, row_index)` `WITHOUT ROWID` | 1 row per **อสม.** with inline `unit_code` + Paid read index `idx_ncds_run_unit_tambon`; whitelisted name columns masked server-side for non-district roles. |
-| `carb_records` | Multi-Year Data (`CARB`) | `(sync_run_id, tambon, row_index)` `WITHOUT ROWID` | 1 row per **อสม.** with inline `unit_code` + Paid read index `idx_carb_run_unit_tambon`; whitelisted name columns masked server-side for non-district roles. |
-| `elderly_wait_records` | Multi-Year Data (`ELDERLY_WAIT`) | `(sync_run_id, tambon, row_index)` `WITHOUT ROWID` | 1 row per awaiting elderly person with inline `unit_code` + `idx_elderly_wait_run_unit_tambon`; `เลขบัตรประชาชน` stripped/blocked by `CHECK` constraint; names masked server-side for non-district roles. |
+| `ncds_records` | Multi-Year Data (`NCDS`) | `(sync_run_id, tambon, row_index)` `WITHOUT ROWID` | 1 row per **อสม.** with inline `unit_code` + Paid read index `idx_ncds_run_unit_tambon`; names are returned only inside the reader's Service-Unit Scoping. |
+| `carb_records` | Multi-Year Data (`CARB`) | `(sync_run_id, tambon, row_index)` `WITHOUT ROWID` | 1 row per **อสม.** with inline `unit_code` + Paid read index `idx_carb_run_unit_tambon`; the API returns counts only, never a name. |
+| `elderly_wait_records` | Multi-Year Data (`ELDERLY_WAIT`) | `(sync_run_id, tambon, row_index)` `WITHOUT ROWID` | 1 row per awaiting elderly person with inline `unit_code` + `idx_elderly_wait_run_unit_tambon`; `เลขบัตรประชาชน` stripped/blocked by `CHECK` constraint; names are returned only inside the reader's Service-Unit Scoping. |
 | `elderly_ok_records` | Multi-Year Data (`ELDERLY_OK`) | `(sync_run_id, tambon, row_index)` `WITHOUT ROWID` | Normalized relational columns (`prefix`, `full_name`, `birth_year_be`, `summary_result`, `screener`, `dim1`..`dim9`, inline `unit_code` with `personal_records` fallback per ADR-0013) + `idx_elderly_ok_run_unit_tambon`. |
 | `unit_progress_snapshots` | Daily Trend Snapshots | `(budget_year, snapshot_date, unit_code)` `WITHOUT ROWID` | Aggregate-only daily per-unit coverage & risk metrics, volunteers done per item, volunteers not started and citizens reached (`Asia/Bangkok` `YYYY-MM-DD`, zero PII) + `idx_unit_progress_snapshots_year_unit_date` powering `GET /api/dashboard/trends` (`ADR-0012`). |
 | `personal_records` | Master Registry (`PERSONAL`) | `personal_id` (`TEXT PRIMARY KEY`) | Non-fiscal-year citizen master registry (`hospcode`, profile, address, phone, 3 doctors, elderly group, อสค., 7 diseases, `cid_masked`, AES-256-GCM `cid_encrypted`/`doctor1_cid_encrypted`, `cid_hmac`, `is_active`). Strictly `SUPER_ADMIN` / `ADMIN` read-only. |

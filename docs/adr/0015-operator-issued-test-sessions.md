@@ -1,6 +1,6 @@
 # ADR-0015: Operator-Issued Test Sessions for Local and Staging
 
-- **Status:** Accepted
+- **Status:** Accepted. The names in a Staging session are no longer masked; [ADR-0019](0019-unit-users-read-names-of-their-own-unit.md) states how to check pages that list them
 - **Date:** 2026-12-24
 - **Related:** [ADR-0002](0002-oauth-pkce-rbac-tambon-scoping-and-pdpa-masking.md), [ADR-0008](0008-personal-registry-and-four-tier-rbac.md), [ADR-0009](0009-admin-portal-area-master-data-and-service-unit-scoping.md), [Issue #54](https://github.com/9GotStory/3doctor-dashboard/issues/54)
 

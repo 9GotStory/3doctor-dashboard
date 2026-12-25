@@ -41,7 +41,7 @@ Frontend design rigor is **decoupled from task type**. Choose **None / Tier 1 / 
 ### Local & Staging Browser Verification Boundaries
 
 - **Offline Browser QA (Default):** Run host-level `playwright-cli` against the local dev server (`pnpm db:prepare:local`, then `pnpm dev`) using **100% synthetic seed data or mocked API responses**. Sign in with a local Test Session (`pnpm test-session create --env local`, [ADR-0015](adr/0015-operator-issued-test-sessions.md)). Never touch the Staging or Production D1 databases, never deploy, and never expose live PII or OAuth credentials during offline UI checks.
-- **Live Staging Verification (Explicitly Authorized Only):** Only when verifying a live deployment with explicit user approval, use `playwright-cli` on Staging to verify the session cookie, JSON API responses (rather than HTML error pages), security headers, and RBAC / Service-Unit Scoping / PDPA masking without capturing real citizen PII in committed artifacts. `pnpm test-session create --env staging` (`STAFF` and `UNIT_ADMIN` only, always followed by `revoke`) needs no separate approval. A real Google OAuth 2.0 + PKCE login is checked by the user.
+- **Live Staging Verification (Explicitly Authorized Only):** Only when verifying a live deployment with explicit user approval, use `playwright-cli` on Staging to verify the session cookie, JSON API responses (rather than HTML error pages), security headers, and RBAC / Service-Unit Scoping without capturing real citizen PII in committed artifacts. `pnpm test-session create --env staging` (`STAFF` and `UNIT_ADMIN` only, always followed by `revoke`) needs no separate approval. A real Google OAuth 2.0 + PKCE login is checked by the user.
 
 ## 3. Cross-Cutting Guardrails
 

@@ -43,7 +43,7 @@ Defined on `:root` and mapped via Tailwind CSS v4 `@theme inline`:
 | `--input` | `oklch(0.90 0.01 240)` | Form input & native `<select>` border |
 | `--ring` | `oklch(0.45 0.10 200)` | Focus-visible ring (`outline-ring/50`, `focus-visible:ring-ring`) |
 
-### 2.2 Semantic Role, PDPA & Status Badges
+### 2.2 Semantic Role & Status Badges
 
 Extracted from `src/client/components/layout/header.tsx` and the former `carb-table.tsx`:
 
@@ -53,7 +53,6 @@ Extracted from `src/client/components/layout/header.tsx` and the former `carb-ta
 | `ADMIN` badge (`Admin`) | `bg-indigo-100 text-indigo-700 hover:bg-indigo-100` | `aria-label="Admin (เจ้าหน้าที่ สสอ.สอง)"` |
 | `UNIT_ADMIN` badge (`หัวหน้า`) | `bg-blue-100 text-blue-700 hover:bg-blue-100` | `aria-label="หัวหน้า (หัวหน้าหน่วย)"` |
 | `STAFF` badge (`เจ้าหน้าที่`) | `bg-emerald-100 text-emerald-700 hover:bg-emerald-100` | `aria-label="เจ้าหน้าที่"` |
-| `PDPA` indicator badge | `bg-amber-100 text-amber-700 hover:bg-amber-100 gap-1` | `bg-kram-line text-white` on the masthead. Shown only when `user && !isDistrictRole(user)` (`UNIT_ADMIN`/`STAFF`) with `ShieldCheck` (`size-3`) |
 | Status Done chip (`✓` / `✓ N คน`) | `bg-emerald-100 text-emerald-700` | Rounded pill (`rounded-full`); uses `text-emerald-700` for WCAG 2.1 AA contrast |
 | Status Pending chip | `bg-amber-50 text-amber-700` | Truncated pill (`max-w-[80px] truncate`, full text in `title`) |
 | Rejected View Link filters notice (`/`) | `border-b border-kram-rule bg-kram-wash text-kram-ink text-sm` | `role="status"` strip below the masthead with a dismiss button; one generic wording that never names the rejected value |

@@ -1,6 +1,6 @@
 # ADR-0010: Dashboard Service-Unit Analytics, Cascading Unit Filter & Executive Overview Tab (Phase 3)
 
-- **Status:** Accepted
+- **Status:** Accepted. Name masking for unit roles superseded by [ADR-0019](0019-unit-users-read-names-of-their-own-unit.md) `GET /api/carb` removed on 2026-12-25: no page used it, and it listed every อสม. by name.
 - **Date:** 2026-12-23
 - **Parent / Related:** [ADR-0009](0009-admin-portal-area-master-data-and-service-unit-scoping.md), Issue `#28` (Phase 2)
 
