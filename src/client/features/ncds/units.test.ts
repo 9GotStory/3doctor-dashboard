@@ -4,7 +4,6 @@ import { makeVolunteer } from './test-fixtures';
 import {
   buildUnitPoints,
   describeUnits,
-  readCitizensScreened,
   sortByNotStarted,
   sortByProgress,
   summarizeUnits,
@@ -43,13 +42,21 @@ describe('summarizeUnits (#88)', () => {
       tambons: ['บ้านกลาง', 'บ้านหนุน'],
       total: 2,
       citizensScreened: 1207,
+      withoutHeadCount: 0,
       itemsDone: [1, 2, 0, 0, 0, 0],
     });
   });
 
-  it('reads no citizens from a status without a head count', () => {
-    expect(readCitizensScreened(makeVolunteer('010000'))).toBe(0);
-    expect(readCitizensScreened(makeVolunteer('000000'))).toBe(0);
+  it('tells a missing head count from nobody screened', () => {
+    const citizens = NCDS_STATUS_COLUMNS[1];
+    const stated = makeVolunteer('010000', { [citizens]: 'ดำเนินการสำเร็จ (4 คน)' });
+    const unstated = makeVolunteer('010000', { [citizens]: 'ดำเนินการสำเร็จ' });
+    const pending = makeVolunteer('000000');
+    const read = (...records: Parameters<typeof summarizeUnits>[0]) =>
+      summarizeUnits(records).units[0];
+    expect(read(pending)).toMatchObject({ citizensScreened: 0, withoutHeadCount: 0 });
+    expect(read(unstated, pending)).toMatchObject({ citizensScreened: null, withoutHeadCount: 1 });
+    expect(read(unstated, stated)).toMatchObject({ citizensScreened: 4, withoutHeadCount: 1 });
   });
 });
 
@@ -70,16 +77,16 @@ describe('unit order and the sentence above the views (#88)', () => {
 
   it('names the units with the largest share, ties included', () => {
     expect(describeUnits(units, true)).toBe(
-      'หน่วยบริการที่มีสัดส่วน อสม. ซึ่งยังไม่ได้เริ่มงานมากที่สุด คือ รพ.สต.B และรพ.สต.C ร้อยละ 50.0',
+      'หน่วยบริการที่มีสัดส่วน อสม. ที่ยังไม่ได้เริ่มงานมากที่สุด คือ รพ.สต.B และรพ.สต.C แห่งละร้อยละ 50.0',
     );
     expect(describeUnits(makeUnits({ A: '1x000000 2x110000', B: '1x110000' }), false)).toBe(
-      'หน่วยบริการที่มีสัดส่วน อสม. ซึ่งไม่ได้เริ่มงานมากที่สุด คือ รพ.สต.A ร้อยละ 33.3',
+      'หน่วยบริการที่มีสัดส่วน อสม. ที่ไม่ได้เริ่มงานมากที่สุด คือ รพ.สต.A ร้อยละ 33.3',
     );
     expect(describeUnits(makeUnits({ A: '1x000000', B: '1x000000' }), true)).toBe(
-      'ทุกหน่วยบริการมีสัดส่วน อสม. ซึ่งยังไม่ได้เริ่มงานเท่ากัน คือ ร้อยละ 100.0',
+      'ทุกหน่วยบริการมีสัดส่วน อสม. ที่ยังไม่ได้เริ่มงานเท่ากัน คือ ร้อยละ 100.0',
     );
     expect(describeUnits(makeUnits({ A: '1x110000', B: '1x110000' }), true)).toBe(
-      'อสม. ของทุกหน่วยบริการเริ่มงานแล้ว',
+      'อสม. ทุกคนในทุกหน่วยบริการเริ่มงานแล้ว',
     );
   });
 });
@@ -95,8 +102,14 @@ describe('buildUnitPoints (#88)', () => {
       'อสม. 2 คน จาก 4 คน ยังไม่ได้เริ่มงานรายการใดเลย คิดเป็นสัดส่วนมากเป็นอันดับ 2 จากหน่วยบริการ 2 แห่ง',
       'อสม. 1 คนคัดกรองประชาชนแล้ว แต่ยังไม่ได้คัดกรองตนเอง ซึ่งเป็นรายการที่ทำได้ทันที',
       'อสม. 1 คนคัดกรองทั้งตนเองและประชาชนแล้ว งานที่ควรทำต่อคือการให้คำแนะนำ',
-      'ยังไม่มี อสม. คนใดทำงาน 4 รายการ ได้แก่ การให้คำแนะนำ การสร้าง อสค. การเยี่ยมบ้าน และการร่วมรณรงค์',
+      'งาน 4 รายการที่ยังไม่มี อสม. คนใดทำ ได้แก่ การให้คำแนะนำ การสร้าง อสค. การเยี่ยมบ้าน และการร่วมรณรงค์',
     ]);
+  });
+
+  it('says when other units share the rank', () => {
+    expect(points({ A: '1x000000 1x111111', B: '1x000000 1x111111', C: '1x110000' })[0]).toBe(
+      'อสม. 1 คน จาก 2 คน ยังไม่ได้เริ่มงานรายการใดเลย คิดเป็นสัดส่วนมากเป็นอันดับ 1 ร่วมกับหน่วยบริการอื่นอีก 1 แห่ง จากทั้งหมด 3 แห่ง',
+    );
   });
 
   it('gives no rank to a unit that stands alone', () => {
@@ -123,7 +136,7 @@ describe('buildUnitPoints (#88)', () => {
       'อสม. 1 คน จาก 3 คน ไม่ได้เริ่มงานรายการใดเลย',
       'อสม. 1 คนคัดกรองประชาชนแล้ว แต่ไม่ได้คัดกรองตนเอง',
       'อสม. 1 คนคัดกรองทั้งตนเองและประชาชนแล้ว แต่ไม่ได้ให้คำแนะนำ',
-      'ไม่มี อสม. คนใดทำงาน 4 รายการ ได้แก่ การให้คำแนะนำ การสร้าง อสค. การเยี่ยมบ้าน และการร่วมรณรงค์',
+      'งาน 4 รายการที่ไม่มี อสม. คนใดทำ ได้แก่ การให้คำแนะนำ การสร้าง อสค. การเยี่ยมบ้าน และการร่วมรณรงค์',
     ]);
   });
 });

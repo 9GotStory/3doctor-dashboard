@@ -301,8 +301,8 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
       screen.queryByRole('button', { name: /หน่วยบริการ: ทุกหน่วยบริการ/ }),
     ).not.toBeInTheDocument();
     expect(screen.getByText(/หน่วยบริการ: รพ\.สต\.บ้านวังดิน/)).toBeInTheDocument();
-    // Single-unit NCDs view hides the redundant 1-row UnitPerformanceChart heatmap
-    expect(screen.queryByText('ผลการดำเนินงาน NCDs รายหน่วยบริการ')).not.toBeInTheDocument();
+    // With one unit in scope there is nothing to compare, so only its card shows
+    expect(screen.queryByRole('group', { name: 'มุมมอง' })).not.toBeInTheDocument();
   }, 15_000);
 
   it('lands multi-unit UNIT_ADMIN immediately on ภาพรวมหน่วยบริการ without flashing NCDs and cascades Tambon -> Unit dropdown', async () => {

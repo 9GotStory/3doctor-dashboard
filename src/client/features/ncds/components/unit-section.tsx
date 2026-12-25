@@ -55,6 +55,37 @@ function Switch<T extends string>({
   );
 }
 
+/** The stage chart in figures, for screen readers. */
+function StageTable({ units }: { units: readonly UnitProgress[] }) {
+  return (
+    <div className="sr-only">
+      <table>
+        <caption>จำนวน อสม. ในแต่ละขั้นของงาน จำแนกตามหน่วยบริการ (คน)</caption>
+        <thead>
+          <tr>
+            <th scope="col">หน่วยบริการ</th>
+            {NCDS_STAGES.map((stage) => (
+              <th key={stage} scope="col">
+                {STAGE_TEXT[stage].short}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {units.map((unit) => (
+            <tr key={unit.code}>
+              <th scope="row">{unit.name}</th>
+              {NCDS_STAGES.map((stage) => (
+                <td key={stage}>{formatCount(unit.stages[stage])}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function StageMix({
   units,
   selected,
@@ -73,7 +104,7 @@ function StageMix({
       <div className="mb-3 flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
         <p className="max-w-[60ch] flex-1 basis-72 text-sm text-kram-soft">
           แต่ละแถบแทน อสม. ทั้งหมดของหน่วยบริการหนึ่งแห่ง สีที่เข้มขึ้นหมายถึงทำงานคืบหน้าไปมากขึ้น
-          เรียงจากหน่วยบริการที่มีสัดส่วน อสม. ซึ่งไม่ได้เริ่มงานมากที่สุด
+          เรียงจากหน่วยบริการที่มีสัดส่วน อสม. ที่ไม่ได้เริ่มงานมากที่สุด
         </p>
         <Switch
           label="หน่วยของกราฟ"
@@ -125,10 +156,7 @@ function StageMix({
           />
           <div className="relative">
             <LazyChart height={height}>
-              <div
-                role="img"
-                aria-label="อสม. ของแต่ละหน่วยบริการ จำแนกตามขั้นของงาน ดูเป็นตารางได้ที่มุมมอง “แยกตาม 6 รายการ”"
-              >
+              <div aria-hidden="true">
                 <UnitStageChart
                   units={units}
                   mode={mode}
@@ -140,6 +168,7 @@ function StageMix({
           </div>
         </div>
       </div>
+      <StageTable units={units} />
     </>
   );
 }
@@ -156,11 +185,16 @@ function UnitCard({
   onShowList: () => void;
 }) {
   const yet = isRunning ? 'ยัง' : '';
-  const facts: Array<[number, string]> = [
+  const facts: Array<[number | null, string]> = [
     [unit.stages.notStarted, `อสม. ที่${yet}ไม่ได้เริ่มงานรายการใดเลย`],
     [unit.stages.selfPending, `อสม. ที่คัดกรองประชาชนแล้ว แต่${yet}ไม่ได้คัดกรองตนเอง`],
     [unit.stages.complete, 'อสม. ที่ทำครบทั้ง 6 รายการแล้ว'],
-    [unit.citizensScreened, 'ประชาชนที่ได้รับการคัดกรองแล้ว'],
+    [
+      unit.citizensScreened,
+      unit.citizensScreened !== null && unit.withoutHeadCount > 0
+        ? `ประชาชนที่ได้รับการคัดกรองแล้ว ไม่รวมผลงานของ อสม. ${formatCount(unit.withoutHeadCount)} คนที่ไม่ได้ระบุจำนวน`
+        : 'ประชาชนที่ได้รับการคัดกรองแล้ว',
+    ],
   ];
   return (
     <>
@@ -173,7 +207,9 @@ function UnitCard({
         {facts.map(([count, label]) => (
           <div key={label} className="flex flex-col-reverse justify-end">
             <dt className="text-sm leading-snug text-kram-soft">{keepWords(label)}</dt>
-            <dd className="text-[22px] font-semibold leading-tight">{formatCount(count)} คน</dd>
+            <dd className="text-[22px] font-semibold leading-tight">
+              {count === null ? 'ไม่มีข้อมูล' : `${formatCount(count)} คน`}
+            </dd>
           </div>
         ))}
       </dl>
@@ -212,7 +248,6 @@ export function UnitSection({
   const byProgress = useMemo(() => sortByProgress(units), [units]);
   // The picked unit may leave with another area or year
   const unit = units.find((u) => u.code === picked) ?? byNotStarted[0];
-  if (!unit) return null;
 
   function select(code: string) {
     setPicked(code);
@@ -224,11 +259,14 @@ export function UnitSection({
     });
   }
 
-  const note = withoutUnit > 0 && (
-    <p className="mt-3 text-sm text-kram-soft">
-      มี อสม. {formatCount(withoutUnit)} คนที่ยังระบุหน่วยบริการไม่ได้ จึงไม่อยู่ในส่วนนี้
-    </p>
-  );
+  const note =
+    withoutUnit > 0 ? (
+      <p className="mt-3 text-sm text-kram-soft">
+        มี อสม. {formatCount(withoutUnit)} คนที่ยังระบุหน่วยบริการไม่ได้ จึงไม่อยู่ในส่วนนี้
+      </p>
+    ) : null;
+  if (!unit) return note;
+
   const card = (
     <UnitCard
       unit={unit}
@@ -242,7 +280,7 @@ export function UnitSection({
     return (
       <section aria-labelledby="ncds-units-heading">
         <h2 id="ncds-units-heading" className="text-xl font-semibold lg:text-2xl">
-          ควรติดตามหน่วยบริการนี้ในเรื่องใด
+          {isRunning ? 'ควรติดตามหน่วยบริการนี้ในเรื่องใด' : 'ผลงานของหน่วยบริการนี้เป็นอย่างไร'}
         </h2>
         <div className="mt-4 rounded-xl border border-kram-rule bg-white px-4 py-5 sm:px-6">
           {card}
@@ -255,10 +293,10 @@ export function UnitSection({
   return (
     <section aria-labelledby="ncds-units-heading">
       <h2 id="ncds-units-heading" className="text-xl font-semibold lg:text-2xl">
-        ควรติดตามหน่วยบริการใดในเรื่องใด
+        {isRunning ? 'ควรติดตามหน่วยบริการใดในเรื่องใด' : 'ผลงานของแต่ละหน่วยบริการเป็นอย่างไร'}
       </h2>
       <p className="mt-1 max-w-[90ch]">{describeUnits(units, isRunning)}</p>
-      <p className="text-[15px] text-kram-soft">กดที่ชื่อหรือแถบของหน่วยบริการเพื่อดูประเด็นที่ควรหารือ</p>
+      <p className="text-[15px] text-kram-soft">กดที่ชื่อหน่วยบริการเพื่อดูประเด็นที่ควรหารือ</p>
       <div className="mt-3">
         <Switch
           label="มุมมอง"

@@ -28,6 +28,12 @@ export function isStatusDone(value: unknown): boolean {
   return status.startsWith('ดำเนินการสำเร็จ') || ['ผ่าน', 'done', 'true', '1'].includes(status);
 }
 
+/** The head count in a status such as `ดำเนินการสำเร็จ (1,005 คน)`, or `null` when it states none. */
+export function readStatusHeadCount(value: unknown): number | null {
+  const match = /\(([\d,]+)\s*คน\)/.exec(String(value ?? ''));
+  return match?.[1] ? Number(match[1].replaceAll(',', '')) : null;
+}
+
 /** Done or not for each item, in the order of `NCDS_STATUS_COLUMNS`. */
 export function readNcdsItems(record: Readonly<Record<string, unknown>>): boolean[] {
   return NCDS_STATUS_COLUMNS.map((column) => isStatusDone(record[column]));

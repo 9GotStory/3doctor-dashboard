@@ -7,7 +7,7 @@ import type { UnitProgress } from '../units';
 interface Props {
   search: string;
   onSearchChange: (v: string) => void;
-  /** Offered when there is more than one to choose from. */
+  /** Offered when there is more than one to choose from, or one is chosen. */
   units: readonly UnitProgress[];
   unitCode: string | null;
   onUnitChange: (code: string | null) => void;
@@ -44,7 +44,7 @@ export function NcdsFilters({
           className="pl-9"
         />
       </div>
-      {units.length > 1 && (
+      {(units.length > 1 || unitCode) && (
         <select
           aria-label="หน่วยบริการ"
           value={unitCode ?? ''}

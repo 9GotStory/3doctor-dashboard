@@ -56,9 +56,16 @@ export function NcdsDashboard({
 
   const [search, setSearch] = useState('');
   const [stage, setStage] = useState<NcdsStage | null>(null);
-  const [listUnit, setListUnit] = useState<string | null>(null);
   const listRef = useRef<HTMLHeadingElement>(null);
   const [sort, setSort] = useState<NcdsSort | null>(null);
+  const [listUnit, setListUnit] = useState<string | null>(null);
+  // A unit chosen in one area or year does not carry over to another
+  const scopeKey = `${tambons.join(',')}|${units.join(',')}|${budgetYear ?? ''}`;
+  const [listScope, setListScope] = useState(scopeKey);
+  if (listScope !== scopeKey) {
+    setListScope(scopeKey);
+    setListUnit(null);
+  }
   const filterKey = `${search}|${listUnit ?? ''}|${tambons.join(',')}|${units.join(',')}|${stage ?? ''}|${budgetYear ?? ''}`;
   const [pageState, setPageState] = useState<{ key: string; page: number }>({
     key: filterKey,
@@ -107,7 +114,7 @@ export function NcdsDashboard({
     () => unitProgress.toSorted((a, b) => a.name.localeCompare(b.name, 'th')),
     [unitProgress],
   );
-  // The chosen unit may leave with another area or year
+  // The chosen unit may leave when the data is refreshed
   const activeListUnit = unitProgress.some((u) => u.code === listUnit) ? listUnit : null;
   const filtered = useMemo(
     () => filterRecords(scoped, { search, tambon: '', unitCode: activeListUnit, stage }),

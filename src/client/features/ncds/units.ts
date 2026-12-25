@@ -1,4 +1,4 @@
-import { NCDS_STATUS_COLUMNS } from '@shared/index';
+import { isStatusDone, NCDS_STATUS_COLUMNS, readStatusHeadCount } from '@shared/index';
 import { formatCount, joinThaiList } from '@/features/overview/format';
 import { NCDS_ITEM_LABELS } from '@/features/overview/roster';
 import { formatUnitName } from '@/lib/unit';
@@ -20,13 +20,23 @@ export interface UnitProgress extends NcdsProgress {
   code: string;
   name: string;
   tambons: string[];
-  /** Citizens screened, as written in the status, for example `ดำเนินการสำเร็จ (3 คน)`. */
-  citizensScreened: number;
+  /** Citizens screened, from the statuses that state a head count. `null` when none of them does. */
+  citizensScreened: number | null;
+  /** Volunteers who screened citizens without a head count in the status. */
+  withoutHeadCount: number;
 }
 
-export function readCitizensScreened(record: NcdsRecord): number {
-  const match = /\(([\d,]+)\s*คน\)/.exec(String(record[NCDS_STATUS_COLUMNS[1]] ?? ''));
-  return match?.[1] ? Number(match[1].replaceAll(',', '')) : 0;
+function countCitizens(rows: readonly NcdsRecord[]) {
+  const headCounts = rows
+    .map((row) => row[NCDS_STATUS_COLUMNS[1]])
+    .filter(isStatusDone)
+    .map(readStatusHeadCount);
+  const stated = headCounts.filter((count) => count !== null);
+  return {
+    citizensScreened:
+      headCounts.length > 0 && stated.length === 0 ? null : stated.reduce((a, b) => a + b, 0),
+    withoutHeadCount: headCounts.length - stated.length,
+  };
 }
 
 /** One entry per service unit. Volunteers whose unit is unknown are counted apart. */
@@ -54,7 +64,7 @@ export function summarizeUnits(records: readonly NcdsRecord[]): {
     tambons: [...new Set(rows.map((r) => String(r['ตำบล'] ?? '').trim()))]
       .filter(Boolean)
       .toSorted((a, b) => a.localeCompare(b, 'th')),
-    citizensScreened: rows.reduce((sum, r) => sum + readCitizensScreened(r), 0),
+    ...countCitizens(rows),
   }));
   return { units, withoutUnit };
 }
@@ -77,9 +87,9 @@ export const sortByProgress = (units: readonly UnitProgress[]) =>
 /** Answers the heading of the unit section: where the most volunteers have yet to start. */
 export function describeUnits(units: readonly UnitProgress[], isRunning: boolean): string {
   const most = Math.max(...units.map(shareNotStarted));
-  if (most === 0) return 'อสม. ของทุกหน่วยบริการเริ่มงานแล้ว';
+  if (most === 0) return 'อสม. ทุกคนในทุกหน่วยบริการเริ่มงานแล้ว';
   const top = units.filter((unit) => shareNotStarted(unit) === most);
-  const idle = `อสม. ซึ่ง${isRunning ? 'ยัง' : ''}ไม่ได้เริ่มงาน`;
+  const idle = `อสม. ที่${isRunning ? 'ยัง' : ''}ไม่ได้เริ่มงาน`;
   if (top.length === units.length) {
     return `ทุกหน่วยบริการมีสัดส่วน ${idle}เท่ากัน คือ ร้อยละ ${most.toFixed(1)}`;
   }
@@ -87,7 +97,7 @@ export function describeUnits(units: readonly UnitProgress[], isRunning: boolean
     top.length > 3
       ? `หน่วยบริการ ${top.length} แห่ง`
       : joinThaiList(top.map((unit) => unit.name)).trim();
-  return `หน่วยบริการที่มีสัดส่วน ${idle}มากที่สุด คือ ${names} ร้อยละ ${most.toFixed(1)}`;
+  return `หน่วยบริการที่มีสัดส่วน ${idle}มากที่สุด คือ ${names} ${top.length > 1 ? 'แห่งละร้อยละ' : 'ร้อยละ'} ${most.toFixed(1)}`;
 }
 
 function notStartedPoint(
@@ -103,7 +113,11 @@ function notStartedPoint(
   const text = `อสม. ${formatCount(notStarted)} คน จาก ${formatCount(unit.total)} คน ${isRunning ? 'ยัง' : ''}ไม่ได้เริ่มงานรายการใดเลย`;
   if (units.length < 2) return text;
   const rank = units.filter((other) => shareNotStarted(other) > shareNotStarted(unit)).length + 1;
-  return `${text} คิดเป็นสัดส่วนมากเป็นอันดับ ${rank} จากหน่วยบริการ ${units.length} แห่ง`;
+  const tied = units.filter((other) => shareNotStarted(other) === shareNotStarted(unit)).length - 1;
+  const place = `คิดเป็นสัดส่วนมากเป็นอันดับ ${rank}`;
+  return tied > 0
+    ? `${text} ${place} ร่วมกับหน่วยบริการอื่นอีก ${tied} แห่ง จากทั้งหมด ${units.length} แห่ง`
+    : `${text} ${place} จากหน่วยบริการ ${units.length} แห่ง`;
 }
 
 function itemPoint({ itemsDone, total }: UnitProgress, isRunning: boolean): string {
@@ -112,8 +126,10 @@ function itemPoint({ itemsDone, total }: UnitProgress, isRunning: boolean): stri
   const least = Math.min(...itemsDone);
   if (least === 0) {
     const none = itemsDone.filter((done) => done === 0).length;
-    const verb = `${isRunning ? 'ยัง' : ''}ไม่มี อสม. คนใดทำ`;
-    return none === 1 ? `${verb}${nounsOf(0)}` : `${verb}งาน ${none} รายการ ได้แก่ ${nounsOf(0)}`;
+    const nobody = `${isRunning ? 'ยัง' : ''}ไม่มี อสม. คนใดทำ`;
+    return none === 1
+      ? `${nobody}${nounsOf(0)}`
+      : `งาน ${none} รายการที่${nobody} ได้แก่ ${nounsOf(0)}`;
   }
   const tied = itemsDone.filter((done) => done === least).length;
   const figures = `${tied > 1 ? 'รายการละ ' : ''}${formatCount(least)} คน จาก ${formatCount(total)} คน`;

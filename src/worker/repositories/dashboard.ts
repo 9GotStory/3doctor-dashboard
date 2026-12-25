@@ -4,6 +4,7 @@ import {
   getCurrentBudgetYear,
   getNcdsStage,
   isStatusDone,
+  readStatusHeadCount,
   maskName,
   NAME_HEADERS,
   NCDS_STATUS_COLUMNS,
@@ -1034,12 +1035,6 @@ export function formatBangkokDate(nowMs: number = Date.now()): string {
   return new Date(nowMs + BANGKOK_OFFSET_MS).toISOString().slice(0, 10);
 }
 
-/** Citizens in a status such as `ดำเนินการสำเร็จ (1,005 คน)`; 0 when it states no number. */
-function citizensInStatus(status: string): number {
-  const match = /\(([\d,]+)\s*คน\)/.exec(status);
-  return match?.[1] ? Number(match[1].replaceAll(',', '')) : 0;
-}
-
 /**
  * Counts behind one opened row of the Overview roster (#83): elderly backlog per village, and the
  * citizens that volunteers reported. Same scope rules as `queryDashboardOverview`; no names.
@@ -1095,7 +1090,7 @@ export async function queryDashboardUnitDetail(
   const sumCitizens = (moduleKey: string, result: D1Result | undefined) =>
     synced.has(moduleKey)
       ? ((result?.results ?? []) as Array<{ status: string }>).reduce(
-          (sum, r) => sum + citizensInStatus(String(r.status)),
+          (sum, r) => sum + (readStatusHeadCount(r.status) ?? 0),
           0,
         )
       : null;
@@ -1153,7 +1148,7 @@ async function queryCitizensByUnit(
   const byUnit = new Map<string, number>();
   for (const row of rows.results) {
     const code = row.unit_code ?? '';
-    byUnit.set(code, (byUnit.get(code) ?? 0) + citizensInStatus(String(row.status)));
+    byUnit.set(code, (byUnit.get(code) ?? 0) + (readStatusHeadCount(row.status) ?? 0));
   }
   return byUnit;
 }

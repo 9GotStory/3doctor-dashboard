@@ -40,7 +40,7 @@ function renderNcds(props: Partial<Parameters<typeof NcdsDashboard>[0]> = {}) {
 
 const plain = (text: string | null) => (text ?? '').replaceAll('\u2060', '');
 
-describe('NcdsDashboard header and pace section (#87)', () => {
+describe('NcdsDashboard (#87, #88)', () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: new Date('2026-12-24T05:00:00Z'), toFake: ['Date'] });
     vi.spyOn(api, 'getMe').mockResolvedValue({ authorized: false } as never);
@@ -207,5 +207,43 @@ describe('NcdsDashboard header and pace section (#87)', () => {
     expect(within(section).getByText(/มี อสม\. 1 คนที่ยังระบุหน่วยบริการไม่ได้/)).toBeVisible();
     expect(within(section).queryByRole('group', { name: 'มุมมอง' })).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'หน่วยบริการ' })).not.toBeInTheDocument();
+
+    // Once the card has filtered the list, the filter is there to undo it
+    HTMLElement.prototype.scrollIntoView = vi.fn();
+    const user = userEvent.setup();
+    await user.click(within(section).getByRole('button', { name: 'ดูรายชื่อ อสม. ของหน่วยบริการนี้' }));
+    expect(screen.getByText('1 รายการ')).toBeVisible();
+    await user.selectOptions(screen.getByRole('combobox', { name: 'หน่วยบริการ' }), '');
+    expect(screen.getByText('2 รายการ')).toBeVisible();
+    Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+  });
+
+  it('keeps the note when no volunteer in view has a unit (#88)', async () => {
+    vi.mocked(api.getNcdsJson).mockResolvedValue({
+      budgetYear: '2570',
+      updatedAt: '24/12/2569 08:04',
+      lastStatus: 'ok',
+      total: 1,
+      records: [makeVolunteer('000000', { unit_code: undefined })],
+    });
+    renderNcds();
+    expect(await screen.findByText(/มี อสม\. 1 คนที่ยังระบุหน่วยบริการไม่ได้/)).toBeVisible();
+  });
+
+  it('does not carry the unit filter of the list over to another area (#88)', async () => {
+    const user = userEvent.setup();
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const page = (tambons: string[]) => (
+      <QueryClientProvider client={qc}>
+        <NcdsDashboard tambons={tambons} budgetYear="2570" />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(page([]));
+    const unitFilter = () => screen.getByRole('combobox', { name: 'หน่วยบริการ' });
+    await screen.findByRole('heading', { name: 'รายชื่อ อสม.' });
+    await user.selectOptions(unitFilter(), '90001');
+    rerender(page(['บ้านหนุน']));
+    rerender(page([]));
+    expect(unitFilter()).toHaveValue('');
   });
 });

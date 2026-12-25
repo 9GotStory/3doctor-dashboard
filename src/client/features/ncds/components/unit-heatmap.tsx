@@ -43,7 +43,7 @@ export function UnitHeatmap({
         <tr>
           <th
             scope="col"
-            className="w-[120px] pb-1.5 pr-2 text-left align-bottom text-sm font-semibold sm:w-[178px]"
+            className="w-[120px] pb-1.5 max-[359px]:w-[98px] pr-2 text-left align-bottom text-sm font-semibold sm:w-[178px]"
           >
             หน่วยบริการ
           </th>
@@ -70,7 +70,7 @@ export function UnitHeatmap({
                     e.stopPropagation();
                     onSelect(unit.code);
                   }}
-                  className={`min-h-9 w-full rounded-md px-1.5 py-1 text-left text-sm leading-tight sm:text-[15px] ${
+                  className={`min-h-10 w-full rounded-md px-1.5 py-1 text-left text-sm leading-tight sm:text-[15px] ${
                     isOn ? 'bg-kram-wash font-semibold' : 'hover:bg-kram-wash'
                   } focus-visible:outline-2 focus-visible:outline-kram-fill`}
                 >
@@ -84,7 +84,7 @@ export function UnitHeatmap({
                     key={NCDS_ITEM_LABELS[i]}
                     title={`${NCDS_ITEM_LABELS[i]} ทำแล้ว ${formatCount(done)} คน จาก ${formatCount(unit.total)} คน`}
                     style={cellStyle(percent)}
-                    className={`h-9 rounded text-center text-[15px] font-medium ${
+                    className={`h-10 rounded text-center text-sm font-medium sm:text-[15px] ${
                       isOn ? 'outline-2 -outline-offset-2 outline-kram-ink' : ''
                     }`}
                   >
