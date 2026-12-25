@@ -70,6 +70,9 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
   - `GET /api/elderly` — lightweight SQL overview (`wait.records: []`, `screened.summary` with `normal`, `risk`, per-`tambons`, per-`units`, and 9-dimension `dimCounts`).
   - `GET /api/elderly/summary` — counts for the area, each service unit and each village: result groups, อสม. by state, comparison with the year before, age bands, priority groups, registry groups, trend and defects of the lists ([ADR-0020](docs/adr/0020-elderly-tab-definitions-and-person-level-registry-use.md)). Never a name.
   - `GET /api/elderly/volunteers` — one entry per อสม.: main village, people screened, waiting and in a priority group, and state.
+  - `GET /api/elderly/results` — counts for the area and each service unit: people at risk per dimension, number of dimensions at risk, detail per dimension (sex, age band, dimensions found together, change since the year before) and the shares that อสม. recorded as at risk. Never a name.
+  - `GET /api/elderly/screeners` — อสม. ที่บันทึกผลเหมือนกันทุกคน, 50 a page, by service unit and result.
+  - `GET /api/elderly/people` — the screened and the waiting list in one, 50 a page, with the results of the nine dimensions, last year's result and the dependency group; filters by group, village, dimension, priority group and search.
   - `GET /api/elderly/action-plan` — lazy pure-SQL village backlog and responsible-volunteer (`อสม.รับผิดชอบ`) breakdown with keyed HMAC-SHA-256 `screenerHash` tokens that keep names out of URLs.
   - `GET /api/elderly/wait` — lazy server-paginated (`50`/page) waiting list with village, `screenerHash`, search, and sort filters.
   - `GET /api/elderly/screened` — lazy server-paginated (`50`/page) screened list with `ปกติ`/`เสี่ยง` filter and Buddhist Era (`พ.ศ.`) birth year conversion (`formatBirthYear()`).

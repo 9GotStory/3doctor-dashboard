@@ -1,4 +1,7 @@
 import {
+  ELDERLY_DIMENSIONS,
+  ELDERLY_GROUPS,
+  UNIFORM_RESULTS,
   masksReportNames,
   MAX_TAMBON_FILTER_COUNT,
   MAX_UNIT_FILTER_COUNT,
@@ -26,7 +29,10 @@ import {
   type ElderlyResultFilter,
   type ElderlyWaitSort,
 } from '../repositories/dashboard';
-import { queryElderlySummary, queryElderlyVolunteers } from '../repositories/elderly-summary';
+import { queryElderlyPeople, type ElderlyListFilter } from '../repositories/elderly-list';
+import { queryElderlyResults } from '../repositories/elderly-results';
+import { queryElderlySummary } from '../repositories/elderly-summary';
+import { queryElderlyScreeners, queryElderlyVolunteers } from '../repositories/elderly-volunteers';
 import { resolveUserAccessScope } from '../services/unit-resolution';
 import type { WorkerAppEnv, WorkerAppOptions, WorkerBindings } from '../types';
 
@@ -179,6 +185,88 @@ function resolveScreenerHashSecret(env: WorkerBindings): string | null {
     env.SYNC_RUNNER_TOKEN?.trim() ||
     '';
   return secret.length > 0 ? secret : null;
+}
+
+function missingSigningSecret(c: Context<WorkerAppEnv>) {
+  return c.json(
+    {
+      error: {
+        code: 'SERVICE_UNAVAILABLE',
+        message: 'Server signing secret is not configured',
+      },
+    },
+    503,
+  );
+}
+
+/** Fiscal year, filters and access scope, which every figure of the elderly tab starts from. */
+async function readElderlyRequest(c: Context<WorkerAppEnv>, nowMs: number) {
+  const budgetYear = await resolveTargetBudgetYear(c.env.DB, c.req.query('budgetYear'), nowMs);
+  if (!budgetYear) {
+    return {
+      ok: false as const,
+      message: 'budgetYear must be a 4-digit Thai fiscal year in 2565..2650',
+    };
+  }
+  const tambons = parseTambonQuery(c.req.queries('tambon'));
+  if (!tambons.ok) return tambons;
+  const units = parseUnitQuery(c.req.queries('unit'));
+  if (!units.ok) return units;
+
+  const { tambonScope, unitScope } = await resolveUserAccessScope(c.env.DB, getAuthUser(c));
+  return {
+    ok: true as const,
+    budgetYear,
+    tambonScope,
+    filter: { tambonFilter: tambons.value, unitScope, unitFilter: units.value },
+  };
+}
+
+function parseChoiceQuery<T extends string>(
+  raw: string | undefined,
+  name: string,
+  choices: readonly T[],
+): { ok: true; value: T | null } | { ok: false; message: string } {
+  if (raw === undefined || raw === '') return { ok: true, value: null };
+  const value = choices.find((choice) => choice === raw);
+  return value
+    ? { ok: true, value }
+    : { ok: false, message: `${name} must be one of: ${choices.join(', ')}` };
+}
+
+function parseElderlyListFilter(
+  query: (name: string) => string | undefined,
+): { ok: true; value: ElderlyListFilter } | { ok: false; message: string } {
+  const group = parseChoiceQuery(query('group'), 'group', ELDERLY_GROUPS);
+  if (!group.ok) return group;
+  const village = parseVillageQuery(query('village'));
+  if (!village.ok) return village;
+  const dimension = parseChoiceQuery(
+    query('dimension'),
+    'dimension',
+    ELDERLY_DIMENSIONS.map((_, i) => String(i + 1)),
+  );
+  if (!dimension.ok) return dimension;
+  const search = query('search') ?? '';
+  if (search.trim().length > 100) {
+    return { ok: false, message: 'search query must be at most 100 characters' };
+  }
+  const flags = { riskLastYear: false, aged80: false, homebound: false, noLastYear: false };
+  for (const name of ['riskLastYear', 'aged80', 'homebound', 'noLastYear'] as const) {
+    const flag = parseChoiceQuery(query(name), name, ['1']);
+    if (!flag.ok) return flag;
+    flags[name] = flag.value !== null;
+  }
+  return {
+    ok: true,
+    value: {
+      ...flags,
+      group: group.value,
+      village: parseVillageFilterKey(village.value),
+      dimension: dimension.value === null ? null : Number(dimension.value) - 1,
+      search,
+    },
+  };
 }
 
 export function createDashboardRoutes(options: WorkerAppOptions = {}) {
@@ -530,15 +618,7 @@ export function createDashboardRoutes(options: WorkerAppOptions = {}) {
       if (parsedScreenerHash.value) {
         const secret = resolveScreenerHashSecret(c.env);
         if (!secret) {
-          return c.json(
-            {
-              error: {
-                code: 'SERVICE_UNAVAILABLE',
-                message: 'Server signing secret is not configured',
-              },
-            },
-            503,
-          );
+          return missingSigningSecret(c);
         }
         screenerHmacKey = await importScreenerHmacKey(secret);
       }
@@ -581,15 +661,7 @@ export function createDashboardRoutes(options: WorkerAppOptions = {}) {
 
       const secret = resolveScreenerHashSecret(c.env);
       if (!secret) {
-        return c.json(
-          {
-            error: {
-              code: 'SERVICE_UNAVAILABLE',
-              message: 'Server signing secret is not configured',
-            },
-          },
-          503,
-        );
+        return missingSigningSecret(c);
       }
       const screenerHmacKey = await importScreenerHmacKey(secret);
 
@@ -604,75 +676,70 @@ export function createDashboardRoutes(options: WorkerAppOptions = {}) {
       return c.json(result, 200);
     })
     .get('/elderly/summary', staffAuth, async (c) => {
-      const budgetYear = await resolveTargetBudgetYear(
-        c.env.DB,
-        c.req.query('budgetYear'),
-        getNowMs(),
-      );
-      if (!budgetYear) {
-        return badRequest(c, 'budgetYear must be a 4-digit Thai fiscal year in 2565..2650');
-      }
+      const request = await readElderlyRequest(c, getNowMs());
+      if (!request.ok) return badRequest(c, request.message);
+      const { budgetYear, tambonScope, filter } = request;
+      return c.json(await queryElderlySummary(c.env.DB, budgetYear, tambonScope, filter), 200);
+    })
+    .get('/elderly/results', staffAuth, async (c) => {
+      const request = await readElderlyRequest(c, getNowMs());
+      if (!request.ok) return badRequest(c, request.message);
+      const { budgetYear, tambonScope, filter } = request;
+      return c.json(await queryElderlyResults(c.env.DB, budgetYear, tambonScope, filter), 200);
+    })
+    .get('/elderly/volunteers', staffAuth, async (c) => {
+      const request = await readElderlyRequest(c, getNowMs());
+      if (!request.ok) return badRequest(c, request.message);
 
-      const parsedTambons = parseTambonQuery(c.req.queries('tambon'));
-      if (!parsedTambons.ok) {
-        return badRequest(c, parsedTambons.message);
-      }
+      const secret = resolveScreenerHashSecret(c.env);
+      if (!secret) return missingSigningSecret(c);
 
-      const parsedUnits = parseUnitQuery(c.req.queries('unit'));
-      if (!parsedUnits.ok) {
-        return badRequest(c, parsedUnits.message);
-      }
-
-      const access = await resolveUserAccessScope(c.env.DB, getAuthUser(c));
-      const result = await queryElderlySummary(c.env.DB, budgetYear, access.tambonScope, {
-        tambonFilter: parsedTambons.value,
-        unitScope: access.unitScope,
-        unitFilter: parsedUnits.value,
+      const { budgetYear, tambonScope, filter } = request;
+      const result = await queryElderlyVolunteers(c.env.DB, budgetYear, tambonScope, {
+        ...filter,
+        screenerHmacKey: await importScreenerHmacKey(secret),
+        maskNames: masksReportNames(getAuthUser(c)),
       });
       return c.json(result, 200);
     })
-    .get('/elderly/volunteers', staffAuth, async (c) => {
-      const user = getAuthUser(c);
-      const budgetYear = await resolveTargetBudgetYear(
-        c.env.DB,
-        c.req.query('budgetYear'),
-        getNowMs(),
-      );
-      if (!budgetYear) {
-        return badRequest(c, 'budgetYear must be a 4-digit Thai fiscal year in 2565..2650');
-      }
-
-      const parsedTambons = parseTambonQuery(c.req.queries('tambon'));
-      if (!parsedTambons.ok) {
-        return badRequest(c, parsedTambons.message);
-      }
-
-      const parsedUnits = parseUnitQuery(c.req.queries('unit'));
-      if (!parsedUnits.ok) {
-        return badRequest(c, parsedUnits.message);
-      }
+    .get('/elderly/screeners', staffAuth, async (c) => {
+      const request = await readElderlyRequest(c, getNowMs());
+      if (!request.ok) return badRequest(c, request.message);
+      const page = parsePageQuery(c.req.query('page'));
+      if (!page.ok) return badRequest(c, page.message);
+      const uniform = parseChoiceQuery(c.req.query('result'), 'result', UNIFORM_RESULTS);
+      if (!uniform.ok) return badRequest(c, uniform.message);
 
       const secret = resolveScreenerHashSecret(c.env);
-      if (!secret) {
-        return c.json(
-          {
-            error: {
-              code: 'SERVICE_UNAVAILABLE',
-              message: 'Server signing secret is not configured',
-            },
-          },
-          503,
-        );
-      }
-      const screenerHmacKey = await importScreenerHmacKey(secret);
+      if (!secret) return missingSigningSecret(c);
 
-      const access = await resolveUserAccessScope(c.env.DB, user);
-      const result = await queryElderlyVolunteers(c.env.DB, budgetYear, access.tambonScope, {
-        tambonFilter: parsedTambons.value,
-        unitScope: access.unitScope,
-        unitFilter: parsedUnits.value,
-        screenerHmacKey,
-        maskNames: masksReportNames(user),
+      const { budgetYear, tambonScope, filter } = request;
+      const result = await queryElderlyScreeners(c.env.DB, budgetYear, tambonScope, {
+        ...filter,
+        result: uniform.value,
+        page: page.value,
+        screenerHmacKey: await importScreenerHmacKey(secret),
+        maskNames: masksReportNames(getAuthUser(c)),
+      });
+      return c.json(result, 200);
+    })
+    .get('/elderly/people', staffAuth, async (c) => {
+      const request = await readElderlyRequest(c, getNowMs());
+      if (!request.ok) return badRequest(c, request.message);
+      const page = parsePageQuery(c.req.query('page'));
+      if (!page.ok) return badRequest(c, page.message);
+      const sort = parseWaitSortQuery(c.req.query('sort'));
+      if (!sort.ok) return badRequest(c, sort.message);
+      const listFilter = parseElderlyListFilter((name) => c.req.query(name));
+      if (!listFilter.ok) return badRequest(c, listFilter.message);
+
+      const { budgetYear, tambonScope, filter } = request;
+      const result = await queryElderlyPeople(c.env.DB, budgetYear, tambonScope, {
+        ...filter,
+        filter: listFilter.value,
+        sort: sort.value,
+        page: page.value,
+        maskNames: masksReportNames(getAuthUser(c)),
       });
       return c.json(result, 200);
     });

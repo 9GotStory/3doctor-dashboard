@@ -16,9 +16,16 @@ export const ELDERLY_DIMENSIONS = [
   'สุขภาพช่องปาก',
 ] as const;
 
+/** `null`: the source holds neither of its two values. Never guessed from the other dimensions. */
+export type ElderlyDimensionResult = 'risk' | 'normal' | null;
+
 /** The screened people of the header, by the number of dimensions at risk. */
 export const ELDERLY_RESULT_GROUPS = ['normal', 'oneOrTwo', 'threeOrMore'] as const;
 export type ElderlyResultGroup = (typeof ELDERLY_RESULT_GROUPS)[number];
+
+/** The four groups of the header. */
+export const ELDERLY_GROUPS = ['waiting', ...ELDERLY_RESULT_GROUPS] as const;
+export type ElderlyGroup = (typeof ELDERLY_GROUPS)[number];
 
 export function getElderlyGroup(riskDimensions: number): ElderlyResultGroup {
   if (riskDimensions === 0) return 'normal';
@@ -50,4 +57,25 @@ export type ScreenerState = (typeof SCREENER_STATES)[number];
 export function getScreenerState(screened: number, waiting: number): ScreenerState {
   if (waiting === 0) return 'finished';
   return screened > 0 ? 'partWay' : 'notStarted';
+}
+
+/** Volunteers who screened fewer people are not compared by the share they recorded as at risk. */
+export const MIN_COMPARED_PEOPLE = 5;
+
+/** The two ends of the shares that volunteers recorded: nobody at risk, and everyone. */
+export const UNIFORM_RESULTS = ['normal', 'risk'] as const;
+export type UniformResult = (typeof UNIFORM_RESULTS)[number];
+
+export function getUniformResult(atRisk: number, screened: number): UniformResult | null {
+  if (screened < MIN_COMPARED_PEOPLE) return null;
+  if (atRisk === 0) return 'normal';
+  return atRisk === screened ? 'risk' : null;
+}
+
+/** Bins of the share recorded as at risk: 0%, ten steps of 10 points in between, and 100%. */
+export const RISK_SHARE_BINS = 12;
+
+export function getRiskShareBin(atRisk: number, screened: number): number {
+  if (atRisk === screened) return RISK_SHARE_BINS - 1;
+  return Math.ceil((atRisk * 10) / screened);
 }

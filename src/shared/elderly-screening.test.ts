@@ -5,7 +5,9 @@ import {
   getElderlyAge,
   getElderlyAgeBand,
   getElderlyGroup,
+  getRiskShareBin,
   getScreenerState,
+  getUniformResult,
 } from './elderly-screening';
 
 describe('elderly screening definitions (ADR-0020)', () => {
@@ -41,5 +43,22 @@ describe('elderly screening definitions (ADR-0020)', () => {
     expect(getScreenerState(3, 0)).toBe('finished');
     expect(getScreenerState(3, 1)).toBe('partWay');
     expect(getScreenerState(0, 1)).toBe('notStarted');
+  });
+
+  it('puts a share at risk in one of twelve bins, with 0% and 100% apart', () => {
+    expect(getRiskShareBin(0, 5)).toBe(0);
+    expect(getRiskShareBin(1, 100)).toBe(1);
+    expect(getRiskShareBin(1, 10)).toBe(1);
+    expect(getRiskShareBin(11, 100)).toBe(2);
+    expect(getRiskShareBin(3, 10)).toBe(3);
+    expect(getRiskShareBin(99, 100)).toBe(10);
+    expect(getRiskShareBin(5, 5)).toBe(11);
+  });
+
+  it('calls a result uniform from five people on', () => {
+    expect(getUniformResult(0, 4)).toBeNull();
+    expect(getUniformResult(0, 5)).toBe('normal');
+    expect(getUniformResult(5, 5)).toBe('risk');
+    expect(getUniformResult(4, 5)).toBeNull();
   });
 });
