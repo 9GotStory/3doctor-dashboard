@@ -19,14 +19,14 @@ ADR-0008 keeps the registry district-only and off the dashboard at `/`. The PO a
 
 1. **Counts only.** The NCDs tab may show counts taken from the registry, per อสม., village, service unit and district: people looked after, those aged 35–59 and 60 and over, people with a recorded chronic disease, homebound or bedridden elderly, and อสค. members. It may also show the อสม.'s main village. No citizen name, national ID, address or registry row leaves the Worker.
 2. **Matching.** An อสม. is matched by prefix and name with the spaces removed, inside one service unit. The unit of a citizen is the unit that owns their village, because `hospcode` is blank for some people. People who live in another unit's village are not counted.
-3. **Unmatched อสม. are never dropped.** An อสม. who is not found has no counts and no village, and is shown as "ยังระบุหมู่บ้านไม่ได้". Two อสม. of the same name in one unit cannot be told apart, so neither gets counts. Both cases stay in every total and in the list.
+3. **Unmatched อสม. are never dropped.** An อสม. who is not found has no counts and no village, and is shown as "ยังระบุหมู่บ้านไม่ได้". Two อสม. of the same name in one unit cannot be told apart, so neither gets counts, whatever filter is on. Both cases stay in every total and in the list.
 4. **Main village.** It is the village of the unit where most of the อสม.'s people live.
 5. **Age follows the source system.** It is the calendar year in which the fiscal year starts, minus the birth year. For fiscal year 2570 that is 2569 minus the birth year.
 6. **Freshness.** The counts describe the registry as of its last refresh, whichever fiscal year is on view. The response carries that date.
 7. **Scope.** Every count is filtered by `resolveUserAccessScope()`. A user without an active unit receives nothing.
 8. **Who sees the counts.** `SUPER_ADMIN` and `ADMIN` see the district. `UNIT_ADMIN` sees their own units (PO, 2026-12-24): a unit administrator already reads this data in full in the source system, thaiphc.moph, so the counts expose nothing new. `STAFF` sees its own units too (PO, 2026-12-25): อสม. hold no account here, so `STAFF` means service-unit staff only.
 9. **Page boundary.** A report tab uses its own report and the อสม. data. Comparison between reports belongs to the Overview tab.
-10. **Computed per request.** `GET /api/ncds?care=1` adds the counts. The grouping query took about 110 ms and read about 70,000 rows on the Production registry (some 32,000 people) on 2026-12-25. It runs only when the page asks for it, and if it fails the NCDs rows still load.
+10. **Computed per request.** `GET /api/ncds?care=1` adds the counts. The grouping query took about 110 ms and read about 70,000 rows on the Production registry (some 32,000 people) on 2026-12-25. It runs only when the page asks for it, and if it fails the NCDs rows still load. `careStatus` tells a failed read from an empty registry.
 
 Who reads names on the report pages is a separate decision, tracked in Issue #99. This record covers only what the NCDs tab takes from the registry.
 

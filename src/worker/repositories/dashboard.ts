@@ -28,7 +28,6 @@ import {
   type ElderlyWaitResponse,
   type ElderlyWaitVillageOption,
   type GenericRecord,
-  type NcdsCare,
   type NcdsResponse,
   type TambonsResponse,
 } from '@shared/index';
@@ -1392,9 +1391,10 @@ export async function queryDashboardTrends(
 async function loadVolunteerCare(
   db: D1Database,
   budgetYear: string,
+  runId: string,
   rows: readonly RecordJsonRow[],
   unitScope: readonly string[] | null,
-): Promise<NcdsCare | null> {
+): Promise<Pick<NcdsResponse, 'care' | 'careStatus'>> {
   const volunteers = rows.map((row) => {
     // Names are matched as stored; what the reader sees is masked separately
     const source = parseAndSanitizeRecord(row.record_json, false);
@@ -1407,10 +1407,11 @@ async function loadVolunteerCare(
     };
   });
   try {
-    return await queryVolunteerCare(db, budgetYear, volunteers, unitScope);
+    const care = await queryVolunteerCare(db, budgetYear, runId, volunteers, unitScope);
+    return { care, careStatus: care ? 'ok' : 'empty' };
   } catch (err) {
     console.error('[ncds] volunteer care skipped:', err instanceof Error ? err.message : 'unknown');
-    return null;
+    return { care: null, careStatus: 'failed' };
   }
 }
 
@@ -1448,7 +1449,7 @@ export async function queryGenericDataset(
       lastStatus: meta?.last_status ?? 'unknown',
       total: 0,
       records: [],
-      ...(options.withCare ? { care: null } : {}),
+      ...(options.withCare ? { care: null, careStatus: 'empty' as const } : {}),
     };
   }
 
@@ -1495,7 +1496,7 @@ export async function queryGenericDataset(
     total: records.length,
     records,
     ...(options.withCare
-      ? { care: await loadVolunteerCare(db, budgetYear, rows, effectiveUnits) }
+      ? await loadVolunteerCare(db, budgetYear, meta.active_run_id, rows, effectiveUnits)
       : {}),
   };
 }

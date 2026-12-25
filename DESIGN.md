@@ -118,7 +118,7 @@ Used by the redesigned Overview tab and by each later page as its own issue repl
 | How does one unit stand on one item? | Heatmap table (HTML), one hue, with the figure in every cell |
 | Who does what next? | Table (HTML), as cards on phones |
 
-**Stage ramp**, from not started to all six done: `#A3B0E0`, `#8798D6`, `#6C80C9`, `#5268B8`, `#3A4F9E`, `#1E2E5C`. It is one hue with even lightness steps, and its lightest step has 2.1:1 contrast on white, so the segments keep a 1px white gap, a legend and a tooltip. Darker means further along, not better or worse.
+**Stage ramp**, from not started to all six done: `#A3B0E0`, `#8798D6`, `#6C80C9`, `#5268B8`, `#3A4F9E`, `#1E2E5C`. It is one hue that gets darker at every step, and its lightest step has 2.1:1 contrast on white, so the segments keep a 1px white gap, a legend and a tooltip. Darker means further along, not better or worse.
 
 ---
 

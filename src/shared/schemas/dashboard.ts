@@ -80,8 +80,10 @@ export const ncdsCareSchema = z.object({
 });
 
 export const ncdsResponseSchema = carbResponseSchema.extend({
-  /** Only with `?care=1`; `null` when the registry has no counts for this user's units. */
+  /** Only with `?care=1`; `null` unless `careStatus` is `ok`. */
   care: ncdsCareSchema.nullable().optional(),
+  /** `empty`: the registry has nobody in the units on view. `failed`: it could not be read. */
+  careStatus: z.enum(['ok', 'empty', 'failed']).optional(),
 });
 
 export const elderlyWaitResponseSchema = z.object({

@@ -16,6 +16,7 @@ export interface CareVolunteer {
 
 interface CareSqlRow {
   doctor1_name: string;
+  village_code: string;
   unit_code: string;
   tambon: string;
   village_no: number;
@@ -33,6 +34,16 @@ const CHRONIC_DISEASE_LABELS = PERSONAL_DISEASE_FIELDS.filter((d) => d.name !== 
 );
 
 const volunteerKey = (unitCode: string, name: string) => `${unitCode}|${name.replace(/\s+/g, '')}`;
+
+const emptyCare = (): VolunteerCare => ({
+  village: { tambon: '', villageNo: 0, villageName: '' },
+  people: 0,
+  aged35To59: 0,
+  aged60Plus: 0,
+  chronicDisease: 0,
+  homebound: 0,
+  oskMembers: 0,
+});
 
 const emptySummary = (): VolunteerCareSummary => ({
   volunteers: 0,
@@ -80,13 +91,15 @@ function addVolunteer(
  * Reads aggregates only: no citizen name, CID, address or registry row leaves the query.
  *
  * A volunteer is matched by name within the unit that owns the citizen's village. Two volunteers
- * of one name in one unit cannot be told apart, so neither gets counts.
+ * of one name in one unit cannot be told apart, so neither gets counts. That is checked against
+ * the whole run: `volunteers` may leave one of the two out because of a tambon filter.
  *
  * Returns `null` when the registry has nobody in `unitScope` (`null` = district-wide).
  */
 export async function queryVolunteerCare(
   db: D1Database,
   budgetYear: string,
+  runId: string,
   volunteers: readonly CareVolunteer[],
   unitScope: readonly string[] | null,
 ): Promise<NcdsCare | null> {
@@ -94,10 +107,10 @@ export async function queryVolunteerCare(
   const ageYear = Number(budgetYear) - 1;
   const chronicSql = CHRONIC_DISEASE_LABELS.map(() => 'instr(diseases_json, ?) > 0').join(' OR ');
   const unitSql =
-    unitScope === null ? '' : ` AND v.unit_code IN (${unitScope.map(() => '?').join(', ')})`;
+    unitScope === null ? '' : ` AND unit_code IN (${unitScope.map(() => '?').join(', ')})`;
 
   // Grouping before the village join keeps the join to a few thousand rows instead of every citizen
-  const [careRes, metaRes] = await db.batch([
+  const [careRes, namesRes, metaRes] = await db.batch([
     db
       .prepare(
         `WITH care AS MATERIALIZED (
@@ -115,12 +128,12 @@ export async function queryVolunteerCare(
            WHERE is_active = 1 AND doctor1_name != ''
            GROUP BY 1, 2, 3
          )
-         SELECT care.*, v.unit_code, v.name_th AS village_name
+         SELECT care.*, v.unit_code, v.code AS village_code, v.name_th AS village_name
          FROM care
          INNER JOIN villages v
            ON v.tambon = care.tambon AND v.village_no = care.village_no AND v.active = 1
          WHERE v.unit_code != ''${unitSql}
-         ORDER BY care.people DESC, v.code ASC`,
+         ORDER BY v.code ASC`,
       )
       .bind(
         ageYear - 59,
@@ -129,44 +142,52 @@ export async function queryVolunteerCare(
         ...CHRONIC_DISEASE_LABELS,
         ...(unitScope ?? []),
       ),
+    db
+      .prepare(
+        `SELECT unit_code,
+                coalesce(json_extract(record_json, '$."คำนำหน้า"'), '')
+                  || coalesce(json_extract(record_json, '$."ชื่อ-นามสกุล"'), '') AS name
+         FROM ncds_records
+         WHERE budget_year = ? AND sync_run_id = ?${unitSql}`,
+      )
+      .bind(budgetYear, runId, ...(unitScope ?? [])),
     db.prepare('SELECT last_detail_sync_at FROM personal_sync_meta WHERE id = 1'),
   ]);
 
   const rows = (careRes?.results ?? []) as CareSqlRow[];
   if (rows.length === 0) return null;
 
-  // Largest village first, so the row that creates an entry is the volunteer's main village
-  const careByKey = new Map<string, VolunteerCare>();
+  // The registry may spell one name with different spacing, so rows of a village are added up first
+  const careByKey = new Map<string, { care: VolunteerCare; villages: Map<string, CareSqlRow> }>();
   for (const row of rows) {
     const key = volunteerKey(row.unit_code, row.doctor1_name);
-    const care = careByKey.get(key);
-    if (!care) {
-      careByKey.set(key, {
-        village: {
-          tambon: row.tambon,
-          villageNo: row.village_no,
-          villageName: row.village_name,
-        },
-        people: row.people,
-        aged35To59: row.aged_35_to_59,
-        aged60Plus: row.aged_60_plus,
-        chronicDisease: row.chronic_disease,
-        homebound: row.homebound,
-        oskMembers: row.osk_members,
-      });
-      continue;
-    }
+    const entry = careByKey.get(key) ?? { care: emptyCare(), villages: new Map() };
+    careByKey.set(key, entry);
+
+    const { care, villages } = entry;
     care.people += row.people;
     care.aged35To59 += row.aged_35_to_59;
     care.aged60Plus += row.aged_60_plus;
     care.chronicDisease += row.chronic_disease;
     care.homebound += row.homebound;
     care.oskMembers += row.osk_members;
+
+    const people = (villages.get(row.village_code)?.people ?? 0) + row.people;
+    villages.set(row.village_code, { ...row, people });
+  }
+  for (const { care, villages } of careByKey.values()) {
+    const [main] = [...villages.values()].sort((a, b) => b.people - a.people);
+    if (!main) continue;
+    care.village = {
+      tambon: main.tambon,
+      villageNo: main.village_no,
+      villageName: main.village_name,
+    };
   }
 
   const volunteersPerKey = new Map<string, number>();
-  for (const v of volunteers) {
-    const key = volunteerKey(v.unitCode, v.name);
+  for (const v of (namesRes?.results ?? []) as Array<{ unit_code: string; name: string }>) {
+    const key = volunteerKey(v.unit_code, v.name);
     volunteersPerKey.set(key, (volunteersPerKey.get(key) ?? 0) + 1);
   }
 
@@ -174,7 +195,7 @@ export async function queryVolunteerCare(
   const byUnit = new Map<string, VolunteerCareSummary>();
   const matched = volunteers.map((volunteer) => {
     const key = volunteerKey(volunteer.unitCode, volunteer.name);
-    const care = volunteersPerKey.get(key) === 1 ? (careByKey.get(key) ?? null) : null;
+    const care = volunteersPerKey.get(key) === 1 ? (careByKey.get(key)?.care ?? null) : null;
     const unit = byUnit.get(volunteer.unitCode) ?? emptySummary();
     byUnit.set(volunteer.unitCode, unit);
     addVolunteer(totals, volunteer, care);

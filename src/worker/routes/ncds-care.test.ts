@@ -107,6 +107,7 @@ describe('GET /api/ncds?care=1 (#86, ADR-0017)', () => {
       user.bind('care-unscoped@example.test', '', '', 'STAFF'),
       ...run('2570'),
       ...run('2569'),
+      ...run('2568'),
 
       // 0: people in two villages of the unit, and written with other spacing in the registry
       volunteer('90001', 'บ้านกลาง', 'นาง', 'สมหญิง  ตัวอย่าง', { [ADVICE]: DONE }),
@@ -120,6 +121,10 @@ describe('GET /api/ncds?care=1 (#86, ADR-0017)', () => {
       volunteer('90002', 'บ้านหนุน', 'นาง', 'สองคน ตัวอย่าง'),
       // 6: no unit
       volunteer('', 'บ้านกลาง', 'นาง', 'สมหญิง ตัวอย่าง'),
+      // Two of one name in one unit, but in different tambons
+      volunteer('90001', 'บ้านกลาง', 'นาย', 'ต่างตำบล ตัวอย่าง', {}, '2568'),
+      volunteer('90001', 'บ้านหนุน', 'นาย', 'ต่างตำบล ตัวอย่าง', {}, '2568'),
+      volunteer('90001', 'บ้านกลาง', 'นาง', 'สะกดต่าง ตัวอย่าง', {}, '2568'),
       volunteer('90001', 'บ้านกลาง', 'นาง', 'สมหญิง ตัวอย่าง', {}, '2569'),
 
       // Ages in fiscal year 2570 are 2569 minus the birth year, as in the source system
@@ -147,6 +152,14 @@ describe('GET /api/ncds?care=1 (#86, ADR-0017)', () => {
       person({ ...nun, doctor: 'นายชื่อซ้ำ ตัวอย่าง', born: 2480, group: 'กลุ่มติดบ้าน', osk: true }),
       person({ ...nun, doctor: 'นายชื่อซ้ำ ตัวอย่าง', born: 2482, group: 'กลุ่มติดสังคม' }),
       person({ ...nun, doctor: 'นางสองคน ตัวอย่าง', born: 2500 }),
+      person({ ...klang, doctor: 'นายต่างตำบล ตัวอย่าง', moo: '3', born: 2500 }),
+      // Village 9 has more people, but under two spellings
+      ...['3', '3', '3'].map((moo) =>
+        person({ ...klang, doctor: 'นางสะกดต่าง ตัวอย่าง', moo, born: 2500 }),
+      ),
+      ...['นางสะกดต่าง  ตัวอย่าง', 'นาง สะกดต่าง ตัวอย่าง'].flatMap((doctor) =>
+        ['9', '9'].map((moo) => person({ ...klang, doctor, moo, born: 2500 })),
+      ),
     ]);
 
     for (const name of ['super', 'unit', 'staff', 'nobody', 'unscoped']) {
@@ -257,12 +270,37 @@ describe('GET /api/ncds?care=1 (#86, ADR-0017)', () => {
     expect(staff.units.map((u) => u.unitCode)).toEqual(['90002']);
 
     const spoofed = await load('staff', 'budgetYear=2570&care=1&unit=90001');
-    expect(spoofed).toMatchObject({ total: 0, care: null });
+    expect(spoofed).toMatchObject({ total: 0, care: null, careStatus: 'empty' });
     expect(await load('unscoped')).toMatchObject({ total: 0, care: null });
   });
 
   it('returns no counts, not zeros, when the registry has nobody in the user’s units', async () => {
-    expect((await load('nobody')).care).toBeNull();
+    expect(await load('nobody')).toMatchObject({ care: null, careStatus: 'empty' });
+  });
+
+  it('keeps same-named volunteers unmatched when a tambon filter hides one of them', async () => {
+    const filtered = await load(
+      'super',
+      `budgetYear=2568&care=1&tambon=${encodeURIComponent('บ้านหนุน')}`,
+    );
+    expect(filtered.total).toBe(1);
+    expect(filtered.care?.volunteers).toEqual([null]);
+
+    // The tambon scope of a unit user hides the other one too
+    const scoped = await load('unit', 'budgetYear=2568&care=1');
+    expect(scoped.total).toBe(2);
+    expect(scoped.care?.volunteers[0]).toBeNull();
+  });
+
+  it('adds up different spellings of a name before it picks the main village', async () => {
+    const { volunteers } = await loadCare('super', 'budgetYear=2568&care=1');
+    expect(volunteers[2]).toMatchObject({ people: 7, village: { villageNo: 9 } });
+  });
+
+  it('accepts the largest unit filter', async () => {
+    const units = Array.from({ length: 24 }, (_, i) => `&unit=8${String(i).padStart(4, '0')}`);
+    const care = await loadCare('super', `budgetYear=2570&care=1&unit=90001${units.join('')}`);
+    expect(care.units.map((u) => u.unitCode)).toEqual(['90001']);
   });
 
   it('ages people for the fiscal year on view', async () => {
@@ -290,9 +328,20 @@ describe('GET /api/ncds?care=1 (#86, ADR-0017)', () => {
     try {
       const body = await load('super');
       expect(body.total).toBe(7);
-      expect(body.care).toBeNull();
+      expect(body).toMatchObject({ care: null, careStatus: 'failed' });
     } finally {
       await env.DB.prepare('ALTER TABLE personal_records_gone RENAME TO personal_records').run();
+    }
+  });
+
+  // Last, because it clears the registry
+  it('says that the registry is empty, and still returns the NCDs rows', async () => {
+    await env.DB.prepare('DELETE FROM personal_records').run();
+    for (const [who, total] of [
+      ['super', 7],
+      ['unit', 3],
+    ] as const) {
+      expect(await load(who)).toMatchObject({ total, care: null, careStatus: 'empty' });
     }
   });
 });
