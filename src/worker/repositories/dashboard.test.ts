@@ -1,7 +1,6 @@
 import { env } from 'cloudflare:workers';
 import {
   budgetYearsResponseSchema,
-  carbResponseSchema,
   elderlyJsonResponseSchema,
   elderlyScreenedListResponseSchema,
   maskName,
@@ -17,7 +16,7 @@ import {
   queryElderlyOverview,
   queryElderlyScreenedPage,
   queryElderlyWaitPage,
-  queryGenericDataset,
+  queryNcdsRecords,
   queryTambons,
   resolveEffectiveTambonFilter,
 } from './dashboard';
@@ -298,10 +297,10 @@ describe('Dashboard D1 repository (multi-year, scoping, SQL aggregation, PDPA)',
     });
   });
 
-  it('queryGenericDataset enforces multi-year isolation, active_run_id, tambon scoping, and exact PDPA whitelist masking', async () => {
+  it('queryNcdsRecords enforces multi-year isolation, active_run_id, tambon scoping, and exact PDPA whitelist masking', async () => {
     // SUPER_ADMIN sees all 3 active 2569 NCDS rows UNMASKED (excluding superseded & staged runs)
     const adminNcds = ncdsResponseSchema.parse(
-      await queryGenericDataset(env.DB, 'NCDS', '2569', [], { maskNames: false }),
+      await queryNcdsRecords(env.DB, '2569', [], { maskNames: false }),
     );
     expect(adminNcds.budgetYear).toBe('2569');
     expect(adminNcds.total).toBe(3);
@@ -310,9 +309,9 @@ describe('Dashboard D1 repository (multi-year, scoping, SQL aggregation, PDPA)',
     expect(adminNcds.records[0]?.['ผู้คัดกรอง']).toBe('เจ้าหน้าที่ หนึ่ง');
     expect(adminNcds.records[0]?.['อสม.รับผิดชอบ']).toBe('อสม หนึ่ง');
 
-    // UNIT_ADMIN / STAFF scoped to บ้านกลาง gets masked whitelisted columns, unmasked คำนำหน้า & ชื่อเล่น
+    // `maskNames` masks the whitelisted columns only, never คำนำหน้า & ชื่อเล่น
     const staffNcds = ncdsResponseSchema.parse(
-      await queryGenericDataset(env.DB, 'NCDS', '2569', ['บ้านกลาง'], { maskNames: true }),
+      await queryNcdsRecords(env.DB, '2569', ['บ้านกลาง'], { maskNames: true }),
     );
     expect(staffNcds.total).toBe(1);
     expect(staffNcds.records[0]?.['คำนำหน้า']).toBe('นาง');
@@ -323,25 +322,14 @@ describe('Dashboard D1 repository (multi-year, scoping, SQL aggregation, PDPA)',
 
     // Fail-closed __NO_TAMBON__ returns 0 rows
     const deniedNcds = ncdsResponseSchema.parse(
-      await queryGenericDataset(env.DB, 'NCDS', '2569', [NO_TAMBON_SENTINEL], { maskNames: true }),
+      await queryNcdsRecords(env.DB, '2569', [NO_TAMBON_SENTINEL], { maskNames: true }),
     );
     expect(deniedNcds.total).toBe(0);
     expect(deniedNcds.records).toEqual([]);
 
-    // Multi-year isolation on CARB: 2569 has 2 rows, 2570 has 1 distinct row
-    const carb2569 = carbResponseSchema.parse(
-      await queryGenericDataset(env.DB, 'CARB', '2569', [], { maskNames: false }),
-    );
-    const carb2570 = carbResponseSchema.parse(
-      await queryGenericDataset(env.DB, 'CARB', '2570', [], { maskNames: false }),
-    );
-    expect(carb2569.total).toBe(2);
-    expect(carb2570.total).toBe(1);
-    expect(carb2570.records[0]?.['ชื่อ-นามสกุล']).toBe('คาร์บ สองเจ็ดศูนย์');
-
     // Unsynced year (2570 NCDS active_run_id IS NULL) returns empty dataset cleanly
     const unsyncedNcds = ncdsResponseSchema.parse(
-      await queryGenericDataset(env.DB, 'NCDS', '2570', [], { maskNames: false }),
+      await queryNcdsRecords(env.DB, '2570', [], { maskNames: false }),
     );
     expect(unsyncedNcds.total).toBe(0);
     expect(unsyncedNcds.records).toEqual([]);
@@ -467,7 +455,7 @@ describe('Dashboard D1 repository (multi-year, scoping, SQL aggregation, PDPA)',
     expect(clamped.page).toBe(3);
     expect(clamped.records).toHaveLength(5);
 
-    // Non-SUPER_ADMIN receives masked name & screener, unmasked prefix/birth/tambon, scoped to บ้านหนุน (35 rows)
+    // `maskNames` masks name & screener, unmasked prefix/birth/tambon, scoped to บ้านหนุน (35 rows)
     const scopedMasked = elderlyScreenedListResponseSchema.parse(
       await queryElderlyScreenedPage(env.DB, '2570', ['บ้านหนุน'], {
         page: 1,
@@ -558,7 +546,7 @@ describe('Dashboard D1 repository (multi-year, scoping, SQL aggregation, PDPA)',
     ]);
 
     const strippedNcds = ncdsResponseSchema.parse(
-      await queryGenericDataset(env.DB, 'NCDS', '2567', [], { maskNames: true }),
+      await queryNcdsRecords(env.DB, '2567', [], { maskNames: true }),
     );
     expect(strippedNcds.total).toBe(1);
     expect(strippedNcds.records[0]).not.toHaveProperty('เลขบัตรประชาชน');

@@ -8,7 +8,6 @@ import {
   LogOut,
   RefreshCw,
   Settings,
-  ShieldCheck,
   Users,
 } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router';
@@ -137,20 +136,6 @@ export function Header() {
               aria-label={roleConfig.ariaLabel}
             >
               {roleConfig.label}
-            </Badge>
-          )}
-
-          {user && !canViewPersonal && (
-            <Badge
-              className={cn(
-                'gap-1',
-                onDashboard ? MASTHEAD_BADGE : 'bg-amber-100 text-amber-700 hover:bg-amber-100',
-              )}
-              aria-label="PDPA: ข้อมูลส่วนบุคคลถูก mask เพื่อความเป็นส่วนตัว (กฎหมาย PDPA)"
-              title="ข้อมูลส่วนบุคคล (ชื่อ-นามสกุล) ถูก mask เพื่อ PDPA compliance — ติดต่อเจ้าหน้าที่ สสอ.สอง หากต้องการข้อมูลเต็ม"
-            >
-              <ShieldCheck className="size-3" aria-hidden="true" />
-              <span>PDPA</span>
             </Badge>
           )}
 

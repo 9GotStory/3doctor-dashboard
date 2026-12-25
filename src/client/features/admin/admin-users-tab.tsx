@@ -454,10 +454,10 @@ export function AdminUsersTab() {
                 Admin — เจ้าหน้าที่ สสอ.สอง (Dashboard ทั้งอำเภอ + ประชากร)
               </option>
               <option value={ROLES.UNIT_ADMIN}>
-                หัวหน้า (UNIT_ADMIN) — Dashboard เฉพาะหน่วยบริการ + PDPA Mask
+                หัวหน้า (UNIT_ADMIN) — Dashboard เฉพาะหน่วยบริการของตนเอง เห็นชื่อเต็ม
               </option>
               <option value={ROLES.STAFF}>
-                เจ้าหน้าที่ (STAFF) — Dashboard เฉพาะหน่วยบริการ + PDPA Mask
+                เจ้าหน้าที่ (STAFF) — Dashboard เฉพาะหน่วยบริการของตนเอง เห็นชื่อเต็ม
               </option>
             </select>
           </div>

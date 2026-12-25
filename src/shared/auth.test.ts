@@ -4,6 +4,7 @@ import {
   computeUserUnitScope,
   hasRole,
   isDistrictRole,
+  masksReportNames,
   NO_TAMBON_SENTINEL,
   NO_UNIT_SENTINEL,
   normalizeEmail,
@@ -70,6 +71,20 @@ describe('hasRole and isDistrictRole', () => {
     expect(hasRole({ role: 'UNKNOWN' }, ROLES.STAFF)).toBe(false);
     expect(hasRole(staff, 'UNKNOWN' as never)).toBe(false);
     expect(hasRole({ role: '__proto__' }, ROLES.STAFF)).toBe(false);
+  });
+});
+
+describe('masksReportNames (ADR-0019)', () => {
+  it('gives every known role the names within its scope', () => {
+    for (const role of Object.values(ROLES)) {
+      expect(masksReportNames({ role })).toBe(false);
+    }
+  });
+
+  it('masks for a missing user and for an unknown role', () => {
+    for (const user of [null, undefined, {}, { role: null }, { role: 'VOLUNTEER' }]) {
+      expect(masksReportNames(user)).toBe(true);
+    }
   });
 });
 

@@ -14,7 +14,7 @@ export const NAME_HEADER_LIST = Object.freeze([
 ] as const);
 
 /**
- * Exact column-name whitelist masked server-side for non-SUPER_ADMIN roles.
+ * Exact column-name whitelist masked server-side when `masksReportNames()` says so (ADR-0019).
  * Intentionally excludes `คำนำหน้า` (gender title aids readability) and avoids
  * substring matching so future columns such as `ชื่อเล่น` are never altered unintentionally.
  */

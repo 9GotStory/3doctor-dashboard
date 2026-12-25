@@ -112,7 +112,8 @@ describe('App routing, cookie auth guard, and OAuth callback', () => {
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/');
     });
-    expect(await screen.findByText(/PDPA/)).toBeInTheDocument();
+    expect(await screen.findByText('เจ้าหน้าที่')).toBeInTheDocument();
+    expect(screen.queryByText(/PDPA/)).not.toBeInTheDocument();
   });
 
   it('handles UNAUTHORIZED_EVENT by clearing query cache and navigating to /login', async () => {

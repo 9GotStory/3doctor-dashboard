@@ -72,7 +72,6 @@ export const ELDERLY_DIM_KEYS = Object.freeze([
 ] as const);
 
 export type ElderlyResultFilter = '' | 'ปกติ' | 'เสี่ยง';
-export type GenericReadModuleKey = 'NCDS' | 'CARB';
 
 interface SyncMetaRow {
   module_key: string;
@@ -1402,14 +1401,13 @@ async function loadVolunteerCare(
 }
 
 /**
- * Queries active `ncds_records` or `carb_records` for `budgetYear` pinned to
- * `sync_meta.active_run_id`, scoped strictly by `scope` (and `unitScope` / optional
- * UI `tambonFilter` & `unitFilter`), with server-side PDPA `maskName()` applied to
- * whitelisted name columns when `maskNames` is true.
+ * Queries active `ncds_records` for `budgetYear` pinned to `sync_meta.active_run_id`,
+ * scoped strictly by `scope` (and `unitScope` / optional UI `tambonFilter` & `unitFilter`),
+ * with server-side PDPA `maskName()` applied to whitelisted name columns when `maskNames`
+ * is true.
  */
-export async function queryGenericDataset(
+export async function queryNcdsRecords(
   db: D1Database,
-  moduleKey: GenericReadModuleKey,
   budgetYear: string,
   scope: readonly string[],
   options: {
@@ -1417,15 +1415,15 @@ export async function queryGenericDataset(
     tambonFilter?: readonly string[];
     unitScope?: readonly string[] | null;
     unitFilter?: readonly string[];
-    /** NCDs only: adds counts of the people whom each volunteer looks after (ADR-0017). */
+    /** Adds counts of the people whom each volunteer looks after (ADR-0017). */
     withCare?: boolean;
   },
 ): Promise<NcdsResponse> {
   const meta = await db
     .prepare(
-      'SELECT module_key, active_run_id, updated_at, last_status FROM sync_meta WHERE budget_year = ? AND module_key = ?',
+      "SELECT module_key, active_run_id, updated_at, last_status FROM sync_meta WHERE budget_year = ? AND module_key = 'NCDS'",
     )
-    .bind(budgetYear, moduleKey)
+    .bind(budgetYear)
     .first<SyncMetaRow>();
 
   if (!meta?.active_run_id) {
@@ -1443,13 +1441,12 @@ export async function queryGenericDataset(
   const effectiveUnits = resolveEffectiveUnitFilter(options.unitScope, options.unitFilter);
   const whereTambon = buildTambonWhereClause(effectiveScope);
   const whereUnit = buildUnitWhereClause(effectiveUnits);
-  const tableName = moduleKey === 'NCDS' ? 'ncds_records' : 'carb_records';
 
   const [rowsRes, unitsRes] = await db.batch([
     db
       .prepare(
         `SELECT ${SQL_COUNTED_UNIT_CODE} AS unit_code, record_json
-         FROM ${tableName}
+         FROM ncds_records
          WHERE budget_year = ? AND sync_run_id = ?${whereTambon.sql}${whereUnit.sql}
          ORDER BY row_index ASC`,
       )
@@ -1920,9 +1917,8 @@ export async function importScreenerHmacKey(secret: string): Promise<CryptoKey> 
 
 /**
  * Computes an opaque 32-hex keyed HMAC-SHA-256 lookup token for `(unitCode, rawScreenerName)`.
- * Allows non-district roles (`UNIT_ADMIN`/`STAFF`) to filter/export a single volunteer's
- * waiting-list worksheet via `?screenerHash=` without ever exposing or transmitting raw
- * unmasked volunteer names in API responses or query URLs (ADR-0011 PDPA invariant).
+ * Lets a user filter/export a single volunteer's waiting-list worksheet via `?screenerHash=`
+ * without a volunteer's name in a query URL (ADR-0011, ADR-0019).
  */
 export async function computeScreenerHash(
   unitCode: string,
@@ -1995,8 +1991,8 @@ export function parseVillageFilterKey(
  *   `LIMIT 50 OFFSET ?` reading only 50 JSON rows even district-wide (supports SQL `tambon` sort).
  * - Filtered path (`search`, `screenerHash`, `name_*` sort): filters strictly in SQL by tambon/unit/village first,
  *   matches keyed HMAC `screenerHash` on SQL-extracted raw volunteer name server-side (zero oracle),
- *   and applies `search` ONLY after `parseAndSanitizeRecord(..., maskNames)` so non-district users
- *   can never probe masked characters.
+ *   and applies `search` ONLY after `parseAndSanitizeRecord(..., maskNames)` so a user who gets
+ *   masked names can never probe masked characters.
  */
 export async function queryElderlyWaitPage(
   db: D1Database,
@@ -2292,8 +2288,8 @@ export async function queryElderlyWaitPage(
  * Pure-SQL Village & Volunteer (อสม.) Action Plan aggregation (`GET /api/elderly/action-plan`, ADR-0011):
  * - Computes backlog counts per village (`villages[]`) and per responsible volunteer (`screeners[]`)
  *   paired with screened counts from `elderly_ok_records`.
- * - Enforces fail-closed tambon/unit narrowing and server-side `maskName()` + opaque `screenerHash`
- *   for non-district roles (`UNIT_ADMIN`/`STAFF`).
+ * - Enforces fail-closed tambon/unit narrowing, an opaque `screenerHash`, and server-side
+ *   `maskName()` when `maskNames` is true.
  */
 export async function queryElderlyActionPlan(
   db: D1Database,
@@ -2588,7 +2584,7 @@ export async function queryElderlyActionPlan(
  * Pure SQL pagination (`LIMIT 50 OFFSET ?`) over active `elderly_ok_records`
  * with Tambon + Service-Unit scoping, optional multi-tambon / multi-unit & result filters,
  * page clamping, unit name enrichment, and server-side PDPA `maskName()` on `name` and
- * `screener` for non-district roles.
+ * `screener` when `maskNames` is true.
  */
 export async function queryElderlyScreenedPage(
   db: D1Database,

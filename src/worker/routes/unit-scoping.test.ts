@@ -328,12 +328,12 @@ describe('Service-Unit Scoping & Inline unit_code Resolution (ADR-0009, #28)', (
 
     const carbW = (await (
       await app.request(
-        `${HTTPS_ORIGIN}/api/carb?budgetYear=2570`,
+        `${HTTPS_ORIGIN}/api/carb/summary?budgetYear=2570`,
         { headers: cookieHeader(wangdinCookie) },
         testEnv,
       )
-    ).json()) as { total: number };
-    expect(carbW.total).toBe(1);
+    ).json()) as { total: { volunteers: number } };
+    expect(carbW.total.volunteers).toBe(1);
 
     const elderlyW = (await (
       await app.request(
