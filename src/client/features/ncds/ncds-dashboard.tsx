@@ -114,6 +114,9 @@ export function NcdsDashboard({
   );
   // The chosen unit may leave when the data is refreshed
   const activeListUnit = unitProgress.some((u) => u.code === listUnit) ? listUnit : null;
+  // The charts are drawn again only when these change, and not at every letter typed in the search
+  const year = useMemo(() => getFiscalYearProgress(activeYear), [activeYear]);
+  const itemPace = useMemo(() => buildItemPace(progress, lastYear), [progress, lastYear]);
   const citizens = useMemo(() => countByCitizensScreened(scoped), [scoped]);
   const volunteerRows = useMemo(() => buildVolunteerRows(scoped), [scoped]);
 
@@ -138,8 +141,6 @@ export function NcdsDashboard({
       </div>
     );
   }
-
-  const year = getFiscalYearProgress(activeYear);
 
   function lastYearNote() {
     if (lastYear) return <p>{describeLastYear(lastYear, activeYear, year.isRunning)}</p>;
@@ -192,7 +193,7 @@ export function NcdsDashboard({
       <div className={`${CONTENT} space-y-8 pb-16 pt-7`}>
         {progress.total > 0 && (
           <PaceSection
-            items={buildItemPace(progress, lastYear)}
+            items={itemPace}
             total={progress.total}
             year={year}
             budgetYear={activeYear}

@@ -1,8 +1,8 @@
-import { lazy, useMemo, useRef, useState } from 'react';
+import { lazy, useCallback, useMemo, useRef, useState } from 'react';
 import { NCDS_STAGES } from '@shared/index';
 import { useIsMobile } from '@/hooks/use-media-query';
 import { formatCount, joinThaiList, keepWords } from '@/features/overview/format';
-import { STAGE_TEXT } from '../progress';
+import { getStageText } from '../progress';
 import {
   buildUnitPoints,
   describeUnits,
@@ -56,7 +56,7 @@ function Switch<T extends string>({
 }
 
 /** The stage chart in figures, for screen readers. */
-function StageTable({ units }: { units: readonly UnitProgress[] }) {
+function StageTable({ units, isRunning }: { units: readonly UnitProgress[]; isRunning: boolean }) {
   return (
     <div className="sr-only">
       <table>
@@ -66,7 +66,7 @@ function StageTable({ units }: { units: readonly UnitProgress[] }) {
             <th scope="col">หน่วยบริการ</th>
             {NCDS_STAGES.map((stage) => (
               <th key={stage} scope="col">
-                {STAGE_TEXT[stage].short}
+                {getStageText(isRunning)[stage].short}
               </th>
             ))}
           </tr>
@@ -89,8 +89,10 @@ function StageTable({ units }: { units: readonly UnitProgress[] }) {
 function StageMix({
   units,
   selected,
+  isRunning,
   onSelect,
 }: {
+  isRunning: boolean;
   units: readonly UnitProgress[];
   selected: string;
   onSelect: (code: string) => void;
@@ -124,7 +126,7 @@ function StageMix({
               className="size-3 rounded-sm"
               style={{ background: STAGE_COLORS[i] }}
             />
-            {keepWords(STAGE_TEXT[stage].short)}
+            {keepWords(getStageText(isRunning)[stage].short)}
           </li>
         ))}
       </ul>
@@ -161,6 +163,7 @@ function StageMix({
                   units={units}
                   mode={mode}
                   rowHeight={rowHeight}
+                  isRunning={isRunning}
                   onSelect={onSelect}
                 />
               </div>
@@ -168,7 +171,7 @@ function StageMix({
           </div>
         </div>
       </div>
-      <StageTable units={units} />
+      <StageTable units={units} isRunning={isRunning} />
     </>
   );
 }
@@ -246,10 +249,7 @@ export function UnitSection({
   const cardRef = useRef<HTMLElement>(null);
   const byNotStarted = useMemo(() => sortByNotStarted(units), [units]);
   const byProgress = useMemo(() => sortByProgress(units), [units]);
-  // The picked unit may leave with another area or year
-  const unit = units.find((u) => u.code === picked) ?? byNotStarted[0];
-
-  function select(code: string) {
+  const select = useCallback((code: string) => {
     setPicked(code);
     // On a phone the card is below the chart; elsewhere it is in view already and nothing moves
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -257,7 +257,9 @@ export function UnitSection({
       behavior: reduceMotion ? 'auto' : 'smooth',
       block: 'nearest',
     });
-  }
+  }, []);
+  // The picked unit may leave with another area or year
+  const unit = units.find((u) => u.code === picked) ?? byNotStarted[0];
 
   const note =
     withoutUnit > 0 ? (
@@ -311,7 +313,12 @@ export function UnitSection({
       <div className="mt-3 rounded-xl border border-kram-rule bg-white lg:grid lg:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]">
         <div className="min-w-0 px-3 py-4 sm:px-5">
           {view === 'stages' ? (
-            <StageMix units={byNotStarted} selected={unit.code} onSelect={select} />
+            <StageMix
+              isRunning={isRunning}
+              units={byNotStarted}
+              selected={unit.code}
+              onSelect={select}
+            />
           ) : (
             <>
               <p className="mb-3 max-w-[70ch] text-sm text-kram-soft">

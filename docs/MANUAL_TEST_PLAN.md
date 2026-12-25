@@ -108,7 +108,7 @@ Opening one person's details in `/personal` also needs a `PERSONAL_PII_KEY` in `
 | ID | Test | Steps | Expected |
 | --- | --- | --- | --- |
 | E1 | Zero horizontal overflow | Open `/`, `/personal`, `/admin`, `/sync`, `/login` at `390×844` | `documentElement.scrollWidth <= window.innerWidth` on every route |
-| E2 | Card lists & sticky columns | Check Overview/NCDs/CARB (`MobileCardList`) and Elderly/Personal tables at `390×844` | Stacked cards render cleanly; narrow tables keep sticky name column |
+| E2 | Card lists & sticky columns | Check Overview, CARB (`MobileCardList`) and the NCDs volunteer cards (also at `800×900`, in two columns), and Elderly/Personal tables, at `390×844` | Stacked cards render cleanly; narrow tables keep sticky name column |
 | E3 | Touch targets & iOS zoom | Inspect native `<select>`, inputs, filter pills, and chart heights | `h-10 sm:h-9 text-base sm:text-sm`, `min-h-10` pills, `useIsMobile()` adaptive chart heights |
 
 ---

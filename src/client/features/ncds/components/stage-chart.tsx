@@ -1,9 +1,9 @@
-import { useMemo, type KeyboardEvent } from 'react';
+import { memo, useMemo, type KeyboardEvent } from 'react';
 import { getNextNcdsItem, NCDS_STAGES, type NcdsStage } from '@shared/index';
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { formatCount, keepWords } from '@/features/overview/format';
 import { NCDS_ITEM_LABELS } from '@/features/overview/roster';
-import { STAGE_TEXT, stageChartHeight, type NcdsProgress } from '../progress';
+import { getStageText, stageChartHeight, type NcdsProgress } from '../progress';
 
 const PALE = '#c9d3f0';
 const TRACK = '#2f4079';
@@ -37,6 +37,7 @@ function StageBar({
   height = 0,
   payload: row,
   wide,
+  isRunning,
   selected,
   onToggle,
 }: {
@@ -46,11 +47,12 @@ function StageBar({
   height?: number;
   payload?: StageDatum;
   wide: boolean;
+  isRunning: boolean;
   selected: NcdsStage | null;
   onToggle: (stage: NcdsStage) => void;
 }) {
   if (!row) return null;
-  const { name, short } = STAGE_TEXT[row.stage];
+  const { name, short } = getStageText(isRunning)[row.stage];
   const isOn = row.stage === selected;
   const left = wide ? x - LABEL_WIDTH : x;
   const right = x + width;
@@ -131,7 +133,9 @@ function StageBar({
 function StageTooltip({
   active,
   payload,
+  isRunning,
 }: {
+  isRunning: boolean;
   active?: boolean;
   payload?: ReadonlyArray<{ payload?: StageDatum }>;
 }) {
@@ -141,24 +145,26 @@ function StageTooltip({
   return (
     <div className="max-w-[300px] rounded-lg border border-kram-control bg-white px-3.5 py-2.5 text-sm text-kram-ink shadow-lg">
       <p className="whitespace-normal text-[15px] font-semibold">
-        {keepWords(STAGE_TEXT[row.stage].name)}
+        {keepWords(getStageText(isRunning)[row.stage].name)}
       </p>
       <p>
         อสม. {formatCount(row.count)} คน จาก {formatCount(row.total)} คน
       </p>
       <p>คิดเป็นร้อยละ {row.percent.toFixed(1)}</p>
-      {next != null && <p>งานที่ควรทำต่อ คือ {keepWords(NCDS_ITEM_LABELS[next] ?? '')}</p>}
+      {isRunning && next != null && <p>งานที่ควรทำต่อ คือ {keepWords(NCDS_ITEM_LABELS[next] ?? '')}</p>}
     </div>
   );
 }
 
 /** How many volunteers stand at each stage. Every row is a button that selects its stage. */
-export function StageChart({
+export const StageChart = memo(function StageChart({
   progress,
   selected,
   onToggle,
   wide,
+  isRunning,
 }: {
+  isRunning: boolean;
   progress: NcdsProgress;
   selected: NcdsStage | null;
   onToggle: (stage: NcdsStage) => void;
@@ -188,16 +194,18 @@ export function StageChart({
         <XAxis type="number" domain={[0, progress.total]} hide />
         <YAxis type="category" dataKey="stage" hide />
         <Tooltip
-          content={<StageTooltip />}
+          content={<StageTooltip isRunning={isRunning} />}
           cursor={{ fill: 'rgba(255,255,255,.06)', stroke: 'none' }}
         />
         <Bar
           dataKey="total"
           activeBar={false}
-          shape={<StageBar wide={wide} selected={selected} onToggle={onToggle} />}
+          shape={
+            <StageBar isRunning={isRunning} wide={wide} selected={selected} onToggle={onToggle} />
+          }
           isAnimationActive={false}
         />
       </BarChart>
     </ResponsiveContainer>
   );
-}
+});

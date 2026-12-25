@@ -209,15 +209,16 @@ describe('NcdsDashboard (#87, #88, #89)', () => {
     expect(within(section).getByText('อสม. ทุกคนเริ่มงานแล้ว')).toBeVisible();
     expect(within(section).getByText(/มี อสม\. 1 คนที่ยังระบุหน่วยบริการไม่ได้/)).toBeVisible();
     expect(within(section).queryByRole('group', { name: 'มุมมอง' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('combobox', { name: 'หน่วยบริการ' })).not.toBeInTheDocument();
 
-    // Once the card has filtered the list, the filter is there to undo it
+    // The other volunteer has no unit, so the unit filter is offered and stays when cleared
     HTMLElement.prototype.scrollIntoView = vi.fn();
     const user = userEvent.setup();
     await user.click(within(section).getByRole('button', { name: 'ดูรายชื่อ อสม. ของหน่วยบริการนี้' }));
     expect(screen.getByText(/^พบ อสม\. 1 คน/)).toBeVisible();
-    await user.selectOptions(screen.getByRole('combobox', { name: 'หน่วยบริการ' }), '');
+    const unitFilter = screen.getByRole('combobox', { name: 'หน่วยบริการ' });
+    await user.selectOptions(unitFilter, '');
     expect(screen.getByText(/^พบ อสม\. 2 คน/)).toBeVisible();
+    expect(unitFilter).toBeInTheDocument();
     Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
   });
 
@@ -263,7 +264,7 @@ describe('NcdsDashboard (#87, #88, #89)', () => {
       ),
     ).toBeVisible();
     // The fixture states no head counts, which must not pass for zero
-    expect(within(section).getByText(/มี อสม\. 2 คนที่.*ไม่ได้ระบุจำนวน/)).toBeVisible();
+    expect(within(section).getByText(/ปีงบประมาณ 2570 มี อสม\. 2 คนที่.*ไม่ได้ระบุจำนวน/)).toBeVisible();
     const row = within(section).getByRole('row', { name: /^10 คน/ });
     expect(
       within(row)
@@ -276,10 +277,11 @@ describe('NcdsDashboard (#87, #88, #89)', () => {
     renderNcds();
     const row = await screen.findByRole('row', { name: /นายสาม ตัวอย่าง/ });
     expect(within(row).getAllByRole('img', { name: 'ทำแล้ว' })).toHaveLength(2);
-    expect(within(row).getAllByRole('img', { name: 'ไม่ได้ทำ' })).toHaveLength(4);
+    expect(within(row).getAllByRole('img', { name: 'ยังไม่ได้ทำ' })).toHaveLength(4);
     expect(within(row).getByRole('cell', { name: 'ไม่ระบุ' })).toBeVisible();
     expect(within(row).getByRole('cell', { name: 'ให้คำแนะนำ' })).toBeVisible();
-    expect(screen.queryByText(/รอดำเนินการ/)).not.toBeInTheDocument();
+    const stages = screen.getByRole('combobox', { name: 'ขั้นของงาน' });
+    expect(within(stages).getAllByRole('option')).toHaveLength(7);
   });
 
   it('names no next item for a year that has ended (#89)', async () => {
@@ -295,6 +297,9 @@ describe('NcdsDashboard (#87, #88, #89)', () => {
       await screen.findByRole('heading', { name: 'รายชื่อ อสม. และผลงานในปีงบประมาณ 2569' }),
     ).toBeVisible();
     expect(screen.queryByText('งานที่ควรทำต่อ')).not.toBeInTheDocument();
+    const stages = screen.getByRole('combobox', { name: 'ขั้นของงาน' });
+    expect(stages).not.toHaveTextContent('ยัง');
+    expect(stages).toHaveTextContent('ไม่ได้เริ่มงานรายการใดเลย');
   });
 
   it('says which filter to change when nobody is found, and changes it (#89)', async () => {
@@ -344,5 +349,31 @@ describe('NcdsDashboard (#87, #88, #89)', () => {
 
     await user.selectOptions(screen.getByRole('combobox', { name: 'ขั้นของงาน' }), 'notStarted');
     expect(within(pager).getByText('หน้าที่ 1 จาก 2 หน้า')).toBeVisible();
+  });
+
+  it('shows ten cards per page with named marks on a narrow screen (#89)', async () => {
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query) =>
+        ({
+          matches: query === '(max-width: 1023px)',
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        }) as unknown as MediaQueryList,
+    );
+    vi.mocked(api.getNcdsJson).mockResolvedValue({
+      budgetYear: '2570',
+      updatedAt: '24/12/2569 08:04',
+      lastStatus: 'ok',
+      total: 12,
+      records: Array.from({ length: 12 }, () => makeVolunteer('100000')),
+    });
+    renderNcds();
+    const list = await screen.findByRole('region', { name: /^รายชื่อ อสม\./ });
+    expect(within(list).queryByRole('table')).not.toBeInTheDocument();
+    expect(within(list).getAllByText('นายสมชาย ตัวอย่าง')).toHaveLength(10);
+    expect(within(list).getAllByRole('img', { name: 'คัดกรองตนเอง: ทำแล้ว' })).toHaveLength(10);
+    expect(within(list).getByText('หน้าที่ 1 จาก 2 หน้า')).toBeVisible();
+    // One unit and nobody without one: nothing to choose
+    expect(within(list).queryByRole('combobox', { name: 'หน่วยบริการ' })).not.toBeInTheDocument();
   });
 });

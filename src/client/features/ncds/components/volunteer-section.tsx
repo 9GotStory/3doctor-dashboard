@@ -4,7 +4,7 @@ import { NCDS_STAGES, type NcdsStage } from '@shared/index';
 import { formatCount, keepWords } from '@/features/overview/format';
 import { NCDS_ITEM_LABELS } from '@/features/overview/roster';
 import { useMediaQuery } from '@/hooks/use-media-query';
-import { STAGE_TEXT } from '../progress';
+import { getStageText } from '../progress';
 import type { UnitProgress } from '../units';
 import {
   describeResult,
@@ -21,8 +21,8 @@ const CONTROL = `min-h-11 w-full rounded-lg border border-kram-control bg-white 
 const PAGE_SIZE = { table: 20, cards: 10 };
 
 /** Filled = done. `label` names the item where no column heading does. */
-function Mark({ done, label }: { done: boolean; label?: string }) {
-  const state = done ? 'ทำแล้ว' : 'ไม่ได้ทำ';
+function Mark({ done, isRunning, label }: { done: boolean; isRunning: boolean; label?: string }) {
+  const state = done ? 'ทำแล้ว' : `${isRunning ? 'ยัง' : ''}ไม่ได้ทำ`;
   return (
     <span
       role="img"
@@ -36,8 +36,6 @@ function Mark({ done, label }: { done: boolean; label?: string }) {
 
 const formatCitizens = (row: VolunteerRow) =>
   row.citizens === null ? 'ไม่ระบุ' : formatCount(row.citizens);
-
-const COMPLETE = 'ทำครบทั้ง 6 รายการแล้ว';
 
 function VolunteerTable({ rows, isRunning }: { rows: VolunteerRow[]; isRunning: boolean }) {
   const head = 'px-2 py-2.5 align-bottom font-semibold';
@@ -76,13 +74,13 @@ function VolunteerTable({ rows, isRunning }: { rows: VolunteerRow[]; isRunning: 
             <td className="px-2 py-2.5">{row.unitName}</td>
             {row.items.map((done, item) => (
               <td key={item} className="px-2 py-2.5 text-center">
-                <Mark done={done} />
+                <Mark done={done} isRunning={isRunning} />
               </td>
             ))}
             <td className="px-2 py-2.5 text-right">{formatCitizens(row)}</td>
             {isRunning && (
               <td className={`py-2.5 pl-5 pr-5 ${row.nextItem ? '' : 'text-kram-soft'}`}>
-                {keepWords(row.nextItem ?? COMPLETE)}
+                {keepWords(row.nextItem ?? getStageText(isRunning).complete.name)}
               </td>
             )}
           </tr>
@@ -94,9 +92,9 @@ function VolunteerTable({ rows, isRunning }: { rows: VolunteerRow[]; isRunning: 
 
 function VolunteerCards({ rows, isRunning }: { rows: VolunteerRow[]; isRunning: boolean }) {
   return (
-    <ul className="md:grid md:grid-cols-2">
+    <ul className="overflow-hidden md:grid md:grid-cols-2">
       {rows.map((row, i) => (
-        <li key={i} className="border-b border-kram-rule px-4 py-3.5 last:border-b-0">
+        <li key={i} className="-mt-px border-t border-kram-rule px-4 py-3.5">
           <p className="font-semibold">{row.name}</p>
           <p className="text-sm text-kram-soft">{row.unitName}</p>
           <ul className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
@@ -104,7 +102,7 @@ function VolunteerCards({ rows, isRunning }: { rows: VolunteerRow[]; isRunning: 
               const label = NCDS_ITEM_LABELS[item] ?? '';
               return (
                 <li key={label} className="flex items-center gap-2">
-                  <Mark done={done} label={label} />
+                  <Mark done={done} isRunning={isRunning} label={label} />
                   <span aria-hidden="true">{keepWords(label)}</span>
                 </li>
               );
@@ -119,7 +117,11 @@ function VolunteerCards({ rows, isRunning }: { rows: VolunteerRow[]; isRunning: 
           </p>
           {isRunning && (
             <p className="text-[15px] font-medium">
-              {keepWords(row.nextItem ? `งานที่ควรทำต่อ: ${row.nextItem}` : COMPLETE)}
+              {keepWords(
+                row.nextItem
+                  ? `งานที่ควรทำต่อ: ${row.nextItem}`
+                  : getStageText(isRunning).complete.name,
+              )}
             </p>
           )}
         </li>
@@ -183,7 +185,6 @@ export function VolunteerSection({
   canSearchNames,
 }: {
   rows: readonly VolunteerRow[];
-  /** Offered when there is more than one to choose from, or one is chosen. */
   units: readonly UnitProgress[];
   filters: VolunteerFilters;
   onFiltersChange: (filters: VolunteerFilters) => void;
@@ -206,6 +207,8 @@ export function VolunteerSection({
   const current = Math.min(page, pages);
   const shown = found.slice((current - 1) * pageSize, current * pageSize);
   const unitName = units.find((unit) => unit.code === filters.unitCode)?.name ?? null;
+  // Stays the same while filters change, or the control would vanish from under the focus
+  const hasUnitChoice = units.length > 1 || (units.length === 1 && rows.some((r) => !r.unitCode));
   const change = (next: Partial<VolunteerFilters>) => onFiltersChange({ ...filters, ...next });
 
   return (
@@ -236,7 +239,7 @@ export function VolunteerSection({
             />
           </span>
         </label>
-        {(units.length > 1 || filters.unitCode) && (
+        {hasUnitChoice && (
           <label className="text-sm font-medium">
             หน่วยบริการ
             <select
@@ -263,7 +266,7 @@ export function VolunteerSection({
             <option value="">ทุกขั้น</option>
             {NCDS_STAGES.map((stage) => (
               <option key={stage} value={stage}>
-                {STAGE_TEXT[stage].name}
+                {getStageText(isRunning)[stage].name}
               </option>
             ))}
           </select>
@@ -272,7 +275,7 @@ export function VolunteerSection({
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
         <p role="status" className="max-w-[80ch]">
-          {keepWords(describeResult(found.length, filters, unitName))}
+          {keepWords(describeResult(found.length, filters, unitName, isRunning))}
         </p>
         <NcdsExcelExport records={found.map((row) => row.record)} budgetYear={budgetYear} />
       </div>
@@ -281,7 +284,7 @@ export function VolunteerSection({
         {found.length === 0 ? (
           <div className="px-5 py-9 text-center">
             {rows.length === 0 ? (
-              <p>ยังไม่มีข้อมูลของ อสม. ในพื้นที่และปีงบประมาณที่เลือก</p>
+              <p>{isRunning ? 'ยัง' : ''}ไม่มีข้อมูลของ อสม. ในพื้นที่และปีงบประมาณที่เลือก</p>
             ) : (
               <>
                 <p>ไม่พบ อสม. ที่ตรงกับเงื่อนไข ลองเปลี่ยนตัวกรองดังนี้</p>
@@ -323,7 +326,7 @@ export function VolunteerSection({
           />
         )}
       </div>
-      {!showCards && found.length > 0 && (
+      {found.length > 0 && (
         <p className="mt-2 text-sm text-kram-soft">
           วงกลมทึบหมายถึงทำรายการนั้นแล้ว ส่วนวงกลมโปร่งหมายถึง{isRunning ? 'ยัง' : ''}ไม่ได้ทำ
         </p>

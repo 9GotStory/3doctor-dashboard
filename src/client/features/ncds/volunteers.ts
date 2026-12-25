@@ -8,7 +8,7 @@ import {
 import { formatCount } from '@/features/overview/format';
 import { NCDS_ITEM_LABELS } from '@/features/overview/roster';
 import { formatUnitName } from '@/lib/unit';
-import { STAGE_TEXT } from './progress';
+import { getStageText } from './progress';
 import type { NcdsRecord } from './types';
 
 /** One อสม. as the list shows them. */
@@ -89,11 +89,12 @@ export function describeResult(
   count: number,
   { search, stage }: VolunteerFilters,
   unitName: string | null,
+  isRunning: boolean,
 ): string {
   return [
     `พบ อสม. ${formatCount(count)} คน`,
     ...(unitName ? [`ของ ${unitName}`] : []),
-    ...(stage ? [`ที่อยู่ในขั้น “${STAGE_TEXT[stage].name}”`] : []),
+    ...(stage ? [`ที่อยู่ในขั้น “${getStageText(isRunning)[stage].name}”`] : []),
     ...(search.trim() ? [`${stage ? 'และ' : 'ที่'}ตรงกับคำค้น “${search.trim()}”`] : []),
   ].join(' ');
 }

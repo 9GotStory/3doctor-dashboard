@@ -83,8 +83,14 @@ describe('describeResult (#89)', () => {
       'พบ อสม. 1,234 คน ของ รพ.สต.ตัวอย่าง ที่อยู่ในขั้น “ยังไม่ได้เริ่มงานรายการใดเลย” และตรงกับคำค้น “ก”',
     ],
   ])('states what %j of %s shows', (filters, unit, expected) => {
-    expect(describeResult(1234, { ...ALL, ...filters }, unit)).toBe(expected);
+    expect(describeResult(1234, { ...ALL, ...filters }, unit, true)).toBe(expected);
   });
+});
+
+it('names the stages of a year that has ended without "yet" (#89)', () => {
+  expect(describeResult(2, { ...ALL, stage: 'notStarted' }, null, false)).toBe(
+    'พบ อสม. 2 คน ที่อยู่ในขั้น “ไม่ได้เริ่มงานรายการใดเลย”',
+  );
 });
 
 describe('suggestFilters (#89)', () => {

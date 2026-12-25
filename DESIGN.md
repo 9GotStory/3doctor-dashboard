@@ -45,7 +45,7 @@ Defined on `:root` and mapped via Tailwind CSS v4 `@theme inline`:
 
 ### 2.2 Semantic Role, PDPA & Status Badges
 
-Extracted from `src/client/components/layout/header.tsx`, `ncds-table.tsx`, and `carb-table.tsx`:
+Extracted from `src/client/components/layout/header.tsx` and `carb-table.tsx`:
 
 | Surface / Concept | Tailwind Classes | Notes |
 | --- | --- | --- |

@@ -1,9 +1,9 @@
-import { lazy, useRef, type ReactNode } from 'react';
+import { lazy, useCallback, useRef, type ReactNode } from 'react';
 import type { NcdsStage } from '@shared/index';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { formatCount, formatDataDateTime, keepWords } from '@/features/overview/format';
 import type { FiscalYearProgress } from '@/features/overview/pace';
-import { buildHeadline, STAGE_TEXT, stageChartHeight, type NcdsProgress } from '../progress';
+import { buildHeadline, getStageText, stageChartHeight, type NcdsProgress } from '../progress';
 import { LazyChart } from './lazy-chart';
 
 // Recharts is most of this tab's JavaScript; the headline must not wait for it
@@ -33,6 +33,10 @@ export function StageHeader({
 }) {
   const wide = useMediaQuery('(min-width: 1024px)');
   const chartRef = useRef<HTMLDivElement>(null);
+  const toggle = useCallback(
+    (stage: NcdsStage) => onSelect(stage === selected ? null : stage),
+    [onSelect, selected],
+  );
   const latest = formatDataDateTime(updatedAt);
   const facts = [
     ...(latest ? [`ข้อมูลล่าสุดเมื่อวันที่ ${latest}`] : []),
@@ -71,8 +75,9 @@ export function StageHeader({
                 <StageChart
                   progress={progress}
                   selected={selected}
-                  onToggle={(stage) => onSelect(stage === selected ? null : stage)}
+                  onToggle={toggle}
                   wide={wide}
+                  isRunning={year.isRunning}
                 />
               </LazyChart>
             </div>
@@ -80,7 +85,7 @@ export function StageHeader({
               <p role="status" className="max-w-[95ch] py-1">
                 {keepWords(
                   selected
-                    ? `รายชื่อด้านล่างแสดงเฉพาะ อสม. ในขั้น “${STAGE_TEXT[selected].short}”`
+                    ? `รายชื่อด้านล่างแสดงเฉพาะ อสม. ในขั้น “${getStageText(year.isRunning)[selected].short}”`
                     : 'แถบแสดงจำนวน อสม. ในขั้นนั้นเทียบกับ อสม. ทั้งหมด กดที่แถบเพื่อดูรายชื่อเฉพาะ อสม. ในขั้นนั้น',
                 )}
               </p>

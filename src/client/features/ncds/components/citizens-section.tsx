@@ -56,6 +56,11 @@ export function CitizensSection({
 }) {
   const wide = useMediaQuery('(min-width: 1024px)');
   const bins = useMemo(() => buildCitizensBins(now, last), [now, last]);
+  const hasPrevious = bins.some((bin) => bin.previous !== null);
+  const unstated = [
+    { year: budgetYear, count: now.unstated },
+    { year: String(Number(budgetYear) - 1), count: last?.unstated ?? 0 },
+  ].filter(({ count }) => count > 0);
   const hasColumns = bins.some((bin) => bin.volunteers > 0 || (bin.previous ?? 0) > 0);
 
   return (
@@ -66,11 +71,13 @@ export function CitizensSection({
       <p className="mt-1 max-w-[90ch]">
         {keepWords(describeCitizens(now, last, { budgetYear, isRunning }))}
       </p>
-      {now.unstated > 0 && (
-        <p className="text-[15px] text-kram-soft">
-          {keepWords(`มี อสม. ${formatCount(now.unstated)} คนที่คัดกรองประชาชนแล้ว แต่ข้อมูลไม่ได้ระบุจำนวน`)}
+      {unstated.map(({ year, count }) => (
+        <p key={year} className="text-[15px] text-kram-soft">
+          {keepWords(
+            `ปีงบประมาณ ${year} มี อสม. ${formatCount(count)} คนที่คัดกรองประชาชนแล้ว แต่ข้อมูลไม่ได้ระบุจำนวน จึงไม่อยู่ในกราฟ`,
+          )}
         </p>
-      )}
+      ))}
       {hasColumns && (
         <div className="mt-4 rounded-xl border border-kram-rule bg-white px-3 py-4 sm:px-5">
           <ul className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-kram-soft">
@@ -78,7 +85,7 @@ export function CitizensSection({
               <span aria-hidden="true" className="size-3 rounded-sm bg-kram-fill" />
               ปีงบประมาณ {budgetYear}
             </li>
-            {last && (
+            {hasPrevious && (
               <li className="flex items-center gap-2">
                 <span aria-hidden="true" className="h-0.5 w-5 bg-kram-ink" />
                 ปีงบประมาณ {Number(budgetYear) - 1}

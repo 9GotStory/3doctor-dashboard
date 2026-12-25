@@ -3,6 +3,8 @@ import { formatCount } from '@/features/overview/format';
 
 export type CitizenCounts = ReturnType<typeof countByCitizensScreened>;
 
+const sum = (counts: readonly number[]) => counts.reduce((a, b) => a + b, 0);
+
 /** Known before the chart loads, so its placeholder takes the same room. */
 export const CITIZENS_CHART_HEIGHT = 290;
 
@@ -14,21 +16,22 @@ export interface CitizensBin {
   previous: number | null;
 }
 
+/** False when every count is missing: such a year has no figures to draw, which is not zero. */
+const hasFigures = ({ bins, unstated }: CitizenCounts) => unstated === 0 || sum(bins.slice(1)) > 0;
+
 /** Those who screened nobody are left out: they are stated in words, and would dwarf the rest. */
 export function buildCitizensBins(now: CitizenCounts, last: CitizenCounts | null): CitizensBin[] {
   return now.bins
     .map((volunteers, citizens) => ({
       citizens,
       volunteers,
-      previous: last ? (last.bins[citizens] ?? 0) : null,
+      previous: last && hasFigures(last) ? (last.bins[citizens] ?? 0) : null,
     }))
     .slice(1);
 }
 
 export const formatBin = (citizens: number) =>
   citizens === TOP_CITIZENS_BIN ? `${citizens} คนขึ้นไป` : `${citizens} คน`;
-
-const sum = (counts: readonly number[]) => counts.reduce((a, b) => a + b, 0);
 
 /** The narrowest run of columns that holds more than half of all อสม., so "ส่วนใหญ่" is true. */
 export function findTypicalRange({ bins, unstated }: CitizenCounts): [number, number] | null {
@@ -61,13 +64,16 @@ function describePrevious(last: CitizenCounts, lastYear: string): string {
       : `${lead}อสม. ${formatCount(screened)} คน จาก ${formatCount(total)} คน คัดกรองประชาชนแล้ว`;
   }
   const [from, to] = range;
-  const each =
+  const amount =
     to === TOP_CITIZENS_BIN
       ? `ตั้งแต่ ${from} คนขึ้นไป`
       : from === to
-        ? `คนละ ${from} คน`
-        : `คนละ ${from} ถึง ${to} คน`;
-  return `${lead}อสม. ส่วนใหญ่คัดกรองประชาชนได้${each}`;
+        ? ` ${from} คน`
+        : ` ${from} ถึง ${to} คน`;
+  const total = sum(last.bins) + last.unstated;
+  return total === 1
+    ? `${lead}อสม. 1 คนคัดกรองประชาชนได้${amount}`
+    : `${lead}อสม. ส่วนใหญ่คัดกรองประชาชนได้คนละ${amount}`;
 }
 
 /** The sentence under the heading: last year's typical range, then nobody and exactly one. */
@@ -79,22 +85,26 @@ export function describeCitizens(
   const total = sum(now.bins) + now.unstated;
   const none = now.bins[0] ?? 0;
   const one = now.bins[1] ?? 0;
-  const year = isRunning ? 'ปีนี้' : `ปีงบประมาณ ${budgetYear} `;
   const not = isRunning ? 'ยังไม่' : 'ไม่';
 
   const figures =
     none === total
       ? `${not}มี อสม. คนใดคัดกรองประชาชน`
-      : [
-          none === 0
-            ? 'อสม. ทุกคนคัดกรองประชาชนแล้ว'
-            : `มี อสม. ${formatCount(none)} คนที่${not}ได้คัดกรองประชาชน`,
-          ...(one > 0
-            ? [
-                `${none === 0 ? 'โดยมี' : 'และมี'} ${formatCount(one)} คนที่คัดกรองได้เพียง${one > 1 ? 'คนละ ' : ' '}1 คน`,
-              ]
-            : []),
-        ].join(' ');
-  const current = `${year}${figures.startsWith('อสม.') && isRunning ? ' ' : ''}${figures}`;
+      : one === total && one > 1
+        ? 'อสม. ทุกคนคัดกรองประชาชนแล้ว แต่ได้เพียงคนละ 1 คน'
+        : [
+            none === 0
+              ? 'อสม. ทุกคนคัดกรองประชาชนแล้ว'
+              : `มี อสม. ${formatCount(none)} คนที่${not}ได้คัดกรองประชาชน`,
+            ...(one > 0
+              ? [
+                  `${none === 0 ? 'โดยมี' : 'และมี'} ${formatCount(one)} คนที่คัดกรองได้เพียง${one > 1 ? 'คนละ ' : ' '}1 คน`,
+                ]
+              : []),
+          ].join(' ');
+  // `อสม.` takes a space before it, and so does what follows the digits of a year
+  const current = isRunning
+    ? `ปีนี้${none === 0 ? ' ' : ''}${figures}`
+    : `ปีงบประมาณ ${budgetYear} ${figures}`;
   return last ? `${describePrevious(last, String(Number(budgetYear) - 1))} ส่วน${current}` : current;
 }

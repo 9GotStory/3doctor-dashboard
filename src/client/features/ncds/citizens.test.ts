@@ -16,7 +16,12 @@ describe('buildCitizensBins (#89)', () => {
   });
 
   it('keeps a missing year apart from a year with zeros', () => {
-    expect(buildCitizensBins(makeCitizens({ 1: 1 }), null)[0]?.previous).toBeNull();
+    const previous = (last: Parameters<typeof buildCitizensBins>[1]) =>
+      buildCitizensBins(makeCitizens({ 1: 1 }), last)[0]?.previous;
+    expect(previous(null)).toBeNull();
+    expect(previous(makeCitizens({ 0: 2 }))).toBe(0);
+    // Done, but no status states a head count
+    expect(previous(makeCitizens({ 0: 2 }, 3))).toBeNull();
   });
 });
 
@@ -47,6 +52,7 @@ describe('describeCitizens (#89)', () => {
   it.each([
     [{ 3: 2 }, 'ปีนี้ อสม. ทุกคนคัดกรองประชาชนแล้ว'],
     [{ 1: 1, 3: 2 }, 'ปีนี้ อสม. ทุกคนคัดกรองประชาชนแล้ว โดยมี 1 คนที่คัดกรองได้เพียง 1 คน'],
+    [{ 1: 3 }, 'ปีนี้ อสม. ทุกคนคัดกรองประชาชนแล้ว แต่ได้เพียงคนละ 1 คน'],
     [{ 0: 2 }, 'ปีนี้ยังไม่มี อสม. คนใดคัดกรองประชาชน'],
     [{ 0: 2, 3: 1 }, 'ปีนี้มี อสม. 2 คนที่ยังไม่ได้คัดกรองประชาชน'],
   ])('words %j without a zero count or a missing year', (counts, expected) => {
@@ -54,8 +60,9 @@ describe('describeCitizens (#89)', () => {
   });
 
   it.each([
-    [{ 26: 3 }, 'อสม. ส่วนใหญ่คัดกรองประชาชนได้ตั้งแต่ 26 คนขึ้นไป'],
+    [{ 26: 3 }, 'อสม. ส่วนใหญ่คัดกรองประชาชนได้คนละตั้งแต่ 26 คนขึ้นไป'],
     [{ 10: 3 }, 'อสม. ส่วนใหญ่คัดกรองประชาชนได้คนละ 10 คน'],
+    [{ 10: 1 }, 'อสม. 1 คนคัดกรองประชาชนได้ 10 คน'],
     [{ 0: 3, 5: 1 }, 'อสม. 1 คน จาก 4 คน คัดกรองประชาชนแล้ว'],
     [{ 0: 3 }, 'ไม่มี อสม. คนใดคัดกรองประชาชน'],
   ])('words the year before for %j', (counts, expected) => {
