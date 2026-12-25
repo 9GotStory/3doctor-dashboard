@@ -53,7 +53,10 @@ export function PaceSection({
           {year.isRunning && (
             <li className="flex items-center gap-2">
               <span aria-hidden="true" className="h-4 w-[3px] rounded-full bg-[#d97706]" />
-              วันนี้ ปีงบประมาณผ่านไปแล้วร้อยละ {Math.round(year.elapsedPercent)}
+              วันนี้ ปีงบประมาณผ่านไปแล้วร้อยละ{' '}
+              {year.elapsedPercent < 1
+                ? year.elapsedPercent.toFixed(1)
+                : Math.round(year.elapsedPercent)}
             </li>
           )}
           {hasPrevious && (
@@ -66,19 +69,20 @@ export function PaceSection({
             </li>
           )}
         </ul>
-        <div
-          role="img"
-          aria-label={`สัดส่วน อสม. ที่ทำแต่ละรายการแล้ว: ${describeChart(items, previousYear)}`}
-          className="mt-2"
-        >
+        <div className="mt-2">
           <LazyChart height={itemPaceChartHeight(items.length)}>
-            <ItemPaceChart
-              items={items}
-              total={total}
-              progress={year}
-              previousYear={previousYear}
-              wide={wide}
-            />
+            <div
+              role="img"
+              aria-label={`สัดส่วน อสม. ที่ทำแต่ละรายการแล้ว: ${describeChart(items, previousYear)}`}
+            >
+              <ItemPaceChart
+                items={items}
+                total={total}
+                progress={year}
+                previousYear={previousYear}
+                wide={wide}
+              />
+            </div>
           </LazyChart>
         </div>
         {year.isRunning && (

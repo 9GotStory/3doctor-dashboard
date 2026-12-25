@@ -65,7 +65,7 @@ export function summarizeProgress(records: readonly NcdsRecord[]): NcdsProgress 
 
 /** The headline, in parts that may each start a new line. */
 export function buildHeadline({ total, stages }: NcdsProgress, isRunning: boolean): string[] {
-  const all = `อสม. ทั้ง ${formatCount(total)} คน`;
+  const all = total === 1 ? 'อสม. 1 คน' : `อสม. ทั้ง ${formatCount(total)} คน`;
   const of = (count: number) => `อสม. ${formatCount(count)} คน จาก ${formatCount(total)} คน `;
   const { notStarted, selfPending, complete } = stages;
 
@@ -76,10 +76,16 @@ export function buildHeadline({ total, stages }: NcdsProgress, isRunning: boolea
   }
 
   if (!isRunning) {
-    return [
-      complete > 0 ? `${of(complete)}ทำครบทั้ง 6 รายการ ` : 'ไม่มี อสม. คนใดทำครบทั้ง 6 รายการ ',
-      ...(notStarted > 0 ? [`และอีก ${formatCount(notStarted)} คนไม่ได้เริ่มงานรายการใดเลย`] : []),
-    ];
+    const idle = `${formatCount(notStarted)} คน`;
+    return complete > 0
+      ? [
+          `${of(complete)}ทำครบทั้ง 6 รายการ `,
+          ...(notStarted > 0 ? [`และอีก ${idle}ไม่ได้เริ่มงานรายการใดเลย`] : []),
+        ]
+      : [
+          'ไม่มี อสม. คนใดทำครบทั้ง 6 รายการ ',
+          ...(notStarted > 0 ? [`โดยมี อสม. ${idle}ที่ไม่ได้เริ่มงานรายการใดเลย`] : []),
+        ];
   }
 
   if (notStarted > 0) {
@@ -90,6 +96,7 @@ export function buildHeadline({ total, stages }: NcdsProgress, isRunning: boolea
         : []),
     ];
   }
+  if (selfPending === total) return [`${all}${STAGE_TEXT.selfPending.name}`];
   if (selfPending > 0) {
     return [`${all}เริ่มงานแล้ว `, `แต่ ${formatCount(selfPending)} คนยังไม่ได้คัดกรองตนเอง`];
   }

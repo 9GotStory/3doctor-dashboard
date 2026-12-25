@@ -78,7 +78,7 @@ Extracted from `src/client/components/layout/header.tsx`, `ncds-table.tsx`, and 
 - **NCDs (`#0d9488` primary teal):** 6 status colors — `#0d9488` (คัดกรองตนเอง), `#0284c7` (คัดกรองปชช.), `#7c3aed` (ให้คำแนะนำ), `#db2777` (สร้าง อสค.), `#ea580c` (เยี่ยมบ้าน), `#65a30d` (รณรงค์ NCDs).
 - **CARB (`#ea580c` primary orange):** 2 status colors — `#ea580c` (นับคาร์บตนเอง), `#f59e0b` (นับคาร์บประชาชน).
 - **Elderly (`text-violet-600` / `#7c3aed`):** KPI & charts — `#7c3aed` (screened / 9-dim risk bars), `#ea580c` (wait), `#10b981` (normal / `ปกติ`), `#ef4444` (risk / `เสี่ยง`).
-- **Multi-Tambon Comparison Thresholds (`NcdsComparisonChart`, `CarbComparisonChart`):** `≥ 80%` `#10b981` (emerald), `50–79%` `#f59e0b` (amber), `< 50%` `#ef4444` (red).
+- **Multi-Tambon Comparison Thresholds (`CarbComparisonChart`):** `≥ 80%` `#10b981` (emerald), `50–79%` `#f59e0b` (amber), `< 50%` `#ef4444` (red).
 
 ### 2.5 Pace Visual Language (approved 2026-12-24, [ADR-0016](docs/adr/0016-pace-concept-and-visual-language.md))
 
@@ -175,9 +175,9 @@ Configured in `components.json`: **shadcn/ui `new-york`** (`rsc: false`, `baseCo
 - **Recharts 3 Charts:** Wrapped in `<ResponsiveContainer width="100%" height={...}>` with mobile/desktop height adaptation via `useIsMobile()`:
   - `PaceChart` (§2.5; lazy, custom bar shape, `accessibilityLayer` off because the wrapper has `role="img"`)
   - `OverviewTrendChart` (lazy collapsible 3-line chart on Overview showing daily NCDs, CARB, and Elderly coverage across `30 วัน` / `90 วัน` / `ทั้งปี` from `unit_progress_snapshots`)
-  - `NcdsStatusChart` (`240px` mobile / `300px` desktop, rotated `-20°` X-axis labels, white inside-top percentage labels)
+  - `StageChart` (NCDs stages on the indigo header; each row is a keyboard-operable button) and `ItemPaceChart` (NCDs items against today and the end of last fiscal year)
   - `CarbStatusChart` (vertical-layout horizontal bar view, `180px` mobile / `200px` desktop)
-  - `NcdsComparisonChart` / `CarbComparisonChart` (vertical-layout bar chart shown when `≥ 2` units or `≥ 2` tambons selected, dynamic height `Math.max(150, data.length * 50)`)
+  - `CarbComparisonChart` (vertical-layout bar chart shown when `≥ 2` units or `≥ 2` tambons selected, dynamic height `Math.max(150, data.length * 50)`)
   - `ElderlyResultChart` (donut `PieChart`, `220px` / `250px`), `ElderlyTambonChart` (toggleable per-tambon / per-unit stacked `BarChart`, `240px` / `300px`), `ElderlyDimChart` (vertical-layout 9-dim risk `BarChart`, `420px` / `350px`, `%` / `จำนวน` toggle)
   - `PersonalAnalyticsTab` (lazy 7-chronic-disease horizontal `BarChart` with clickable bars & mobile `tickFormatter` truncation on `/personal`)
 - **Executive Heatmaps (`NcdsUnitPerformanceChart`, `CarbUnitPerformanceChart`, `ElderlyUnitPerformanceChart`):**

@@ -97,11 +97,16 @@ describe('NcdsDashboard header and pace section (#87)', () => {
     expect(screen.getAllByText(/สี่ ตัวอย่าง/).length).toBeGreaterThan(0);
     expect(screen.getByRole('combobox', { name: 'ขั้นของงาน' })).toHaveValue('notStarted');
 
+    // jsdom does not scroll
+    const list = screen.getByRole('heading', { name: 'รายชื่อ อสม.' });
+    list.scrollIntoView = vi.fn();
     await user.click(screen.getByRole('button', { name: 'ไปที่รายชื่อ' }));
-    expect(screen.getByRole('heading', { name: 'รายชื่อ อสม.' })).toHaveFocus();
+    expect(list.scrollIntoView).toHaveBeenCalled();
+    expect(list).toHaveFocus();
 
-    await user.click(bar);
+    await user.click(screen.getByRole('button', { name: 'แสดงทุกขั้น' }));
     await waitFor(() => expect(bar).toHaveAttribute('aria-pressed', 'false'));
+    expect(bars).toHaveFocus();
     expect(screen.getAllByText(/สอง ตัวอย่าง/).length).toBeGreaterThan(0);
   });
 
@@ -119,7 +124,7 @@ describe('NcdsDashboard header and pace section (#87)', () => {
   it('counts only the area on view and asks for last year of the same area', async () => {
     renderNcds({ units: ['90002'], tambons: ['บ้านหนุน'] });
     expect(
-      await screen.findByRole('heading', { name: /อสม\. ทั้ง 1 คนยังไม่ได้เริ่มงานรายการใดเลย/ }),
+      await screen.findByRole('heading', { name: /อสม\. 1 คนยังไม่ได้เริ่มงานรายการใดเลย/ }),
     ).toBeVisible();
     await waitFor(() =>
       expect(api.getNcdsLastYear).toHaveBeenCalledWith({

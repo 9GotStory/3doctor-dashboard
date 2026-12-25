@@ -1,4 +1,4 @@
-import { lazy, type ReactNode } from 'react';
+import { lazy, useRef, type ReactNode } from 'react';
 import type { NcdsStage } from '@shared/index';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { formatCount, formatDataDateTime, keepWords } from '@/features/overview/format';
@@ -32,6 +32,7 @@ export function StageHeader({
   lastYearNote: ReactNode;
 }) {
   const wide = useMediaQuery('(min-width: 1024px)');
+  const chartRef = useRef<HTMLDivElement>(null);
   const latest = formatDataDateTime(updatedAt);
   const facts = [
     ...(latest ? [`ข้อมูลล่าสุดเมื่อวันที่ ${latest}`] : []),
@@ -60,9 +61,11 @@ export function StageHeader({
         {progress.total > 0 && (
           <>
             <div
+              ref={chartRef}
               role="group"
+              tabIndex={-1}
               aria-label={`อสม. ${formatCount(progress.total)} คน จำแนกตามขั้นของงาน`}
-              className="mt-5"
+              className="mt-5 outline-none"
             >
               <LazyChart height={stageChartHeight(wide)}>
                 <StageChart
@@ -86,7 +89,15 @@ export function StageHeader({
                   <button type="button" onClick={onShowList} className={LINK}>
                     ไปที่รายชื่อ
                   </button>
-                  <button type="button" onClick={() => onSelect(null)} className={LINK}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      // This button goes away, so focus moves to the bars it cleared
+                      chartRef.current?.focus({ preventScroll: true });
+                      onSelect(null);
+                    }}
+                    className={LINK}
+                  >
                     แสดงทุกขั้น
                   </button>
                 </>

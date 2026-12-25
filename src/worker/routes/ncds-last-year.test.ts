@@ -137,6 +137,8 @@ describe('GET /api/ncds/last-year (#87)', () => {
   it('keeps a unit user inside their own unit, whatever they ask for', async () => {
     expect((await load('unit')).lastYear).toEqual(UNIT_ONE);
     expect((await load('unit', 'budgetYear=2570&unit=90002')).lastYear).toBeNull();
+    const tambon = `budgetYear=2570&tambon=${encodeURIComponent('บ้านหนุน')}`;
+    expect((await load('unit', tambon)).lastYear).toBeNull();
     expect((await load('unscoped')).lastYear).toBeNull();
     expect((await request('guest')).status).toBe(401);
   });
