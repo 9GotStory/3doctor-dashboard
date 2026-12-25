@@ -5,6 +5,7 @@ import { ChunkErrorBoundary } from '@/components/error-boundary';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/card-skeleton';
+import { formatPercent } from '../format';
 import { dashboardTrendsQueryOptions, type TrendDaysRange } from '../queries';
 import type { TrendChartDatum } from './trend-line-chart';
 
@@ -93,7 +94,7 @@ export function OverviewTrendChart({
 
   const latestPoint = chartData[chartData.length - 1];
   const chartAriaLabel = latestPoint
-    ? `กราฟเส้นแนวโน้มความก้าวหน้าตามเวลา จำนวน ${chartData.length} วัน ล่าสุด ${latestPoint.fullDate}: NCDs ${latestPoint.ncdsAvgPercent}%, นับคาร์บ ${latestPoint.carbAvgPercent}%, คัดกรองผู้สูงอายุ ${latestPoint.elderlyCoveragePercent}%`
+    ? `กราฟเส้นแนวโน้มความก้าวหน้าตามเวลา จำนวน ${chartData.length} วัน ล่าสุด ${latestPoint.fullDate}: NCDs ${formatPercent(latestPoint.ncdsAvgPercent)}, นับคาร์บ ${formatPercent(latestPoint.carbAvgPercent)}, คัดกรองผู้สูงอายุ ${formatPercent(latestPoint.elderlyCoveragePercent)}`
     : 'กราฟเส้นแนวโน้มความก้าวหน้าตามเวลา';
 
   return (

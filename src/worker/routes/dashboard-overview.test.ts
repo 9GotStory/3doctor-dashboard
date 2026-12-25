@@ -541,4 +541,104 @@ describe('Phase 3 Dashboard Unit Analytics & Executive Overview APIs (#30, ADR-0
     );
     expect(badYearOverview.status).toBe(400);
   });
+
+  describe('data dates and missing data (#78)', () => {
+    async function getOverview(cookie: string, query: string) {
+      const res = await createApp({ now: () => FIXED_NOW_MS }).request(
+        `${HTTPS_ORIGIN}/api/dashboard/overview?${query}`,
+        { headers: cookieHeader(cookie) },
+        testEnv,
+      );
+      expect(res.status).toBe(200);
+      return dashboardOverviewResponseSchema.parse(await res.json());
+    }
+
+    beforeAll(async () => {
+      // 2569 holds elderly data only: 6415 screened 1 of 2, 6411 screened 1 of 1, 6416 has no rows
+      const elderlyOkSql =
+        "INSERT INTO elderly_ok_records (budget_year, sync_run_id, row_index, tambon, unit_code, full_name, screener, summary_result) VALUES ('2569', 'y69-ok', ?, ?, ?, 'ทดสอบ ปีก่อน', 'สมหญิง วังดิน', 'ปกติ')";
+      await env.DB.batch([
+        env.DB.prepare(
+          "INSERT INTO sync_runs (run_id, budget_year, module_key, status, content_hash, expected_rows, received_rows) VALUES ('y69-wait', '2569', 'ELDERLY_WAIT', 'committed', ?, 1, 1)",
+        ).bind(SYNTH_HASH),
+        env.DB.prepare(
+          "INSERT INTO sync_runs (run_id, budget_year, module_key, status, content_hash, expected_rows, received_rows) VALUES ('y69-ok', '2569', 'ELDERLY_OK', 'committed', ?, 2, 2)",
+        ).bind(SYNTH_HASH),
+        env.DB.prepare(
+          "INSERT INTO sync_meta (budget_year, module_key, active_run_id, updated_at, last_status) VALUES ('2569', 'ELDERLY_WAIT', 'y69-wait', '31/12/2569 08:03', 'ok')",
+        ),
+        env.DB.prepare(
+          "INSERT INTO sync_meta (budget_year, module_key, active_run_id, updated_at, last_status) VALUES ('2569', 'ELDERLY_OK', 'y69-ok', '01/01/2570 08:04', 'ok')",
+        ),
+        // A first sync that failed leaves a row with no active run and no date
+        env.DB.prepare(
+          "INSERT INTO sync_meta (budget_year, module_key, active_run_id, updated_at, last_status) VALUES ('2569', 'CARB', NULL, '-', 'failed')",
+        ),
+        env.DB.prepare(
+          "INSERT INTO elderly_wait_records (budget_year, sync_run_id, row_index, tambon, unit_code, record_json) VALUES ('2569', 'y69-wait', 0, 'บ้านกลาง', '6415', '{}')",
+        ),
+        env.DB.prepare(elderlyOkSql).bind(0, 'บ้านกลาง', '6415'),
+        env.DB.prepare(elderlyOkSql).bind(1, 'บ้านหนุน', '6411'),
+      ]);
+    });
+
+    it('reports the latest date by calendar order across a Buddhist year change, and one date per module', async () => {
+      const body = await getOverview(superAdminCookie, 'budgetYear=2569');
+      expect(body.updatedAt).toBe('01/01/2570 08:04');
+      expect(body.moduleUpdatedAt).toEqual({
+        ncds: null,
+        carb: null,
+        elderlyWait: '31/12/2569 08:03',
+        elderlyOk: '01/01/2570 08:04',
+      });
+    });
+
+    it('returns null, not 0, for percentages that have no rows behind them', async () => {
+      const body = await getOverview(superAdminCookie, 'budgetYear=2569');
+      expect(body.totals).toMatchObject({
+        ncdsTotal: 0,
+        ncdsAvgPercent: null,
+        carbTotal: 0,
+        carbAvgPercent: null,
+        elderlyCoveragePercent: 66.7,
+        elderlyRiskPercent: 0,
+      });
+      expect(body.units.find((u) => u.unitCode === '6416')).toMatchObject({
+        ncdsAvgPercent: null,
+        carbAvgPercent: null,
+        elderlyCoveragePercent: null,
+        elderlyRiskPercent: null,
+      });
+    });
+
+    it('keeps a real 0% apart from missing data', async () => {
+      const body = await getOverview(superAdminCookie, 'budgetYear=2570');
+      expect(body.units.find((u) => u.unitCode === '6411')).toMatchObject({
+        ncdsTotal: 1,
+        ncdsAvgPercent: 0,
+        carbTotal: 0,
+        carbAvgPercent: null,
+      });
+    });
+
+    it('orders units by the figures they have and puts a unit without data last', async () => {
+      const body = await getOverview(superAdminCookie, 'budgetYear=2569');
+      expect(body.units.map((u) => u.unitCode)).toEqual(['6415', '6411', '6416']);
+    });
+
+    it('stays inside the caller scope and returns null when the scope is empty', async () => {
+      const staff = await getOverview(singleStaffCookie, 'budgetYear=2569');
+      expect(staff.units.map((u) => u.unitCode)).toEqual(['6415']);
+      expect(staff.totals.elderlyCoveragePercent).toBe(50);
+
+      const unscoped = await getOverview(unscopedStaffCookie, 'budgetYear=2570');
+      expect(unscoped.units).toEqual([]);
+      expect(unscoped.totals).toMatchObject({
+        ncdsAvgPercent: null,
+        carbAvgPercent: null,
+        elderlyCoveragePercent: null,
+        elderlyRiskPercent: null,
+      });
+    });
+  });
 });

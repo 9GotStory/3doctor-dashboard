@@ -63,4 +63,34 @@ describe('OverviewTrendChart on-demand charting library', () => {
     ).toBeInTheDocument();
     expect(recharts.loaded).toBe(true);
   });
+
+  it('describes a job without data as "ไม่มีข้อมูล", not 0% (#78)', async () => {
+    vi.mocked(api.getDashboardTrends).mockResolvedValue({
+      budgetYear: '2568',
+      days: 30,
+      points: [
+        {
+          date: '2026-12-22',
+          ncdsAvgPercent: null,
+          ncdsTotal: 0,
+          carbAvgPercent: null,
+          carbTotal: 0,
+          elderlyCoveragePercent: 40,
+          elderlyScreened: 20,
+          elderlyNormal: 18,
+          elderlyRisk: 2,
+          elderlyWait: 30,
+          elderlyRiskPercent: 10,
+        },
+      ],
+    });
+    renderTrendChart();
+    await userEvent.setup().click(screen.getByRole('button', { name: /แนวโน้มความก้าวหน้าตามเวลา/ }));
+
+    expect(
+      await screen.findByRole('img', {
+        name: /NCDs ไม่มีข้อมูล, นับคาร์บ ไม่มีข้อมูล, คัดกรองผู้สูงอายุ 40%/,
+      }),
+    ).toBeInTheDocument();
+  });
 });

@@ -10,6 +10,7 @@ import {
 } from 'recharts';
 import { useIsMobile } from '@/hooks/use-media-query';
 import type { DashboardTrendPoint } from '@/types/api';
+import { formatPercent } from '../format';
 
 export interface TrendChartDatum extends DashboardTrendPoint {
   shortDate: string;
@@ -36,7 +37,7 @@ function TrendTooltip({
           NCDs เฉลี่ย
         </span>
         <span className="font-semibold">
-          {point.ncdsAvgPercent}%{' '}
+          {formatPercent(point.ncdsAvgPercent)}{' '}
           <span className="font-normal text-muted-foreground">
             ({point.ncdsTotal.toLocaleString('th-TH')} ราย)
           </span>
@@ -48,7 +49,7 @@ function TrendTooltip({
           นับคาร์บ เฉลี่ย
         </span>
         <span className="font-semibold">
-          {point.carbAvgPercent}%{' '}
+          {formatPercent(point.carbAvgPercent)}{' '}
           <span className="font-normal text-muted-foreground">
             ({point.carbTotal.toLocaleString('th-TH')} ราย)
           </span>
@@ -60,14 +61,15 @@ function TrendTooltip({
           คัดกรองผู้สูงอายุ
         </span>
         <span className="font-semibold">
-          {point.elderlyCoveragePercent}%{' '}
+          {formatPercent(point.elderlyCoveragePercent)}{' '}
           <span className="font-normal text-muted-foreground">
             ({point.elderlyScreened.toLocaleString('th-TH')} คน)
           </span>
         </span>
       </div>
       <div className="pt-1 border-t text-[11px] text-muted-foreground tabular-nums">
-        รอคัดกรอง {point.elderlyWait.toLocaleString('th-TH')} คน · เสี่ยง {point.elderlyRiskPercent}%
+        รอคัดกรอง {point.elderlyWait.toLocaleString('th-TH')} คน · เสี่ยง{' '}
+        {formatPercent(point.elderlyRiskPercent)}
       </div>
     </div>
   );

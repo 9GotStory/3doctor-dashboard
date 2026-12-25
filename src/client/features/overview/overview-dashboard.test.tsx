@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '@/lib/api';
+import type { DashboardOverviewUnitRow } from '@/types/api';
 import * as excelLib from '@/lib/excel';
 import { OverviewDashboard } from './overview-dashboard';
 
@@ -45,7 +46,13 @@ describe('OverviewDashboard Phase 4B YoY & Trends (#34, ADR-0012)', () => {
       if (params?.budgetYear === '2569') {
         return {
           budgetYear: '2569',
-          updatedAt: '2026-09-30T08:00:00Z',
+          updatedAt: '30/09/2569 08:04',
+          moduleUpdatedAt: {
+            ncds: '30/09/2569 08:01',
+            carb: '30/09/2569 08:02',
+            elderlyWait: '30/09/2569 08:03',
+            elderlyOk: '30/09/2569 08:04',
+          },
           totals: {
             unitCount: 1,
             villageCount: 6,
@@ -84,7 +91,13 @@ describe('OverviewDashboard Phase 4B YoY & Trends (#34, ADR-0012)', () => {
 
       return {
         budgetYear: '2570',
-        updatedAt: '2026-10-16T08:00:00Z',
+        updatedAt: '16/10/2569 08:04',
+        moduleUpdatedAt: {
+          ncds: '16/10/2569 08:01',
+          carb: '16/10/2569 08:02',
+          elderlyWait: '16/10/2569 08:03',
+          elderlyOk: '16/10/2569 08:04',
+        },
         totals: {
           unitCount: 1,
           villageCount: 6,
@@ -287,5 +300,139 @@ describe('OverviewDashboard Phase 4B YoY & Trends (#34, ADR-0012)', () => {
       });
     });
     expect(await screen.findByText(/ยังไม่มีประวัติรายวันในช่วงทั้งปีที่เลือก/)).toBeInTheDocument();
+  });
+});
+
+describe('OverviewDashboard data dates and missing data (#78)', () => {
+  function unitRow(
+    unitCode: string,
+    unitName: string,
+    figures: Partial<DashboardOverviewUnitRow>,
+  ): DashboardOverviewUnitRow {
+    return {
+      unitCode,
+      unitName,
+      tambon: 'บ้านกลาง',
+      coveredTambons: ['บ้านกลาง'],
+      villageCount: 1,
+      ncdsTotal: 0,
+      ncdsAvgPercent: null,
+      carbTotal: 0,
+      carbAvgPercent: null,
+      elderlyScreened: 0,
+      elderlyNormal: 0,
+      elderlyRisk: 0,
+      elderlyWait: 0,
+      elderlyCoveragePercent: null,
+      elderlyRiskPercent: null,
+      ...figures,
+    };
+  }
+
+  beforeEach(() => {
+    vi.spyOn(api, 'getBudgetYears').mockResolvedValue({
+      currentBudgetYear: '2570',
+      defaultBudgetYear: '2570',
+      availableYears: ['2570', '2568'],
+      syncedYears: ['2570', '2568'],
+    });
+    // An elderly-only year: one unit with no rows, one at a real 0%, one at 50%
+    vi.spyOn(api, 'getDashboardOverview').mockResolvedValue({
+      budgetYear: '2568',
+      updatedAt: '01/01/2570 08:04',
+      moduleUpdatedAt: {
+        ncds: null,
+        carb: null,
+        elderlyWait: '31/12/2569 08:03',
+        elderlyOk: '01/01/2570 08:04',
+      },
+      totals: {
+        unitCount: 3,
+        villageCount: 3,
+        ncdsTotal: 0,
+        ncdsAvgPercent: null,
+        carbTotal: 0,
+        carbAvgPercent: null,
+        elderlyScreened: 5,
+        elderlyNormal: 5,
+        elderlyRisk: 0,
+        elderlyWait: 15,
+        elderlyCoveragePercent: 25,
+        elderlyRiskPercent: 0,
+      },
+      units: [
+        unitRow('A', 'หน่วยไม่มีข้อมูล', {}),
+        unitRow('B', 'หน่วยศูนย์', { elderlyWait: 10, elderlyCoveragePercent: 0 }),
+        unitRow('C', 'หน่วยครึ่ง', {
+          elderlyScreened: 5,
+          elderlyNormal: 5,
+          elderlyWait: 5,
+          elderlyCoveragePercent: 50,
+          elderlyRiskPercent: 0,
+        }),
+      ],
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const unitOrder = () =>
+    within(screen.getByRole('table'))
+      .getAllByRole('rowheader')
+      .map((th) => th.getAttribute('title'));
+
+  it('shows the data date of each module and marks modules without data', async () => {
+    renderOverview('2568');
+    const dates = await screen.findByLabelText('วันที่ของข้อมูลแต่ละชุด');
+    expect(dates).toHaveTextContent('31/12/2569 08:03');
+    expect(dates).toHaveTextContent('01/01/2570 08:04');
+    expect(within(dates).getAllByText('ไม่มีข้อมูล')).toHaveLength(2);
+  });
+
+  it('shows "ไม่มีข้อมูล" instead of 0% on the cards and in the table, and keeps a real 0%', async () => {
+    renderOverview('2568');
+    const table = await screen.findByRole('table');
+    const [, noData, zero] = within(table).getAllByRole('row');
+    expect(within(noData!).getAllByText('ไม่มีข้อมูล')).toHaveLength(5);
+    expect(noData).not.toHaveTextContent('0%');
+    expect(within(zero!).getByText('0%')).toBeInTheDocument();
+
+    expect(screen.queryByLabelText(/5 บทบาท NCDs เฉลี่ย .*%/)).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent('null');
+  });
+
+  it.each(['คัดกรองผู้สูงอายุ', 'รอคัดกรอง'])(
+    'sorts units without data last in both directions by %s',
+    async (column) => {
+      const user = userEvent.setup();
+      renderOverview('2568');
+      const header = await screen.findByRole('button', { name: column });
+
+      await user.click(header);
+      const ascending = unitOrder();
+      await user.click(header);
+      const descending = unitOrder();
+
+      expect(ascending[2]).toBe('หน่วยไม่มีข้อมูล');
+      expect(descending[2]).toBe('หน่วยไม่มีข้อมูล');
+      expect(descending.slice(0, 2)).toEqual(ascending.slice(0, 2).toReversed());
+    },
+  );
+
+  it('exports missing percentages as "ไม่มีข้อมูล"', async () => {
+    const user = userEvent.setup();
+    const downloadSpy = vi.spyOn(excelLib, 'downloadExcel').mockResolvedValue(undefined);
+    renderOverview('2568');
+    await user.click(await screen.findByRole('button', { name: /ส่งออก Excel/ }));
+    await waitFor(() => expect(downloadSpy).toHaveBeenCalledTimes(1));
+    const [rows] = downloadSpy.mock.calls[0]!;
+    expect(rows[1]).toMatchObject({
+      'NCDs เฉลี่ย (%)': 'ไม่มีข้อมูล',
+      'นับคาร์บ เฉลี่ย (%)': 'ไม่มีข้อมูล',
+      'ความก้าวหน้าผู้สูงอายุ (%)': 0,
+      'ร้อยละความเสี่ยงผู้สูงอายุ (%)': 'ไม่มีข้อมูล',
+    });
   });
 });

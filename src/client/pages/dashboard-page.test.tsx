@@ -89,7 +89,13 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
     });
     vi.spyOn(api, 'getDashboardOverview').mockResolvedValue({
       budgetYear: '2570',
-      updatedAt: '2026-10-15T08:15:00Z',
+      updatedAt: '15/10/2569 08:04',
+      moduleUpdatedAt: {
+        ncds: '15/10/2569 08:01',
+        carb: '15/10/2569 08:02',
+        elderlyWait: '15/10/2569 08:03',
+        elderlyOk: '15/10/2569 08:04',
+      },
       totals: {
         unitCount: 2,
         villageCount: 8,

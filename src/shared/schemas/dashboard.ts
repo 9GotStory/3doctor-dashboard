@@ -61,6 +61,9 @@ export const dashboardUnitsResponseSchema = z.object({
   error: z.string().optional(),
 });
 
+/** A percentage, or `null` when no rows exist to compute it from: missing data is never `0`. */
+const percentOrNoDataSchema = z.number().min(0).max(100).nullable();
+
 export const dashboardOverviewUnitRowSchema = z.object({
   unitCode: z.string(),
   unitName: z.string(),
@@ -68,15 +71,15 @@ export const dashboardOverviewUnitRowSchema = z.object({
   coveredTambons: z.array(z.string()),
   villageCount: z.number().int().nonnegative(),
   ncdsTotal: z.number().int().nonnegative(),
-  ncdsAvgPercent: z.number().min(0).max(100),
+  ncdsAvgPercent: percentOrNoDataSchema,
   carbTotal: z.number().int().nonnegative(),
-  carbAvgPercent: z.number().min(0).max(100),
+  carbAvgPercent: percentOrNoDataSchema,
   elderlyScreened: z.number().int().nonnegative(),
   elderlyNormal: z.number().int().nonnegative(),
   elderlyRisk: z.number().int().nonnegative(),
   elderlyWait: z.number().int().nonnegative(),
-  elderlyCoveragePercent: z.number().min(0).max(100),
-  elderlyRiskPercent: z.number().min(0).max(100),
+  elderlyCoveragePercent: percentOrNoDataSchema,
+  elderlyRiskPercent: percentOrNoDataSchema,
   isUnmapped: z.boolean().optional(),
 });
 
@@ -84,20 +87,29 @@ export const dashboardOverviewTotalsSchema = z.object({
   unitCount: z.number().int().nonnegative(),
   villageCount: z.number().int().nonnegative(),
   ncdsTotal: z.number().int().nonnegative(),
-  ncdsAvgPercent: z.number().min(0).max(100),
+  ncdsAvgPercent: percentOrNoDataSchema,
   carbTotal: z.number().int().nonnegative(),
-  carbAvgPercent: z.number().min(0).max(100),
+  carbAvgPercent: percentOrNoDataSchema,
   elderlyScreened: z.number().int().nonnegative(),
   elderlyNormal: z.number().int().nonnegative(),
   elderlyRisk: z.number().int().nonnegative(),
   elderlyWait: z.number().int().nonnegative(),
-  elderlyCoveragePercent: z.number().min(0).max(100),
-  elderlyRiskPercent: z.number().min(0).max(100),
+  elderlyCoveragePercent: percentOrNoDataSchema,
+  elderlyRiskPercent: percentOrNoDataSchema,
+});
+
+/** Date of the data in use, per synced module; `null` when that fiscal year has none. */
+export const dashboardModuleUpdatedAtSchema = z.object({
+  ncds: z.string().nullable(),
+  carb: z.string().nullable(),
+  elderlyWait: z.string().nullable(),
+  elderlyOk: z.string().nullable(),
 });
 
 export const dashboardOverviewResponseSchema = z.object({
   budgetYear: budgetYearSchema,
   updatedAt: z.string(),
+  moduleUpdatedAt: dashboardModuleUpdatedAtSchema,
   totals: dashboardOverviewTotalsSchema,
   units: z.array(dashboardOverviewUnitRowSchema),
   error: z.string().optional(),
@@ -106,15 +118,15 @@ export const dashboardOverviewResponseSchema = z.object({
 export const dashboardTrendPointSchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   ncdsTotal: z.number().int().nonnegative(),
-  ncdsAvgPercent: z.number().min(0).max(100),
+  ncdsAvgPercent: percentOrNoDataSchema,
   carbTotal: z.number().int().nonnegative(),
-  carbAvgPercent: z.number().min(0).max(100),
+  carbAvgPercent: percentOrNoDataSchema,
   elderlyScreened: z.number().int().nonnegative(),
   elderlyNormal: z.number().int().nonnegative(),
   elderlyRisk: z.number().int().nonnegative(),
   elderlyWait: z.number().int().nonnegative(),
-  elderlyCoveragePercent: z.number().min(0).max(100),
-  elderlyRiskPercent: z.number().min(0).max(100),
+  elderlyCoveragePercent: percentOrNoDataSchema,
+  elderlyRiskPercent: percentOrNoDataSchema,
 });
 
 export const dashboardTrendsResponseSchema = z.object({
