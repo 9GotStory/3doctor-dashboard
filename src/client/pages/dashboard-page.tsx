@@ -233,6 +233,7 @@ export function DashboardPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const getLatestSearchParams = useLatestSearchParams();
   const [showRejectedNotice, setShowRejectedNotice] = useState(false);
+  const [noticedSearch, setNoticedSearch] = useState<string | null>(null);
   // Deactivated units keep an overview row while they have data, but are not selectable options.
   const [drilledUnits, setDrilledUnits] = useState(EMPTY_STRINGS);
   // Kept with the history entry, so Back and Forward reopen the view that entry was opened with
@@ -318,7 +319,10 @@ export function DashboardPage() {
     isBudgetYearsPending ||
     (isUnitsPending && (globalTambons.length > 0 || globalUnits.length > 0));
 
-  if (isViewSettled && hasRejectedFilters && !showRejectedNotice) {
+  // Once per link: a notice closed before the cleaned URL renders must not come back
+  const linkedSearch = searchParams.toString();
+  if (isViewSettled && hasRejectedFilters && noticedSearch !== linkedSearch) {
+    setNoticedSearch(linkedSearch);
     setShowRejectedNotice(true);
   }
 
