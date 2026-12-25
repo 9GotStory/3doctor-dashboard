@@ -118,7 +118,7 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
 **นับคาร์บ ([ADR-0018](docs/adr/0018-carb-tab-figures.md))**
 
 - **ขั้นของงานนับคาร์บ (`CarbStage`)**
-  How far one อสม. has got through the two items (`getCarbStage()` in `src/shared/carb-stage.ts`). The page splits the first stage in two when the fiscal year before is known.
+  How far one อสม. has got through the two items (`getCarbStage()` in `src/shared/carb-stage.ts`). The page splits the first stage in two, by their full names, when the fiscal year before is known.
 
   | Stage | Thai name | Short name |
   | --- | --- | --- |

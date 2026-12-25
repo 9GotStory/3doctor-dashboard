@@ -97,6 +97,8 @@ describe('GET /api/carb/summary (#93, ADR-0018)', () => {
       unit.bind('90003', 'รพ.สต.ตัวอย่างสาม', KLANG, 'GA0090003', 'รพ.สต.'),
       village.bind('540602003', '54060203', '540602', KLANG, 3, 'บ้านต้นผึ้ง', '90001'),
       village.bind('540602009', '54060209', '540602', KLANG, 9, 'บ้านวังดิน', '90001'),
+      // Nobody in the registry lives here
+      village.bind('540602012', '54060212', '540602', KLANG, 12, 'บ้านใหม่', '90001'),
       village.bind('540601002', '54060102', '540601', NUN, 2, 'บ้านหนุนใต้', '90002'),
       user.bind('carb-super@example.test', '', '', 'SUPER_ADMIN'),
       user.bind('carb-unit@example.test', KLANG, '90001', 'UNIT_ADMIN'),
@@ -109,11 +111,19 @@ describe('GET /api/carb/summary (#93, ADR-0018)', () => {
       // Counted 4 of 5 people in care; 10 last year, under another prefix and spacing
       volunteer('2569', '90001', KLANG, 'สมหญิง ตัวอย่าง', true, 10, 'น.ส.'),
       volunteer('2570', '90001', KLANG, 'สมหญิง  ตัวอย่าง', true, 4),
+      // A namesake in another unit is new: last year's row belongs to the one above
+      volunteer('2570', '90003', KLANG, 'สมหญิง ตัวอย่าง', false, null),
       // Did both last year, stored under the district office; not started this year
       volunteer('2569', '90000', KLANG, 'รอเริ่ม ตัวอย่าง', true, 6),
       volunteer('2570', '90001', KLANG, 'รอเริ่ม ตัวอย่าง', false, null),
       // New this year
       volunteer('2570', '90001', KLANG, 'คนใหม่ ตัวอย่าง', false, null),
+      // Moved to another unit of the tambon: the old unit's 9 must not reach the new unit's user
+      volunteer('2569', '90003', KLANG, 'ย้ายหน่วย ตัวอย่าง', true, 9),
+      volunteer('2570', '90001', KLANG, 'ย้ายหน่วย ตัวอย่าง', true, 2),
+      // Rows without a name are never taken for the same person
+      volunteer('2569', '90003', KLANG, '', true, 4),
+      volunteer('2570', '90003', KLANG, '', false, null),
       // Left the list
       volunteer('2569', '90001', KLANG, 'ลาออก ตัวอย่าง', true, 8),
       // One name in two tambons: only the one in บ้านหนุน was listed last year
@@ -158,7 +168,11 @@ describe('GET /api/carb/summary (#93, ADR-0018)', () => {
   const load = async (who: string, query?: string): Promise<CarbSummaryResponse> => {
     const res = await request(who, query);
     expect(res.status).toBe(200);
-    return carbSummaryResponseSchema.strict().parse(await res.json());
+    const body = await res.json();
+    const parsed = carbSummaryResponseSchema.parse(body);
+    // The schema drops unknown fields at every level, so an extra one shows up here
+    expect(body).toEqual(parsed);
+    return parsed;
   };
   const unitOf = (body: CarbSummaryResponse, code: string) => {
     const unit = body.units.find((u) => u.unitCode === code);
@@ -170,22 +184,25 @@ describe('GET /api/carb/summary (#93, ADR-0018)', () => {
     const { total, updatedAt } = await load('super');
     expect(updatedAt).toBe('25/12/2569 08:04');
     expect(total).toMatchObject({
-      volunteers: 10,
-      stages: { notStarted: 5, selfOnly: 1, citizensOnly: 1, complete: 3 },
+      volunteers: 13,
+      stages: { notStarted: 7, selfOnly: 1, citizensOnly: 1, complete: 4 },
       // Done without a head count adds nothing, and is stated apart
-      citizensCounted: 14,
-      citizens: { unstated: 1 },
+      citizensCounted: 16,
+      unstated: 1,
+      citizens: { middleHalf: { from: 2, to: 4 } },
+      citizensLastYear: { middleHalf: { from: 2, to: 8 } },
     });
-    expect(total?.citizens.bins.slice(0, 8)).toEqual([6, 0, 0, 1, 1, 0, 0, 1]);
-    expect(total?.citizensLastYear?.bins.slice(0, 11)).toEqual([1, 1, 1, 0, 0, 1, 1, 0, 1, 0, 1]);
+    expect(total?.citizens.bins.slice(0, 8)).toEqual([8, 0, 1, 1, 1, 0, 0, 1]);
+    expect(total?.citizensLastYear?.bins.slice(0, 11)).toEqual([1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1]);
   });
 
   it('matches each volunteer with their own last year', async () => {
     const { total } = await load('super');
-    // คนใหม่, and ชื่อซ้ำ of the other tambon. สองคน was listed, so neither of the two is new
-    expect(total?.yearOnYear?.newNotStarted).toBe(2);
+    // คนใหม่, ชื่อซ้ำ of the other tambon, and สมหญิง of the other unit. สองคน was listed, so neither of the two is new
+    expect(total?.yearOnYear?.newNotStarted).toBe(3);
     expect(total?.yearOnYear?.returning).toEqual({
-      notStarted: { volunteers: 1, citizensCounted: 0, citizensCountedLastYear: 6, shortfall: 6 },
+      // รอเริ่ม was listed under another unit code, so they are not new and not compared
+      notStarted: { volunteers: 0, citizensCounted: 0, citizensCountedLastYear: 0, shortfall: 0 },
       selfOnly: { volunteers: 1, citizensCounted: 0, citizensCountedLastYear: 1, shortfall: 1 },
       // One above last year does not make up for another below it
       citizensOnly: { volunteers: 1, citizensCounted: 3, citizensCountedLastYear: 2, shortfall: 0 },
@@ -197,10 +214,11 @@ describe('GET /api/carb/summary (#93, ADR-0018)', () => {
   it('says how last year ended and what those who did both items have done since', async () => {
     const { total } = await load('super');
     expect(total?.lastYear).toEqual({
-      volunteers: 7,
-      itemsDone: [6, 6],
-      citizensCounted: 32,
-      complete: 6,
+      volunteers: 9,
+      itemsDone: [8, 8],
+      citizensCounted: 45,
+      complete: 8,
+      // สมหญิง, ชื่อซ้ำ, ร่วมตำบล, and one of the two called สองคน
       completeStillListed: 4,
       completeNotStarted: 1,
     });
@@ -246,11 +264,11 @@ describe('GET /api/carb/summary (#93, ADR-0018)', () => {
     const unit = unitOf(body, '90001');
     expect(unit).toMatchObject({
       unitName: 'รพ.สต.ตัวอย่างหนึ่ง',
-      volunteers: 4,
-      citizensCounted: 4,
+      volunteers: 5,
+      citizensCounted: 6,
       lastYear: { volunteers: 3, citizensCounted: 19 },
       care: { population: 11 },
-      withoutVillage: { volunteers: 2, stages: { notStarted: 1, selfOnly: 1 } },
+      withoutVillage: { volunteers: 3, stages: { notStarted: 1, selfOnly: 1, complete: 1 } },
     });
     expect(unit.villages).toEqual([
       expect.objectContaining({
@@ -262,9 +280,10 @@ describe('GET /api/carb/summary (#93, ADR-0018)', () => {
         citizensCounted: 0,
       }),
       expect.objectContaining({ villageNo: 9, population: 3, volunteers: 1, citizensCounted: 4 }),
+      expect.objectContaining({ villageNo: 12, population: 0, volunteers: 0 }),
     ]);
     // Not in the registry: missing, not zero
-    expect(unitOf(body, '90003')).toMatchObject({ care: null, villages: [], volunteers: 2 });
+    expect(unitOf(body, '90003')).toMatchObject({ care: null, villages: [], volunteers: 4 });
   });
 
   it('adds up to the district total', async () => {
@@ -286,13 +305,23 @@ describe('GET /api/carb/summary (#93, ADR-0018)', () => {
       ['third', '90003', '90001'],
     ] as const) {
       const body = await load(who);
-      expect(body.units).toEqual([unitOf(district, code)]);
+      const own = unitOf(district, code);
+      expect(body.units).toEqual([own]);
+      const { volunteers, stages, citizensCounted, yearOnYear, lastYear, care } = own;
+      expect(body.total).toMatchObject({
+        volunteers,
+        stages,
+        citizensCounted,
+        yearOnYear,
+        lastYear,
+        care,
+      });
       expect(await load(who, `budgetYear=2570&unit=${other}`)).toMatchObject({
         total: null,
         units: [],
       });
     }
-    expect(await load('unscoped')).toMatchObject({ total: null, units: [], careStatus: 'empty' });
+    expect(await load('unscoped')).toMatchObject({ total: null, units: [], careStatus: null });
     expect((await request('guest')).status).toBe(401);
   });
 
@@ -315,7 +344,7 @@ describe('GET /api/carb/summary (#93, ADR-0018)', () => {
     for (const who of ['super', 'unit']) {
       const text = await (await request(who)).text();
       expect(text).not.toMatch(
-        /สมหญิง|รอเริ่ม|คนใหม่|ชื่อซ้ำ|ประชากรสมมติ|ห้ามแสดง|99\/9|synthetic|X-XXXX|cid|doctor1/i,
+        /สมหญิง|รอเริ่ม|คนใหม่|ลาออก|ย้ายหน่วย|ชื่อซ้ำ|สองคน|ไม่ระบุ |ร่วมตำบล|ประชากรสมมติ|ห้ามแสดง|99\/9|synthetic|X-XXXX|cid|doctor1/i,
       );
     }
     expect((await request('super', 'budgetYear=1999')).status).toBe(400);
@@ -328,11 +357,11 @@ describe('GET /api/carb/summary (#93, ADR-0018)', () => {
       expect(body).toMatchObject({
         careStatus: 'failed',
         registryUpdatedAt: null,
-        total: { volunteers: 10, care: null, lastYear: { volunteers: 7 } },
+        total: { volunteers: 13, care: null, lastYear: { volunteers: 9 } },
       });
       expect(unitOf(body, '90001')).toMatchObject({
         villages: [],
-        withoutVillage: { volunteers: 4 },
+        withoutVillage: { volunteers: 5 },
       });
     } finally {
       await env.DB.prepare('ALTER TABLE personal_records_gone RENAME TO personal_records').run();
@@ -344,7 +373,7 @@ describe('GET /api/carb/summary (#93, ADR-0018)', () => {
     await env.DB.prepare('DELETE FROM personal_records').run();
     expect(await load('super')).toMatchObject({
       careStatus: 'empty',
-      total: { volunteers: 10, care: null },
+      total: { volunteers: 13, care: null },
     });
   });
 });

@@ -117,9 +117,11 @@ const count = z.number().int().nonnegative();
 const perCarbStage = <T extends z.ZodType>(value: T) =>
   z.object({ notStarted: value, selfOnly: value, citizensOnly: value, complete: value });
 
-const headCountBinsSchema = z.object({
+const headCountsSchema = z.object({
+  /** Volunteers by citizens counted for, as `binHeadCounts` returns them. */
   bins: z.array(count).length(TOP_CITIZENS_BIN + 1),
-  unstated: count,
+  /** The middle half of those who counted for anyone; `null` when nobody did. */
+  middleHalf: z.object({ from: count, to: count }).nullable(),
 });
 
 /** Work of a group of volunteers in the fiscal year on view. */
@@ -128,6 +130,8 @@ const carbWorkSchema = z.object({
   stages: perCarbStage(count),
   /** Sum of the head counts that the statuses state. */
   citizensCounted: count,
+  /** Volunteers done with the citizens item whose status states no head count. */
+  unstated: count,
 });
 
 const carbVillageSchema = carbWorkSchema.extend({
@@ -142,9 +146,12 @@ const carbAreaSchema = carbWorkSchema.extend({
   /** Compared with the fiscal year before; `null` when that year was never synced. */
   yearOnYear: z
     .object({
-      /** Not started, and not on last year's list of the same tambon. */
+      /** Not started, and with no row of that name to spare on last year's list of the tambon. */
       newNotStarted: count,
-      /** Volunteers matched one to one with last year, by the stage they are in now. */
+      /**
+       * Volunteers matched one to one with a row of their unit last year, with a head count in both
+       * years, by the stage they are in now. The others are in neither this nor `newNotStarted`.
+       */
       returning: perCarbStage(
         z.object({
           volunteers: count,
@@ -166,7 +173,7 @@ const carbAreaSchema = carbWorkSchema.extend({
       itemsDone: z.array(count).length(2),
       citizensCounted: count,
       complete: count,
-      /** Of `complete`: matched to a volunteer on this year's list. */
+      /** Of `complete`: a volunteer of that name is on this year's list of the same unit. */
       completeStillListed: count,
       /** Of `completeStillListed`: neither item done this year. */
       completeNotStarted: count,
@@ -175,7 +182,10 @@ const carbAreaSchema = carbWorkSchema.extend({
   /** From the 3-doctor registry (ADR-0018); `null` when it has nobody here or cannot be read. */
   care: z
     .object({
-      /** Registry population of the area: a base to compare with, not a target. */
+      /**
+       * Registry population of the villages in the area on view: a base to compare with, not a
+       * target. It can be 0 when a tambon filter leaves a unit without a village.
+       */
       population: count,
       /** Volunteers found in the registry, by stage, with the people in their care. */
       stages: perCarbStage(
@@ -200,9 +210,8 @@ export const carbSummaryResponseSchema = z.object({
   /** `null` when the fiscal year has no volunteers in scope. */
   total: carbAreaSchema
     .extend({
-      /** Volunteers by citizens counted for, as `binHeadCounts` returns them. */
-      citizens: headCountBinsSchema,
-      citizensLastYear: headCountBinsSchema.nullable(),
+      citizens: headCountsSchema,
+      citizensLastYear: headCountsSchema.nullable(),
     })
     .nullable(),
   units: z.array(
@@ -215,7 +224,8 @@ export const carbSummaryResponseSchema = z.object({
       withoutVillage: carbWorkSchema,
     }),
   ),
-  careStatus: z.enum(['ok', 'empty', 'failed']),
+  /** `null` when the registry was not read, because `total` is `null`. */
+  careStatus: z.enum(['ok', 'empty', 'failed']).nullable(),
   registryUpdatedAt: z.string().nullable(),
 });
 

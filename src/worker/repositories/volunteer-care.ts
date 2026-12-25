@@ -30,6 +30,14 @@ interface CareSqlRow {
   osk_members: number;
 }
 
+interface VillageSqlRow {
+  code: string;
+  unit_code: string;
+  tambon: string;
+  village_no: number;
+  name_th: string;
+}
+
 const CHRONIC_DISEASE_LABELS = PERSONAL_DISEASE_FIELDS.filter((d) => d.name !== 'dise_no').map(
   (d) => JSON.stringify(d.label),
 );
@@ -106,6 +114,7 @@ function addVolunteer(
 /** Care counts for use inside the Worker. `diabetes` stays out of per-volunteer responses. */
 export type RegistryCare = VolunteerCare & { diabetes: number };
 
+/** An active village of a service unit, also when the registry has nobody there. */
 export interface RegistryVillage {
   unitCode: string;
   tambon: string;
@@ -118,6 +127,8 @@ export interface RegistryVillage {
 export interface RegistryCounts {
   updatedAt: string | null;
   villages: RegistryVillage[];
+  /** Whether anyone in scope has a หมอคนที่ 1. */
+  hasVolunteers: boolean;
   /** `name` is prefix and name as the report writes them; `null` when not matched safely. */
   careOf: (unitCode: string, name: string) => RegistryCare | null;
 }
@@ -145,7 +156,7 @@ export async function queryRegistryCounts(
     unitScope === null ? '' : ` AND unit_code IN (${unitScope.map(() => '?').join(', ')})`;
 
   // Grouping before the village join keeps the join to a few thousand rows instead of every citizen
-  const [careRes, namesRes, metaRes] = await db.batch([
+  const [careRes, namesRes, metaRes, villagesRes] = await db.batch([
     db
       .prepare(
         `WITH care AS MATERIALIZED (
@@ -189,6 +200,14 @@ export async function queryRegistryCounts(
       )
       .bind(budgetYear, runId, ...(unitScope ?? [])),
     db.prepare('SELECT last_detail_sync_at FROM personal_sync_meta WHERE id = 1'),
+    db
+      .prepare(
+        `SELECT code, unit_code, tambon, village_no, name_th
+         FROM villages
+         WHERE active = 1 AND unit_code != ''${unitSql}
+         ORDER BY code ASC`,
+      )
+      .bind(...(unitScope ?? [])),
   ]);
 
   const rows = (careRes?.results ?? []) as CareSqlRow[];
@@ -196,17 +215,21 @@ export async function queryRegistryCounts(
 
   // The registry may spell one name with different spacing, so rows of a village are added up first
   const careByKey = new Map<string, { care: RegistryCare; villages: Map<string, CareSqlRow> }>();
-  const villageByCode = new Map<string, RegistryVillage>();
+  const villageByCode = new Map(
+    ((villagesRes?.results ?? []) as VillageSqlRow[]).map((v) => [
+      v.code,
+      {
+        unitCode: v.unit_code,
+        tambon: v.tambon,
+        villageNo: v.village_no,
+        villageName: v.name_th,
+        people: 0,
+      },
+    ]),
+  );
   for (const row of rows) {
-    const lived = villageByCode.get(row.village_code) ?? {
-      unitCode: row.unit_code,
-      tambon: row.tambon,
-      villageNo: row.village_no,
-      villageName: row.village_name,
-      people: 0,
-    };
-    lived.people += row.people;
-    villageByCode.set(row.village_code, lived);
+    const village = villageByCode.get(row.village_code);
+    if (village) village.people += row.people;
     if (!row.doctor1_name) continue;
 
     const key = volunteerKey(row.unit_code, row.doctor1_name);
@@ -246,6 +269,7 @@ export async function queryRegistryCounts(
   return {
     updatedAt: updatedAt && updatedAt !== '-' ? updatedAt : null,
     villages: [...villageByCode.values()],
+    hasVolunteers: careByKey.size > 0,
     careOf: (unitCode, name) => {
       const key = volunteerKey(unitCode, name);
       return volunteersPerKey.get(key) === 1 ? (careByKey.get(key)?.care ?? null) : null;
@@ -253,7 +277,10 @@ export async function queryRegistryCounts(
   };
 }
 
-/** Counts the people whom each NCDs volunteer looks after (#86); `null` as `queryRegistryCounts`. */
+/**
+ * Counts the people whom each NCDs volunteer looks after (#86). `null` when the registry has
+ * nobody in scope, or nobody there with a หมอคนที่ 1.
+ */
 export async function queryVolunteerCare(
   db: D1Database,
   budgetYear: string,
@@ -266,7 +293,7 @@ export async function queryVolunteerCare(
     { table: 'ncds_records', budgetYear, runId },
     unitScope,
   );
-  if (!registry) return null;
+  if (!registry?.hasVolunteers) return null;
 
   const totals = emptySummary();
   const byUnit = new Map<string, VolunteerCareSummary>();

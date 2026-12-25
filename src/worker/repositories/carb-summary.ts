@@ -51,6 +51,7 @@ interface Volunteer {
   fullName: string;
   /** Name without the prefix, which changes from one year to the next more often. */
   nameKey: string;
+  hasName: boolean;
   itemsDone: readonly [boolean, boolean];
   stage: CarbStage;
   /** `null`: done, but the status states no head count. */
@@ -58,7 +59,7 @@ interface Volunteer {
   inScope: boolean;
 }
 
-/** `new`: nobody of this name last year. `unclear`: listed, but not one to one. */
+/** `new`: nobody of this name in the tambon last year. `unclear`: no safe match. */
 type LastYearMatch = Volunteer | 'new' | 'unclear';
 
 const perStage = <T>(create: () => T): Record<CarbStage, T> => ({
@@ -72,12 +73,14 @@ const emptyWork = (): Work => ({
   volunteers: 0,
   stages: perStage(() => 0),
   citizensCounted: 0,
+  unstated: 0,
 });
 
 function addWork(work: Work, volunteer: Volunteer): void {
   work.volunteers += 1;
   work.stages[volunteer.stage] += 1;
   work.citizensCounted += volunteer.counted ?? 0;
+  if (volunteer.counted === null) work.unstated += 1;
 }
 
 function readVolunteer(row: SqlRow): Volunteer {
@@ -86,6 +89,7 @@ function readVolunteer(row: SqlRow): Volunteer {
     unitCode: row.unit_code,
     fullName: `${row.prefix}${row.name}`,
     nameKey: `${row.tambon}|${row.name.replace(/\s+/g, '')}`,
+    hasName: row.name.trim() !== '',
     itemsDone: [isStatusDone(row.self_status), isStatusDone(row.citizens_status)],
     stage: getCarbStage(row.self_status, row.citizens_status),
     counted: readCitizensCounted(row.citizens_status),
@@ -103,9 +107,13 @@ function groupByName(volunteers: readonly Volunteer[]): Map<string, Volunteer[]>
   return groups;
 }
 
+const countUnit = (volunteers: readonly Volunteer[], unitCode: string) =>
+  volunteers.filter((v) => v.unitCode === unitCode).length;
+
 /**
- * Pairs each volunteer with their own row of the fiscal year before: the same name in the same
- * tambon, and in the same unit when the tambon has more than one of that name (ADR-0018).
+ * Pairs each volunteer with their own row of the fiscal year before, by name and service unit
+ * (ADR-0018). A row of another unit in the tambon only tells that the volunteer may have moved:
+ * its figures belong to the other unit.
  */
 function matchLastYear(
   now: readonly Volunteer[],
@@ -115,16 +123,20 @@ function matchLastYear(
   const lastByName = groupByName(last);
   return new Map(
     now.map((volunteer): [Volunteer, LastYearMatch] => {
-      const before = lastByName.get(volunteer.nameKey) ?? [];
-      if (before.length === 0) return [volunteer, 'new'];
-      const today = nowByName.get(volunteer.nameKey) ?? [];
-      const [only] = before;
-      if (only && before.length === 1 && today.length === 1) return [volunteer, only];
-
-      const ofUnit = (v: Volunteer) => v.unitCode === volunteer.unitCode;
-      const [own, ...others] = before.filter(ofUnit);
-      const isClear = own && others.length === 0 && today.filter(ofUnit).length === 1;
-      return [volunteer, isClear ? own : 'unclear'];
+      if (!volunteer.hasName) return [volunteer, 'unclear'];
+      const { unitCode, nameKey } = volunteer;
+      const before = lastByName.get(nameKey) ?? [];
+      const today = nowByName.get(nameKey) ?? [];
+      const own = before.filter((v) => v.unitCode === unitCode);
+      if (own.length === 0) {
+        // Rows of last year whose unit still lists as many of that name belong to those people
+        const hasSpareRow = before.some(
+          (v) => countUnit(before, v.unitCode) > countUnit(today, v.unitCode),
+        );
+        return [volunteer, hasSpareRow ? 'unclear' : 'new'];
+      }
+      const isOneToOne = own.length === 1 && countUnit(today, unitCode) === 1;
+      return [volunteer, (isOneToOne && own[0]) || 'unclear'];
     }),
   );
 }
@@ -162,10 +174,29 @@ function summarizeYearOnYear(
 
 function summarizeLastYear(
   last: readonly Volunteer[],
-  stageNow: ReadonlyMap<Volunteer, CarbStage>,
+  now: readonly Volunteer[],
 ): Area['lastYear'] {
   if (last.length === 0) return null;
-  const complete = last.filter((v) => v.stage === 'complete');
+  // Two volunteers of one name in one unit are counted together, as on the NCDs tab
+  const people = new Map<string, { complete: number; listed: number; notStarted: number }>();
+  const personOf = (v: Volunteer) => {
+    const key = `${v.unitCode}|${v.nameKey}`;
+    const person = people.get(key) ?? { complete: 0, listed: 0, notStarted: 0 };
+    if (v.hasName) people.set(key, person);
+    return person;
+  };
+  for (const v of last) if (v.stage === 'complete') personOf(v).complete += 1;
+  for (const v of now) {
+    const person = personOf(v);
+    person.listed += 1;
+    if (v.stage === 'notStarted') person.notStarted += 1;
+  }
+  let completeStillListed = 0;
+  let completeNotStarted = 0;
+  for (const person of people.values()) {
+    completeStillListed += Math.min(person.complete, person.listed);
+    completeNotStarted += Math.min(person.complete, person.notStarted);
+  }
   return {
     volunteers: last.length,
     itemsDone: [
@@ -173,9 +204,19 @@ function summarizeLastYear(
       last.filter((v) => v.itemsDone[1]).length,
     ],
     citizensCounted: last.reduce((sum, v) => sum + (v.counted ?? 0), 0),
-    complete: complete.length,
-    completeStillListed: complete.filter((v) => stageNow.has(v)).length,
-    completeNotStarted: complete.filter((v) => stageNow.get(v) === 'notStarted').length,
+    complete: last.filter((v) => v.stage === 'complete').length,
+    completeStillListed,
+    completeNotStarted,
+  };
+}
+
+/** How many citizens each volunteer counted for; the middle half leaves out those with none. */
+function summarizeHeadCounts(volunteers: readonly Volunteer[]) {
+  const counts = volunteers.flatMap((v) => (v.counted ? [v.counted] : [])).sort((a, b) => a - b);
+  const at = (share: number) => counts[Math.ceil(counts.length * share) - 1] ?? 0;
+  return {
+    bins: binHeadCounts(volunteers.map((v) => v.counted)).bins,
+    middleHalf: counts.length > 0 ? { from: at(0.25), to: at(0.75) } : null,
   };
 }
 
@@ -271,18 +312,18 @@ export async function queryCarbSummary(
   const metaOf = (year: string) => meta.results.find((m) => m.budget_year === year);
   const runId = metaOf(budgetYear)?.active_run_id ?? '';
   const lastRunId = metaOf(lastYear)?.active_run_id ?? '';
-  const nothing: CarbSummaryResponse = {
+  const withoutVolunteers: CarbSummaryResponse = {
     budgetYear,
     updatedAt: metaOf(budgetYear)?.updated_at ?? '-',
     total: null,
     units: [],
-    careStatus: 'empty',
+    careStatus: null,
     registryUpdatedAt: null,
   };
-  if (!runId) return nothing;
+  if (!runId) return withoutVolunteers;
 
-  // Rows outside the unit scope but in its tambons are read for matching the two years only:
-  // whether a name is unique there must not depend on the filter. `in_scope` decides what counts.
+  // Rows outside the unit scope but in its tambons only tell whether a name was listed there last
+  // year. `in_scope` decides what enters a figure.
   const [rowsRes, unitsRes] = await db.batch([
     db
       .prepare(
@@ -303,13 +344,9 @@ export async function queryCarbSummary(
   const allLast = rows.filter((r) => r.budget_year === lastYear).map(readVolunteer);
   const now = allNow.filter((v) => v.inScope);
   const last = allLast.filter((v) => v.inScope);
-  if (now.length === 0) return nothing;
+  if (now.length === 0) return withoutVolunteers;
 
   const matches = matchLastYear(allNow, allLast);
-  const stageNow = new Map<Volunteer, CarbStage>();
-  for (const [volunteer, before] of matches) {
-    if (typeof before !== 'string') stageNow.set(before, volunteer.stage);
-  }
 
   let registry: RegistryCounts | null = null;
   let careStatus: CarbSummaryResponse['careStatus'] = 'empty';
@@ -336,7 +373,7 @@ export async function queryCarbSummary(
     return {
       ...work,
       yearOnYear: lastRunId ? summarizeYearOnYear(areaNow, matches) : null,
-      lastYear: summarizeLastYear(areaLast, stageNow),
+      lastYear: summarizeLastYear(areaLast, areaNow),
       care: registry && summarizeCare(areaNow, careOf, population),
     };
   };
@@ -353,11 +390,12 @@ export async function queryCarbSummary(
   ]);
 
   return {
-    ...nothing,
+    budgetYear,
+    updatedAt: withoutVolunteers.updatedAt,
     total: {
       ...summarizeArea(now, last, villages),
-      citizens: binHeadCounts(now.map((v) => v.counted)),
-      citizensLastYear: last.length > 0 ? binHeadCounts(last.map((v) => v.counted)) : null,
+      citizens: summarizeHeadCounts(now),
+      citizensLastYear: last.length > 0 ? summarizeHeadCounts(last) : null,
     },
     units: [...unitCodes]
       .filter((code) => !officeCodes.has(code))
