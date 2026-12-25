@@ -1,26 +1,28 @@
 import {
-  computeCidHmac,
   computeCidHmacWithKey,
   decryptPersonalPiiWithKey,
   derivePersonalPiiKeys,
   encryptPersonalPiiWithKey,
-  isValidPersonalPiiKey,
-  normalizeThaiCid,
   PERSONAL_DISEASE_FIELDS,
   PERSONAL_PAGE_SIZE,
   UNASSIGNED_HOSPCODE_FILTER,
   type ParsedPersonalListRow,
   type ParsedPersonalModalDetail,
-  type PersonalAnalyticsDiseaseRow,
   type PersonalAnalyticsGroupRow,
   type PersonalAnalyticsResponse,
   type PersonalDetailResponse,
-  type PersonalDoctorGapFilter,
   type PersonalListItem,
   type PersonalListResponse,
   type PersonalSummaryResponse,
   type PersonalSyncStatusResponse,
 } from '@shared/index';
+import {
+  buildPersonalWhere,
+  DOCTOR_GAPS,
+  type PersonalFilterContext,
+  type PersonalListFilters,
+} from './personal-filters';
+import { RegistryUnits, SQL_VILLAGE_NO } from './personal-units';
 import { formatThaiDateTimeSecond } from './sync';
 
 export { UNASSIGNED_HOSPCODE_FILTER };
@@ -68,7 +70,7 @@ interface PersonalListSqlRow {
   personal_id: string;
   cid_masked: string;
   hospcode: string;
-  unit_name: string | null;
+  village_no: number;
   prefix: string;
   first_name: string;
   last_name: string;
@@ -89,7 +91,7 @@ interface PersonalDetailSqlRow {
   cid_masked: string;
   cid_encrypted: string;
   hospcode: string;
-  unit_name: string | null;
+  village_no: number;
   prefix: string;
   first_name: string;
   last_name: string;
@@ -131,10 +133,6 @@ function parseDiseasesArray(rawJson: string): string[] {
     // Ignore malformed JSON
   }
   return [];
-}
-
-function escapeLikePattern(term: string): string {
-  return term.replace(/[\\%_]/g, (ch) => `\\${ch}`);
 }
 
 export async function queryPersonalSyncStatus(db: D1Database): Promise<PersonalSyncStatusResponse> {
@@ -707,24 +705,15 @@ export async function upsertPersonalDetailBatch(
  * Pure-SQL summary & filter-option aggregation for `/api/personal/summary`.
  */
 export async function queryPersonalSummary(db: D1Database): Promise<PersonalSummaryResponse> {
-  const [syncMeta, batchResults] = await Promise.all([
+  const [syncMeta, units, batchResults] = await Promise.all([
     queryPersonalSyncStatus(db),
+    RegistryUnits.load(db),
     db.batch([
       db.prepare(
-        `SELECT
-           pr.hospcode AS hospcode,
-           COALESCE(u.name, '') AS unit_name,
-           COUNT(*) AS cnt
+        `SELECT pr.tambon, ${SQL_VILLAGE_NO} AS village_no, pr.hospcode, COUNT(*) AS cnt
          FROM personal_records pr
-         LEFT JOIN units u ON u.hospcode9 != '' AND u.hospcode9 = pr.hospcode AND u.active = 1
-         WHERE pr.is_active = 1 AND pr.hospcode != ''
-         GROUP BY pr.hospcode, u.name
-         ORDER BY cnt DESC, pr.hospcode ASC`,
-      ),
-      db.prepare(
-        `SELECT COUNT(*) AS cnt
-         FROM personal_records
-         WHERE is_active = 1 AND hospcode = ''`,
+         WHERE pr.is_active = 1
+         GROUP BY 1, 2, 3`,
       ),
       db.prepare(
         `SELECT tambon AS value, COUNT(*) AS cnt
@@ -757,44 +746,40 @@ export async function queryPersonalSummary(db: D1Database): Promise<PersonalSumm
     ]),
   ]);
 
-  const hospRows = (batchResults[0]?.results ?? []) as Array<{
+  const placeRows = (batchResults[0]?.results ?? []) as Array<{
+    tambon: string;
+    village_no: number;
     hospcode: string;
-    unit_name: string;
     cnt: number;
   }>;
-  const unassignedRow = (batchResults[1]?.results?.[0] ?? undefined) as { cnt: number } | undefined;
-  const tambonRows = (batchResults[2]?.results ?? []) as Array<{ value: string; cnt: number }>;
-  const statusRows = (batchResults[3]?.results ?? []) as Array<{ value: string; cnt: number }>;
-  const elderlyRows = (batchResults[4]?.results ?? []) as Array<{ value: string; cnt: number }>;
-  const oskRows = (batchResults[5]?.results ?? []) as Array<{ value: string; cnt: number }>;
+  const byUnit = new Map<string, { hospcode: string; unitName: string; count: number }>();
+  let unassignedHospcodeCount = 0;
+  for (const row of placeRows) {
+    const unit = units.resolve(row);
+    if (!unit) {
+      unassignedHospcodeCount += row.cnt;
+      continue;
+    }
+    const option = byUnit.get(unit.key) ?? { hospcode: unit.key, unitName: unit.name, count: 0 };
+    option.count += row.cnt;
+    byUnit.set(unit.key, option);
+  }
+  const tambonRows = (batchResults[1]?.results ?? []) as Array<{ value: string; cnt: number }>;
+  const statusRows = (batchResults[2]?.results ?? []) as Array<{ value: string; cnt: number }>;
+  const elderlyRows = (batchResults[3]?.results ?? []) as Array<{ value: string; cnt: number }>;
+  const oskRows = (batchResults[4]?.results ?? []) as Array<{ value: string; cnt: number }>;
 
   return {
     syncMeta,
-    hospcodes: hospRows.map((r) => ({
-      hospcode: r.hospcode,
-      unitName: r.unit_name || '',
-      count: Number(r.cnt) || 0,
-    })),
-    unassignedHospcodeCount: Number(unassignedRow?.cnt) || 0,
+    hospcodes: [...byUnit.values()].sort(
+      (a, b) => b.count - a.count || a.hospcode.localeCompare(b.hospcode),
+    ),
+    unassignedHospcodeCount,
     tambons: tambonRows.map((r) => ({ value: r.value, count: Number(r.cnt) || 0 })),
     statuses: statusRows.map((r) => ({ value: r.value, count: Number(r.cnt) || 0 })),
     elderlyGroups: elderlyRows.map((r) => ({ value: r.value, count: Number(r.cnt) || 0 })),
     oskStatuses: oskRows.map((r) => ({ value: r.value, count: Number(r.cnt) || 0 })),
   };
-}
-
-export interface PersonalListFilters {
-  page: number;
-  hospcode?: string;
-  tambon?: string;
-  status?: string;
-  elderlyGroup?: string;
-  oskStatus?: string;
-  disease?: string;
-  doctorGap?: PersonalDoctorGapFilter;
-  detailState?: 'all' | 'synced' | 'pending';
-  activeState?: 'active' | 'inactive' | 'all';
-  search?: string;
 }
 
 /**
@@ -804,99 +789,10 @@ export interface PersonalListFilters {
 export async function queryPersonalListPage(
   db: D1Database,
   filters: PersonalListFilters,
-  piiKeyHex?: string,
+  context: Omit<PersonalFilterContext, 'units'>,
 ): Promise<PersonalListResponse> {
-  const whereClauses: string[] = [];
-  const params: (string | number)[] = [];
-
-  const activeState = filters.activeState ?? 'active';
-  if (activeState === 'active') {
-    whereClauses.push('pr.is_active = 1');
-  } else if (activeState === 'inactive') {
-    whereClauses.push('pr.is_active = 0');
-  }
-
-  if (filters.hospcode === UNASSIGNED_HOSPCODE_FILTER) {
-    whereClauses.push("pr.hospcode = ''");
-  } else if (filters.hospcode) {
-    whereClauses.push('pr.hospcode = ?');
-    params.push(filters.hospcode.trim().toUpperCase());
-  }
-
-  if (filters.tambon) {
-    whereClauses.push('pr.tambon = ?');
-    params.push(filters.tambon.trim());
-  }
-
-  if (filters.status) {
-    whereClauses.push('pr.list_status = ?');
-    params.push(filters.status.trim());
-  }
-
-  if (filters.elderlyGroup) {
-    whereClauses.push('pr.elderly_group = ?');
-    params.push(filters.elderlyGroup.trim());
-  }
-
-  if (filters.oskStatus) {
-    whereClauses.push('pr.osk_status = ?');
-    params.push(filters.oskStatus.trim());
-  }
-
-  if (filters.disease) {
-    whereClauses.push('instr(pr.diseases_json, ?) > 0');
-    params.push(JSON.stringify(filters.disease.trim()));
-  }
-
-  if (filters.doctorGap) {
-    whereClauses.push('pr.detail_synced_at IS NOT NULL');
-    if (filters.doctorGap === 'missing_doctor1') {
-      whereClauses.push("trim(pr.doctor1_name) = ''");
-    } else if (filters.doctorGap === 'missing_doctor2') {
-      whereClauses.push("trim(pr.doctor2_name) = ''");
-    } else if (filters.doctorGap === 'missing_doctor3') {
-      whereClauses.push("trim(pr.doctor3_name) = ''");
-    } else if (filters.doctorGap === 'missing_any') {
-      whereClauses.push(
-        "(trim(pr.doctor1_name) = '' OR trim(pr.doctor2_name) = '' OR trim(pr.doctor3_name) = '')",
-      );
-    }
-  }
-
-  if (filters.detailState === 'synced') {
-    whereClauses.push('pr.detail_synced_at IS NOT NULL');
-  } else if (filters.detailState === 'pending') {
-    whereClauses.push('pr.detail_synced_at IS NULL');
-  }
-
-  const rawSearch = filters.search?.trim() ?? '';
-  if (rawSearch) {
-    const normalizedCid = normalizeThaiCid(rawSearch);
-    if (normalizedCid && isValidPersonalPiiKey(piiKeyHex)) {
-      const hmac = await computeCidHmac(normalizedCid, piiKeyHex);
-      whereClauses.push('pr.cid_hmac = ?');
-      params.push(hmac);
-    } else {
-      const pattern = `%${escapeLikePattern(rawSearch)}%`;
-      whereClauses.push(
-        `(pr.first_name LIKE ? ESCAPE '\\' OR pr.last_name LIKE ? ESCAPE '\\' OR (pr.first_name || ' ' || pr.last_name) LIKE ? ESCAPE '\\' OR pr.hospcode LIKE ? ESCAPE '\\' OR pr.moo LIKE ? ESCAPE '\\' OR pr.tambon LIKE ? ESCAPE '\\' OR pr.doctor1_name LIKE ? ESCAPE '\\' OR pr.doctor2_name LIKE ? ESCAPE '\\' OR pr.doctor3_name LIKE ? ESCAPE '\\' OR pr.personal_id = ?)`,
-      );
-      params.push(
-        pattern,
-        pattern,
-        pattern,
-        pattern,
-        pattern,
-        pattern,
-        pattern,
-        pattern,
-        pattern,
-        rawSearch,
-      );
-    }
-  }
-
-  const whereSql = whereClauses.length > 0 ? `WHERE ${whereClauses.join(' AND ')}` : '';
+  const units = await RegistryUnits.load(db);
+  const { sql: whereSql, params } = await buildPersonalWhere(db, filters, { ...context, units });
 
   const countRow = await db
     .prepare(`SELECT COUNT(*) AS total FROM personal_records pr ${whereSql}`)
@@ -922,12 +818,11 @@ export async function queryPersonalListPage(
   const rows = await db
     .prepare(
       `SELECT
-         pr.personal_id, pr.cid_masked, pr.hospcode, u.name AS unit_name,
+         pr.personal_id, pr.cid_masked, pr.hospcode,
          pr.prefix, pr.first_name, pr.last_name, pr.sex, pr.birth_year_be,
-         pr.moo, pr.tambon, pr.list_status, pr.elderly_group, pr.osk_status,
+         pr.moo, ${SQL_VILLAGE_NO} AS village_no, pr.tambon, pr.list_status, pr.elderly_group, pr.osk_status,
          pr.diseases_json, pr.detail_synced_at, pr.is_active
        FROM personal_records pr
-       LEFT JOIN units u ON u.hospcode9 != '' AND u.hospcode9 = pr.hospcode AND u.active = 1
        ${whereSql}
        ORDER BY pr.hospcode ASC, pr.tambon ASC, pr.personal_id ASC
        LIMIT ? OFFSET ?`,
@@ -941,7 +836,7 @@ export async function queryPersonalListPage(
       personalId: r.personal_id,
       cidMasked: r.cid_masked,
       hospcode: r.hospcode,
-      unitName: r.unit_name ?? '',
+      ...units.describe(r),
       prefix: r.prefix,
       firstName: r.first_name,
       lastName: r.last_name,
@@ -979,16 +874,15 @@ export async function queryPersonalDetailById(
   const row = await db
     .prepare(
       `SELECT
-         pr.personal_id, pr.cid_masked, pr.cid_encrypted, pr.hospcode, u.name AS unit_name,
+         pr.personal_id, pr.cid_masked, pr.cid_encrypted, pr.hospcode,
          pr.prefix, pr.first_name, pr.last_name, pr.sex,
          pr.birth_day, pr.birth_month, pr.birth_year_be, pr.telephone,
-         pr.address, pr.moo, pr.soi, pr.road, pr.tambon, pr.amphoe, pr.changwat,
+         pr.address, pr.moo, ${SQL_VILLAGE_NO} AS village_no, pr.soi, pr.road, pr.tambon, pr.amphoe, pr.changwat,
          pr.list_status, pr.doctor1_name, pr.doctor1_tel, pr.doctor1_cid_encrypted,
          pr.doctor2_name, pr.doctor2_tel, pr.doctor3_name, pr.doctor3_tel,
          pr.elderly_group, pr.osk_status, pr.diseases_json,
          pr.is_active, pr.list_synced_at, pr.detail_synced_at
        FROM personal_records pr
-       LEFT JOIN units u ON u.hospcode9 != '' AND u.hospcode9 = pr.hospcode AND u.active = 1
        WHERE pr.personal_id = ?`,
     )
     .bind(personalId)
@@ -1009,7 +903,7 @@ export async function queryPersonalDetailById(
     cid,
     cidMasked: row.cid_masked,
     hospcode: row.hospcode,
-    unitName: row.unit_name ?? '',
+    ...(await RegistryUnits.load(db)).describe(row),
     prefix: row.prefix,
     firstName: row.first_name,
     lastName: row.last_name,
@@ -1049,205 +943,140 @@ function percent1(numerator: number, denominator: number): number {
   return Math.round((numerator / denominator) * 1000) / 10;
 }
 
-interface PersonalAnalyticsTotalsSqlRow {
-  active_total: number;
-  detail_synced_total: number;
-  detail_pending_total: number;
-  elderly_social: number;
-  elderly_home: number;
-  elderly_bedridden: number;
-  elderly_unspecified: number;
-  osk_member: number;
-  osk_non_member: number;
-  with_chronic_disease: number;
-  missing_doctor1: number;
-  missing_doctor2: number;
-  missing_doctor3: number;
-  missing_any_doctor: number;
-  [key: string]: number;
+/** What one row of the analytics tables counts, in SQL on `personal_records pr`. */
+const GROUP_MEASURES = {
+  elderlySocial: "pr.elderly_group = 'กลุ่มติดสังคม'",
+  elderlyHome: "pr.elderly_group = 'กลุ่มติดบ้าน'",
+  elderlyBedridden: "pr.elderly_group = 'กลุ่มติดเตียง'",
+  oskMember: "pr.osk_status = 'เป็นสมาชิก'",
+  withChronicDisease: CLINICAL_DISEASE_FIELDS.map(() => 'instr(pr.diseases_json, ?) > 0').join(
+    ' OR ',
+  ),
+  missingDoctor1: DOCTOR_GAPS.missing_doctor1,
+  missingDoctor2: DOCTOR_GAPS.missing_doctor2,
+  missingDoctor3: DOCTOR_GAPS.missing_doctor3,
+  missingAnyDoctor: DOCTOR_GAPS.missing_any,
+};
+
+type GroupCounts = Record<keyof typeof GROUP_MEASURES | 'total', number>;
+
+const GROUP_MEASURE_KEYS = Object.keys(GROUP_MEASURES) as (keyof typeof GROUP_MEASURES)[];
+
+const emptyCounts = (): GroupCounts => ({
+  total: 0,
+  elderlySocial: 0,
+  elderlyHome: 0,
+  elderlyBedridden: 0,
+  oskMember: 0,
+  withChronicDisease: 0,
+  missingDoctor1: 0,
+  missingDoctor2: 0,
+  missingDoctor3: 0,
+  missingAnyDoctor: 0,
+});
+
+function addCounts(sum: GroupCounts, row: GroupCounts) {
+  sum.total += row.total;
+  for (const key of GROUP_MEASURE_KEYS) sum[key] += row[key];
 }
 
-interface PersonalAnalyticsGroupSqlRow {
-  group_key: string;
-  group_label: string;
-  total: number;
-  elderly_social: number;
-  elderly_home: number;
-  elderly_bedridden: number;
-  osk_member: number;
-  with_chronic_disease: number;
-  missing_doctor1: number;
-  missing_doctor2: number;
-  missing_doctor3: number;
-  missing_any_doctor: number;
-}
+/** Largest group first; people without a unit or tambon always come last. */
+const compareGroupRows = (a: PersonalAnalyticsGroupRow, b: PersonalAnalyticsGroupRow) =>
+  Number(a.isUnassigned ?? false) - Number(b.isUnassigned ?? false) ||
+  b.total - a.total ||
+  a.key.localeCompare(b.key);
+
+type AnalyticsSqlRow = GroupCounts & {
+  tambon: string;
+  village_no: number;
+  hospcode: string;
+  /** 1 for people whose details were fetched. Everyone else counts in `activeTotal` only. */
+  synced: number;
+} & Record<`disease${number}`, number>;
 
 /**
- * Pure-SQL vulnerable-group & 3-doctor gap aggregation for `GET /api/personal/analytics`
- * (ADR-0013, Phase 4C). Strictly aggregates over detail-synced active rows
- * (`is_active = 1 AND detail_synced_at IS NOT NULL`) and returns ZERO PII.
+ * Vulnerable-group & 3-doctor gap aggregation for `GET /api/personal/analytics` (ADR-0013, with the
+ * service unit of ADR-0021). Counts detail-synced active people only and returns ZERO PII. The
+ * registry is read once, grouped by place, and the groups are added up here.
  */
 export async function queryPersonalAnalytics(db: D1Database): Promise<PersonalAnalyticsResponse> {
-  const chronicDiseaseCondition = CLINICAL_DISEASE_FIELDS.map(
-    () => 'instr(pr.diseases_json, ?) > 0',
-  ).join(' OR ');
-  const chronicDiseaseParams = CLINICAL_DISEASE_FIELDS.map((d) => JSON.stringify(d.label));
-
-  const perDiseaseSelects = PERSONAL_DISEASE_FIELDS.map(
-    (d) =>
-      `COALESCE(SUM(CASE WHEN pr.detail_synced_at IS NOT NULL AND instr(pr.diseases_json, ?) > 0 THEN 1 ELSE 0 END), 0) AS ${d.name}_cnt`,
-  ).join(',\n         ');
-  const perDiseaseParams = PERSONAL_DISEASE_FIELDS.map((d) => JSON.stringify(d.label));
-
-  const [totalsRes, byUnitRes, byTambonRes] = await db.batch([
+  const [units, { results }] = await Promise.all([
+    RegistryUnits.load(db),
     db
       .prepare(
         `SELECT
-           COUNT(*) AS active_total,
-           COALESCE(SUM(CASE WHEN pr.detail_synced_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS detail_synced_total,
-           COALESCE(SUM(CASE WHEN pr.detail_synced_at IS NULL THEN 1 ELSE 0 END), 0) AS detail_pending_total,
-           COALESCE(SUM(CASE WHEN pr.detail_synced_at IS NOT NULL AND pr.elderly_group = 'กลุ่มติดสังคม' THEN 1 ELSE 0 END), 0) AS elderly_social,
-           COALESCE(SUM(CASE WHEN pr.detail_synced_at IS NOT NULL AND pr.elderly_group = 'กลุ่มติดบ้าน' THEN 1 ELSE 0 END), 0) AS elderly_home,
-           COALESCE(SUM(CASE WHEN pr.detail_synced_at IS NOT NULL AND pr.elderly_group = 'กลุ่มติดเตียง' THEN 1 ELSE 0 END), 0) AS elderly_bedridden,
-           COALESCE(SUM(CASE WHEN pr.detail_synced_at IS NOT NULL AND pr.elderly_group NOT IN ('กลุ่มติดสังคม', 'กลุ่มติดบ้าน', 'กลุ่มติดเตียง') THEN 1 ELSE 0 END), 0) AS elderly_unspecified,
-           COALESCE(SUM(CASE WHEN pr.detail_synced_at IS NOT NULL AND pr.osk_status = 'เป็นสมาชิก' THEN 1 ELSE 0 END), 0) AS osk_member,
-           COALESCE(SUM(CASE WHEN pr.detail_synced_at IS NOT NULL AND pr.osk_status != 'เป็นสมาชิก' THEN 1 ELSE 0 END), 0) AS osk_non_member,
-           COALESCE(SUM(CASE WHEN pr.detail_synced_at IS NOT NULL AND (${chronicDiseaseCondition}) THEN 1 ELSE 0 END), 0) AS with_chronic_disease,
-           COALESCE(SUM(CASE WHEN pr.detail_synced_at IS NOT NULL AND trim(pr.doctor1_name) = '' THEN 1 ELSE 0 END), 0) AS missing_doctor1,
-           COALESCE(SUM(CASE WHEN pr.detail_synced_at IS NOT NULL AND trim(pr.doctor2_name) = '' THEN 1 ELSE 0 END), 0) AS missing_doctor2,
-           COALESCE(SUM(CASE WHEN pr.detail_synced_at IS NOT NULL AND trim(pr.doctor3_name) = '' THEN 1 ELSE 0 END), 0) AS missing_doctor3,
-           COALESCE(SUM(CASE WHEN pr.detail_synced_at IS NOT NULL AND (trim(pr.doctor1_name) = '' OR trim(pr.doctor2_name) = '' OR trim(pr.doctor3_name) = '') THEN 1 ELSE 0 END), 0) AS missing_any_doctor,
-           ${perDiseaseSelects}
-         FROM personal_records pr
-         WHERE pr.is_active = 1`,
-      )
-      .bind(...chronicDiseaseParams, ...perDiseaseParams),
-    db
-      .prepare(
-        `SELECT
-           trim(pr.hospcode) AS group_key,
-           COALESCE(u.name, '') AS group_label,
+           pr.tambon,
+           ${SQL_VILLAGE_NO} AS village_no,
+           pr.hospcode,
+           pr.detail_synced_at IS NOT NULL AS synced,
            COUNT(*) AS total,
-           COALESCE(SUM(CASE WHEN pr.elderly_group = 'กลุ่มติดสังคม' THEN 1 ELSE 0 END), 0) AS elderly_social,
-           COALESCE(SUM(CASE WHEN pr.elderly_group = 'กลุ่มติดบ้าน' THEN 1 ELSE 0 END), 0) AS elderly_home,
-           COALESCE(SUM(CASE WHEN pr.elderly_group = 'กลุ่มติดเตียง' THEN 1 ELSE 0 END), 0) AS elderly_bedridden,
-           COALESCE(SUM(CASE WHEN pr.osk_status = 'เป็นสมาชิก' THEN 1 ELSE 0 END), 0) AS osk_member,
-           COALESCE(SUM(CASE WHEN (${chronicDiseaseCondition}) THEN 1 ELSE 0 END), 0) AS with_chronic_disease,
-           COALESCE(SUM(CASE WHEN trim(pr.doctor1_name) = '' THEN 1 ELSE 0 END), 0) AS missing_doctor1,
-           COALESCE(SUM(CASE WHEN trim(pr.doctor2_name) = '' THEN 1 ELSE 0 END), 0) AS missing_doctor2,
-           COALESCE(SUM(CASE WHEN trim(pr.doctor3_name) = '' THEN 1 ELSE 0 END), 0) AS missing_doctor3,
-           COALESCE(SUM(CASE WHEN trim(pr.doctor1_name) = '' OR trim(pr.doctor2_name) = '' OR trim(pr.doctor3_name) = '' THEN 1 ELSE 0 END), 0) AS missing_any_doctor
+           ${GROUP_MEASURE_KEYS.map((key) => `SUM(${GROUP_MEASURES[key]}) AS ${key}`).join(',\n           ')},
+           ${PERSONAL_DISEASE_FIELDS.map((_, i) => `SUM(instr(pr.diseases_json, ?) > 0) AS disease${i}`).join(',\n           ')}
          FROM personal_records pr
-         LEFT JOIN units u ON u.hospcode9 != '' AND u.hospcode9 = trim(pr.hospcode) AND u.active = 1
-         WHERE pr.is_active = 1 AND pr.detail_synced_at IS NOT NULL
-         GROUP BY trim(pr.hospcode), u.name
-         ORDER BY CASE WHEN trim(pr.hospcode) = '' THEN 1 ELSE 0 END, total DESC, trim(pr.hospcode) ASC`,
+         WHERE pr.is_active = 1
+         GROUP BY 1, 2, 3, 4`,
       )
-      .bind(...chronicDiseaseParams),
-    db
-      .prepare(
-        `SELECT
-           trim(pr.tambon) AS group_key,
-           trim(pr.tambon) AS group_label,
-           COUNT(*) AS total,
-           COALESCE(SUM(CASE WHEN pr.elderly_group = 'กลุ่มติดสังคม' THEN 1 ELSE 0 END), 0) AS elderly_social,
-           COALESCE(SUM(CASE WHEN pr.elderly_group = 'กลุ่มติดบ้าน' THEN 1 ELSE 0 END), 0) AS elderly_home,
-           COALESCE(SUM(CASE WHEN pr.elderly_group = 'กลุ่มติดเตียง' THEN 1 ELSE 0 END), 0) AS elderly_bedridden,
-           COALESCE(SUM(CASE WHEN pr.osk_status = 'เป็นสมาชิก' THEN 1 ELSE 0 END), 0) AS osk_member,
-           COALESCE(SUM(CASE WHEN (${chronicDiseaseCondition}) THEN 1 ELSE 0 END), 0) AS with_chronic_disease,
-           COALESCE(SUM(CASE WHEN trim(pr.doctor1_name) = '' THEN 1 ELSE 0 END), 0) AS missing_doctor1,
-           COALESCE(SUM(CASE WHEN trim(pr.doctor2_name) = '' THEN 1 ELSE 0 END), 0) AS missing_doctor2,
-           COALESCE(SUM(CASE WHEN trim(pr.doctor3_name) = '' THEN 1 ELSE 0 END), 0) AS missing_doctor3,
-           COALESCE(SUM(CASE WHEN trim(pr.doctor1_name) = '' OR trim(pr.doctor2_name) = '' OR trim(pr.doctor3_name) = '' THEN 1 ELSE 0 END), 0) AS missing_any_doctor
-         FROM personal_records pr
-         WHERE pr.is_active = 1 AND pr.detail_synced_at IS NOT NULL
-         GROUP BY trim(pr.tambon)
-         ORDER BY CASE WHEN trim(pr.tambon) = '' THEN 1 ELSE 0 END, total DESC, trim(pr.tambon) ASC`,
+      .bind(
+        ...CLINICAL_DISEASE_FIELDS.map((d) => JSON.stringify(d.label)),
+        ...PERSONAL_DISEASE_FIELDS.map((d) => JSON.stringify(d.label)),
       )
-      .bind(...chronicDiseaseParams),
+      .all<AnalyticsSqlRow>(),
   ]);
 
-  const totalsRow = (totalsRes?.results?.[0] ?? undefined) as
-    PersonalAnalyticsTotalsSqlRow | undefined;
-  const activeTotal = Number(totalsRow?.active_total) || 0;
-  const detailSyncedTotal = Number(totalsRow?.detail_synced_total) || 0;
-  const detailPendingTotal = Number(totalsRow?.detail_pending_total) || 0;
+  const synced = results.filter((row) => row.synced === 1);
+  const all = emptyCounts();
+  const byUnit = new Map<string, PersonalAnalyticsGroupRow>();
+  const byTambon = new Map<string, PersonalAnalyticsGroupRow>();
+  const addTo = (
+    groups: Map<string, PersonalAnalyticsGroupRow>,
+    group: Pick<PersonalAnalyticsGroupRow, 'key' | 'label' | 'hospcode' | 'isUnassigned'>,
+    row: AnalyticsSqlRow,
+  ) => {
+    const sum = groups.get(group.key) ?? { ...group, ...emptyCounts() };
+    addCounts(sum, row);
+    groups.set(group.key, sum);
+  };
+  for (const row of synced) {
+    addCounts(all, row);
+    const unit = units.resolve(row);
+    addTo(
+      byUnit,
+      unit
+        ? { key: unit.key, label: unit.name, hospcode: unit.key }
+        : {
+            key: UNASSIGNED_HOSPCODE_FILTER,
+            label: 'ยังระบุหน่วยบริการไม่ได้',
+            hospcode: '',
+            isUnassigned: true,
+          },
+      row,
+    );
+    const tambon = row.tambon.trim();
+    addTo(
+      byTambon,
+      tambon ? { key: tambon, label: tambon } : { key: '', label: 'ไม่ระบุตำบล', isUnassigned: true },
+      row,
+    );
+  }
 
-  const diseases: PersonalAnalyticsDiseaseRow[] = PERSONAL_DISEASE_FIELDS.map((field) => {
-    const count = Number(totalsRow?.[`${field.name}_cnt`]) || 0;
-    return {
-      code: field.name,
-      label: field.label,
-      count,
-      percent: percent1(count, detailSyncedTotal),
-    };
-  });
-
-  const byUnit: PersonalAnalyticsGroupRow[] = (
-    (byUnitRes?.results ?? []) as PersonalAnalyticsGroupSqlRow[]
-  ).map((r) => {
-    const rawCode = (r.group_key ?? '').trim();
-    const isUnassigned = rawCode === '';
-    return {
-      key: isUnassigned ? UNASSIGNED_HOSPCODE_FILTER : rawCode,
-      label: isUnassigned ? 'ยังไม่ระบุสังกัดหน่วยบริการ' : r.group_label?.trim() || rawCode,
-      hospcode: rawCode,
-      total: Number(r.total) || 0,
-      elderlySocial: Number(r.elderly_social) || 0,
-      elderlyHome: Number(r.elderly_home) || 0,
-      elderlyBedridden: Number(r.elderly_bedridden) || 0,
-      oskMember: Number(r.osk_member) || 0,
-      withChronicDisease: Number(r.with_chronic_disease) || 0,
-      missingDoctor1: Number(r.missing_doctor1) || 0,
-      missingDoctor2: Number(r.missing_doctor2) || 0,
-      missingDoctor3: Number(r.missing_doctor3) || 0,
-      missingAnyDoctor: Number(r.missing_any_doctor) || 0,
-      ...(isUnassigned ? { isUnassigned: true } : {}),
-    };
-  });
-
-  const byTambon: PersonalAnalyticsGroupRow[] = (
-    (byTambonRes?.results ?? []) as PersonalAnalyticsGroupSqlRow[]
-  ).map((r) => {
-    const rawTambon = (r.group_key ?? '').trim();
-    const isUnassigned = rawTambon === '';
-    return {
-      key: rawTambon,
-      label: isUnassigned ? 'ไม่ระบุตำบล' : rawTambon,
-      total: Number(r.total) || 0,
-      elderlySocial: Number(r.elderly_social) || 0,
-      elderlyHome: Number(r.elderly_home) || 0,
-      elderlyBedridden: Number(r.elderly_bedridden) || 0,
-      oskMember: Number(r.osk_member) || 0,
-      withChronicDisease: Number(r.with_chronic_disease) || 0,
-      missingDoctor1: Number(r.missing_doctor1) || 0,
-      missingDoctor2: Number(r.missing_doctor2) || 0,
-      missingDoctor3: Number(r.missing_doctor3) || 0,
-      missingAnyDoctor: Number(r.missing_any_doctor) || 0,
-      ...(isUnassigned ? { isUnassigned: true } : {}),
-    };
-  });
-
+  const activeTotal = results.reduce((sum, row) => sum + row.total, 0);
+  const { total: detailSyncedTotal, ...counts } = all;
   return {
     totals: {
       activeTotal,
       detailSyncedTotal,
-      detailPendingTotal,
+      detailPendingTotal: activeTotal - detailSyncedTotal,
       detailCoveragePercent: percent1(detailSyncedTotal, activeTotal),
-      elderlySocial: Number(totalsRow?.elderly_social) || 0,
-      elderlyHome: Number(totalsRow?.elderly_home) || 0,
-      elderlyBedridden: Number(totalsRow?.elderly_bedridden) || 0,
-      elderlyUnspecified: Number(totalsRow?.elderly_unspecified) || 0,
-      oskMember: Number(totalsRow?.osk_member) || 0,
-      oskNonMember: Number(totalsRow?.osk_non_member) || 0,
-      withChronicDisease: Number(totalsRow?.with_chronic_disease) || 0,
-      missingDoctor1: Number(totalsRow?.missing_doctor1) || 0,
-      missingDoctor2: Number(totalsRow?.missing_doctor2) || 0,
-      missingDoctor3: Number(totalsRow?.missing_doctor3) || 0,
-      missingAnyDoctor: Number(totalsRow?.missing_any_doctor) || 0,
+      ...counts,
+      elderlyUnspecified:
+        detailSyncedTotal - all.elderlySocial - all.elderlyHome - all.elderlyBedridden,
+      oskNonMember: detailSyncedTotal - all.oskMember,
     },
-    diseases,
-    byUnit,
-    byTambon,
+    diseases: PERSONAL_DISEASE_FIELDS.map(({ name, label }, i) => {
+      const count = synced.reduce((sum, row) => sum + (row[`disease${i}`] ?? 0), 0);
+      return { code: name, label, count, percent: percent1(count, detailSyncedTotal) };
+    }),
+    byUnit: [...byUnit.values()].sort(compareGroupRows),
+    byTambon: [...byTambon.values()].sort(compareGroupRows),
   };
 }

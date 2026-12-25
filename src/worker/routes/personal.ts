@@ -1,45 +1,114 @@
 import {
+  AGED60_WITHOUT_GROUP_FILTER,
+  HOMEBOUND_OR_BEDRIDDEN_FILTER,
   isValidPersonalPiiKey,
-  personalDoctorGapFilterSchema,
+  PERSONAL_AGE_BAND_KEYS,
+  PERSONAL_DOCTOR_GAP_FILTERS,
+  PERSONAL_ELDERLY_GROUPS,
   ROLES,
-  type PersonalDoctorGapFilter,
 } from '@shared/index';
-import { Hono, type Context } from 'hono';
+import { Hono } from 'hono';
 import { getAuthUser, requireAuth } from '../middleware/auth';
+import { parseVillageFilterKey } from '../repositories/dashboard';
 import {
   queryPersonalAnalytics,
   queryPersonalDetailById,
   queryPersonalListPage,
   queryPersonalSummary,
 } from '../repositories/personal';
+import { importVolunteerHmacKey, type PersonalListFilters } from '../repositories/personal-filters';
 import { appendAudit } from '../services/audit';
 import type { WorkerAppEnv, WorkerAppOptions } from '../types';
+import {
+  badRequest,
+  missingSigningSecret,
+  parseChoiceQuery,
+  parsePageQuery,
+  parseVillageQuery,
+  resolveSigningSecret,
+} from './request';
 
-function badRequest(c: Context<WorkerAppEnv>, message: string) {
-  return c.json(
-    {
-      error: {
-        code: 'BAD_REQUEST',
-        message,
-      },
-    },
-    400,
+/** Filters that count when their value is `1`. */
+const FLAG_FILTERS = ['livingAlone', 'homeWithoutOsk', 'noPhone', 'noHospcode'] as const;
+
+/** `elderlyGroup` takes the groups of the source and two filters that span more than one of them. */
+const ELDERLY_GROUP_FILTERS = [
+  ...PERSONAL_ELDERLY_GROUPS,
+  HOMEBOUND_OR_BEDRIDDEN_FILTER,
+  AGED60_WITHOUT_GROUP_FILTER,
+];
+
+/**
+ * A value outside a fixed set is refused. Free values (tambon, status, disease and the like) are
+ * matched as they are and find nobody when they are wrong. Neither ever shows more people.
+ */
+function parsePersonalListFilters(
+  query: (name: string) => string | undefined,
+): { ok: true; value: PersonalListFilters } | { ok: false; message: string } {
+  // A value of spaces alone is a wrong value, not an absent one
+  const text = (name: string) => query(name)?.trim() || query(name) || undefined;
+
+  const page = parsePageQuery(query('page'));
+  if (!page.ok) return page;
+  const detailState = parseChoiceQuery(text('detailState'), 'detailState', [
+    'all',
+    'synced',
+    'pending',
+  ]);
+  if (!detailState.ok) return detailState;
+  const activeState = parseChoiceQuery(text('activeState'), 'activeState', [
+    'active',
+    'inactive',
+    'all',
+  ]);
+  if (!activeState.ok) return activeState;
+  const doctorGap = parseChoiceQuery(text('doctorGap'), 'doctorGap', PERSONAL_DOCTOR_GAP_FILTERS);
+  if (!doctorGap.ok) return doctorGap;
+  const ageBand = parseChoiceQuery(text('ageBand'), 'ageBand', PERSONAL_AGE_BAND_KEYS);
+  if (!ageBand.ok) return ageBand;
+  const elderlyGroup = parseChoiceQuery(
+    text('elderlyGroup'),
+    'elderlyGroup',
+    ELDERLY_GROUP_FILTERS,
   );
-}
+  if (!elderlyGroup.ok) return elderlyGroup;
+  const village = parseVillageQuery(text('village'));
+  if (!village.ok) return village;
+  const volunteer = text('volunteer');
+  if (volunteer && !/^[0-9a-f]{32}$/.test(volunteer)) {
+    return { ok: false, message: 'volunteer must be a 32-character hex token' };
+  }
+  const search = text('search');
+  if (search && search.length > 100) {
+    return { ok: false, message: 'search query must be at most 100 characters' };
+  }
+  const flags: Partial<Record<(typeof FLAG_FILTERS)[number], boolean>> = {};
+  for (const name of FLAG_FILTERS) {
+    const flag = parseChoiceQuery(text(name), name, ['1']);
+    if (!flag.ok) return flag;
+    flags[name] = flag.value !== null;
+  }
 
-function parsePageQuery(
-  raw: string | undefined,
-): { ok: true; value: number } | { ok: false; message: string } {
-  if (raw === undefined || raw === '') return { ok: true, value: 1 };
-  const trimmed = raw.trim();
-  if (!/^[1-9]\d*$/.test(trimmed)) {
-    return { ok: false, message: 'page must be a positive integer' };
-  }
-  const parsed = Number.parseInt(trimmed, 10);
-  if (!Number.isSafeInteger(parsed) || parsed < 1) {
-    return { ok: false, message: 'page must be a positive integer' };
-  }
-  return { ok: true, value: parsed };
+  return {
+    ok: true,
+    value: {
+      ...flags,
+      page: page.value,
+      hospcode: text('hospcode'),
+      tambon: text('tambon'),
+      village: parseVillageFilterKey(village.value),
+      status: text('status'),
+      ageBand: ageBand.value,
+      elderlyGroup: elderlyGroup.value,
+      oskStatus: text('oskStatus'),
+      disease: text('disease'),
+      doctorGap: doctorGap.value,
+      volunteer,
+      detailState: detailState.value ?? 'all',
+      activeState: activeState.value ?? 'active',
+      search,
+    },
+  };
 }
 
 /**
@@ -61,56 +130,21 @@ export function createPersonalRoutes(options: WorkerAppOptions = {}) {
       return c.json(analytics, 200);
     })
     .get('/', districtAuth, async (c) => {
-      const parsedPage = parsePageQuery(c.req.query('page'));
-      if (!parsedPage.ok) {
-        return badRequest(c, parsedPage.message);
+      const filters = parsePersonalListFilters((name) => c.req.query(name));
+      if (!filters.ok) return badRequest(c, filters.message);
+
+      let volunteerHmacKey: CryptoKey | undefined;
+      if (filters.value.volunteer) {
+        const secret = resolveSigningSecret(c.env);
+        if (!secret) return missingSigningSecret(c);
+        volunteerHmacKey = await importVolunteerHmacKey(secret);
       }
 
-      const rawDetailState = c.req.query('detailState')?.trim() || 'all';
-      if (!['all', 'synced', 'pending'].includes(rawDetailState)) {
-        return badRequest(c, 'detailState must be "all", "synced", or "pending"');
-      }
-
-      const rawActiveState = c.req.query('activeState')?.trim() || 'active';
-      if (!['active', 'inactive', 'all'].includes(rawActiveState)) {
-        return badRequest(c, 'activeState must be "active", "inactive", or "all"');
-      }
-
-      const rawDoctorGap = c.req.query('doctorGap')?.trim() || '';
-      let doctorGap: PersonalDoctorGapFilter | undefined;
-      if (rawDoctorGap) {
-        const parsedGap = personalDoctorGapFilterSchema.safeParse(rawDoctorGap);
-        if (!parsedGap.success) {
-          return badRequest(
-            c,
-            'doctorGap must be "missing_doctor1", "missing_doctor2", "missing_doctor3", or "missing_any"',
-          );
-        }
-        doctorGap = parsedGap.data;
-      }
-
-      const search = c.req.query('search')?.trim();
-      if (search && search.length > 100) {
-        return badRequest(c, 'search query must be at most 100 characters');
-      }
-
-      const result = await queryPersonalListPage(
-        c.env.DB,
-        {
-          page: parsedPage.value,
-          hospcode: c.req.query('hospcode')?.trim() || undefined,
-          tambon: c.req.query('tambon')?.trim() || undefined,
-          status: c.req.query('status')?.trim() || undefined,
-          elderlyGroup: c.req.query('elderlyGroup')?.trim() || undefined,
-          oskStatus: c.req.query('oskStatus')?.trim() || undefined,
-          disease: c.req.query('disease')?.trim() || undefined,
-          doctorGap,
-          detailState: rawDetailState as 'all' | 'synced' | 'pending',
-          activeState: rawActiveState as 'active' | 'inactive' | 'all',
-          search,
-        },
-        c.env.PERSONAL_PII_KEY,
-      );
+      const result = await queryPersonalListPage(c.env.DB, filters.value, {
+        nowMs: getNowMs(),
+        piiKeyHex: c.env.PERSONAL_PII_KEY,
+        volunteerHmacKey,
+      });
 
       return c.json(result, 200);
     })

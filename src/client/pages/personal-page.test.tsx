@@ -157,7 +157,9 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
             cid: '1234567890123',
             cidMasked: '1-2345-6789X-XX-X',
             hospcode: 'GA0000588',
+            unitKey: 'GA0000588',
             unitName: 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านกลาง',
+            unitFromVillage: false,
             prefix: 'นาง',
             firstName: 'ทดสอบ',
             lastName: 'หนึ่ง',
@@ -198,7 +200,9 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
                 personalId: '900001',
                 cidMasked: '1-2345-6789X-XX-X',
                 hospcode: 'GA0000588',
+                unitKey: 'GA0000588',
                 unitName: 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านกลาง',
+                unitFromVillage: false,
                 prefix: 'นาง',
                 firstName: 'ทดสอบ',
                 lastName: 'หนึ่ง',
@@ -591,6 +595,14 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
       await waitFor(() => expect(listUrls.at(-1)).not.toContain('search='));
       expect(screen.getByLabelText('ค้นหาข้อมูลประชากร')).toHaveValue('');
       expect(visited.join()).not.toMatch(/search|1234567890123/);
+    });
+
+    it('names a unit code of an old link that no service unit has', async () => {
+      renderPersonal('/personal?hospcode=GA9999999');
+
+      await filtersLoaded();
+      expect(screen.getByLabelText('กรองตามสังกัดหน่วยบริการ')).toHaveDisplayValue('รหัส GA9999999');
+      expect(listUrls.at(-1)).toContain('hospcode=GA9999999');
     });
 
     it('removes `search` from an old link without applying it', async () => {

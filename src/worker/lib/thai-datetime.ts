@@ -33,3 +33,8 @@ export function latestSyncDateTime(values: Iterable<string | null | undefined>):
   }
   return latest;
 }
+
+/** The calendar year (พ.ศ.) of a moment in Thailand. */
+export function thaiCalendarYear(ms: number): number {
+  return new Date(ms + ICT_OFFSET_MS).getUTCFullYear() + BUDDHIST_ERA_OFFSET;
+}

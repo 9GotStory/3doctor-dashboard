@@ -1,0 +1,106 @@
+import { UNASSIGNED_HOSPCODE_FILTER } from '@shared/index';
+import { SQL_NOT_OFFICE } from '../services/unit-resolution';
+
+/** หมู่ of a registry row `pr` as a number: the source writes `01` and `1`. 0 when it has none. */
+export const SQL_VILLAGE_NO = 'CAST(pr.moo AS INTEGER)';
+
+const SQL_VILLAGE = `(pr.tambon, ${SQL_VILLAGE_NO})`;
+
+/** Villages that a working service unit looks after. The district office is not one (#79). */
+const VILLAGES_WITH_UNIT_SQL = `
+  SELECT v.tambon, v.village_no, v.unit_code
+  FROM villages v
+  INNER JOIN units u ON u.code = v.unit_code AND u.active = 1 AND ${SQL_NOT_OFFICE}
+  WHERE v.active = 1`;
+
+const UNITS_SQL = `
+  SELECT u.code, u.name, u.hospcode9
+  FROM units u
+  WHERE u.active = 1 AND ${SQL_NOT_OFFICE}`;
+
+export interface RegistryUnit {
+  /** What the `hospcode` filter calls the unit: its 9-digit code, or its own code without one. */
+  key: string;
+  code: string;
+  hospcode9: string;
+  name: string;
+}
+
+interface RegistryPlace {
+  tambon: string;
+  village_no: number;
+  hospcode: string;
+}
+
+/**
+ * The service unit of people in the registry (ADR-0021): the unit of their village, and the unit
+ * code of the registry only where the village has none.
+ */
+export class RegistryUnits {
+  private readonly byVillage = new Map<string, RegistryUnit>();
+  private readonly byHospcode = new Map<string, RegistryUnit>();
+  private readonly byCode = new Map<string, RegistryUnit>();
+
+  private constructor(
+    units: { code: string; name: string; hospcode9: string }[],
+    villages: { tambon: string; village_no: number; unit_code: string }[],
+  ) {
+    for (const { code, name, hospcode9 } of units) {
+      const unit = { key: hospcode9 || code, code, hospcode9, name };
+      this.byCode.set(code, unit);
+      if (hospcode9) this.byHospcode.set(hospcode9, unit);
+    }
+    for (const { tambon, village_no, unit_code } of villages) {
+      const unit = this.byCode.get(unit_code);
+      if (unit) this.byVillage.set(`${tambon}|${village_no}`, unit);
+    }
+  }
+
+  static async load(db: D1Database): Promise<RegistryUnits> {
+    const [units, villages] = await db.batch([
+      db.prepare(UNITS_SQL),
+      db.prepare(VILLAGES_WITH_UNIT_SQL),
+    ]);
+    return new RegistryUnits(
+      (units?.results ?? []) as { code: string; name: string; hospcode9: string }[],
+      (villages?.results ?? []) as { tambon: string; village_no: number; unit_code: string }[],
+    );
+  }
+
+  resolve({ tambon, village_no, hospcode }: RegistryPlace): RegistryUnit | null {
+    return this.byVillage.get(`${tambon}|${village_no}`) ?? this.byHospcode.get(hospcode) ?? null;
+  }
+
+  /** The unit as the API describes it on a person. */
+  describe(place: RegistryPlace) {
+    const unit = this.resolve(place);
+    return {
+      unitKey: unit?.key ?? '',
+      unitName: unit?.name ?? '',
+      unitFromVillage: unit !== null && place.hospcode === '',
+    };
+  }
+
+  /** The people of a unit in SQL, by the same rule as `resolve`. */
+  where(filter: string): { sql: string; params: string[] } {
+    const withoutVillageUnit = `${SQL_VILLAGE} NOT IN (SELECT tambon, village_no FROM (${VILLAGES_WITH_UNIT_SQL}))`;
+    if (filter === UNASSIGNED_HOSPCODE_FILTER) {
+      return {
+        sql: `(${withoutVillageUnit} AND pr.hospcode NOT IN (SELECT hospcode9 FROM (${UNITS_SQL}) WHERE hospcode9 != ''))`,
+        params: [],
+      };
+    }
+    const key = filter.toUpperCase();
+    const unit = this.byHospcode.get(key) ?? this.byCode.get(filter);
+    // A code of the registry that no unit has: an old link to it still finds the people who carry it
+    if (!unit) return { sql: 'pr.hospcode = ?', params: [key] };
+
+    const inVillages = `${SQL_VILLAGE} IN (SELECT tambon, village_no FROM (${VILLAGES_WITH_UNIT_SQL}) WHERE unit_code = ?)`;
+    return unit.hospcode9
+      ? {
+          sql: `(${inVillages} OR (${withoutVillageUnit} AND pr.hospcode = ?))`,
+          params: [unit.code, unit.hospcode9],
+        }
+      : { sql: inVillages, params: [unit.code] };
+  }
+}

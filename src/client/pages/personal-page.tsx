@@ -83,10 +83,10 @@ function parsePersonalFilters(searchParams: URLSearchParams): PersonalUrlFilters
   };
 }
 
-function formatHospcodeLabel(hospcode: string, unitName: string): string {
-  if (!hospcode) return 'ยังไม่ระบุสังกัด';
-  if (unitName) return `${formatUnitName(unitName)} (${hospcode})`;
-  return hospcode;
+const NO_UNIT_LABEL = 'ยังระบุหน่วยบริการไม่ได้';
+
+function formatUnitLabel(unitKey: string, unitName: string): string {
+  return unitKey ? `${formatUnitName(unitName)} (${unitKey})` : NO_UNIT_LABEL;
 }
 
 export function PersonalPage() {
@@ -196,6 +196,13 @@ export function PersonalPage() {
     Boolean(filters.search);
 
   const syncMeta = summary?.syncMeta;
+  const unitOptions = summary?.hospcodes ?? [];
+  // A link can hold a code that no service unit has. The list follows it, so the control names it
+  const isUnknownCode =
+    summary !== undefined &&
+    filters.hospcode !== '' &&
+    filters.hospcode !== UNASSIGNED_HOSPCODE_FILTER &&
+    !unitOptions.some((u) => u.hospcode === filters.hospcode);
   const activeCount = syncMeta?.activeCount ?? 0;
   const detailSyncedCount = syncMeta?.detailSyncedCount ?? 0;
   const detailPercent = activeCount > 0 ? Math.round((detailSyncedCount / activeCount) * 100) : 0;
@@ -270,10 +277,11 @@ export function PersonalPage() {
                   <Building2 className="size-4 text-primary" aria-hidden="true" />
                 </div>
                 <div className="text-2xl font-extrabold tabular-nums">
-                  {(syncMeta?.hospcodeCount ?? 0).toLocaleString('th-TH')}
+                  {unitOptions.length.toLocaleString('th-TH')}
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  ยังไม่ระบุสังกัด {(summary?.unassignedHospcodeCount ?? 0).toLocaleString('th-TH')} ราย
+                  {NO_UNIT_LABEL} {(summary?.unassignedHospcodeCount ?? 0).toLocaleString('th-TH')}{' '}
+                  ราย
                 </p>
               </CardContent>
             </Card>
@@ -375,14 +383,16 @@ export function PersonalPage() {
                   className="h-10 sm:h-9 rounded-md border border-input bg-background text-foreground px-3 text-base sm:text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <option value="">ทุกสังกัดหน่วยบริการ</option>
-                  {(summary?.hospcodes ?? []).map((h) => (
+                  {isUnknownCode && (
+                    <option value={filters.hospcode}>รหัส {filters.hospcode}</option>
+                  )}
+                  {unitOptions.map((h) => (
                     <option key={h.hospcode} value={h.hospcode}>
-                      {formatHospcodeLabel(h.hospcode, h.unitName)} (
-                      {h.count.toLocaleString('th-TH')})
+                      {formatUnitLabel(h.hospcode, h.unitName)} ({h.count.toLocaleString('th-TH')})
                     </option>
                   ))}
                   <option value={UNASSIGNED_HOSPCODE_FILTER}>
-                    ยังไม่ดึงรายละเอียด / ไม่ระบุสังกัด (
+                    {NO_UNIT_LABEL} (
                     {(summary?.unassignedHospcodeCount ?? 0).toLocaleString('th-TH')})
                   </option>
                 </select>
@@ -562,7 +572,7 @@ export function PersonalPage() {
                         </div>
                         <div className="text-xs text-muted-foreground">
                           <span className="font-medium text-foreground">สังกัด:</span>{' '}
-                          {formatHospcodeLabel(r.hospcode, r.unitName)}
+                          {formatUnitLabel(r.unitKey, r.unitName)}
                         </div>
                         <div className="flex flex-wrap gap-1.5 text-xs">
                           {r.tambon && (
@@ -620,15 +630,13 @@ export function PersonalPage() {
                               <TableCell className="max-w-[220px]">
                                 <div
                                   className="font-medium text-xs truncate"
-                                  title={formatHospcodeLabel(r.hospcode, r.unitName)}
+                                  title={formatUnitLabel(r.unitKey, r.unitName)}
                                 >
-                                  {r.unitName
-                                    ? formatUnitName(r.unitName)
-                                    : r.hospcode || 'ยังไม่ระบุสังกัด'}
+                                  {r.unitKey ? formatUnitName(r.unitName) : NO_UNIT_LABEL}
                                 </div>
-                                {r.unitName && r.hospcode && (
+                                {r.unitKey && (
                                   <div className="text-[11px] font-mono text-muted-foreground">
-                                    {r.hospcode}
+                                    {r.unitKey}
                                   </div>
                                 )}
                               </TableCell>

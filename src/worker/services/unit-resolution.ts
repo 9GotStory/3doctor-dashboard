@@ -26,7 +26,7 @@ export interface ResolvedUserAccessScope {
 export const DISTRICT_OFFICE_SERVICE_TYPE = 'สำนักงานสาธารณสุขอำเภอ';
 const DISTRICT_HOSPITAL_SERVICE_TYPE = 'โรงพยาบาลชุมชน';
 /** For joins on `units u` that decide which unit a person belongs to. */
-const SQL_NOT_OFFICE = `u.service_type != '${DISTRICT_OFFICE_SERVICE_TYPE}'`;
+export const SQL_NOT_OFFICE = `u.service_type != '${DISTRICT_OFFICE_SERVICE_TYPE}'`;
 
 export interface NamedUnitRow {
   code: string;

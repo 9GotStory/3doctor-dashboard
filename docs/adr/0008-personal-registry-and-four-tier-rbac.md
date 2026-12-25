@@ -1,6 +1,6 @@
 # ADR-0008: Personal Registry (`ทะเบียนประชากร`), Encrypted National ID Storage & Four-Tier RBAC
 
-- **Status:** Accepted. The "PDPA masked" Dashboard entries for `UNIT_ADMIN` and `STAFF` in section 1 superseded by [ADR-0019](0019-unit-users-read-names-of-their-own-unit.md)
+- **Status:** Accepted. The "PDPA masked" Dashboard entries for `UNIT_ADMIN` and `STAFF` in section 1 superseded by [ADR-0019](0019-unit-users-read-names-of-their-own-unit.md). The service unit of a person in section 2 superseded by [ADR-0021](0021-registry-analytics-definitions.md) decision 2
 - **Date:** 2026-12-21
 - **Scope:** Full-Stack Architecture (`migrations/0002_personal_registry_and_four_tier_rbac.sql`, `src/shared/`, `src/worker/`, `src/client/`, `scripts/th-sync-runner.mjs`), RBAC, PDPA Encryption, Sync Pipeline
 

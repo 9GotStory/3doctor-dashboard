@@ -40,6 +40,7 @@ import {
   type NcdsResponse,
   type TambonsResponse,
 } from '@shared/index';
+import { computeOpaqueKey, importOpaqueKeySecret } from '../lib/opaque-key';
 import { latestSyncDateTime } from '../lib/thai-datetime';
 import {
   DISTRICT_OFFICE_SERVICE_TYPE,
@@ -1909,10 +1910,7 @@ export function stripThaiPrefix(name: string): string {
  * `screenerHash` tokens cannot be offline brute-forced against masked names.
  */
 export async function importScreenerHmacKey(secret: string): Promise<CryptoKey> {
-  const keyBytes = new TextEncoder().encode(`elderly-screener-hash-v1|${secret}`);
-  return crypto.subtle.importKey('raw', keyBytes, { name: 'HMAC', hash: 'SHA-256' }, false, [
-    'sign',
-  ]);
+  return importOpaqueKeySecret('elderly-screener-hash-v1', secret);
 }
 
 /**
@@ -1925,15 +1923,7 @@ export async function computeScreenerHash(
   rawScreenerName: string,
   hmacKey: CryptoKey,
 ): Promise<string> {
-  const normalized = normalizeScreenerName(rawScreenerName);
-  const input = new TextEncoder().encode(`${unitCode}|${normalized}`);
-  const digest = await crypto.subtle.sign('HMAC', hmacKey, input);
-  const bytes = new Uint8Array(digest);
-  let hex = '';
-  for (let i = 0; i < 16; i++) {
-    hex += (bytes[i] ?? 0).toString(16).padStart(2, '0');
-  }
-  return hex;
+  return computeOpaqueKey(`${unitCode}|${normalizeScreenerName(rawScreenerName)}`, hmacKey);
 }
 
 export const SQL_WAIT_VILLAGE_NO_EXPR =

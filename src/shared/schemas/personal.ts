@@ -74,6 +74,7 @@ export const personalSyncDetailBatchResponseSchema = z.object({
 });
 
 export const personalHospcodeOptionSchema = z.object({
+  /** Value of the `hospcode` filter for this service unit: its 9-digit code, or its own code. */
   hospcode: z.string(),
   unitName: z.string(),
   count: z.number().int().nonnegative(),
@@ -86,13 +87,25 @@ export const personalCountBucketSchema = z.object({
 
 export const personalSummaryResponseSchema = z.object({
   syncMeta: personalSyncStatusResponseSchema,
+  /** People per service unit, resolved by village first (ADR-0021). */
   hospcodes: z.array(personalHospcodeOptionSchema),
+  /** People whose service unit cannot be resolved. */
   unassignedHospcodeCount: z.number().int().nonnegative(),
   tambons: z.array(personalCountBucketSchema),
   statuses: z.array(personalCountBucketSchema),
   elderlyGroups: z.array(personalCountBucketSchema),
   oskStatuses: z.array(personalCountBucketSchema),
 });
+
+const personalUnitFields = {
+  /** The unit code that the registry itself holds, which may be blank or that of another unit. */
+  hospcode: z.string(),
+  /** The resolved service unit, as the `hospcode` filter names it. Blank when there is none. */
+  unitKey: z.string(),
+  unitName: z.string(),
+  /** The registry has no unit code, so the unit comes from the village alone. */
+  unitFromVillage: z.boolean(),
+};
 
 /**
  * Table row projection for `GET /api/personal`.
@@ -101,8 +114,7 @@ export const personalSummaryResponseSchema = z.object({
 export const personalListItemSchema = z.object({
   personalId: z.string(),
   cidMasked: z.string(),
-  hospcode: z.string(),
-  unitName: z.string(),
+  ...personalUnitFields,
   prefix: z.string(),
   firstName: z.string(),
   lastName: z.string(),
@@ -134,8 +146,7 @@ export const personalDetailResponseSchema = z.object({
   personalId: z.string(),
   cid: z.string(),
   cidMasked: z.string(),
-  hospcode: z.string(),
-  unitName: z.string(),
+  ...personalUnitFields,
   prefix: z.string(),
   firstName: z.string(),
   lastName: z.string(),
@@ -202,6 +213,7 @@ export const personalAnalyticsDiseaseRowSchema = z.object({
 });
 
 export const personalAnalyticsGroupRowSchema = z.object({
+  /** Value of the `hospcode` or `tambon` filter that lists the people of this row. */
   key: z.string(),
   label: z.string(),
   hospcode: z.string().optional(),

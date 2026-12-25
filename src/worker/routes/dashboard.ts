@@ -38,19 +38,15 @@ import { queryElderlyResults } from '../repositories/elderly-results';
 import { queryElderlySummary } from '../repositories/elderly-summary';
 import { queryElderlyScreeners, queryElderlyVolunteers } from '../repositories/elderly-volunteers';
 import { resolveUserAccessScope } from '../services/unit-resolution';
-import type { WorkerAppEnv, WorkerAppOptions, WorkerBindings } from '../types';
-
-function badRequest(c: Context<WorkerAppEnv>, message: string) {
-  return c.json(
-    {
-      error: {
-        code: 'BAD_REQUEST',
-        message,
-      },
-    },
-    400,
-  );
-}
+import type { WorkerAppEnv, WorkerAppOptions } from '../types';
+import {
+  badRequest,
+  missingSigningSecret,
+  parseChoiceQuery,
+  parsePageQuery,
+  parseVillageQuery,
+  resolveSigningSecret,
+} from './request';
 
 function parseCsvQueryList(
   rawValues: string[] | undefined,
@@ -89,23 +85,6 @@ function parseTambonQuery(rawValues: string[] | undefined) {
 
 function parseUnitQuery(rawValues: string[] | undefined) {
   return parseCsvQueryList(rawValues, 'unit', MAX_UNIT_FILTER_COUNT);
-}
-
-function parsePageQuery(
-  raw: string | undefined,
-): { ok: true; value: number } | { ok: false; message: string } {
-  if (raw === undefined || raw === '') {
-    return { ok: true, value: 1 };
-  }
-  const trimmed = raw.trim();
-  if (!/^[1-9]\d*$/.test(trimmed)) {
-    return { ok: false, message: 'page must be a positive integer' };
-  }
-  const parsed = Number.parseInt(trimmed, 10);
-  if (!Number.isSafeInteger(parsed) || parsed < 1) {
-    return { ok: false, message: 'page must be a positive integer' };
-  }
-  return { ok: true, value: parsed };
 }
 
 function parseResultFilterQuery(
@@ -152,23 +131,6 @@ function parseScreenerHashQuery(
   return { ok: true, value: trimmed };
 }
 
-function parseVillageQuery(
-  raw: string | undefined,
-): { ok: true; value: string } | { ok: false; message: string } {
-  if (raw === undefined || raw === '') {
-    return { ok: true, value: '' };
-  }
-  const trimmed = raw.trim();
-  if (trimmed.length > 100) {
-    return { ok: false, message: 'village filter must be at most 100 characters' };
-  }
-  const parsed = parseVillageFilterKey(trimmed);
-  if (!parsed) {
-    return { ok: false, message: 'village filter must have format "<tambon>|<1..99>"' };
-  }
-  return { ok: true, value: `${parsed.tambon}|${parsed.villageNo}` };
-}
-
 function parseTrendDaysQuery(
   raw: string | undefined,
 ): { ok: true; value: 30 | 90 | 365 } | { ok: false; message: string } {
@@ -180,27 +142,6 @@ function parseTrendDaysQuery(
   if (trimmed === '90') return { ok: true, value: 90 };
   if (trimmed === '365') return { ok: true, value: 365 };
   return { ok: false, message: 'days must be 30, 90, or 365' };
-}
-
-function resolveScreenerHashSecret(env: WorkerBindings): string | null {
-  const secret =
-    env.PERSONAL_PII_KEY?.trim() ||
-    env.OAUTH_CLIENT_SECRET?.trim() ||
-    env.SYNC_RUNNER_TOKEN?.trim() ||
-    '';
-  return secret.length > 0 ? secret : null;
-}
-
-function missingSigningSecret(c: Context<WorkerAppEnv>) {
-  return c.json(
-    {
-      error: {
-        code: 'SERVICE_UNAVAILABLE',
-        message: 'Server signing secret is not configured',
-      },
-    },
-    503,
-  );
 }
 
 /** Fiscal year, filters and access scope of the endpoints that match people (ADR-0020). */
@@ -224,18 +165,6 @@ async function readElderlyRequest(c: Context<WorkerAppEnv>, nowMs: number) {
     tambonScope,
     filter: { tambonFilter: tambons.value, unitScope, unitFilter: units.value },
   };
-}
-
-function parseChoiceQuery<T extends string>(
-  raw: string | undefined,
-  name: string,
-  choices: readonly T[],
-): { ok: true; value: T | null } | { ok: false; message: string } {
-  if (raw === undefined || raw === '') return { ok: true, value: null };
-  const value = choices.find((choice) => choice === raw);
-  return value
-    ? { ok: true, value }
-    : { ok: false, message: `${name} must be one of: ${choices.join(', ')}` };
 }
 
 function parseElderlyListFilter(
@@ -648,7 +577,7 @@ export function createDashboardRoutes(options: WorkerAppOptions = {}) {
 
       let screenerHmacKey: CryptoKey | undefined;
       if (parsedScreenerHash.value) {
-        const secret = resolveScreenerHashSecret(c.env);
+        const secret = resolveSigningSecret(c.env);
         if (!secret) {
           return missingSigningSecret(c);
         }
@@ -691,7 +620,7 @@ export function createDashboardRoutes(options: WorkerAppOptions = {}) {
         return badRequest(c, parsedUnits.message);
       }
 
-      const secret = resolveScreenerHashSecret(c.env);
+      const secret = resolveSigningSecret(c.env);
       if (!secret) {
         return missingSigningSecret(c);
       }
@@ -723,7 +652,7 @@ export function createDashboardRoutes(options: WorkerAppOptions = {}) {
       const request = await readElderlyRequest(c, getNowMs());
       if (!request.ok) return badRequest(c, request.message);
 
-      const secret = resolveScreenerHashSecret(c.env);
+      const secret = resolveSigningSecret(c.env);
       if (!secret) return missingSigningSecret(c);
 
       const { budgetYear, tambonScope, filter } = request;
@@ -742,7 +671,7 @@ export function createDashboardRoutes(options: WorkerAppOptions = {}) {
       const uniform = parseChoiceQuery(c.req.query('result'), 'result', UNIFORM_RESULTS);
       if (!uniform.ok) return badRequest(c, uniform.message);
 
-      const secret = resolveScreenerHashSecret(c.env);
+      const secret = resolveSigningSecret(c.env);
       if (!secret) return missingSigningSecret(c);
 
       const { budgetYear, tambonScope, filter } = request;

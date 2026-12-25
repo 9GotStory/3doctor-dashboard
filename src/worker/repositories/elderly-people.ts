@@ -1,4 +1,5 @@
 import {
+  EARLIEST_BIRTH_YEAR,
   ELDERLY_AGE_BANDS,
   getBirthYearFromAge,
   getElderlyAge,
@@ -125,7 +126,6 @@ export const compareUnitCodes = (a: string, b: string) =>
 export const villageKey = (tambon: string, villageNo: number) => `${tambon}|${villageNo}`;
 
 const SQL_BIRTH_YEAR = 'CAST(birth_year_be AS INTEGER)';
-const EARLIEST_BIRTH_YEAR = 2400;
 /** The results of the nine dimensions as one letter each. */
 const SQL_RESULTS = Array.from(
   { length: 9 },
