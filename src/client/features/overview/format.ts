@@ -31,6 +31,10 @@ export function formatShortPercent(value: number): string {
   return `${Math.round(value)}%`;
 }
 
+/** For a sentence, without turning a little into 0. */
+export const describeShare = (percent: number) =>
+  percent > 0 && percent < 0.05 ? 'ไม่ถึงร้อยละ 0.1' : `ร้อยละ ${percent.toFixed(1)}`;
+
 export const formatCount = (value: number) => value.toLocaleString('th-TH');
 
 /**

@@ -2,13 +2,11 @@ import { Bar, BarChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { formatCount, keepWords } from '@/features/overview/format';
 import type { FiscalYearProgress } from '@/features/overview/pace';
 import { itemPaceChartHeight, type ItemPace } from './item-pace';
+import { TrackBar } from './track-bar';
 
 const INK = '#161f3d';
 const SOFT = '#525d7a';
-const FILL = '#2b3f86';
-const TRACK = '#e1e6f2';
 const TODAY = '#d97706';
-const THICKNESS = 14;
 
 /** Every datum spans the whole track; `ItemBar` draws the done part, so a real 0% keeps its track. */
 interface ItemDatum extends ItemPace {
@@ -33,47 +31,18 @@ function ItemBar({
   total: number;
 }) {
   if (!row) return null;
-  const top = y + (height - THICKNESS) / 2;
-  const middle = y + height / 2;
-  const right = x + width;
-  const done = (row.percent / 100) * width;
   return (
     <g>
-      <rect x={x} y={top} width={width} height={THICKNESS} rx={THICKNESS / 2} fill={TRACK} />
-      {done > 0 && (
-        <rect
-          x={x}
-          y={top}
-          // Never wider than the work done, or a tiny share could seem to pass "today"
-          width={Math.max(done, 2)}
-          height={THICKNESS}
-          rx={Math.min(THICKNESS / 2, done / 2)}
-          fill={FILL}
-        />
-      )}
-      {row.previousPercent !== null && (
-        <circle
-          cx={x + (row.previousPercent / 100) * width}
-          cy={middle}
-          r={6.5}
-          fill="#fff"
-          stroke={INK}
-          strokeWidth={2}
-        />
-      )}
-      <text
-        x={right + 66}
-        y={middle}
-        dy={5}
-        textAnchor="end"
-        fontSize={16}
-        fontWeight={600}
-        fill={INK}
-      >
-        {row.percent.toFixed(1)}%
-      </text>
+      <TrackBar
+        x={x}
+        y={y}
+        width={width}
+        height={height}
+        percent={row.percent}
+        previousPercent={row.previousPercent}
+      />
       {wide && (
-        <text x={right + 82} y={middle} dy={5} fontSize={14} fill={SOFT}>
+        <text x={x + width + 82} y={y + height / 2} dy={5} fontSize={14} fill={SOFT}>
           {formatCount(row.done)} คน จาก {formatCount(total)} คน
         </text>
       )}

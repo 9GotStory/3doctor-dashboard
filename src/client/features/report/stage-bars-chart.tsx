@@ -1,19 +1,20 @@
-import { NCDS_STAGES } from '@shared/index';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { formatCount, keepWords } from '@/features/overview/format';
-import { getStageText, type StageGroup } from '../progress';
-import { STAGE_AXIS_HEIGHT, STAGE_COLORS } from '../units';
+import {
+  STAGE_AXIS_HEIGHT,
+  type StageBarsMode,
+  type StageGroup,
+  type StageStep,
+} from './stage-groups';
 
 const SOFT = '#525d7a';
-
-export type StageBarsMode = 'percent' | 'count';
 
 function GroupTooltip({
   active,
   payload,
-  isRunning,
+  steps,
 }: {
-  isRunning: boolean;
+  steps: readonly StageStep[];
   active?: boolean;
   payload?: ReadonlyArray<{ payload?: StageGroup }>;
 }) {
@@ -23,20 +24,19 @@ function GroupTooltip({
     <div className="max-w-[320px] rounded-lg border border-kram-control bg-white px-3.5 py-2.5 text-sm text-kram-ink shadow-lg">
       <p className="text-[15px] font-semibold">{group.name}</p>
       <p className="mb-1">อสม. {formatCount(group.total)} คน</p>
-      {NCDS_STAGES.map(
-        (stage, i) =>
-          group.stages[stage] > 0 && (
-            <p key={stage} className="flex items-center gap-2 whitespace-normal">
-              <span
-                aria-hidden="true"
-                className="size-2.5 flex-none rounded-sm"
-                style={{ background: STAGE_COLORS[i] }}
-              />
-              <span className="flex-1">{keepWords(getStageText(isRunning)[stage].short)}</span>
-              <span className="font-semibold">{formatCount(group.stages[stage])} คน</span>
-            </p>
-          ),
-      )}
+      {steps
+        .filter((step) => group.stages[step.key])
+        .map((step) => (
+          <p key={step.key} className="flex items-center gap-2 whitespace-normal">
+            <span
+              aria-hidden="true"
+              className="size-2.5 flex-none rounded-sm"
+              style={{ background: step.color }}
+            />
+            <span className="flex-1">{keepWords(step.short)}</span>
+            <span className="font-semibold">{formatCount(group.stages[step.key] ?? 0)} คน</span>
+          </p>
+        ))}
     </div>
   );
 }
@@ -49,11 +49,11 @@ export function StageBarsChart({
   groups,
   mode,
   rowHeight,
-  isRunning,
+  steps,
   onSelect,
 }: {
-  isRunning: boolean;
   groups: readonly StageGroup[];
+  steps: readonly StageStep[];
   mode: StageBarsMode;
   rowHeight: number;
   onSelect?: (code: string) => void;
@@ -91,18 +91,18 @@ export function StageBarsChart({
         />
         <YAxis type="category" dataKey="code" hide />
         <Tooltip
-          content={<GroupTooltip isRunning={isRunning} />}
+          content={<GroupTooltip steps={steps} />}
           cursor={{ fill: 'rgba(22,31,61,.05)', stroke: 'none' }}
         />
-        {NCDS_STAGES.map((stage, i) => (
+        {steps.map((step) => (
           <Bar
-            key={stage}
-            dataKey={(group: StageGroup) =>
-              isPercent ? (group.stages[stage] / group.total) * 100 : group.stages[stage]
+            key={step.key}
+            dataKey={({ stages, total }: StageGroup) =>
+              isPercent ? ((stages[step.key] ?? 0) / total) * 100 : (stages[step.key] ?? 0)
             }
-            name={getStageText(isRunning)[stage].short}
+            name={step.short}
             stackId="stages"
-            fill={STAGE_COLORS[i]}
+            fill={step.color}
             stroke="#fff"
             strokeWidth={1}
             isAnimationActive={false}

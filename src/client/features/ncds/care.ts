@@ -1,6 +1,15 @@
 import { readCitizensScreened, readNcdsItems, type VolunteerCare } from '@shared/index';
 import { formatCount, joinThaiList } from '@/features/overview/format';
 import { describeShares, SHARE_BANDS, type CoverageBand } from '@/features/report/coverage';
+import {
+  areInManyTambons,
+  formatVillageName,
+  getVillageCode,
+  listVillages,
+  sortVillageGroups,
+  UNKNOWN_VILLAGE,
+  UNKNOWN_VILLAGE_NAME,
+} from '@/features/report/villages';
 import { summarizeProgress, type StageGroup } from './progress';
 import type { NcdsRecord } from './types';
 
@@ -259,8 +268,6 @@ export const describeCoverage = (bands: readonly CoverageBand[], isRunning: bool
     isRunning,
   );
 
-export const UNKNOWN_VILLAGE = 'unknown';
-
 /** อสม. of one unit by the village where most of the people they look after live. */
 export function groupByVillage(records: readonly NcdsRecord[], careOf: CareByRecord): StageGroup[] {
   const byVillage = new Map<
@@ -269,30 +276,21 @@ export function groupByVillage(records: readonly NcdsRecord[], careOf: CareByRec
   >();
   for (const record of records) {
     const village = careOf.get(record)?.village ?? null;
-    const code = village ? `${village.tambon}|${village.villageNo}` : UNKNOWN_VILLAGE;
+    const code = village ? getVillageCode(village) : UNKNOWN_VILLAGE;
     const entry = byVillage.get(code);
     if (entry) entry.rows.push(record);
     else byVillage.set(code, { village, rows: [record] });
   }
-  const inManyTambons =
-    new Set([...byVillage.values()].flatMap(({ village }) => village?.tambon ?? [])).size > 1;
+  const inManyTambons = areInManyTambons([...byVillage.values()].flatMap((v) => v.village ?? []));
 
-  return [...byVillage]
-    .map(([code, { village, rows }]) => ({
+  return sortVillageGroups(
+    [...byVillage].map(([code, { village, rows }]) => ({
       code,
       villageNo: village?.villageNo ?? Infinity,
-      name: village
-        ? `หมู่ที่ ${village.villageNo} ${village.villageName}${inManyTambons ? ` ต.${village.tambon}` : ''}`
-        : 'ยังระบุหมู่บ้านไม่ได้',
+      name: village ? formatVillageName(village, inManyTambons) : UNKNOWN_VILLAGE_NAME,
       ...summarizeProgress(rows),
-    }))
-    .toSorted(
-      (a, b) =>
-        Number(a.code === UNKNOWN_VILLAGE) - Number(b.code === UNKNOWN_VILLAGE) ||
-        b.stages.notStarted - a.stages.notStarted ||
-        a.villageNo - b.villageNo ||
-        a.code.localeCompare(b.code, 'th'),
-    );
+    })),
+  );
 }
 
 /** Which village has the most อสม. who have not started. */
@@ -313,6 +311,6 @@ export function describeVillages(groups: readonly StageGroup[], isRunning: boole
       ? `${first.name} มี ${idle} ${figures}`
       : `หมู่บ้านที่มี ${idle}มากที่สุด คือ ${first.name} จำนวน ${figures}`;
   }
-  const names = top.length > 3 ? `หมู่บ้าน ${top.length} แห่ง` : joinThaiList(top.map((g) => g.name));
+  const names = listVillages(top.map((g) => g.name));
   return `หมู่บ้านที่มี ${idle}มากที่สุด คือ ${names} แห่งละ ${formatCount(most)} คน`;
 }

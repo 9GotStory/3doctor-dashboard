@@ -186,7 +186,7 @@ describe('CarbDashboard (#94)', () => {
   it('says that no volunteer is matched instead of showing empty bars (#95)', async () => {
     renderCarb();
     await findPace();
-    expect(screen.getAllByText(/ยังจับคู่ อสม\. ของพื้นที่นี้/)).toHaveLength(2);
+    expect(screen.getAllByText(/ยังจับคู่ อสม\. ของพื้นที่นี้/)).toHaveLength(3);
     expect(screen.queryByText(/ผู้ที่อยู่ในความดูแล 0 คน/)).toBeNull();
   });
 
@@ -226,6 +226,93 @@ describe('CarbDashboard (#94)', () => {
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.queryByRole('button', { name: /excel/i })).toBeNull();
     expect(screen.queryByRole('columnheader', { name: /ชื่อ/ })).toBeNull();
+  });
+
+  const work = (notStarted: number, complete: number, citizensCounted: number) => ({
+    volunteers: notStarted + complete,
+    stages: { notStarted, selfOnly: 0, citizensOnly: 0, complete },
+    citizensCounted,
+    unstated: 0,
+  });
+  /** Unit A: 3 of 4 not started, 5 counted. Unit B: 1 of 4 not started, 130 counted of 100 people. */
+  function makeTwoUnits() {
+    const [unit] = makeSummary().units;
+    const { care } = makeTotal();
+    if (!unit || !care) throw new Error('Expected a unit with registry figures');
+    const village = (villageNo: number, figures: ReturnType<typeof work>) => ({
+      tambon: 'บ้านกลาง',
+      villageNo,
+      villageName: 'บ้านตัวอย่าง',
+      population: 50,
+      ...figures,
+    });
+    return makeSummary({
+      units: [
+        {
+          ...unit,
+          ...work(3, 1, 5),
+          unitName: 'หน่วยเอ',
+          care: { ...care, population: 100 },
+          villages: [village(1, work(2, 0, 0)), village(2, work(0, 1, 5))],
+          withoutVillage: work(1, 0, 0),
+        },
+        {
+          ...unit,
+          ...work(1, 3, 130),
+          unitCode: '90002',
+          unitName: 'หน่วยบี',
+          care: { ...care, population: 100 },
+          villages: [village(3, work(1, 3, 130))],
+          withoutVillage: work(0, 0, 0),
+        },
+      ],
+    });
+  }
+  const findUnits = () => screen.findByRole('region', { name: /ควรติดตามหน่วยบริการ/ });
+
+  it('opens the card of a unit picked in either view, and keeps it when the view changes (#97)', async () => {
+    vi.mocked(api.getCarbSummary).mockResolvedValue(makeTwoUnits());
+    Element.prototype.scrollIntoView = vi.fn();
+    renderCarb();
+    const section = await findUnits();
+    // The unit with the most idle volunteers comes first
+    expect(within(section).getByRole('article', { name: 'ข้อมูลของ หน่วยเอ' })).toBeVisible();
+    const villages = within(section).getByRole('table', { name: /จำแนกตามหมู่บ้าน/ });
+    expect(within(villages).getByRole('row', { name: /^ยังระบุหมู่บ้านไม่ได้/ })).toBeVisible();
+
+    within(section).getByRole('button', { name: 'หน่วยบี' }).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(within(section).getByRole('article', { name: 'ข้อมูลของ หน่วยบี' })).toBeVisible();
+
+    await userEvent.click(within(section).getByRole('button', { name: 'เทียบกับประชากร' }));
+    expect(within(section).getByRole('button', { name: 'หน่วยบี' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    const reach = within(section).getByRole('table', { name: /เทียบกับประชากร/ });
+    expect(within(reach).getByRole('row', { name: /^หน่วยบี/ })).toHaveTextContent(
+      '130100ร้อยละ 130.00',
+    );
+    expect(section).toHaveTextContent('สัดส่วนจึงเกินร้อยละ 100 ได้');
+
+    await userEvent.click(within(section).getByRole('button', { name: 'หน่วยเอ' }));
+    expect(within(section).getByRole('article', { name: 'ข้อมูลของ หน่วยเอ' })).toBeVisible();
+  });
+
+  it('keeps the stages of the units when the registry is empty (#97)', async () => {
+    const summary = makeTwoUnits();
+    vi.mocked(api.getCarbSummary).mockResolvedValue({
+      ...summary,
+      careStatus: 'empty',
+      units: summary.units.map((unit) => ({ ...unit, care: null, villages: [] })),
+    });
+    renderCarb();
+    const section = await findUnits();
+    expect(within(section).getByRole('table', { name: /จำแนกตามหน่วยบริการ/ })).toBeInTheDocument();
+    expect(within(section).queryByText('0 แห่ง')).toBeNull();
+    await userEvent.click(within(section).getByRole('button', { name: 'เทียบกับประชากร' }));
+    expect(within(section).queryByRole('table', { name: /เทียบกับประชากร/ })).toBeNull();
+    expect(within(section).getAllByText(/ฐานข้อมูล อสม\. ยังไม่มีข้อมูล/)).toHaveLength(2);
   });
 
   it('explains a registry without people instead of showing zero', async () => {

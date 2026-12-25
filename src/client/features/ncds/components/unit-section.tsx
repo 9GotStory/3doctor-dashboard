@@ -1,113 +1,23 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { useIsMobile } from '@/hooks/use-media-query';
+import { useMemo, useState, type ReactNode } from 'react';
 import { formatCount, joinThaiList, keepWords } from '@/features/overview/format';
 import { compareWithCare, describeVillages, groupByVillage, type CareByRecord } from '../care';
 import {
   buildUnitPoints,
   describeUnits,
+  getStageSteps,
   sortByNotStarted,
   sortByProgress,
   type UnitProgress,
 } from '../units';
 import { CareComparisons } from './care-comparisons';
 import { CareNotice } from '@/features/report/care-notice';
-import { StageBars, StageLegend } from './stage-bars';
+import { StageBars, StageLegend } from '@/features/report/stage-bars';
+import { ChoiceButtons, UnitStageMix } from '@/features/report/unit-picking';
+import { useUnitPick } from '@/features/report/use-unit-pick';
 import { UnitHeatmap } from './unit-heatmap';
-import type { StageBarsMode } from './stage-bars-chart';
 
 /** The band under the unit card keeps the columns above it. */
 const COLUMNS = 'lg:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]';
-const FOCUS_RING =
-  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kram-fill';
-
-function Switch<T extends string>({
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  label: string;
-  options: ReadonlyArray<readonly [T, string]>;
-  value: T;
-  onChange: (value: T) => void;
-}) {
-  return (
-    <div role="group" aria-label={label} className="flex flex-wrap gap-2">
-      {options.map(([key, text]) => (
-        <button
-          key={key}
-          type="button"
-          aria-pressed={key === value}
-          onClick={() => onChange(key)}
-          className={`min-h-10 rounded-full border px-3.5 text-[15px] ${
-            key === value
-              ? 'border-kram-fill bg-kram-fill text-white'
-              : 'border-kram-control bg-white hover:border-kram-fill'
-          } ${FOCUS_RING}`}
-        >
-          {text}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function StageMix({
-  units,
-  selected,
-  isRunning,
-  onSelect,
-}: {
-  isRunning: boolean;
-  units: readonly UnitProgress[];
-  selected: string;
-  onSelect: (code: string) => void;
-}) {
-  const [mode, setMode] = useState<StageBarsMode>('percent');
-  // A long name takes two lines on a phone
-  const rowHeight = useIsMobile() ? 40 : 32;
-  return (
-    <>
-      <div className="mb-3 flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
-        <p className="max-w-[60ch] flex-1 basis-72 text-sm text-kram-soft">
-          แต่ละแถบแทน อสม. ทั้งหมดของหน่วยบริการหนึ่งแห่ง สีที่เข้มขึ้นหมายถึงทำงานคืบหน้าไปมากขึ้น
-          เรียงจากหน่วยบริการที่มีสัดส่วน อสม. ที่ไม่ได้เริ่มงานมากที่สุด
-        </p>
-        <Switch
-          label="หน่วยของกราฟ"
-          options={[
-            ['percent', 'ร้อยละ'],
-            ['count', 'จำนวนคน'],
-          ]}
-          value={mode}
-          onChange={setMode}
-        />
-      </div>
-      <StageLegend isRunning={isRunning} />
-      <StageBars
-        groups={units}
-        groupHeading="หน่วยบริการ"
-        mode={mode}
-        rowHeight={rowHeight}
-        isRunning={isRunning}
-        selected={selected}
-        onSelect={onSelect}
-        renderName={({ code, name }) => (
-          <button
-            type="button"
-            aria-pressed={code === selected}
-            onClick={() => onSelect(code)}
-            className={`size-full rounded-l-md px-1.5 text-left text-sm leading-tight sm:text-[15px] ${
-              code === selected ? 'bg-kram-wash font-semibold' : 'hover:bg-kram-wash'
-            } focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-kram-fill`}
-          >
-            {name}
-          </button>
-        )}
-      />
-    </>
-  );
-}
 
 function UnitCard({
   unit,
@@ -195,13 +105,13 @@ function UnitCare({
         <p className="mb-3 text-sm text-kram-soft">
           นับ อสม. ในหมู่บ้านที่ผู้ที่อยู่ในความดูแลส่วนใหญ่อาศัยอยู่ แถบแสดงจำนวน อสม. ในแต่ละขั้น (คน)
         </p>
-        <StageLegend isRunning={isRunning} />
+        <StageLegend steps={getStageSteps(isRunning)} />
         <StageBars
           groups={villages}
+          steps={getStageSteps(isRunning)}
           groupHeading="หมู่บ้าน"
           mode="count"
           rowHeight={40}
-          isRunning={isRunning}
         />
       </div>
       {!isOnlyUnit && (
@@ -228,22 +138,9 @@ export function UnitSection({
   isRunning: boolean;
 }) {
   const [view, setView] = useState<'stages' | 'items'>('stages');
-  const [picked, setPicked] = useState<string | null>(null);
-  const cardRef = useRef<HTMLElement>(null);
   const byNotStarted = useMemo(() => sortByNotStarted(units), [units]);
   const byProgress = useMemo(() => sortByProgress(units), [units]);
-  // The picked unit may leave with another area or year
-  const unit = units.find((u) => u.code === picked) ?? byNotStarted[0];
-
-  function select(code: string) {
-    setPicked(code);
-    // On a phone the card is below the chart; elsewhere it is in view already and nothing moves
-    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    cardRef.current?.scrollIntoView({
-      behavior: reduceMotion ? 'auto' : 'smooth',
-      block: 'nearest',
-    });
-  }
+  const { unit, select, cardRef } = useUnitPick(units, byNotStarted[0]);
 
   const note =
     withoutUnit > 0 ? (
@@ -287,7 +184,7 @@ export function UnitSection({
       <p className="mt-1 max-w-[90ch]">{describeUnits(units, isRunning)}</p>
       <p className="text-[15px] text-kram-soft">กดที่ชื่อหน่วยบริการเพื่อดูประเด็นที่ควรหารือ</p>
       <div className="mt-3">
-        <Switch
+        <ChoiceButtons
           label="มุมมอง"
           options={[
             ['stages', 'อสม. อยู่ในขั้นใด'],
@@ -301,9 +198,10 @@ export function UnitSection({
         <div className={`lg:grid ${COLUMNS}`}>
           <div className="min-w-0 px-3 py-4 sm:px-5">
             {view === 'stages' ? (
-              <StageMix
-                isRunning={isRunning}
+              <UnitStageMix
                 units={byNotStarted}
+                steps={getStageSteps(isRunning)}
+                note="แต่ละแถบแทน อสม. ทั้งหมดของหน่วยบริการหนึ่งแห่ง สีที่เข้มขึ้นหมายถึงทำงานคืบหน้าไปมากขึ้น เรียงจากหน่วยบริการที่มีสัดส่วน อสม. ที่ไม่ได้เริ่มงานมากที่สุด"
                 selected={unit.code}
                 onSelect={select}
               />

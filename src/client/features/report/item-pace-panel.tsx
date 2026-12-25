@@ -1,9 +1,9 @@
 import { lazy } from 'react';
-import { keepWords } from '@/features/overview/format';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import type { FiscalYearProgress } from '@/features/overview/pace';
 import { itemPaceChartHeight, type ItemPace } from './item-pace';
 import { LazyChart } from './lazy-chart';
+import { PaceLegend } from './pace-legend';
 
 const ItemPaceChart = lazy(() =>
   import('./item-pace-chart').then((m) => ({ default: m.ItemPaceChart })),
@@ -38,30 +38,11 @@ export function ItemPacePanel({
 
   return (
     <>
-      <ul className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-kram-soft">
-        <li className="flex items-center gap-2">
-          <span aria-hidden="true" className="h-3 w-5 rounded-full bg-kram-fill" />
-          สัดส่วน อสม. ที่ทำแล้ว
-        </li>
-        {year.isRunning && (
-          <li className="flex items-center gap-2">
-            <span aria-hidden="true" className="h-4 w-[3px] rounded-full bg-[#d97706]" />
-            {keepWords('วันนี้ ปีงบประมาณผ่านไปแล้วร้อยละ')}{' '}
-            {year.elapsedPercent < 1
-              ? year.elapsedPercent.toFixed(1)
-              : Math.round(year.elapsedPercent)}
-          </li>
-        )}
-        {hasPrevious && (
-          <li className="flex items-center gap-2">
-            <span
-              aria-hidden="true"
-              className="size-3.5 rounded-full border-2 border-kram-ink bg-white"
-            />
-            {keepWords(`ผลงานเมื่อสิ้นปีงบประมาณ ${previousYear}`)}
-          </li>
-        )}
-      </ul>
+      <PaceLegend
+        done="สัดส่วน อสม. ที่ทำแล้ว"
+        year={year}
+        previousYear={hasPrevious ? previousYear : null}
+      />
       <div className="mt-2">
         <LazyChart height={itemPaceChartHeight(items.length)}>
           <div
