@@ -28,6 +28,7 @@ import {
   type ElderlyWaitResponse,
   type ElderlyWaitVillageOption,
   type GenericRecord,
+  type NcdsCare,
   type NcdsResponse,
   type TambonsResponse,
 } from '@shared/index';
@@ -39,6 +40,7 @@ import {
   resolveDistrictOffice,
   type NamedUnitRow,
 } from '../services/unit-resolution';
+import { queryVolunteerCare } from './volunteer-care';
 
 export const ELDERLY_SCREENED_PAGE_SIZE = 50 as const;
 export const ELDERLY_WAIT_PAGE_SIZE = 50 as const;
@@ -391,6 +393,12 @@ function averageOfAvailable(row: DashboardOverviewUnitRow): number | null {
     (v) => v !== null,
   );
   return values.length > 0 ? values.reduce((a, b) => a + b, 0) / values.length : null;
+}
+
+/** The same rule as `sqlColumnIsDone`, for a value already read. */
+function isDone(value: unknown): boolean {
+  const status = String(value ?? '').trim();
+  return status.startsWith('ดำเนินการสำเร็จ') || ['ผ่าน', 'done', 'true', '1'].includes(status);
 }
 
 function sqlColumnIsDone(alias: string): string {
@@ -1380,6 +1388,32 @@ export async function queryDashboardTrends(
   };
 }
 
+/** The NCDs rows stay usable when the registry cannot be read, so a failure only drops the counts. */
+async function loadVolunteerCare(
+  db: D1Database,
+  budgetYear: string,
+  rows: readonly RecordJsonRow[],
+  unitScope: readonly string[] | null,
+): Promise<NcdsCare | null> {
+  const volunteers = rows.map((row) => {
+    // Names are matched as stored; what the reader sees is masked separately
+    const source = parseAndSanitizeRecord(row.record_json, false);
+    return {
+      unitCode: row.unit_code ?? '',
+      name: `${source['คำนำหน้า'] ?? ''}${source['ชื่อ-นามสกุล'] ?? ''}`,
+      hasAdvised: isDone(source[NCDS_STATUS_COLUMNS[2]]),
+      hasBuiltOsk: isDone(source[NCDS_STATUS_COLUMNS[3]]),
+      hasVisitedHomes: isDone(source[NCDS_STATUS_COLUMNS[4]]),
+    };
+  });
+  try {
+    return await queryVolunteerCare(db, budgetYear, volunteers, unitScope);
+  } catch (err) {
+    console.error('[ncds] volunteer care skipped:', err instanceof Error ? err.message : 'unknown');
+    return null;
+  }
+}
+
 /**
  * Queries active `ncds_records` or `carb_records` for `budgetYear` pinned to
  * `sync_meta.active_run_id`, scoped strictly by `scope` (and `unitScope` / optional
@@ -1396,6 +1430,8 @@ export async function queryGenericDataset(
     tambonFilter?: readonly string[];
     unitScope?: readonly string[] | null;
     unitFilter?: readonly string[];
+    /** NCDs only: adds counts of the people whom each volunteer looks after (ADR-0017). */
+    withCare?: boolean;
   },
 ): Promise<NcdsResponse> {
   const meta = await db
@@ -1412,6 +1448,7 @@ export async function queryGenericDataset(
       lastStatus: meta?.last_status ?? 'unknown',
       total: 0,
       records: [],
+      ...(options.withCare ? { care: null } : {}),
     };
   }
 
@@ -1438,7 +1475,8 @@ export async function queryGenericDataset(
     (unitsRes?.results ?? []) as NamedUnitRow[],
   );
 
-  const records = ((rowsRes?.results ?? []) as RecordJsonRow[]).map((row) => {
+  const rows = (rowsRes?.results ?? []) as RecordJsonRow[];
+  const records = rows.map((row) => {
     const sanitized = parseAndSanitizeRecord(row.record_json, options.maskNames);
     if (officeNames.has(String(sanitized[UNIT_NAME_COLUMN] ?? '').trim())) {
       sanitized[UNIT_NAME_COLUMN] =
@@ -1456,6 +1494,9 @@ export async function queryGenericDataset(
     lastStatus: meta.last_status,
     total: records.length,
     records,
+    ...(options.withCare
+      ? { care: await loadVolunteerCare(db, budgetYear, rows, effectiveUnits) }
+      : {}),
   };
 }
 

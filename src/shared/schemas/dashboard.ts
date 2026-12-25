@@ -23,7 +23,7 @@ export const tambonsResponseSchema = z.object({
   error: z.string().optional(),
 });
 
-export const ncdsResponseSchema = z.object({
+export const carbResponseSchema = z.object({
   budgetYear: budgetYearSchema.optional(),
   updatedAt: z.string(),
   lastStatus: z.string(),
@@ -32,7 +32,57 @@ export const ncdsResponseSchema = z.object({
   error: z.string().optional(),
 });
 
-export const carbResponseSchema = ncdsResponseSchema;
+/**
+ * Counts that describe the people one volunteer looks after, from the 3-doctor registry
+ * (ADR-0017). Never a citizen, and never a registry row.
+ */
+export const volunteerCareSchema = z.object({
+  /** The village where most of these people live. */
+  village: z.object({
+    tambon: z.string(),
+    villageNo: z.number().int().positive(),
+    villageName: z.string(),
+  }),
+  people: z.number().int().positive(),
+  aged35To59: z.number().int().nonnegative(),
+  aged60Plus: z.number().int().nonnegative(),
+  chronicDisease: z.number().int().nonnegative(),
+  /** Elderly people recorded as homebound or bedridden. */
+  homebound: z.number().int().nonnegative(),
+  oskMembers: z.number().int().nonnegative(),
+});
+
+/** Volunteers with one kind of person in their care, and how many did the related NCDs item. */
+const relatedWorkSchema = z.object({
+  volunteers: z.number().int().nonnegative(),
+  done: z.number().int().nonnegative(),
+});
+
+export const volunteerCareSummarySchema = volunteerCareSchema
+  .omit({ village: true, people: true })
+  .extend({
+    volunteers: z.number().int().nonnegative(),
+    /** Volunteers without care counts. They stay in every volunteer total. */
+    unmatched: z.number().int().nonnegative(),
+    people: z.number().int().nonnegative(),
+    adviceForChronicDisease: relatedWorkSchema,
+    homeVisitForHomebound: relatedWorkSchema,
+    oskBuiltWithMembers: relatedWorkSchema,
+  });
+
+export const ncdsCareSchema = z.object({
+  /** When registry details were last refreshed; `null` when unknown. */
+  registryUpdatedAt: z.string().nullable(),
+  /** One entry per item of `records`, in the same order; `null` for an unmatched volunteer. */
+  volunteers: z.array(volunteerCareSchema.nullable()),
+  totals: volunteerCareSummarySchema,
+  units: z.array(volunteerCareSummarySchema.extend({ unitCode: z.string() })),
+});
+
+export const ncdsResponseSchema = carbResponseSchema.extend({
+  /** Only with `?care=1`; `null` when the registry has no counts for this user's units. */
+  care: ncdsCareSchema.nullable().optional(),
+});
 
 export const elderlyWaitResponseSchema = z.object({
   updatedAt: z.string(),
@@ -302,6 +352,9 @@ export type DashboardOverviewResponse = z.infer<typeof dashboardOverviewResponse
 export type DashboardUnitDetailResponse = z.infer<typeof dashboardUnitDetailResponseSchema>;
 export type DashboardTrendPoint = z.infer<typeof dashboardTrendPointSchema>;
 export type DashboardTrendsResponse = z.infer<typeof dashboardTrendsResponseSchema>;
+export type VolunteerCare = z.infer<typeof volunteerCareSchema>;
+export type VolunteerCareSummary = z.infer<typeof volunteerCareSummarySchema>;
+export type NcdsCare = z.infer<typeof ncdsCareSchema>;
 export type NcdsResponse = z.infer<typeof ncdsResponseSchema>;
 export type CarbResponse = z.infer<typeof carbResponseSchema>;
 export type ElderlyWaitResponse = z.infer<typeof elderlyWaitResponseSchema>;
