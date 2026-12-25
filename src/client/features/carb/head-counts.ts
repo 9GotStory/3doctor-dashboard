@@ -25,23 +25,33 @@ export interface YearOfCounts {
 const makeYear = (
   budgetYear: string,
   { bins, middleHalf }: CarbTotal['citizens'],
-  started: number,
+  volunteers: number,
 ): YearOfCounts => {
-  const columns = bins.map((volunteers, citizens) => ({ citizens, volunteers })).slice(1);
-  const counted = columns.reduce((sum, bin) => sum + bin.volunteers, 0);
-  return { budgetYear, bins: columns, counted, unstated: started - counted, middleHalf };
+  const sum = (counts: readonly number[]) => counts.reduce((a, b) => a + b, 0);
+  return {
+    budgetYear,
+    bins: bins.map((n, citizens) => ({ citizens, volunteers: n })).slice(1),
+    counted: sum(bins.slice(1)),
+    // The bins hold every other อสม., those who counted for nobody included
+    unstated: volunteers - sum(bins),
+    middleHalf,
+  };
 };
 
 /** The year on view, then the year before when this area has it. */
 export function buildYears(total: CarbTotal, budgetYear: string): YearOfCounts[] {
   const { citizens, citizensLastYear, lastYear } = total;
   return [
-    makeYear(budgetYear, citizens, countStarted(total)),
+    makeYear(budgetYear, citizens, total.volunteers),
     ...(lastYear && citizensLastYear
-      ? [makeYear(String(Number(budgetYear) - 1), citizensLastYear, lastYear.itemsDone[1] ?? 0)]
+      ? [makeYear(String(Number(budgetYear) - 1), citizensLastYear, lastYear.volunteers)]
       : []),
   ];
 }
+
+/** Whom the figures of a year cover: those without a head count are not in them. */
+export const describeCounted = (unstated: number) =>
+  `ที่นับคาร์บให้ประชาชน${unstated > 0 ? 'และระบุจำนวนไว้' : ''}`;
 
 /** `isRunning` is for the year itself, so the year before is never running. */
 function describeYear({ counted, unstated, middleHalf }: YearOfCounts, isRunning: boolean): string {
@@ -52,16 +62,17 @@ function describeYear({ counted, unstated, middleHalf }: YearOfCounts, isRunning
       : `${yet}ไม่มี อสม. คนใดนับคาร์บให้ประชาชน`;
   }
   const { from, to } = middleHalf;
-  if (counted === 1) return `มี อสม. 1 คนที่นับคาร์บให้ประชาชน และนับได้ ${formatCount(from)} คน`;
+  const who = describeCounted(unstated);
+  if (counted === 1) return `มี อสม. 1 คน${who} และนับได้ ${formatCount(from)} คน`;
   const amount = from === to ? formatCount(from) : `${formatCount(from)} ถึง ${formatCount(to)}`;
-  return `อย่างน้อยครึ่งหนึ่งของ อสม. ที่นับคาร์บให้ประชาชน นับได้คนละ ${amount} คน`;
+  return `อย่างน้อยครึ่งหนึ่งของ อสม. ${who} นับได้คนละ ${amount} คน`;
 }
 
 /** The middle half of each year, the year before first. */
 export function describeYears(years: readonly YearOfCounts[], isRunning: boolean): string {
   const [now, last] = years;
   if (!now) return '';
-  const current = isRunning ? `ปีนี้ ${describeYear(now, true)}` : describeEnded(now);
+  const current = isRunning ? `ปีนี้${describeYear(now, true)}` : describeEnded(now);
   return last ? `${describeEnded(last)} ส่วน${current}` : current;
 }
 

@@ -207,7 +207,9 @@ describe('CarbDashboard (#94)', () => {
       within(section).getByRole('heading', { name: /2570 มี อสม\. 15 คนที่นับคาร์บ/ }),
     ).toBeVisible();
     expect(
-      within(section).getByRole('heading', { name: /2569 มี อสม\. 70 คนที่นับคาร์บ/ }),
+      within(section).getByRole('heading', {
+        name: /2569 มี อสม\. 70 คนที่นับคาร์บให้ประชาชนและระบุจำนวนไว้/,
+      }),
     ).toBeVisible();
     const table = within(section).getByRole('table', { name: /จำแนกตามจำนวนประชาชน/ });
     expect(within(table).getByRole('row', { name: /^14 คน/ })).toHaveTextContent('14 คน030');

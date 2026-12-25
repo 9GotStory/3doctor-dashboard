@@ -14,7 +14,7 @@ const makeUnit = (
 };
 
 describe('computeUnitPerformance', () => {
-  it('gives the share per item, lowest unit first, without unknown and empty units', () => {
+  it('gives the share per item, lowest unit first, with a row for unknown units and none for empty ones', () => {
     const none = { notStarted: 0, selfOnly: 0, citizensOnly: 0, complete: 0 };
     const data = computeUnitPerformance([
       makeUnit('90001', 3, { ...none, selfOnly: 1, citizensOnly: 0, complete: 2 }),
@@ -25,6 +25,7 @@ describe('computeUnitPerformance', () => {
     expect(data.map((d) => [d.unit, d.averagePercent])).toEqual([
       ['หน่วย 90002', 0],
       ['หน่วย 90001', 83.4],
+      ['หน่วย ', 100],
     ]);
     expect(data[1]?.statuses.map((s) => [s.done, s.percent])).toEqual([
       [3, 100],

@@ -15,19 +15,19 @@ export interface CarbUnitPerformanceDatum {
 
 const roundToTenth = (value: number) => Math.round(value * 10) / 10;
 
-/** Rows of the unit heatmap, lowest first. อสม. without a known unit are left out. */
+/** Rows of the unit heatmap, lowest first. อสม. without a known unit have a row of their own. */
 export function computeUnitPerformance(
   units: CarbSummaryResponse['units'],
 ): CarbUnitPerformanceDatum[] {
   return units
-    .filter((unit) => unit.unitCode !== '' && unit.volunteers > 0)
+    .filter((unit) => unit.volunteers > 0)
     .map((unit) => {
       const total = unit.volunteers;
       const done = countDone(unit);
       const statuses = ITEMS.map((item, i) => ({
         ...item,
         done: done[i] ?? 0,
-        percent: roundToTenth(((done[i] ?? 0) / total) * 100),
+        percent: Math.round(((done[i] ?? 0) / total) * 1000) / 10,
       }));
       const sum = statuses.reduce((a, s) => a + s.percent, 0);
       return {

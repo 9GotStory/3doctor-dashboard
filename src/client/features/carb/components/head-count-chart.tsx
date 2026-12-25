@@ -1,4 +1,3 @@
-import { TOP_CITIZENS_BIN } from '@shared/index';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { formatCount, keepWords } from '@/features/overview/format';
 import { EVERY_FIFTH_BIN, formatBin, formatBinTick } from '@/features/report/head-count-bins';
@@ -50,7 +49,6 @@ export function HeadCountChart({
           dataKey="citizens"
           interval={0}
           ticks={wide ? undefined : EVERY_FIFTH_BIN}
-          domain={[1, TOP_CITIZENS_BIN]}
           tickFormatter={formatBinTick}
           tick={{ fontSize: 14, fill: SOFT }}
           axisLine={{ stroke: '#bfc8db' }}

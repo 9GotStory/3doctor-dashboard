@@ -29,8 +29,12 @@ export function describeShares(
   const yet = isRunning ? 'ยัง' : '';
   if (all === 0) return `ในกลุ่ม อสม. ที่มีข้อมูลให้เทียบ ${yet}ไม่มีผู้ใด${verb}ประชาชน`;
   const half = sum(shares.slice(2));
-  const lead = `ในกลุ่ม อสม. ที่${verb}ประชาชน${isRunning ? 'แล้ว' : ''}และมีข้อมูลให้เทียบ ${formatCount(all)} คน`;
-  const reach = `${verb === 'คัดกรอง' ? verb : 'นับ'}ได้ตั้งแต่ครึ่งหนึ่งของจำนวนผู้ที่อยู่ในความดูแล`;
+  const done = `ที่${verb}ประชาชน${isRunning ? 'แล้ว' : ''}และมีข้อมูลให้เทียบ`;
+  const got = `${verb === 'คัดกรอง' ? verb : 'นับ'}ได้`;
+  const inCare = 'ครึ่งหนึ่งของจำนวนผู้ที่อยู่ในความดูแล';
+  const reach = `${got}ตั้งแต่${inCare}`;
+  if (all === 1) return `อสม. 1 คน${done} ${half === 1 ? reach : `${yet}${got}ไม่ถึง${inCare}`}`;
+  const lead = `ในกลุ่ม อสม. ${done} ${formatCount(all)} คน`;
   if (half === 0) return `${lead} ${yet}ไม่มีผู้ใด${reach}`;
   return half === all ? `${lead} ทุกคน${reach}` : `${lead} มี ${formatCount(half)} คนที่${reach}`;
 }

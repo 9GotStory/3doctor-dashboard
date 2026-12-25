@@ -9,12 +9,15 @@ import { useMediaQuery } from '@/hooks/use-media-query';
 import {
   buildCoverage,
   buildYears,
+  describeCounted,
   describeYears,
   HEAD_COUNT_CHART_HEIGHT,
   type YearOfCounts,
 } from '../head-counts';
 import { countStarted, type CarbTotal } from '../progress';
-import { CARB_RAMP } from '../ramp';
+
+const THIS_YEAR = '#2b3f86';
+const LAST_YEAR = '#6c80c9';
 
 const HeadCountChart = lazy(() =>
   import('./head-count-chart').then((m) => ({ default: m.HeadCountChart })),
@@ -116,7 +119,7 @@ export function DistributionSection({
                 <div key={year.budgetYear}>
                   <h3 className="text-[17px] font-semibold">
                     {keepWords(
-                      `ปีงบประมาณ ${year.budgetYear} มี อสม. ${formatCount(year.counted)} คนที่นับคาร์บให้ประชาชน`,
+                      `ปีงบประมาณ ${year.budgetYear} มี อสม. ${formatCount(year.counted)} คน${describeCounted(year.unstated)}`,
                     )}
                   </h3>
                   <p aria-hidden="true" className="mb-1 mt-1 text-sm text-kram-soft">
@@ -126,11 +129,7 @@ export function DistributionSection({
                     <div aria-hidden="true">
                       <HeadCountChart
                         year={year}
-                        color={
-                          year.budgetYear === budgetYear
-                            ? CARB_RAMP.citizensOnly
-                            : CARB_RAMP.selfOnly
-                        }
+                        color={year.budgetYear === budgetYear ? THIS_YEAR : LAST_YEAR}
                         wide={wide}
                       />
                     </div>
@@ -145,7 +144,7 @@ export function DistributionSection({
             <p className="mt-3 text-sm text-kram-soft">
               {keepWords(
                 [
-                  `กราฟไม่รวม อสม. ที่${isRunning ? 'ยัง' : ''}ไม่ได้นับคาร์บให้ประชาชน`,
+                  'กราฟไม่รวม อสม. ที่ไม่ได้นับคาร์บให้ประชาชน',
                   ...(drawn.length > 1
                     ? ['แกนตั้งของแต่ละปีใช้มาตราส่วนต่างกัน จึงไม่ควรเทียบความสูงของแท่งข้ามปี']
                     : []),

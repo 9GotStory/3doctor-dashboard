@@ -76,7 +76,7 @@ Extracted from `src/client/components/layout/header.tsx` and the former `carb-ta
 ### 2.4 Module & Chart Palette
 
 - **NCDs:** uses §2.5.
-- **CARB (`#ea580c` primary orange, unit heatmap and list only, until #96 and #97):** 2 status colors — `#ea580c` (นับคาร์บตนเอง), `#f59e0b` (นับคาร์บประชาชน).
+- **CARB (`#ea580c` primary orange, unit heatmap only, until #97):** 2 status colors — `#ea580c` (นับคาร์บตนเอง), `#f59e0b` (นับคาร์บประชาชน).
 - **Elderly (`text-violet-600` / `#7c3aed`):** KPI & charts — `#7c3aed` (screened / 9-dim risk bars), `#ea580c` (wait), `#10b981` (normal / `ปกติ`), `#ef4444` (risk / `เสี่ยง`).
 
 ### 2.5 Pace Visual Language (approved 2026-12-24, [ADR-0016](docs/adr/0016-pace-concept-and-visual-language.md))
@@ -203,7 +203,7 @@ Configured in `components.json`: **shadcn/ui `new-york`** (`rsc: false`, `baseCo
 
 Primary mobile breakpoint: **`useIsMobile()` → `(max-width: 767px)`** (`src/client/hooks/use-media-query.ts`, lazy `matchMedia` initialization to avoid first-render layout flash).
 
-- **Wide Tables → Card List (`MobileCardList`, `md:hidden`):** Used by the `/personal` and `/admin` tables. Below `768px`, rows swap to stacked `bg-card border rounded-xl p-3` cards, plus a centered touch-friendly pagination footer.
+- **Wide Tables → Card List (`MobileCardList`, `md:hidden`):** Used by the `/personal` and `/admin` tables and the elderly action plan. Below `768px`, rows swap to stacked `bg-card border rounded-xl p-3` cards, plus a centered touch-friendly pagination footer.
 - **Narrow Tables → Sticky Name Column + Horizontal Scroll:** Used by `ElderlyWaitTable` and `ElderlyScreenedTable` (`min-w-[640px]`, sticky first data column `ชื่อ-นามสกุล` — col 2 after `#` — using `sticky left-0 z-10 bg-card group-hover:bg-muted/50`).
 - **Filter Bar Mobile Grid:** `grid grid-cols-2 sm:flex gap-2 sm:gap-3` with full-width search input (`col-span-2 sm:flex-1`) and full-width controls below.
 - **Touch Targets & iOS Zoom Prevention:**
