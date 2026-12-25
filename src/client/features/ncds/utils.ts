@@ -5,76 +5,8 @@
  * Importable by both components and tests.
  */
 
-import {
-  NCDS_STATUSES,
-  type NcdsRecord,
-  type NcdsKpi,
-  type NcdsChartDatum,
-  type NcdsFilters,
-  type NcdsSort,
-} from './types';
-
-// ─── Status helpers ───
-
-/**
- * Check if a status value means "done / passed".
- *
- * Matches values used by 3doctor.hss.moph.go.th:
- *   - "ดำเนินการสำเร็จ" (and variants like "ดำเนินการสำเร็จ (3 คน)")
- *   - "ผ่าน" (legacy/fallback)
- *   - "done", "true", "1" (English/numeric fallbacks)
- *
- * Uses startsWith for "ดำเนินการสำเร็จ" to handle extra text like "(3 คน)".
- */
-export function isStatusDone(value: unknown): boolean {
-  if (value == null || value === '') return false;
-  const s = String(value).trim();
-  return s.startsWith('ดำเนินการสำเร็จ') || s === 'ผ่าน' || s === 'done' || s === 'true' || s === '1';
-}
-
-/**
- * Check if ALL 6 statuses in a record are done.
- */
-export function isComplete(record: NcdsRecord): boolean {
-  return NCDS_STATUSES.every((status) => isStatusDone(record[status.key]));
-}
-
-// ─── Aggregation ───
-
-/**
- * Compute KPI summary for each of the 6 status columns.
- * Returns array of NcdsKpi (one per status).
- */
-export function computeKpis(records: NcdsRecord[]): NcdsKpi[] {
-  const total = records.length;
-  return NCDS_STATUSES.map((status) => {
-    const done = records.filter((r) => isStatusDone(r[status.key])).length;
-    return {
-      key: status.key,
-      short: status.short,
-      description: status.description,
-      color: status.color,
-      done,
-      pending: total - done,
-      total,
-      percent: total > 0 ? Math.round((done / total) * 1000) / 10 : 0,
-    };
-  });
-}
-
-/**
- * Compute chart data from records — one data point per status.
- * Shape matches what Recharts BarChart expects.
- */
-export function computeChartData(records: NcdsRecord[]): NcdsChartDatum[] {
-  return computeKpis(records).map((k) => ({
-    short: k.short,
-    percent: k.percent,
-    done: k.done,
-    pending: k.pending,
-    color: k.color,
-  }));
-}
+import { getNcdsStage, isStatusDone, readNcdsItems } from '@shared/index';
+import { NCDS_STATUSES, type NcdsRecord, type NcdsFilters, type NcdsSort } from './types';
 
 // ─── Unit performance ───
 
@@ -135,20 +67,18 @@ export function computeUnitPerformance(records: NcdsRecord[]): NcdsUnitPerforman
 // ─── Filtering ───
 
 /**
- * Filter records by search text + tambon + status filter.
+ * Filter records by search text + tambon + stage.
  *
  * Search matches ANY field value (case-insensitive substring).
  * Tambon is exact match.
- * statusFilter: 'complete' = all 6 statuses done, 'pending' = any not done.
+ * stage: `null` = every stage.
  */
 export function filterRecords(records: NcdsRecord[], filters: NcdsFilters): NcdsRecord[] {
   const q = filters.search.trim().toLowerCase();
   return records.filter((r) => {
     // Tambon filter
     if (filters.tambon && r['ตำบล'] !== filters.tambon) return false;
-    // Status filter
-    if (filters.statusFilter === 'complete' && !isComplete(r)) return false;
-    if (filters.statusFilter === 'pending' && isComplete(r)) return false;
+    if (filters.stage && getNcdsStage(readNcdsItems(r)) !== filters.stage) return false;
     // Search: match ANY field value
     if (q) {
       const matches = Object.values(r).some(

@@ -47,9 +47,10 @@ All client-side Excel exports include the active fiscal year in the filename (`<
 - **Drill-Down & Export:** A row opens in place with talking points computed from its figures, the elderly backlog per village and volunteers done per item (counts only, loaded when opened). Its buttons open the unit's elderly waiting list, or `NCDs` or `นับคาร์บ` filtered to that unit, plus aggregate-only `.xlsx` export (`overview_<budgetYear>_YYYY-MM-DD.xlsx`, zero PII).
 
 ### 3.1 `5 บทบาท NCDs` (`GET /api/ncds`, `ncds_records`)
-- **KPI Grid:** 6 completion KPI cards covering self-screening (`คัดกรองตนเอง`) + 5 NCDs volunteer roles (`คัดกรองปชช.`, `ให้คำแนะนำ`, `สร้าง อสค.`, `เยี่ยมบ้าน`, `รณรงค์ NCDs`) with pass/pending counts and percentages.
-- **Charts & Heatmaps:** Role completion bar chart (`NcdsStatusChart`), service-unit performance executive heatmap (`NcdsUnitPerformanceChart`, automatically hidden when scoped to a single unit), and multi-unit / multi-tambon comparison chart (`NcdsComparisonChart`, shown when `≥ 2` units or `≥ 2` tambons selected).
-- **Table & Export:** Search, status filter (`ทุกสถานะ` / `ครบทุกบทบาท` / `มีรอดำเนินการ`), Thai-locale sorting (`ชื่อ-นามสกุล`, `ตำบล`), 50-row pagination (`MobileCardList` on `<768px`), and client-side `.xlsx` export (`ncds_<budgetYear>_YYYY-MM-DD.xlsx`) via lazy-loaded SheetJS.
+- **Header (#87):** The day of the fiscal year, a computed headline and one bar per stage (`ขั้นของงาน` in `GLOSSARY.md`). Selecting a bar filters the volunteer list. A note says how many completed all six items last fiscal year, how many of them are still listed and how many have not started. These counts come from `GET /api/ncds/last-year`, which compares names inside the Worker and returns none.
+- **Pace section (#87):** One bar per item with the share of volunteers done, a "today" line and a marker for the end of last fiscal year.
+- **Heatmap:** Service-unit performance (`NcdsUnitPerformanceChart`, hidden when scoped to a single unit), until #88 replaces it.
+- **Table & Export:** Search, stage filter, Thai-locale sorting (`ชื่อ-นามสกุล`, `ตำบล`), 50-row pagination (`MobileCardList` on `<768px`), and client-side `.xlsx` export (`ncds_<budgetYear>_YYYY-MM-DD.xlsx`) via lazy-loaded SheetJS.
 - **Volunteer-care counts ([ADR-0017](docs/adr/0017-volunteer-care-counts-on-the-ncds-tab.md)):** `GET /api/ncds?care=1` adds, for each อสม., the main village and how many people they look after (35–59, 60+, chronic disease, homebound or bedridden, อสค. members), with sums per unit and for the district. Counts only, inside the user's Service-Unit scope. No page shows them yet (#90).
 
 ### 3.2 `นับคาร์บ` (`GET /api/carb`, `carb_records`)

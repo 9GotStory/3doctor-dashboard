@@ -86,6 +86,24 @@ export const ncdsResponseSchema = carbResponseSchema.extend({
   careStatus: z.enum(['ok', 'empty', 'failed']).optional(),
 });
 
+/** `GET /api/ncds/last-year`: counts only; `null` when that year has no data in scope. */
+export const ncdsLastYearResponseSchema = z.object({
+  budgetYear: z.string(),
+  lastYear: z
+    .object({
+      budgetYear: z.string(),
+      total: z.number().int(),
+      /** Volunteers who did each item, in the order of `NCDS_STATUS_COLUMNS`. */
+      itemsDone: z.array(z.number().int()).length(6),
+      complete: z.number().int(),
+      /** Of `complete`: on the list of `budgetYear` too, in the same service unit. */
+      completeStillListed: z.number().int(),
+      /** Of `completeStillListed`: none of the six items done in `budgetYear`. */
+      completeNotStarted: z.number().int(),
+    })
+    .nullable(),
+});
+
 export const elderlyWaitResponseSchema = z.object({
   updatedAt: z.string(),
   lastStatus: z.string(),
@@ -358,6 +376,7 @@ export type VolunteerCare = z.infer<typeof volunteerCareSchema>;
 export type VolunteerCareSummary = z.infer<typeof volunteerCareSummarySchema>;
 export type NcdsCare = z.infer<typeof ncdsCareSchema>;
 export type NcdsResponse = z.infer<typeof ncdsResponseSchema>;
+export type NcdsLastYearResponse = z.infer<typeof ncdsLastYearResponseSchema>;
 export type CarbResponse = z.infer<typeof carbResponseSchema>;
 export type ElderlyWaitResponse = z.infer<typeof elderlyWaitResponseSchema>;
 export type ElderlyWaitVillageOption = z.infer<typeof elderlyWaitVillageOptionSchema>;

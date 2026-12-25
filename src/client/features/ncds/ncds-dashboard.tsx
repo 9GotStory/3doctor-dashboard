@@ -1,24 +1,15 @@
-import { isDistrictRole } from '@shared/index';
-import { useMemo, useState } from 'react';
+import { isDistrictRole, type NcdsStage } from '@shared/index';
+import { useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Activity } from 'lucide-react';
-import { Card, CardContent } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/card-skeleton';
 import { useAuth } from '@/hooks/use-auth';
-import { formatUnitName } from '@/lib/unit';
+import { getFiscalYearProgress } from '@/features/overview/pace';
 import type { DashboardUnitOption } from '@/types/api';
-import { ncdsQueryOptions } from './queries';
-import { NCDS_PAGE_SIZE, type NcdsFilters, type NcdsSort, type NcdsRecord } from './types';
-import {
-  computeKpis,
-  computeChartData,
-  filterRecords,
-  sortRecords,
-  computeUnitPerformance,
-} from './utils';
-import { KpiGrid } from './components/ncds-kpi-card';
-import { NcdsStatusChart } from './components/ncds-status-chart';
-import { NcdsComparisonChart } from './components/ncds-comparison-chart';
+import { ncdsLastYearQueryOptions, ncdsQueryOptions } from './queries';
+import { NCDS_PAGE_SIZE, type NcdsSort, type NcdsRecord } from './types';
+import { filterRecords, sortRecords, computeUnitPerformance } from './utils';
+import { buildItemPace, describeLastYear, summarizeProgress } from './progress';
+import { PaceSection } from './components/pace-section';
+import { StageHeader } from './components/stage-header';
 import { NcdsUnitPerformanceChart } from './components/ncds-unit-performance-chart';
 import { NcdsFilters as NcdsFiltersBar } from './components/ncds-filters';
 import { NcdsTable } from './components/ncds-table';
@@ -28,26 +19,45 @@ const EMPTY_RECORDS: NcdsRecord[] = [];
 const EMPTY_STRING_ARRAY: string[] = [];
 const EMPTY_UNIT_OPTIONS: DashboardUnitOption[] = [];
 
+const CONTENT = 'mx-auto max-w-[1240px] px-3.5 sm:px-6';
+
+function NcdsSkeleton() {
+  return (
+    <div role="status">
+      <span className="sr-only">กำลังโหลด 5 บทบาท NCDs…</span>
+      <div className="bg-kram">
+        <div className={`${CONTENT} space-y-4 pb-7 pt-8 motion-safe:animate-pulse`}>
+          <div className="h-7 w-2/5 rounded-lg bg-kram-line" />
+          <div className="h-10 w-4/5 rounded-lg bg-kram-line" />
+          <div className="h-[240px] rounded-xl bg-kram-line/50" />
+        </div>
+      </div>
+      <div className={`${CONTENT} pt-8`}>
+        <div className="h-80 rounded-xl border border-kram-rule bg-white" />
+      </div>
+    </div>
+  );
+}
+
 export function NcdsDashboard({
   tambons,
   units = EMPTY_STRING_ARRAY,
   unitOptions = EMPTY_UNIT_OPTIONS,
-  unitLabels = EMPTY_STRING_ARRAY,
   budgetYear,
 }: {
   tambons: string[];
   units?: string[];
   unitOptions?: DashboardUnitOption[];
-  unitLabels?: string[];
   budgetYear?: string;
 }) {
   const { data: user } = useAuth();
-  const { data, isLoading, error } = useQuery(ncdsQueryOptions(budgetYear));
+  const { data, isLoading, error, refetch } = useQuery(ncdsQueryOptions(budgetYear));
 
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<NcdsFilters['statusFilter']>('all');
+  const [stage, setStage] = useState<NcdsStage | null>(null);
+  const listRef = useRef<HTMLHeadingElement>(null);
   const [sort, setSort] = useState<NcdsSort | null>(null);
-  const filterKey = `${search}|${tambons.join(',')}|${units.join(',')}|${statusFilter}|${budgetYear ?? ''}`;
+  const filterKey = `${search}|${tambons.join(',')}|${units.join(',')}|${stage ?? ''}|${budgetYear ?? ''}`;
   const [pageState, setPageState] = useState<{ key: string; page: number }>({
     key: filterKey,
     page: 1,
@@ -83,12 +93,17 @@ export function NcdsDashboard({
     });
   }, [records, tambons, units, selectedUnitOptions]);
 
-  const kpis = useMemo(() => computeKpis(scoped), [scoped]);
-  const chartData = useMemo(() => computeChartData(scoped), [scoped]);
+  const progress = useMemo(() => summarizeProgress(scoped), [scoped]);
+  const activeYear = data?.budgetYear ?? budgetYear ?? '';
+  const lastYearQuery = useQuery({
+    ...ncdsLastYearQueryOptions(activeYear, tambons, units),
+    enabled: Boolean(activeYear) && progress.total > 0,
+  });
+  const lastYear = lastYearQuery.data?.lastYear ?? null;
   const unitPerformance = useMemo(() => computeUnitPerformance(scoped), [scoped]);
   const filtered = useMemo(
-    () => filterRecords(scoped, { search, tambon: '', statusFilter }),
-    [scoped, search, statusFilter],
+    () => filterRecords(scoped, { search, tambon: '', stage }),
+    [scoped, search, stage],
   );
   const sorted = useMemo(() => {
     if (!sort) return filtered;
@@ -101,97 +116,124 @@ export function NcdsDashboard({
     [sorted, effectivePage],
   );
 
-  if (isLoading) {
+  if (isLoading) return <NcdsSkeleton />;
+
+  if (error || data?.error || !data) {
     return (
-      <div className="space-y-4">
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <Skeleton key={i} className="h-24 rounded-xl" />
-          ))}
+      <div className={`${CONTENT} pt-8`}>
+        <div
+          role="alert"
+          className="rounded-xl border border-kram-rule bg-white px-5 py-9 text-center text-kram-ink"
+        >
+          <p>{data?.error ?? (error instanceof Error ? error.message : 'โหลดข้อมูลไม่สำเร็จ')}</p>
+          <button
+            type="button"
+            onClick={() => void refetch()}
+            className="mt-3 min-h-10 rounded-lg bg-kram-fill px-4 font-semibold text-white hover:bg-kram focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kram-fill"
+          >
+            ลองใหม่
+          </button>
         </div>
-        <Skeleton className="h-[300px] rounded-xl" />
-        <Skeleton className="h-96 rounded-xl" />
       </div>
     );
   }
 
-  if (error || data?.error) {
+  const year = getFiscalYearProgress(activeYear);
+
+  function lastYearNote() {
+    if (lastYear) return <p>{describeLastYear(lastYear, activeYear, year.isRunning)}</p>;
+    const previous = Number(activeYear) - 1;
+    if (lastYearQuery.isError) {
+      return (
+        <p role="alert">
+          โหลดผลงานของปีงบประมาณ {previous} ไม่สำเร็จ{' '}
+          <button
+            type="button"
+            onClick={() => void lastYearQuery.refetch()}
+            className="min-h-10 rounded-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          >
+            ลองใหม่
+          </button>
+        </p>
+      );
+    }
     return (
-      <Card role="alert">
-        <CardContent className="py-8 text-center text-muted-foreground">
-          {data?.error ?? (error instanceof Error ? error.message : 'เกิดข้อผิดพลาด')}
-        </CardContent>
-      </Card>
+      <p className="text-kram-pale">
+        {lastYearQuery.isSuccess
+          ? `ไม่มีข้อมูลของปีงบประมาณ ${previous} ให้เทียบ`
+          : `กำลังโหลดผลงานของปีงบประมาณ ${previous}…`}
+      </p>
     );
   }
 
-  const filterLabelParts: string[] = [];
-  if (tambons.length > 0) filterLabelParts.push(`ตำบล: ${tambons.join(', ')}`);
-  if (unitLabels.length > 0) {
-    filterLabelParts.push(`หน่วย: ${unitLabels.join(', ')}`);
-  } else if (selectedUnitOptions.length > 0) {
-    filterLabelParts.push(
-      `หน่วย: ${selectedUnitOptions.map((u) => formatUnitName(u.name)).join(', ')}`,
-    );
-  } else if (units.length > 0) {
-    filterLabelParts.push(`หน่วย: ${units.join(', ')}`);
+  function showList() {
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    listRef.current?.focus({ preventScroll: true });
+    listRef.current?.scrollIntoView({
+      behavior: reduceMotion ? 'auto' : 'smooth',
+      block: 'start',
+    });
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-xl font-bold flex items-center gap-2">
-            <Activity className="size-5 text-teal-700" aria-hidden="true" />
-            ต่อสู้โรค NCDs
+    <div className="font-looped tabular-nums text-kram-ink">
+      <StageHeader
+        progress={progress}
+        year={year}
+        budgetYear={activeYear}
+        updatedAt={data.updatedAt}
+        selected={stage}
+        onSelect={setStage}
+        onShowList={showList}
+        lastYearNote={lastYearNote()}
+      />
+
+      <div className={`${CONTENT} space-y-8 pb-16 pt-7`}>
+        {progress.total > 0 && (
+          <PaceSection
+            items={buildItemPace(progress, lastYear)}
+            total={progress.total}
+            year={year}
+            budgetYear={activeYear}
+          />
+        )}
+
+        {unitPerformance.length >= 2 && <NcdsUnitPerformanceChart data={unitPerformance} />}
+
+        <section aria-labelledby="ncds-list-heading" className="space-y-4">
+          <h2
+            id="ncds-list-heading"
+            ref={listRef}
+            tabIndex={-1}
+            className="scroll-mt-4 text-xl font-semibold outline-none lg:text-2xl"
+          >
+            รายชื่อ อสม.
           </h2>
-          <p className="text-sm text-muted-foreground mt-1 tabular-nums">
-            อสม. {scoped.length.toLocaleString('th-TH')} ราย
-            {scoped.length !== (data?.total ?? 0) &&
-              ` (จากทั้งหมด ${(data?.total ?? 0).toLocaleString('th-TH')} ราย)`}{' '}
-            · อัปเดต: {data?.updatedAt ?? '—'}
-            {filterLabelParts.length > 0 && (
-              <span className="ml-2 text-teal-700 font-medium">
-                · กรอง: {filterLabelParts.join(' | ')}
-              </span>
-            )}
-          </p>
-        </div>
+          <NcdsFiltersBar
+            search={search}
+            onSearchChange={setSearch}
+            stage={stage}
+            onStageChange={setStage}
+            resultCount={filtered.length}
+            isSuperAdmin={isDistrictRole(user)}
+          />
+
+          <div className="flex justify-end">
+            <NcdsExcelExport records={filtered} budgetYear={budgetYear} />
+          </div>
+
+          <NcdsTable
+            records={paginated}
+            sort={sort}
+            onSortChange={setSort}
+            page={effectivePage}
+            totalPages={totalPages}
+            onPageChange={setPage}
+            total={sorted.length}
+            pageSize={NCDS_PAGE_SIZE}
+          />
+        </section>
       </div>
-
-      {kpis && <KpiGrid kpis={kpis} />}
-
-      {chartData && <NcdsStatusChart data={chartData} />}
-
-      {unitPerformance.length >= 2 && <NcdsUnitPerformanceChart data={unitPerformance} />}
-
-      {(selectedUnitOptions.length >= 2 || tambons.length >= 2) && (
-        <NcdsComparisonChart records={scoped} tambons={tambons} units={selectedUnitOptions} />
-      )}
-
-      <NcdsFiltersBar
-        search={search}
-        onSearchChange={setSearch}
-        statusFilter={statusFilter}
-        onStatusFilterChange={setStatusFilter}
-        resultCount={filtered.length}
-        isSuperAdmin={isDistrictRole(user)}
-      />
-
-      <div className="flex justify-end">
-        <NcdsExcelExport records={filtered} budgetYear={budgetYear} />
-      </div>
-
-      <NcdsTable
-        records={paginated}
-        sort={sort}
-        onSortChange={setSort}
-        page={effectivePage}
-        totalPages={totalPages}
-        onPageChange={setPage}
-        total={sorted.length}
-        pageSize={NCDS_PAGE_SIZE}
-      />
     </div>
   );
 }

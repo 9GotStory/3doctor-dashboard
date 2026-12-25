@@ -2,11 +2,15 @@ import {
   buildDashboardBudgetYears,
   FORBIDDEN_PII_HEADERS,
   getCurrentBudgetYear,
+  getNcdsStage,
+  isStatusDone,
   maskName,
   NAME_HEADERS,
+  NCDS_STATUS_COLUMNS,
   NO_TAMBON_SENTINEL,
   NO_UNIT_SENTINEL,
   normalizeBudgetYear,
+  readNcdsItems,
   type BudgetYearsResponse,
   type DashboardOverviewResponse,
   type DashboardOverviewUnitRow,
@@ -28,6 +32,7 @@ import {
   type ElderlyWaitResponse,
   type ElderlyWaitVillageOption,
   type GenericRecord,
+  type NcdsLastYearResponse,
   type NcdsResponse,
   type TambonsResponse,
 } from '@shared/index';
@@ -50,15 +55,6 @@ const MAX_BOUND_UNITS = 25 as const;
 const PROTOTYPE_POLLUTION_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 export type ElderlyWaitSort = '' | 'name_asc' | 'name_desc' | 'tambon_asc' | 'tambon_desc';
-
-const NCDS_STATUS_COLUMNS = [
-  'สถานะการคัดกรองตนเอง',
-  'สถานะการคัดกรองประชาชนกลุ่มเป้าหมาย 35 ปีขึ้นไป',
-  'สถานะการให้คำแนะนำประชาชนในการปรับเปลี่ยนพฤติกรรมสุขภาพ',
-  'สถานะการสร้างอาสาสมัครประจำครอบครัว (อสค.)',
-  'สถานะการติดตามเยี่ยมบ้านร่วมกับเจ้าหน้าที่',
-  'สถานะการร่วมกิจกรรมรณรงค์แก้ไขปัญหา NCDs ในชุมชน',
-] as const;
 
 const CARB_STATUS_COLUMNS = ['สถานะนับคาร์บตนเอง', 'สถานะนับคาร์บประชาชน'] as const;
 
@@ -394,12 +390,7 @@ function averageOfAvailable(row: DashboardOverviewUnitRow): number | null {
   return values.length > 0 ? values.reduce((a, b) => a + b, 0) / values.length : null;
 }
 
-/** The same rule as `sqlColumnIsDone`, for a value already read. */
-function isDone(value: unknown): boolean {
-  const status = String(value ?? '').trim();
-  return status.startsWith('ดำเนินการสำเร็จ') || ['ผ่าน', 'done', 'true', '1'].includes(status);
-}
-
+/** The same rule as `isStatusDone`, for a column already read in SQL. */
 function sqlColumnIsDone(alias: string): string {
   return `(${alias} LIKE 'ดำเนินการสำเร็จ%' OR ${alias} IN ('ผ่าน', 'done', 'true', '1'))`;
 }
@@ -1401,9 +1392,9 @@ async function loadVolunteerCare(
     return {
       unitCode: row.unit_code ?? '',
       name: `${source['คำนำหน้า'] ?? ''}${source['ชื่อ-นามสกุล'] ?? ''}`,
-      hasAdvised: isDone(source[NCDS_STATUS_COLUMNS[2]]),
-      hasBuiltOsk: isDone(source[NCDS_STATUS_COLUMNS[3]]),
-      hasVisitedHomes: isDone(source[NCDS_STATUS_COLUMNS[4]]),
+      hasAdvised: isStatusDone(source[NCDS_STATUS_COLUMNS[2]]),
+      hasBuiltOsk: isStatusDone(source[NCDS_STATUS_COLUMNS[3]]),
+      hasVisitedHomes: isStatusDone(source[NCDS_STATUS_COLUMNS[4]]),
     };
   });
   try {
@@ -1498,6 +1489,96 @@ export async function queryGenericDataset(
     ...(options.withCare
       ? await loadVolunteerCare(db, budgetYear, meta.active_run_id, rows, effectiveUnits)
       : {}),
+  };
+}
+
+/**
+ * How the fiscal year before `budgetYear` ended for the volunteers in scope, and what those who
+ * did all six items then have done since. Names are compared here and never returned.
+ */
+export async function queryNcdsLastYear(
+  db: D1Database,
+  budgetYear: string,
+  scope: readonly string[],
+  options: {
+    tambonFilter?: readonly string[];
+    unitScope?: readonly string[] | null;
+    unitFilter?: readonly string[];
+  },
+): Promise<NcdsLastYearResponse> {
+  const lastYear = String(Number(budgetYear) - 1);
+  const runs = await db
+    .prepare(
+      "SELECT budget_year, active_run_id FROM sync_meta WHERE module_key = 'NCDS' AND budget_year IN (?, ?)",
+    )
+    .bind(budgetYear, lastYear)
+    .all<{ budget_year: string; active_run_id: string | null }>();
+  const runOf = (year: string) =>
+    runs.results.find((r) => r.budget_year === year)?.active_run_id ?? '';
+  if (!runOf(lastYear)) return { budgetYear, lastYear: null };
+
+  const whereTambon = buildTambonWhereClause(
+    resolveEffectiveTambonFilter(scope, options.tambonFilter),
+  );
+  const whereUnit = buildUnitWhereClause(
+    resolveEffectiveUnitFilter(options.unitScope, options.unitFilter),
+  );
+  const rows = await db
+    .prepare(
+      `SELECT budget_year, ${SQL_COUNTED_UNIT_CODE} AS unit_code, record_json
+       FROM ncds_records
+       WHERE sync_run_id IN (?, ?)${whereTambon.sql}${whereUnit.sql}`,
+    )
+    .bind(runOf(budgetYear), runOf(lastYear), ...whereTambon.params, ...whereUnit.params)
+    .all<RecordJsonRow & { budget_year: string }>();
+
+  let total = 0;
+  let complete = 0;
+  const itemsDone = NCDS_STATUS_COLUMNS.map(() => 0);
+  // Two volunteers of one name in one unit are counted together, so none is counted twice.
+  // The prefix is left out: it changes from one year to the next more often than the name does.
+  const byName = new Map<string, { complete: number; listed: number; notStarted: number }>();
+  for (const row of rows.results) {
+    const record = parseAndSanitizeRecord(row.record_json, false);
+    const items = readNcdsItems(record);
+    const stage = getNcdsStage(items);
+    const name = String(record['ชื่อ-นามสกุล'] ?? '').replace(/\s+/g, '');
+    const key = `${row.unit_code}|${name}`;
+    const person = byName.get(key) ?? { complete: 0, listed: 0, notStarted: 0 };
+    if (name) byName.set(key, person);
+
+    if (row.budget_year === lastYear) {
+      total += 1;
+      items.forEach((done, i) => {
+        if (done) itemsDone[i] = (itemsDone[i] ?? 0) + 1;
+      });
+      if (stage === 'complete') {
+        complete += 1;
+        person.complete += 1;
+      }
+    } else {
+      person.listed += 1;
+      if (stage === 'notStarted') person.notStarted += 1;
+    }
+  }
+  if (total === 0) return { budgetYear, lastYear: null };
+
+  let completeStillListed = 0;
+  let completeNotStarted = 0;
+  for (const person of byName.values()) {
+    completeStillListed += Math.min(person.complete, person.listed);
+    completeNotStarted += Math.min(person.complete, person.notStarted);
+  }
+  return {
+    budgetYear,
+    lastYear: {
+      budgetYear: lastYear,
+      total,
+      itemsDone,
+      complete,
+      completeStillListed,
+      completeNotStarted,
+    },
   };
 }
 

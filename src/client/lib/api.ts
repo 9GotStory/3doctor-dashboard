@@ -39,6 +39,7 @@ import type {
   ElderlyJsonResponse,
   ElderlyScreenedListResponse,
   ElderlyWaitListResponse,
+  NcdsLastYearResponse,
   NcdsResponse,
   PersonalAnalyticsResponse,
   PersonalDetailResponse,
@@ -334,6 +335,12 @@ export const api = {
     }),
   getNcdsJson: (budgetYear?: string) =>
     apiGet<NcdsResponse>('/ncds', budgetYear ? { budgetYear } : undefined),
+  getNcdsLastYear: (params: { budgetYear: string; tambons: string[]; units: string[] }) =>
+    apiGet<NcdsLastYearResponse>('/ncds/last-year', {
+      budgetYear: params.budgetYear,
+      ...(params.tambons.length > 0 ? { tambon: params.tambons.join(',') } : {}),
+      ...(params.units.length > 0 ? { unit: params.units.join(',') } : {}),
+    }),
   getCarbJson: (budgetYear?: string) =>
     apiGet<CarbResponse>('/carb', budgetYear ? { budgetYear } : undefined),
   getElderlyJson: (tambons?: string[], budgetYear?: string, units?: string[]) =>

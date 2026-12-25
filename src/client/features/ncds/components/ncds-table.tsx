@@ -1,3 +1,4 @@
+import { isStatusDone } from '@shared/index';
 import { ChevronUp, ChevronDown, ChevronsUpDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import {
@@ -13,7 +14,6 @@ import { Badge } from '@/components/ui/badge';
 import { MobileCardList } from '@/components/ui/mobile-card-list';
 import { useIsMobile } from '@/hooks/use-media-query';
 import { NCDS_STATUSES, type NcdsRecord, type NcdsSort, type NcdsSortColumn } from '../types';
-import { isStatusDone } from '../utils';
 
 interface Props {
   records: NcdsRecord[];

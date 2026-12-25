@@ -35,6 +35,7 @@ export type {
   DashboardUnitOption,
   DashboardUnitsResponse,
   DatasetModuleKey,
+  NcdsLastYearResponse,
   ElderlyActionPlanResponse,
   ElderlyActionPlanScreenerRow,
   ElderlyActionPlanVillageRow,
