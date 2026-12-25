@@ -1,6 +1,6 @@
 import {
   ELDERLY_DIMENSIONS,
-  ELDERLY_GROUPS,
+  ELDERLY_LIST_GROUPS,
   UNIFORM_RESULTS,
   masksReportNames,
   MAX_TAMBON_FILTER_COUNT,
@@ -29,7 +29,11 @@ import {
   type ElderlyResultFilter,
   type ElderlyWaitSort,
 } from '../repositories/dashboard';
-import { queryElderlyPeople, type ElderlyListFilter } from '../repositories/elderly-list';
+import {
+  queryElderlyPeople,
+  queryElderlyPeopleExport,
+  type ElderlyListFilter,
+} from '../repositories/elderly-list';
 import { queryElderlyResults } from '../repositories/elderly-results';
 import { queryElderlySummary } from '../repositories/elderly-summary';
 import { queryElderlyScreeners, queryElderlyVolunteers } from '../repositories/elderly-volunteers';
@@ -237,7 +241,7 @@ function parseChoiceQuery<T extends string>(
 function parseElderlyListFilter(
   query: (name: string) => string | undefined,
 ): { ok: true; value: ElderlyListFilter } | { ok: false; message: string } {
-  const group = parseChoiceQuery(query('group'), 'group', ELDERLY_GROUPS);
+  const group = parseChoiceQuery(query('group'), 'group', ELDERLY_LIST_GROUPS);
   if (!group.ok) return group;
   const village = parseVillageQuery(query('village'));
   if (!village.ok) return village;
@@ -271,6 +275,28 @@ function parseElderlyListFilter(
       village: parseVillageFilterKey(village.value),
       dimension: dimension.value === null ? null : Number(dimension.value) - 1,
       search,
+    },
+  };
+}
+
+/** What both forms of the list of people read from a request: the page and the Excel file. */
+async function readElderlyListRequest(c: Context<WorkerAppEnv>, nowMs: number) {
+  const request = await readElderlyRequest(c, nowMs);
+  if (!request.ok) return request;
+  const sort = parseWaitSortQuery(c.req.query('sort'));
+  if (!sort.ok) return sort;
+  const listFilter = parseElderlyListFilter((name) => c.req.query(name));
+  if (!listFilter.ok) return listFilter;
+  const { budgetYear, tambonScope, filter } = request;
+  return {
+    ok: true as const,
+    budgetYear,
+    tambonScope,
+    options: {
+      ...filter,
+      listFilter: listFilter.value,
+      sort: sort.value,
+      maskNames: masksReportNames(getAuthUser(c)),
     },
   };
 }
@@ -730,23 +756,26 @@ export function createDashboardRoutes(options: WorkerAppOptions = {}) {
       return c.json(result, 200);
     })
     .get('/elderly/people', staffAuth, async (c) => {
-      const request = await readElderlyRequest(c, getNowMs());
+      const request = await readElderlyListRequest(c, getNowMs());
       if (!request.ok) return badRequest(c, request.message);
       const page = parsePageQuery(c.req.query('page'));
       if (!page.ok) return badRequest(c, page.message);
-      const sort = parseWaitSortQuery(c.req.query('sort'));
-      if (!sort.ok) return badRequest(c, sort.message);
-      const listFilter = parseElderlyListFilter((name) => c.req.query(name));
-      if (!listFilter.ok) return badRequest(c, listFilter.message);
-
-      const { budgetYear, tambonScope, filter } = request;
-      const result = await queryElderlyPeople(c.env.DB, budgetYear, tambonScope, {
-        ...filter,
-        listFilter: listFilter.value,
-        sort: sort.value,
-        page: page.value,
-        maskNames: masksReportNames(getAuthUser(c)),
-      });
-      return c.json(result, 200);
+      const { budgetYear, tambonScope, options } = request;
+      return c.json(
+        await queryElderlyPeople(c.env.DB, budgetYear, tambonScope, {
+          ...options,
+          page: page.value,
+        }),
+        200,
+      );
+    })
+    .get('/elderly/people/export', staffAuth, async (c) => {
+      const request = await readElderlyListRequest(c, getNowMs());
+      if (!request.ok) return badRequest(c, request.message);
+      const { budgetYear, tambonScope, options } = request;
+      return c.json(
+        await queryElderlyPeopleExport(c.env.DB, budgetYear, tambonScope, options),
+        200,
+      );
     });
 }

@@ -12,6 +12,7 @@ export const TRAIT_NAMES: Record<ElderlyTrait, string> = {
   riskLastYear: 'ปีก่อนพบความเสี่ยง',
   aged80: 'มีอายุ 80 ปีขึ้นไป',
   homebound: 'ติดบ้านหรือติดเตียง',
+  noLastYear: 'ไม่มีผลของปีก่อน',
 };
 
 /** Normal and at risk are the two parts of the screened; `DESIGN.md` lists the colours. */

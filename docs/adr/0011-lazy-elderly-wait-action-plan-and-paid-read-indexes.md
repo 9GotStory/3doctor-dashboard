@@ -1,6 +1,6 @@
 # ADR-0011: Lazy Elderly Wait Pagination, Village/อสม. Action Plan & Paid D1 Read Indexes (Phase 4A)
 
-- **Status:** Accepted. Name masking for unit roles superseded by [ADR-0019](0019-unit-users-read-names-of-their-own-unit.md)
+- **Status:** Accepted. Name masking for unit roles superseded by [ADR-0019](0019-unit-users-read-names-of-their-own-unit.md). The two lists and the action plan (decisions 1 and 3, sub-tabs) replaced by one list of people and two tables of work sheets ([ADR-0020](0020-elderly-tab-definitions-and-person-level-registry-use.md) decision 15, [Issue #107](https://github.com/9GotStory/3doctor-dashboard/issues/107)); the content of the work sheets is unchanged
 - **Date:** 2026-12-23
 - **Related:** [ADR-0009](0009-admin-portal-area-master-data-and-service-unit-scoping.md), [ADR-0010](0010-dashboard-unit-analytics-and-executive-overview.md)
 

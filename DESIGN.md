@@ -183,7 +183,7 @@ Loaded via Google Fonts in `index.html` (`<html lang="th">`) and mapped in `src/
 - **Dashboard Shell (`dashboard-page.tsx`, §2.5):** `bg-kram-ground` page with a full-width `bg-kram` masthead and content at `max-w-[1240px]`:
   1. Masthead: `Header` (brand, role, links), then the four module tabs (`ภาพรวมหน่วยบริการ` is the default for district and multi-unit users) beside `GlobalFilterBar` (fiscal year, tambon and unit multi-selects, or a scoped-unit badge for single-unit users, and `ล้างตัวกรอง`)
   2. Overview: continues the masthead with the pace header, then the unit roster on the light ground
-  3. The other tabs: a report header that continues the masthead, then white panels on the light ground. รายชื่อและใบงาน on the elderly tab keeps the previous design inside one white panel until #107
+  3. The other tabs: a report header that continues the masthead, then white panels on the light ground
 - **Additional Light Workspaces (`/personal` & `/admin`):**
   - **`/personal` (`SUPER_ADMIN` / `ADMIN`, Read-Only):** 2-tab workspace (`ทะเบียนรายชื่อ` default 50/page + `วิเคราะห์กลุ่มเปราะบาง & 3 หมอ` lazy-loaded tab with coverage banner, clickable vulnerable-group/3-doctor gap KPI cards, clickable 7-disease bar chart, unit/tambon toggle table with drill-down into Tab 1, Zero-PII aggregate `.xlsx` export, and read-only Detail Modal).
   - **`/admin` (`SUPER_ADMIN` only):** 4-tab light clinical management workspace (`ผู้ใช้งาน`, `หน่วยบริการ`, `พื้นที่อำเภอสอง` with per-unit coverage cards + 85-village Bulk Assign, and `บันทึกการใช้งาน` server-paginated audit viewer).
@@ -227,6 +227,7 @@ Primary mobile breakpoint: **`useIsMobile()` → `(max-width: 767px)`** (`src/cl
   - Native `<select>` controls — including Dashboard `เลือกปีงบประมาณ`, Sync Console `เลือกปีงบประมาณสำหรับ Sync`, and table status/result filters — use **`h-10 sm:h-9`** (`40px` mobile touch target) and **`text-base sm:text-sm`** (`16px` mobile font size preventing iOS Safari focus zoom).
   - `Input` uses `text-base md:text-sm`; primary `Button size="lg"` is `h-10` (`40px`); interactive filter pills and toggles maintain `min-h-10` (`40px`); heatmap cells are `min-h-12` (`48px`).
 - **Compact Mobile Header & Tabs:** Long button labels (`กลับหน้าแรก`, `ทะเบียนประชากร`, `ผู้ดูแลระบบ`, `Sync Console`, `ออกจากระบบ`, `Excel`) collapse to icon-only on `<640px` (`hidden sm:inline`). The three sections of คัดกรองผู้สูงอายุ (`ความคืบหน้า`, `ผลการคัดกรอง`, `รายชื่อและใบงาน`) are underlined tabs that fit `390px` and scroll sideways below that.
+- **Lists of people and work sheets (`features/elderly/components/list-parts.tsx`):** A white filter panel with labelled fields (`min-h-10`), then the filters in use as removable chips, the count, and the list. A table from `1024px`, one card per row below that; never a table that scrolls sideways. The nine dimension results are numbered squares, dark for at risk and dashed for unknown, with the same result in words above them. A button that cannot be used for a moment gets `aria-disabled`, so that it keeps the keyboard focus.
 
 ---
 

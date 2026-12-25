@@ -9,6 +9,7 @@ import {
 import { paginate } from '../lib/paginate';
 import { computeScreenerHash, normalizeScreenerName } from './dashboard';
 import {
+  compareUnitCodes,
   getPriorities,
   isAtRisk,
   loadElderlyPeople,
@@ -105,6 +106,38 @@ async function describeVolunteer(
   };
 }
 
+/** The people waiting who belong to no volunteer of the list, by the name and unit of their row. */
+async function collectWithoutVolunteer(
+  people: ElderlyPeople,
+  budgetYear: string,
+  { screenerHmacKey, maskNames }: NameOptions,
+): Promise<ElderlyVolunteersResponse['withoutVolunteer']> {
+  const sheets = new Map<
+    string,
+    { unitCode: string; name: string; waiting: number; priority: number }
+  >();
+  for (const person of people.now) {
+    if (person.isScreened || person.volunteerKey !== null) continue;
+    const { unitCode } = person;
+    const name = normalizeScreenerName(person.volunteer);
+    const key = `${unitCode}|${name}`;
+    const sheet = sheets.get(key) ?? { unitCode, name, waiting: 0, priority: 0 };
+    sheets.set(key, sheet);
+    sheet.waiting += 1;
+    if (getPriorities(person, budgetYear).isPriority) sheet.priority += 1;
+  }
+  return Promise.all(
+    [...sheets.values()]
+      .sort((a, b) => b.waiting - a.waiting || compareUnitCodes(a.unitCode, b.unitCode))
+      .map(async ({ name, ...sheet }) => ({
+        ...sheet,
+        screenerHash: await computeScreenerHash(sheet.unitCode, name, screenerHmacKey),
+        name: maskNames ? maskName(name) : name,
+        unitName: people.unitNameOf(sheet.unitCode),
+      })),
+  );
+}
+
 /** Volunteers with the people they have screened and still wait for, most urgent first (#102). */
 export async function queryElderlyVolunteers(
   db: D1Database,
@@ -113,7 +146,15 @@ export async function queryElderlyVolunteers(
   options: ElderlyFilter & NameOptions,
 ): Promise<ElderlyVolunteersResponse> {
   const people = await loadElderlyPeople(db, budgetYear, scope, options);
-  if (!people) return { budgetYear, updatedAt: '-', volunteers: [], registryStatus: null };
+  if (!people) {
+    return {
+      budgetYear,
+      updatedAt: '-',
+      volunteers: [],
+      withoutVolunteer: [],
+      registryStatus: null,
+    };
+  }
 
   const volunteers = collectVolunteers(people.now, budgetYear).sort(
     (a, b) =>
@@ -131,6 +172,7 @@ export async function queryElderlyVolunteers(
         state: getScreenerState(volunteer.screened, volunteer.waiting),
       })),
     ),
+    withoutVolunteer: await collectWithoutVolunteer(people, budgetYear, options),
     registryStatus: people.registryStatus,
   };
 }

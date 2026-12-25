@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:workers';
 import {
+  elderlyPeopleExportResponseSchema,
   elderlyPeopleResponseSchema,
   elderlyResultsResponseSchema,
   elderlyScreenersResponseSchema,
@@ -302,6 +303,7 @@ describe('elderly screening results and lists (#103, ADR-0020)', () => {
 
     it.each([
       ['&group=waiting', ['ร1', 'ร2', 'ร3']],
+      ['&group=screened&unit=90002', ['ง1', 'ง2', 'ง3', 'ง4', 'ง5']],
       ['&group=threeOrMore', ['ค4']],
       ['&group=waiting&riskLastYear=1', ['ร1']],
       ['&group=waiting&aged80=1', ['ร1']],
@@ -412,6 +414,17 @@ describe('elderly screening results and lists (#103, ADR-0020)', () => {
       }
     });
 
+    it('finds a service unit by the short name on the page', async () => {
+      const rename = (name: string) =>
+        env.DB.prepare("UPDATE units SET name = ? WHERE code = '90002'").bind(name).run();
+      await rename('โรงพยาบาลส่งเสริมสุขภาพตำบลตัวอย่างสอง');
+      try {
+        expect((await people('super', '&search=รพ.สต.ตัวอย่างสอง')).total).toBe(6);
+      } finally {
+        await rename('รพ.สต.ตัวอย่างสอง');
+      }
+    });
+
     it('refuses a filter it does not know', async () => {
       for (const query of ['&group=all', '&dimension=0', '&dimension=10', '&aged80=yes']) {
         expect((await request('people', 'super', query)).status).toBe(400);
@@ -424,8 +437,70 @@ describe('elderly screening results and lists (#103, ADR-0020)', () => {
     });
   });
 
-  it('refuses all three without a session', async () => {
-    for (const path of ['results', 'screeners', 'people']) {
+  describe('GET /api/elderly/people/export', () => {
+    const exported = async (who: string, query?: string) =>
+      elderlyPeopleExportResponseSchema.strict().parse(await read('people/export', who, query));
+
+    it('gives the whole list in one answer, in the order of the pages', async () => {
+      await env.DB.batch(
+        Array.from({ length: 51 }, (_, i) =>
+          waiting('2570', '90002', NUN, `เพิ่ม${i} ตัวอย่าง`, 66, '2', ''),
+        ),
+      );
+      try {
+        const { records } = await exported('super');
+        expect(records).toHaveLength(75);
+        const first = await people('super');
+        expect(records.slice(0, 50).map((r) => r.name)).toEqual(first.records.map((r) => r.name));
+      } finally {
+        await env.DB.prepare(
+          "DELETE FROM elderly_wait_records WHERE record_json LIKE '%เพิ่ม%'",
+        ).run();
+      }
+    });
+
+    it('adds the columns of the source lists to what the page shows', async () => {
+      const { records } = await exported('super', '&search=ร1');
+      expect(records).toHaveLength(1);
+      expect(records[0]).toMatchObject({
+        name: 'ร1 ตัวอย่าง',
+        dependency: 'homebound',
+        lastYearRisks: 3,
+        birthYear: null,
+        source: {
+          คำนำหน้า: 'นาย',
+          'ชื่อ-นามสกุล': 'ร1 ตัวอย่าง',
+          'อายุ (ปี)': 82,
+          หมู่ที่: '9',
+          'อสม.รับผิดชอบ': FOUR_PEOPLE,
+          หน่วยบริการ: 'รพ.สต.ตัวอย่างหนึ่ง',
+          ชื่อหมู่บ้าน: 'บ้านวังดิน',
+        },
+      });
+      const [screenedPerson] = (await exported('super', '&search=ข1')).records;
+      expect(screenedPerson).toMatchObject({ birthYear: 2485, source: null });
+    });
+
+    it('keeps the filters and the scope of the list', async () => {
+      for (const query of ['&group=waiting', '&group=screened', '&dimension=1', '&aged80=1']) {
+        expect((await exported('super', query)).records).toHaveLength(
+          (await people('super', query)).total,
+        );
+      }
+      expect((await exported('staff')).records).toHaveLength(6);
+      expect((await exported('staff', '&unit=90001')).records).toHaveLength(0);
+      expect((await exported('unscoped')).records).toHaveLength(0);
+      expect((await request('people/export', 'super', '&group=x')).status).toBe(400);
+    });
+
+    it('returns no national ID and no registry field beyond village and dependency group', async () => {
+      const text = JSON.stringify(await read('people/export', 'super'));
+      expect(text).not.toMatch(/ห้ามแสดง|synthetic|X-XXXX|0000000000|หญิง|ชาย|เลขบัตรประชาชน/);
+    });
+  });
+
+  it('refuses all of them without a session', async () => {
+    for (const path of ['results', 'screeners', 'people', 'people/export']) {
       expect((await request(path, 'nobody')).status).toBe(401);
     }
   });

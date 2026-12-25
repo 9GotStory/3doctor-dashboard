@@ -4,19 +4,31 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 // Completes the mock below before any test: on CI, lazy charts once got it without its exports
 import 'recharts';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { api } from '@/lib/api';
 import { NO_ELDERLY_VIEW, type ElderlyView } from '@/lib/dashboard-view';
-import type { ElderlyResultsResponse, ElderlySummaryResponse } from '@/types/api';
+import { downloadExcel } from '@/lib/excel';
+import type {
+  DashboardUnitOption,
+  ElderlyResultsResponse,
+  ElderlySummaryResponse,
+} from '@/types/api';
 import { ElderlyDashboard } from './elderly-dashboard';
 import {
   makeRegistry,
+  makeOption,
+  makePeople,
+  makePerson,
   makeResults,
   makeResultsTotal,
+  makeSheetWithoutVolunteer,
   makeSummary,
   makeTotal,
   makeUnit,
   makeVillage,
+  makeVolunteer,
+  makeVolunteers,
+  makeWait,
   makeYearOnYear,
 } from './test-fixtures';
 
@@ -36,16 +48,33 @@ vi.mock('recharts', async (importOriginal) => ({
     }),
 }));
 
+vi.mock('@/lib/excel', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/excel')>()),
+  downloadExcel: vi.fn(),
+}));
+
 const history = vi.fn();
 
 /** Stands in for the page, which keeps the view in the URL. */
-function Harness({ start, year }: { start: Partial<ElderlyView>; year: string }) {
-  const [view, setView] = useState<ElderlyView>({ ...NO_ELDERLY_VIEW, ...start });
+function Harness({
+  start,
+  year,
+  unitOptions,
+}: {
+  start: Partial<ElderlyView>;
+  year: string;
+  unitOptions: DashboardUnitOption[];
+}) {
+  const [{ units, ...view }, setView] = useState<ElderlyView & { units: string[] }>({
+    ...NO_ELDERLY_VIEW,
+    units: [],
+    ...start,
+  });
   return (
     <ElderlyDashboard
       tambons={[]}
-      units={[]}
-      unitOptions={[]}
+      units={units}
+      unitOptions={unitOptions}
       budgetYear={year}
       view={view}
       onViewChange={(change, how) => {
@@ -57,11 +86,15 @@ function Harness({ start, year }: { start: Partial<ElderlyView>; year: string })
   );
 }
 
-function renderElderly(start: Partial<ElderlyView> = {}, year = '2570') {
+function renderElderly(
+  start: Partial<ElderlyView> = {},
+  year = '2570',
+  { unitOptions = [] }: { unitOptions?: DashboardUnitOption[] } = {},
+) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={qc}>
-      <Harness start={start} year={year} />
+      <Harness start={start} year={year} unitOptions={unitOptions} />
     </QueryClientProvider>,
   );
 }
@@ -134,7 +167,8 @@ describe('the sections under the units (#105)', () => {
     const section = await region('ควรคัดกรองผู้ใดก่อน');
     await user.click(within(section).getByRole('button', { name: 'มีอายุ 80 ปีขึ้นไป ดูรายชื่อ 9 คน' }));
 
-    expect(await screen.findByText('ยังรอคัดกรอง และมีอายุ 80 ปีขึ้นไป 9 คน')).toBeVisible();
+    expect(await screen.findByText(/^พบผู้สูงอายุ/)).toHaveTextContent('พบผู้สูงอายุ 9 คน');
+    expect(screen.getByRole('button', { name: 'เลิกกรอง มีอายุ 80 ปีขึ้นไป' })).toBeVisible();
     expect(people).toHaveBeenCalledWith(
       expect.objectContaining({ group: 'waiting', only: ['aged80'], page: 1 }),
     );
@@ -144,13 +178,24 @@ describe('the sections under the units (#105)', () => {
         group: 'waiting',
         only: ['aged80'],
         dimension: null,
+        village: null,
         sheets: null,
         state: null,
       },
       'push',
     );
-    expect(screen.getByText('ปีก่อนพบความเสี่ยง 4 ด้าน กลุ่มติดบ้าน')).toBeVisible();
-    expect(screen.getByText('อสม. ผู้รับผิดชอบ นางทดลอง ตัวอย่าง')).toBeVisible();
+    expect(
+      within(screen.getByRole('table', { name: 'รายชื่อผู้สูงอายุ' }))
+        .getAllByRole('cell')
+        .map((cell) => cell.textContent),
+    ).toEqual([
+      '84',
+      'หมู่ที่ 1 บ้านตัวอย่าง ต.บ้านกลางรพ.สต.ตัวอย่างหนึ่ง',
+      'นางทดลอง ตัวอย่างผู้รับผิดชอบ',
+      'ติดบ้าน',
+      'พบความเสี่ยง 4 ด้าน',
+      'ยังรอคัดกรอง',
+    ]);
     // The bar of the header stands for everyone who waits, not for a part of them
     expect(screen.getByRole('button', { name: /^ยังรอคัดกรอง/ })).toHaveAttribute(
       'aria-pressed',
@@ -159,13 +204,16 @@ describe('the sections under the units (#105)', () => {
   });
 
   it('goes back to the whole waiting list when the filter is removed', async () => {
-    vi.spyOn(api, 'getElderlyPeople').mockResolvedValue(PEOPLE);
-    const wait = vi.spyOn(api, 'getElderlyWait').mockReturnValue(new Promise(() => {}));
+    const people = vi.spyOn(api, 'getElderlyPeople').mockResolvedValue(PEOPLE);
     const user = userEvent.setup();
     renderElderly({ section: 'list', group: 'waiting', only: ['homebound'] });
     await user.click(await screen.findByRole('button', { name: 'เลิกกรอง ติดบ้านหรือติดเตียง' }));
     expect(history).toHaveBeenLastCalledWith({ only: [] }, 'replace');
-    await waitFor(() => expect(wait).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(people).toHaveBeenLastCalledWith(
+        expect.objectContaining({ group: 'waiting', only: [] }),
+      ),
+    );
     expect(screen.getByRole('combobox', { name: 'กลุ่ม' })).toHaveFocus();
   });
 
@@ -181,44 +229,32 @@ describe('the sections under the units (#105)', () => {
   });
 
   it('opens the work sheets of the อสม. who have not started', async () => {
-    const screener = (name: string, screenedCount: number) => ({
-      screenerHash: name.repeat(8),
-      screenerName: name,
-      unitCode: '90001',
-      unitName: 'รพ.สต.ตัวอย่างหนึ่ง',
-      tambons: ['บ้านกลาง'],
-      villages: ['หมู่ 1 บ้านตัวอย่าง'],
-      waitCount: 3,
-      screenedCount,
-      coveragePercent: screenedCount > 0 ? 50 : 0,
-    });
-    vi.spyOn(api, 'getElderlyActionPlan').mockResolvedValue({
-      budgetYear: '2570',
-      updatedAt: '',
-      totals: { waitTotal: 6, screenedTotal: 3, villageCount: 0, screenerCount: 2 },
-      villages: [],
-      screeners: [
-        screener('นางเริ่ม', 3),
-        screener('นายรอ', 0),
-        // Not an อสม.: the people whose row names none
-        screener('ไม่ระบุ อสม.รับผิดชอบ', 0),
-      ],
-    });
+    vi.spyOn(api, 'getElderlyVolunteers').mockResolvedValue(
+      makeVolunteers({
+        volunteers: [
+          makeVolunteer({ name: 'นางเริ่ม', state: 'partWay', screened: 3 }),
+          makeVolunteer({ name: 'นายรอ', screenerHash: 'b'.repeat(32) }),
+        ],
+        withoutVolunteer: [makeSheetWithoutVolunteer()],
+      }),
+    );
     const user = userEvent.setup();
     renderElderly();
     const section = await region('อสม. ที่ยังไม่ได้เริ่มมีงานค้างมากเพียงใด');
     await user.click(
       within(section).getByRole('button', { name: 'ดูใบงานของ อสม. ที่ยังไม่ได้คัดกรองผู้ใด' }),
     );
-    expect((await screen.findAllByText('นายรอ')).length).toBeGreaterThan(0);
+    expect(await screen.findByText('นายรอ')).toBeVisible();
     expect(screen.queryByText('นางเริ่ม')).toBeNull();
-    expect(screen.queryByText('ไม่ระบุ อสม.รับผิดชอบ')).toBeNull();
+    // Not an อสม.: the people whose row names none
+    expect(screen.queryByText('ไม่มีชื่อ อสม. ผู้รับผิดชอบ')).toBeNull();
     expect(history).toHaveBeenLastCalledWith(
       {
         section: 'list',
         group: null,
         only: [],
         dimension: null,
+        village: null,
         sheets: 'volunteers',
         state: 'notStarted',
       },
@@ -318,13 +354,12 @@ describe('the results (#106)', () => {
 
   it('opens the list of a dimension, and the whole list without it', async () => {
     const people = vi.spyOn(api, 'getElderlyPeople').mockResolvedValue({ ...PEOPLE, total: 20 });
-    vi.spyOn(api, 'getElderlyScreened').mockReturnValue(new Promise(() => {}));
     const user = userEvent.setup();
     renderElderly(results);
     await user.click(await screen.findByRole('button', { name: 'ดูรายชื่อผู้ที่พบความเสี่ยงด้านนี้ 20 คน' }));
-    expect(await screen.findByText('ผู้ที่พบความเสี่ยงด้านการมองเห็น 20 คน')).toBeVisible();
+    expect(await screen.findByText(/^พบผู้สูงอายุ/)).toHaveTextContent('พบผู้สูงอายุ 20 คน');
     expect(people).toHaveBeenLastCalledWith(
-      expect.objectContaining({ group: null, dimension: 4, only: [] }),
+      expect.objectContaining({ group: 'screened', dimension: 4, only: [] }),
     );
     expect(history).toHaveBeenLastCalledWith(
       expect.objectContaining({ section: 'list', group: 'screened', dimension: 4 }),
@@ -503,6 +538,7 @@ describe('ElderlyDashboard (#104)', () => {
         group: 'threeOrMore',
         only: [],
         dimension: null,
+        village: null,
         sheets: null,
         state: null,
       },
@@ -601,7 +637,7 @@ describe('ElderlyDashboard (#104)', () => {
   });
 
   it('opens the waiting list of the unit from its card', async () => {
-    const wait = vi.spyOn(api, 'getElderlyWait').mockReturnValue(new Promise(() => {}));
+    const people = vi.spyOn(api, 'getElderlyPeople').mockReturnValue(new Promise(() => {}));
     showSummary({ units: TWO_UNITS });
     const user = userEvent.setup();
     renderElderly();
@@ -613,13 +649,14 @@ describe('ElderlyDashboard (#104)', () => {
         group: 'waiting',
         only: [],
         dimension: null,
+        village: null,
         sheets: null,
         state: null,
         units: ['90002'],
       },
       'push',
     );
-    await waitFor(() => expect(wait).toHaveBeenCalled());
+    await waitFor(() => expect(people).toHaveBeenCalled());
   });
 
   it('words one unit for itself, without a choice of units', async () => {
@@ -661,115 +698,265 @@ describe('ElderlyDashboard (#104)', () => {
   });
 });
 
-describe('Lists and work sheets (ADR-0011)', () => {
-  beforeEach(() => {
-    vi.spyOn(api, 'getElderlyActionPlan').mockResolvedValue({
-      budgetYear: '2570',
-      updatedAt: '2026-10-15T08:15:00Z',
-      totals: {
-        waitTotal: 3,
-        screenedTotal: 2,
-        villageCount: 2,
-        screenerCount: 2,
-      },
-      villages: [
-        {
-          villageKey: 'บ้านกลาง|9',
-          tambon: 'บ้านกลาง',
-          villageNo: 9,
-          villageName: 'บ้านวังดิน',
-          unitCode: '6415',
-          unitName: 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านวังดิน',
-          waitCount: 2,
-          screenerCount: 1,
-        },
-      ],
-      screeners: [
-        {
-          screenerHash: 'a'.repeat(32),
-          screenerName: 'นางสมศรี วังตัวอย่าง',
-          unitCode: '6415',
-          unitName: 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านวังดิน',
-          tambons: ['บ้านกลาง'],
-          villages: ['หมู่ 9 บ้านวังดิน'],
-          waitCount: 2,
-          screenedCount: 2,
-          coveragePercent: 50,
-        },
-      ],
-    });
+describe('รายชื่อและใบงาน (#107)', () => {
+  const list = { section: 'list' as const };
+  const UNITS = [
+    makeOption({ code: '90001', name: 'โรงพยาบาลส่งเสริมสุขภาพตำบลตัวอย่างหนึ่ง' }),
+    makeOption({ code: '90002', name: 'รพ.สต.ตัวอย่างสอง' }),
+  ];
+  let people: MockInstance<typeof api.getElderlyPeople>;
+  let excel: MockInstance<typeof downloadExcel>;
 
-    vi.spyOn(api, 'getElderlyWait').mockResolvedValue({
-      budgetYear: '2570',
-      updatedAt: '2026-10-15T08:10:00Z',
-      lastStatus: 'ok',
-      total: 2,
-      page: 1,
-      pages: 1,
-      villages: [
-        {
-          key: 'บ้านกลาง|9',
-          label: 'หมู่ 9 บ้านวังดิน',
-          tambon: 'บ้านกลาง',
-          villageNo: 9,
-          villageName: 'บ้านวังดิน',
-          count: 2,
-        },
-      ],
-      records: [
-        {
-          คำนำหน้า: 'นาย',
-          'ชื่อ-นามสกุล': 'กิตติ วังตัวอย่าง',
-          'อายุ (ปี)': 72,
-          ตำบล: 'บ้านกลาง',
-          หมู่ที่: '9',
-          ชื่อหมู่บ้าน: 'บ้านวังดิน',
-          หน่วยบริการ: 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านวังดิน',
-          'อสม.รับผิดชอบ': 'นางสมศรี วังตัวอย่าง',
-        },
-      ],
-    });
+  beforeEach(() => {
+    showSummary({ units: TWO_UNITS });
+    people = vi.spyOn(api, 'getElderlyPeople').mockResolvedValue(makePeople());
+    excel = vi.mocked(downloadExcel).mockResolvedValue();
+  });
+  const lastQuery = () => people.mock.lastCall?.[0];
+  const choose = (name: string) => screen.findByRole('combobox', { name });
+
+  it('asks for a list only when it is open', async () => {
+    renderElderly();
+    await screen.findByRole('tab', { name: 'ความคืบหน้า' });
+    expect(people).not.toHaveBeenCalled();
   });
 
-  it('asks for a list only when it is open, and goes from a village sheet to its waiting list', async () => {
-    const waitSpy = vi.mocked(api.getElderlyWait);
-    const actionPlanSpy = vi.mocked(api.getElderlyActionPlan);
+  it('starts with everyone who waits, and narrows the list with every filter', async () => {
     const user = userEvent.setup();
-    renderElderly();
+    renderElderly(list, '2570', { unitOptions: UNITS });
+    await waitFor(() => expect(lastQuery()).toMatchObject({ group: 'waiting', village: null }));
 
-    await screen.findByRole('tab', { name: 'ความคืบหน้า' });
-    expect(waitSpy).not.toHaveBeenCalled();
-    expect(actionPlanSpy).not.toHaveBeenCalled();
+    expect(await choose('หมู่บ้าน')).toBeDisabled();
+    await user.selectOptions(await choose('หน่วยบริการ'), 'รพ.สต.ตัวอย่างสอง');
+    await user.selectOptions(await choose('หมู่บ้าน'), 'หมู่ที่ 7 บ้านทดสอบ');
+    await user.click(screen.getByRole('checkbox', { name: 'ไม่มีผลของปีก่อน' }));
+    await waitFor(() =>
+      expect(lastQuery()).toMatchObject({
+        group: 'waiting',
+        units: ['90002'],
+        village: 'บ้านกลาง|7',
+        only: ['noLastYear'],
+      }),
+    );
 
-    await user.click(screen.getByRole('tab', { name: 'รายชื่อและใบงาน' }));
-    await waitFor(() => expect(waitSpy).toHaveBeenCalledTimes(1));
+    const chips = screen.getByRole('list', { name: 'ตัวกรองที่ใช้อยู่' });
+    expect(
+      within(chips)
+        .getAllByRole('button')
+        .map((chip) => chip.textContent),
+    ).toEqual([
+      'เลิกกรอง ยังรอคัดกรอง',
+      'เลิกกรอง รพ.สต.ตัวอย่างสอง',
+      'เลิกกรอง หมู่ที่ 7 บ้านทดสอบ',
+      'เลิกกรอง ไม่มีผลของปีก่อน',
+    ]);
+    // A village belongs to its unit
+    await user.click(within(chips).getByRole('button', { name: 'เลิกกรอง รพ.สต.ตัวอย่างสอง' }));
+    await waitFor(() => expect(lastQuery()).toMatchObject({ units: [], village: null }));
 
-    await user.click(screen.getByRole('button', { name: 'ใบงานราย อสม.' }));
-    expect((await screen.findAllByText('นางสมศรี วังตัวอย่าง')).length).toBeGreaterThan(0);
-    expect(actionPlanSpy).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('button', { name: 'ล้างตัวกรองทั้งหมด' }));
+    await waitFor(() => expect(lastQuery()).toMatchObject({ group: 'all', only: [] }));
+    expect(screen.queryByRole('list', { name: 'ตัวกรองที่ใช้อยู่' })).toBeNull();
+    expect(history.mock.calls.every(([, how]) => how === 'replace')).toBe(true);
+  });
 
-    await user.click(screen.getByRole('button', { name: 'ใบงานรายหมู่บ้าน' }));
-    expect(await screen.findByText('สรุปผู้สูงอายุรอคัดกรองรายหมู่บ้าน')).toBeInTheDocument();
-    const inspectBtns = screen.getAllByRole('button', {
-      name: 'ดูรายชื่อรอคัดกรอง หมู่ 9 บ้านวังดิน',
+  it('never asks for a dimension among people who cannot be at risk in it', async () => {
+    const user = userEvent.setup();
+    renderElderly(list);
+    await user.selectOptions(await choose('ด้านที่พบความเสี่ยง'), 'ด้านที่ 4 การมองเห็น');
+    await waitFor(() => expect(lastQuery()).toMatchObject({ group: 'screened', dimension: 4 }));
+    await user.selectOptions(await choose('กลุ่ม'), 'ยังรอคัดกรอง');
+    expect(history).toHaveBeenLastCalledWith({ group: 'waiting', dimension: null }, 'replace');
+    expect(await choose('ด้านที่พบความเสี่ยง')).toHaveValue('');
+  });
+
+  it('searches and sorts without writing either into the link', async () => {
+    const user = userEvent.setup();
+    renderElderly(list);
+    await user.type(await screen.findByRole('searchbox', { name: 'ค้นหา' }), 'สมมติ');
+    await waitFor(() => expect(lastQuery()).toMatchObject({ search: 'สมมติ', page: 1 }));
+    await user.selectOptions(await choose('เรียงตาม'), 'ชื่อ ก ถึง ฮ');
+    await waitFor(() => expect(lastQuery()).toMatchObject({ sort: 'name_asc' }));
+    expect(history).not.toHaveBeenCalled();
+  });
+
+  it('forgets the search when a figure opens its list, so that both count the same', async () => {
+    const user = userEvent.setup();
+    renderElderly(list);
+    const search = await screen.findByRole('searchbox', { name: 'ค้นหา' });
+    await user.type(search, 'สมมติ');
+    await waitFor(() => expect(lastQuery()).toMatchObject({ search: 'สมมติ' }));
+    await user.click(screen.getByRole('button', { name: /^พบความเสี่ยงตั้งแต่ 3 ด้านขึ้นไป/ }));
+    await waitFor(() => expect(lastQuery()).toMatchObject({ group: 'threeOrMore', search: '' }));
+    expect(screen.getByRole('searchbox', { name: 'ค้นหา' })).toHaveValue('');
+  });
+
+  it('shows the nine results in words, and never an unknown one as normal', async () => {
+    people.mockResolvedValue(
+      makePeople({
+        records: [
+          makePerson({
+            group: 'oneOrTwo',
+            results: ['risk', null, 'normal', 'risk', ...Array(5).fill('normal')],
+          }),
+          makePerson({ name: 'ไม่ครบ ตัวอย่าง', group: null, results: Array(9).fill(null) }),
+        ],
+        total: 2,
+      }),
+    );
+    renderElderly({ ...list, group: 'screened' });
+    expect(
+      await screen.findByText(
+        'พบความเสี่ยงด้านความคิดความจำ และการมองเห็น ไม่ทราบผลด้านการเคลื่อนไหวของร่างกาย',
+      ),
+    ).toBeVisible();
+    expect(screen.getByText('คัดกรองแล้ว แต่ไม่ทราบผลทุกด้าน')).toBeVisible();
+  });
+
+  it('downloads the whole filtered list, not the page on view', async () => {
+    const all = vi.spyOn(api, 'getElderlyPeopleExport').mockResolvedValue({
+      budgetYear: '2570',
+      updatedAt: '',
+      hasLastYear: true,
+      records: [{ ...makePerson(), birthYear: null, source: { 'ชื่อ-นามสกุล': 'สมมติ ตัวอย่าง' } }],
     });
-    await user.click(inspectBtns[0]!);
+    const user = userEvent.setup();
+    renderElderly({ ...list, only: ['aged80'] });
+    await user.click(await screen.findByRole('button', { name: 'ดาวน์โหลดรายชื่อ Excel' }));
+    expect(all).toHaveBeenCalledWith(
+      expect.objectContaining({ group: 'waiting', only: ['aged80'] }),
+    );
+    await waitFor(() =>
+      expect(excel).toHaveBeenCalledWith(
+        [expect.objectContaining({ 'ชื่อ-นามสกุล': 'สมมติ ตัวอย่าง' })],
+        'elderly_wait_2570_2026-12-24.xlsx',
+        'รอคัดกรอง',
+      ),
+    );
+  });
 
-    await waitFor(() => {
-      expect(waitSpy).toHaveBeenCalledWith(
-        expect.objectContaining({ village: 'บ้านกลาง|9', budgetYear: '2570' }),
-      );
-    });
-    expect(await screen.findByText(/กิตติ วังตัวอย่าง/)).toBeInTheDocument();
-    // A step that Back undoes, with the focus in the search of the list
-    expect(history).toHaveBeenLastCalledWith({ group: 'waiting', sheets: null }, 'push');
-    expect(screen.getByRole('searchbox')).toHaveFocus();
-  }, 15_000);
+  it('says what went wrong with a download, and lets the reader try again', async () => {
+    vi.spyOn(api, 'getElderlyPeopleExport').mockRejectedValue(new TypeError('Failed to fetch'));
+    const user = userEvent.setup();
+    renderElderly(list);
+    await user.click(await screen.findByRole('button', { name: 'ดาวน์โหลดรายชื่อ Excel' }));
+    expect(await screen.findByText(/ดาวน์โหลดไฟล์ไม่สำเร็จ: เชื่อมต่อระบบไม่ได้ โปรดลองใหม่/)).toBeVisible();
+    const button = screen.getByRole('button', { name: 'ดาวน์โหลดรายชื่อ Excel' });
+    expect(button).toHaveAttribute('aria-disabled', 'false');
+    expect(button).toHaveFocus();
+  });
 
-  it('reopens the list and the group of a link', async () => {
-    const screened = vi.spyOn(api, 'getElderlyScreened').mockReturnValue(new Promise(() => {}));
-    renderElderly({ section: 'list', group: 'screened' });
-    expect(await screen.findByRole('combobox', { name: 'กลุ่ม' })).toHaveValue('screened');
-    await waitFor(() => expect(screened).toHaveBeenCalled());
+  it('turns the page and keeps the focus on its button, also at the last page', async () => {
+    people.mockImplementation(({ page }) => Promise.resolve(makePeople({ page, pages: 2 })));
+    const user = userEvent.setup();
+    renderElderly(list);
+    const next = await screen.findByRole('button', { name: 'หน้าถัดไป' });
+    await user.click(next);
+    expect(await screen.findByText('หน้าที่ 2 จาก 2 หน้า')).toBeVisible();
+    expect(next).toHaveFocus();
+    expect(next).toHaveAttribute('aria-disabled', 'true');
+    people.mockClear();
+    await user.click(next);
+    expect(people).not.toHaveBeenCalled();
+  });
+
+  it('lists every อสม. with a work sheet, also for people whose row names none', async () => {
+    vi.spyOn(api, 'getElderlyVolunteers').mockResolvedValue(
+      makeVolunteers({
+        volunteers: [
+          makeVolunteer({ name: 'นายรอ', waiting: 3, priority: 2 }),
+          makeVolunteer({
+            name: 'นางครบ',
+            screenerHash: 'b'.repeat(32),
+            waiting: 0,
+            screened: 5,
+            state: 'finished',
+          }),
+        ],
+        withoutVolunteer: [makeSheetWithoutVolunteer({ waiting: 4 })],
+      }),
+    );
+    const wait = vi.spyOn(api, 'getElderlyWait').mockResolvedValue(makeWait());
+    const user = userEvent.setup();
+    renderElderly({ ...list, sheets: 'volunteers' });
+
+    expect(await screen.findByText(/^พบ อสม\./)).toHaveTextContent(
+      'พบ อสม. 2 คน เรียงจากผู้ที่มีผู้สูงอายุซึ่งควรคัดกรองก่อนมากที่สุด และมีผู้รอคัดกรองที่ไม่มี อสม. ผู้รับผิดชอบ 4 คน อยู่ท้ายรายการ',
+    );
+    expect(screen.getByText('นางครบ').closest('tr')).toHaveTextContent('ไม่มีงานค้าง');
+    await user.click(screen.getByRole('button', { name: /^ใบงาน Excel ของ ไม่มีชื่อ อสม\. ผู้รับผิดชอบ/ }));
+    expect(wait).toHaveBeenCalledWith(
+      expect.objectContaining({ units: ['90001'], screenerHash: 'c'.repeat(32), page: 1 }),
+    );
+    await waitFor(() =>
+      expect(excel).toHaveBeenCalledWith(
+        makeWait().records,
+        'elderly_wait_osm_2570_2026-12-24.xlsx',
+        'ใบงาน อสม',
+      ),
+    );
+
+    await user.selectOptions(await choose('สถานะของ อสม.'), 'คัดกรองครบแล้ว');
+    expect(screen.queryByText('นายรอ')).toBeNull();
+    expect(history).toHaveBeenLastCalledWith({ state: 'finished' }, 'replace');
+  });
+
+  it('lists every village with a work sheet, and opens the people who wait there', async () => {
+    const wait = vi.spyOn(api, 'getElderlyWait').mockResolvedValue(makeWait());
+    const user = userEvent.setup();
+    renderElderly({ ...list, sheets: 'villages' }, '2570', { unitOptions: UNITS });
+    const [, ...rows] = within(
+      await screen.findByRole('table', { name: 'หมู่บ้านและจำนวนผู้สูงอายุ' }),
+    ).getAllByRole('row');
+    // Most people waiting first
+    expect(rows.map((row) => row.querySelector('span')?.textContent)).toEqual([
+      'หมู่ที่ 7 บ้านทดสอบ ต.บ้านกลาง',
+      'หมู่ที่ 2 บ้านสมมติ ต.บ้านกลาง',
+      'หมู่ที่ 1 บ้านตัวอย่าง ต.บ้านกลาง',
+    ]);
+    await user.click(within(rows[0]!).getByRole('button', { name: /^ใบงาน Excel/ }));
+    expect(wait).toHaveBeenCalledWith(
+      expect.objectContaining({ units: ['90002'], village: 'บ้านกลาง|7' }),
+    );
+    await waitFor(() =>
+      expect(excel).toHaveBeenCalledWith(
+        makeWait().records,
+        'elderly_wait_village_m7_2570_2026-12-24.xlsx',
+        'หมู่7',
+      ),
+    );
+
+    await user.click(within(rows[0]!).getByRole('button', { name: /^ดูรายชื่อ/ }));
+    expect(history).toHaveBeenLastCalledWith(
+      expect.objectContaining({ group: 'waiting', units: ['90002'], village: 'บ้านกลาง|7' }),
+      'push',
+    );
+    await waitFor(() => expect(lastQuery()).toMatchObject({ village: 'บ้านกลาง|7' }));
+  });
+
+  it('puts each row on a card where a table has no room', async () => {
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query) =>
+        ({
+          matches: false,
+          media: query,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        }) as unknown as MediaQueryList,
+    );
+    renderElderly(list);
+    const cards = await screen.findByRole('list', { name: 'รายชื่อผู้สูงอายุ' });
+    expect(within(cards).getByRole('listitem')).toHaveTextContent(
+      /^นายสมมติ ตัวอย่าง.*อายุ \(ปี\)84.*กลุ่มศักยภาพติดบ้าน/,
+    );
+    expect(screen.queryByRole('table', { name: 'รายชื่อผู้สูงอายุ' })).toBeNull();
+  });
+
+  it('gives a reader of one unit no choice of units, and the villages at once', async () => {
+    showSummary({ units: [makeUnit()] });
+    renderElderly(list, '2570', { unitOptions: UNITS.slice(0, 1) });
+    expect(await choose('หมู่บ้าน')).toBeEnabled();
+    expect(screen.queryByRole('combobox', { name: 'หน่วยบริการ' })).toBeNull();
+    expect(screen.getByText('ข้อควรทราบเกี่ยวกับข้อมูล')).toBeVisible();
   });
 });

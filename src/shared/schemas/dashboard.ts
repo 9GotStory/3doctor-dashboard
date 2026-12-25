@@ -612,6 +612,10 @@ export const elderlyVolunteersResponseSchema = z.object({
       state: z.enum(SCREENER_STATES),
     }),
   ),
+  /** People waiting whose row names no volunteer or no unit, by the work sheet that holds them. */
+  withoutVolunteer: z.array(
+    elderlyVolunteerSchema.omit({ village: true }).extend({ waiting: count, priority: count }),
+  ),
   registryStatus: z.enum(['ok', 'empty', 'failed']).nullable(),
 });
 
@@ -696,37 +700,37 @@ export const elderlyScreenersResponseSchema = z.object({
   pages: count,
 });
 
+const elderlyPersonSchema = z.object({
+  prefix: z.string(),
+  name: z.string(),
+  /** `null` without a usable birth year. */
+  age: count.nullable(),
+  unitCode: z.string(),
+  unitName: z.string(),
+  tambon: z.string(),
+  /** `null` for a screened person who is not matched to the registry. */
+  villageNo: z.number().int().positive().nullable(),
+  villageName: z.string(),
+  /** The screener, or the volunteer responsible while the person waits. */
+  volunteer: z.string(),
+  /** `null` when the person was screened and the results are not known. */
+  group: z.enum(ELDERLY_GROUPS).nullable(),
+  /** Dimensions at risk last year; `null` without a result. */
+  lastYearRisks: count.nullable(),
+  /** `null` when the registry does not say. */
+  dependency: z.enum(['social', 'homebound', 'bedridden']).nullable(),
+  /** In the order of `ELDERLY_DIMENSIONS`; `null` while the person waits. */
+  results: z
+    .array(z.enum(['risk', 'normal']).nullable())
+    .length(ELDERLY_DIMENSIONS.length)
+    .nullable(),
+});
+
 /** `GET /api/elderly/people` (#103): both lists of the fiscal year. Names follow ADR-0019. */
 export const elderlyPeopleResponseSchema = z.object({
   budgetYear: budgetYearSchema,
   updatedAt: z.string(),
-  records: z.array(
-    z.object({
-      prefix: z.string(),
-      name: z.string(),
-      /** `null` without a usable birth year. */
-      age: count.nullable(),
-      unitCode: z.string(),
-      unitName: z.string(),
-      tambon: z.string(),
-      /** `null` for a screened person who is not matched to the registry. */
-      villageNo: z.number().int().positive().nullable(),
-      villageName: z.string(),
-      /** The screener, or the volunteer responsible while the person waits. */
-      volunteer: z.string(),
-      /** `null` when the person was screened and the results are not known. */
-      group: z.enum(ELDERLY_GROUPS).nullable(),
-      /** Dimensions at risk last year; `null` without a result. */
-      lastYearRisks: count.nullable(),
-      /** `null` when the registry does not say. */
-      dependency: z.enum(['social', 'homebound', 'bedridden']).nullable(),
-      /** In the order of `ELDERLY_DIMENSIONS`; `null` while the person waits. */
-      results: z
-        .array(z.enum(['risk', 'normal']).nullable())
-        .length(ELDERLY_DIMENSIONS.length)
-        .nullable(),
-    }),
-  ),
+  records: z.array(elderlyPersonSchema),
   total: count,
   page: z.number().int().positive(),
   pages: count,
@@ -734,6 +738,21 @@ export const elderlyPeopleResponseSchema = z.object({
   hasLastYear: z.boolean(),
   /** Unless `ok`, the filter on ติดบ้าน and ติดเตียง finds nobody. */
   registryStatus: z.enum(['ok', 'empty', 'failed']).nullable(),
+});
+
+/** `GET /api/elderly/people/export` (#107): the whole filtered list, for the Excel file. */
+export const elderlyPeopleExportResponseSchema = z.object({
+  budgetYear: budgetYearSchema,
+  updatedAt: z.string(),
+  hasLastYear: z.boolean(),
+  records: z.array(
+    elderlyPersonSchema.extend({
+      /** พ.ศ., from the screened list. The waiting list states an age only. */
+      birthYear: z.number().int().nullable(),
+      /** The row of the waiting list as `GET /api/elderly/wait` gives it. */
+      source: genericRecordSchema.nullable(),
+    }),
+  ),
 });
 
 export const elderlyActionPlanVillageRowSchema = z.object({
@@ -805,6 +824,7 @@ export type ElderlyVolunteersResponse = z.infer<typeof elderlyVolunteersResponse
 export type ElderlyResultsResponse = z.infer<typeof elderlyResultsResponseSchema>;
 export type ElderlyScreenersResponse = z.infer<typeof elderlyScreenersResponseSchema>;
 export type ElderlyPeopleResponse = z.infer<typeof elderlyPeopleResponseSchema>;
+export type ElderlyPeopleExportResponse = z.infer<typeof elderlyPeopleExportResponseSchema>;
 export type CarbSummaryUnit = CarbSummaryResponse['units'][number];
 export type ElderlyWaitResponse = z.infer<typeof elderlyWaitResponseSchema>;
 export type ElderlyWaitVillageOption = z.infer<typeof elderlyWaitVillageOptionSchema>;

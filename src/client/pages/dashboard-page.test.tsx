@@ -419,15 +419,15 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
     it("opens the unit's waiting list, and the elderly tab itself still starts on its progress", async () => {
       vi.spyOn(api, 'getMe').mockResolvedValue(superAdmin);
       vi.spyOn(api, 'getElderlySummary').mockResolvedValue(makeSummary());
-      const wait = vi.spyOn(api, 'getElderlyWait').mockResolvedValue({
+      const people = vi.spyOn(api, 'getElderlyPeople').mockResolvedValue({
         budgetYear: '2570',
         updatedAt: '-',
-        lastStatus: 'ok',
         records: [],
         total: 0,
         page: 1,
         pages: 0,
-        villages: [],
+        hasLastYear: true,
+        registryStatus: 'ok',
       });
       const user = userEvent.setup();
       const { router, search } = renderDashboard(superAdmin);
@@ -440,7 +440,7 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
         await screen.findByRole('tab', { name: 'รายชื่อและใบงาน' }, { timeout: 5_000 }),
       ).toHaveAttribute('aria-selected', 'true');
       await waitFor(() =>
-        expect(wait).toHaveBeenCalledWith(expect.objectContaining({ units: ['6415'] })),
+        expect(people).toHaveBeenCalledWith(expect.objectContaining({ units: ['6415'] })),
       );
 
       await user.click(screen.getByRole('tab', { name: 'นับคาร์บ' }));

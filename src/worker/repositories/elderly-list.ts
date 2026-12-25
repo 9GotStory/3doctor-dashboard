@@ -2,10 +2,12 @@ import {
   getElderlyAge,
   maskName,
   type ElderlyGroup,
+  type ElderlyListGroup,
+  type ElderlyPeopleExportResponse,
   type ElderlyPeopleResponse,
 } from '@shared/index';
 import { paginate } from '../lib/paginate';
-import type { ElderlyWaitSort } from './dashboard';
+import { enrichWaitRecord, formatShortUnitForSearch, type ElderlyWaitSort } from './dashboard';
 import {
   getPriorities,
   isAged80,
@@ -19,7 +21,7 @@ import {
 
 /** Every filter narrows the list further; one that is not set lets everybody through. */
 export interface ElderlyListFilter {
-  group: ElderlyGroup | null;
+  group: ElderlyListGroup | null;
   village: { tambon: string; villageNo: number } | null;
   /** Place in `ELDERLY_DIMENSIONS`, from 0. */
   dimension: number | null;
@@ -44,7 +46,7 @@ function isChosen(
   filter: ElderlyListFilter,
 ): boolean {
   const { group, village, dimension } = filter;
-  if (group && groupOf(person) !== group) return false;
+  if (group === 'screened' ? !person.isScreened : group && groupOf(person) !== group) return false;
   if (village && (person.tambon !== village.tambon || person.villageNo !== village.villageNo)) {
     return false;
   }
@@ -85,9 +87,13 @@ const forSearch = (text: string) => text.toLowerCase().replace(/\s+/g, ' ').trim
 
 /** Searches what the reader sees, so a masked name cannot be guessed letter by letter. */
 const isFound = (entry: Entry, search: string) =>
-  [entry.name, entry.volunteer, entry.unitName, entry.villageName].some((text) =>
-    forSearch(text).includes(search),
-  );
+  [
+    entry.name,
+    entry.volunteer,
+    entry.unitName,
+    formatShortUnitForSearch(entry.unitName),
+    entry.villageName,
+  ].some((text) => forSearch(text).includes(search));
 
 /**
  * Who waits comes first: by the number of priority groups, where three or more dimensions at risk
@@ -116,17 +122,68 @@ function getOrder(sort: ElderlyWaitSort) {
   }
 }
 
+interface ListOptions extends ElderlyFilter {
+  listFilter: ElderlyListFilter;
+  sort: ElderlyWaitSort;
+  maskNames: boolean;
+}
+
+/** The people that pass the filters, in the chosen order, as the reader may see them. */
+function findPeople(
+  people: ElderlyPeople,
+  budgetYear: string,
+  { listFilter, sort, maskNames }: ListOptions,
+): Array<{ person: MatchedPerson; entry: Entry }> {
+  const search = forSearch(listFilter.search);
+  const order = getOrder(sort);
+  const found = people.now
+    .filter((person) => isChosen(person, budgetYear, people.lastYear !== null, listFilter))
+    .map((person) => ({ person, urgency: getUrgency(person, budgetYear) }))
+    .sort((a, b) => b.urgency - a.urgency)
+    .map(({ person }) => ({ person, entry: toEntry(person, people, budgetYear, maskNames) }))
+    .filter(({ entry }) => search === '' || isFound(entry, search));
+  return order ? found.sort((a, b) => order(a.entry, b.entry)) : found;
+}
+
+/** The whole filtered list for the Excel file, with the columns of the source lists (#107). */
+export async function queryElderlyPeopleExport(
+  db: D1Database,
+  budgetYear: string,
+  scope: readonly string[],
+  options: ListOptions,
+): Promise<ElderlyPeopleExportResponse> {
+  const people = await loadElderlyPeople(db, budgetYear, scope, options, { withRecords: true });
+  if (!people) return { budgetYear, updatedAt: '-', hasLastYear: false, records: [] };
+  return {
+    budgetYear,
+    updatedAt: people.updatedAt,
+    hasLastYear: people.lastYear !== null,
+    records: findPeople(people, budgetYear, options).map(({ person, entry }) => ({
+      ...entry,
+      birthYear: person.isScreened ? person.birthYear : null,
+      source:
+        person.recordJson === null
+          ? null
+          : enrichWaitRecord(
+              {
+                unit_code: person.unitCode,
+                tambon: person.tambon,
+                record_json: person.recordJson,
+              },
+              options.maskNames,
+              people.unitNameOf,
+              people.villageNameOf,
+            ),
+    })),
+  };
+}
+
 /** The people of both lists, a page at a time (#103). */
 export async function queryElderlyPeople(
   db: D1Database,
   budgetYear: string,
   scope: readonly string[],
-  options: ElderlyFilter & {
-    listFilter: ElderlyListFilter;
-    sort: ElderlyWaitSort;
-    page: number;
-    maskNames: boolean;
-  },
+  options: ListOptions & { page: number },
 ): Promise<ElderlyPeopleResponse> {
   const people = await loadElderlyPeople(db, budgetYear, scope, options);
   if (!people) {
@@ -142,22 +199,14 @@ export async function queryElderlyPeople(
     };
   }
 
-  const hasLastYear = people.lastYear !== null;
-  const search = forSearch(options.listFilter.search);
-  const order = getOrder(options.sort);
-  const found = people.now
-    .filter((person) => isChosen(person, budgetYear, hasLastYear, options.listFilter))
-    .map((person) => ({ person, urgency: getUrgency(person, budgetYear) }))
-    .sort((a, b) => b.urgency - a.urgency)
-    .map(({ person }) => toEntry(person, people, budgetYear, options.maskNames))
-    .filter((entry) => search === '' || isFound(entry, search));
-  const { items, ...position } = paginate(order ? found.sort(order) : found, options.page);
+  const found = findPeople(people, budgetYear, options);
+  const { items, ...position } = paginate(found, options.page);
   return {
     budgetYear,
     updatedAt: people.updatedAt,
-    records: items,
+    records: items.map(({ entry }) => entry),
     ...position,
-    hasLastYear,
+    hasLastYear: people.lastYear !== null,
     registryStatus: people.registryStatus,
   };
 }

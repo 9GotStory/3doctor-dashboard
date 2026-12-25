@@ -21,11 +21,12 @@ Links that have been sent cannot be corrected later, so what may appear in a URL
    _Amended 2026-12-25 ([Issue #104](https://github.com/9GotStory/3doctor-dashboard/issues/104)):_ while `tab=elderly` is open, more names say which part of that tab is open. They leave the URL with the tab. An unknown value is ignored; a unit outside the reader's scope gives the notice of decision 1.
    - `section`: `results` or `list`. Absent means ความคืบหน้า.
    - `focus`: the code of the service unit whose card is open. It picks a unit in a chart and filters nothing.
-   - `group`: with `section=list`, the list that is open: `waiting`, `screened`, `normal`, `oneOrTwo` or `threeOrMore`. Absent means the waiting list.
+   - `group`: with `section=list`, the group on the list: `waiting`, `screened`, `normal`, `oneOrTwo`, `threeOrMore`, or `all` ([Issue #107](https://github.com/9GotStory/3doctor-dashboard/issues/107)). Absent means the people waiting.
    - `sheets`: with `section=list`, the work sheets in place of a list: `villages` or `volunteers`.
-   - `only` ([Issue #105](https://github.com/9GotStory/3doctor-dashboard/issues/105)): on the waiting list, filters separated by commas: `riskLastYear`, `aged80`, `homebound`. Each one narrows the list further. They have the names of the API filters.
-   - `dimension` ([Issue #106](https://github.com/9GotStory/3doctor-dashboard/issues/106)): with `group=screened`, only the people at risk in this one of the nine dimensions, `1` to `9`. It has the name and the numbers of the API filter.
-   - `state` (#105): with `sheets=volunteers`, the อสม. to show: `partWay` or `notStarted`. Absent means every อสม. with people waiting.
+   - `only` ([Issue #105](https://github.com/9GotStory/3doctor-dashboard/issues/105)): on the list of people, filters separated by commas: `riskLastYear`, `aged80`, `homebound`, `noLastYear` (#107). Each one narrows the list further. They have the names of the API filters. Since #107 they apply to every group.
+   - `dimension` ([Issue #106](https://github.com/9GotStory/3doctor-dashboard/issues/106)): on the list of people, only those at risk in this one of the nine dimensions, `1` to `9`. It has the name and the numbers of the API filter. It is ignored with the groups `waiting` and `normal`, where nobody can be at risk.
+   - `village` (#107): on the list of people, `<tambon>|<village number>`, as the API filter. It counts only together with one service unit, or for a reader who has one unit. A tambon outside the reader's scope gives the notice of decision 1.
+   - `state` (#105): with `sheets=volunteers`, the อสม. to show: `finished` (#107), `partWay` or `notStarted`. Absent means every อสม.
 3. **Free text never enters a page URL.** `/personal` search and table search stay in component state, because URLs persist in browser history, are copied into chats and are sent as referrers.
 4. **Tab changes and drill-downs push history; filter changes replace it.**
 5. **The destination survives login in `sessionStorage`.** It is single use, limited to `/`, `/personal`, `/admin` and `/sync`, always stripped of `search`, and validated on write and on read. Explicit logout clears it. PKCE and OAuth `state` do not change.

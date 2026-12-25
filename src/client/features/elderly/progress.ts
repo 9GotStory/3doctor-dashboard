@@ -3,7 +3,7 @@ import type { ElderlySummaryResponse } from '@/types/api';
 import { describeShare, formatCount, THAI_SHORT_MONTHS } from '@/features/overview/format';
 import type { FiscalYearProgress } from '@/features/overview/pace';
 import { computeDailyRate, formatRates, type DailyRate } from '@/features/report/daily-rate';
-import type { ElderlyListGroup } from '@/lib/dashboard-view';
+import type { ElderlyGroupChoice } from '@/lib/dashboard-view';
 
 export type ElderlyTotal = NonNullable<ElderlySummaryResponse['total']>;
 
@@ -17,7 +17,8 @@ export const countPeople = ({ screened, waiting }: Coverage) => screened + waiti
 /** Share screened of everyone on the two lists. Only for lists with people. */
 export const getCoverage = (work: Coverage) => (work.screened / countPeople(work)) * 100;
 
-const GROUP_NAMES: Record<ElderlyListGroup, string> = {
+const GROUP_NAMES: Record<ElderlyGroupChoice, string> = {
+  all: 'ทุกกลุ่ม',
   waiting: 'ยังรอคัดกรอง',
   screened: 'คัดกรองแล้วทุกกลุ่ม',
   normal: 'คัดกรองแล้ว ผลปกติทุกด้าน',
@@ -26,7 +27,7 @@ const GROUP_NAMES: Record<ElderlyListGroup, string> = {
 };
 
 /** In a year that has ended nobody is still waiting. */
-export const getGroupName = (group: ElderlyListGroup, isRunning: boolean) =>
+export const getGroupName = (group: ElderlyGroupChoice, isRunning: boolean) =>
   group === 'waiting' && !isRunning ? 'ไม่ได้รับการคัดกรอง' : GROUP_NAMES[group];
 
 /** The people of the waiting group, inside a sentence. */

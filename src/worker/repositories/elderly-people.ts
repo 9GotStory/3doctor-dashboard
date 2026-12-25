@@ -56,6 +56,8 @@ export interface ListedPerson extends Identity {
   isSummarisedAtRisk: boolean;
   /** The waiting list states it. For screened people it comes from the registry. */
   villageNo: number | null;
+  /** The whole row of the waiting list, only when it was asked for. */
+  recordJson: string | null;
 }
 
 export type DependencyGroup = 'social' | 'homebound' | 'bedridden' | 'unspecified';
@@ -226,6 +228,7 @@ interface WaitingSqlRow {
   prefix: string;
   volunteer: string;
   in_scope: number;
+  record_json: string | null;
 }
 
 interface VillageSqlRow {
@@ -294,6 +297,7 @@ export async function loadElderlyPeople(
   budgetYear: string,
   scope: readonly string[],
   filter: ElderlyFilter,
+  { withRecords = false } = {},
 ): Promise<ElderlyPeople | null> {
   const previousYear = String(Number(budgetYear) - 1);
   const tambons = resolveEffectiveTambonFilter(scope, filter.tambonFilter);
@@ -341,7 +345,8 @@ export async function loadElderlyPeople(
                   ${SQL_WAIT_VILLAGE_NO_EXPR} AS village_no,
                   coalesce(json_extract(record_json, '$."คำนำหน้า"'), '') AS prefix,
                   coalesce(json_extract(record_json, '$."อสม.รับผิดชอบ"'), '') AS volunteer,
-                  (1 = 1${whereUnit.sql}) AS in_scope
+                  (1 = 1${whereUnit.sql}) AS in_scope,
+                  ${withRecords ? 'record_json' : 'NULL AS record_json'}
            FROM elderly_wait_records
            WHERE sync_run_id = ?${whereTambon.sql}`,
         )
@@ -380,6 +385,7 @@ export async function loadElderlyPeople(
           resultGroup: getElderlyGroup(results),
           isSummarisedAtRisk: r.at_risk === 1,
           villageNo: null,
+          recordJson: null,
         };
       });
   const screened = readScreened(budgetYear);
@@ -400,6 +406,7 @@ export async function loadElderlyPeople(
       resultGroup: null,
       isSummarisedAtRisk: false,
       villageNo: villageNo >= 1 && villageNo <= 99 ? villageNo : null,
+      recordJson: r.record_json,
     };
   });
 

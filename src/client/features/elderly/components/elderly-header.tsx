@@ -2,7 +2,7 @@ import type { ElderlyGroup } from '@shared/index';
 import { formatCount, keepWords } from '@/features/overview/format';
 import type { FiscalYearProgress } from '@/features/overview/pace';
 import { ReportHeader } from '@/features/report/report-header';
-import type { ElderlyListGroup } from '@/lib/dashboard-view';
+import type { ElderlyGroupChoice } from '@/lib/dashboard-view';
 import { buildGroupRows, buildHeadline, countPeople, type ElderlyTotal } from '../progress';
 
 /** Everyone on the lists in four groups. A bar opens the list of its group. */
@@ -14,7 +14,7 @@ function GroupBars({
 }: {
   total: ElderlyTotal;
   isRunning: boolean;
-  selected: ElderlyListGroup | null;
+  selected: ElderlyGroupChoice | null;
   onSelect: (group: ElderlyGroup) => void;
 }) {
   const people = countPeople(total);
@@ -90,7 +90,7 @@ export function ElderlyHeader({
   budgetYear: string;
   updatedAt: string;
   /** The group on the list, if a list is open. */
-  selected: ElderlyListGroup | null;
+  selected: ElderlyGroupChoice | null;
   onSelectGroup: (group: ElderlyGroup) => void;
 }) {
   return (

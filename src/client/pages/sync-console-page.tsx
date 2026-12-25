@@ -262,7 +262,6 @@ export function SyncConsolePage() {
     void qc.invalidateQueries({ queryKey: ['ncds'] });
     void qc.invalidateQueries({ queryKey: ['carb'] });
     void qc.invalidateQueries({ queryKey: ['elderly'] });
-    void qc.invalidateQueries({ queryKey: ['elderlyScreened'] });
   }
 
   const visibleLogs = useAnimatedLogs(logEntries);
