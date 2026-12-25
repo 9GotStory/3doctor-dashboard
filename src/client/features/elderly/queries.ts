@@ -31,13 +31,15 @@ export const elderlyPeopleQueryOptions = ({
   units,
   group,
   only,
+  dimension,
   page,
 }: {
   budgetYear: string;
   tambons: string[];
   units: string[];
-  group: ElderlyGroup;
+  group: ElderlyGroup | null;
   only: readonly ElderlyTrait[];
+  dimension: number | null;
   page: number;
 }) =>
   queryOptions({
@@ -49,24 +51,26 @@ export const elderlyPeopleQueryOptions = ({
       [...units].sort(),
       group,
       only,
+      dimension,
       page,
     ] as const,
-    queryFn: () => api.getElderlyPeople({ budgetYear, tambons, units, group, only, page }),
+    queryFn: () =>
+      api.getElderlyPeople({ budgetYear, tambons, units, group, only, dimension, page }),
     staleTime: STALE_TIME,
     placeholderData: keepPreviousData,
   });
 
-/** The charts of ผลการคัดกรอง. */
-export const elderlyQueryOptions = (tambons: string[], budgetYear?: string, units: string[] = []) =>
+/** Counts of ผลการคัดกรอง. */
+export const elderlyResultsQueryOptions = (
+  budgetYear: string,
+  tambons: string[],
+  units: string[],
+) =>
   queryOptions({
-    queryKey: ['elderly', budgetYear ?? '', [...tambons].sort(), [...units].sort()] as const,
-    queryFn: () =>
-      api.getElderlyJson(
-        tambons.length > 0 ? tambons : undefined,
-        budgetYear,
-        units.length > 0 ? units : undefined,
-      ),
-    staleTime: 5 * 60 * 1000,
+    queryKey: ['elderly', 'results', budgetYear, [...tambons].sort(), [...units].sort()] as const,
+    queryFn: () => api.getElderlyResults({ budgetYear, tambons, units }),
+    staleTime: STALE_TIME,
+    placeholderData: keepPreviousData,
   });
 
 export const elderlyWaitQueryOptions = (params: {

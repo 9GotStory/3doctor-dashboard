@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { X } from 'lucide-react';
-import { ELDERLY_GROUPS } from '@shared/index';
+import { ELDERLY_DIMENSIONS, ELDERLY_GROUPS } from '@shared/index';
 import { ChoiceButtons } from '@/features/report/unit-picking';
 import type {
   ElderlyListGroup,
@@ -22,7 +22,7 @@ const LIST_GROUPS: readonly ElderlyListGroup[] = [
   ...ELDERLY_GROUPS.slice(1),
 ];
 
-type ListView = Pick<ElderlyView, 'group' | 'only' | 'sheets' | 'state'>;
+type ListView = Pick<ElderlyView, 'group' | 'only' | 'dimension' | 'sheets' | 'state'>;
 
 function Choice({
   label,
@@ -54,7 +54,7 @@ function Choice({
 
 /** รายชื่อและใบงาน: the lists and work sheets of the old page, until #107 replaces them. */
 export function ListsTab({
-  view: { group: chosenGroup, only, sheets, state },
+  view: { group: chosenGroup, only, dimension, sheets, state },
   tambons,
   units,
   budgetYear,
@@ -69,6 +69,21 @@ export function ListsTab({
   onChange: (view: Partial<ListView>, history: 'push' | 'replace') => void;
 }) {
   const group = chosenGroup ?? 'waiting';
+  /** Each one with the view that is left when it is removed. */
+  const filters: Array<{ name: string; without: Partial<ListView> }> = [
+    ...only.map((trait) => ({
+      name: TRAIT_NAMES[trait],
+      without: { only: only.filter((other) => other !== trait) },
+    })),
+    ...(dimension === null
+      ? []
+      : [
+          {
+            name: `พบความเสี่ยงด้าน${ELDERLY_DIMENSIONS[dimension - 1] ?? ''}`,
+            without: { dimension: null },
+          },
+        ]),
+  ];
   const area = { tambons, units, budgetYear };
   const scopeKey = JSON.stringify(area);
   // A village belongs to the area and year it was chosen in
@@ -97,7 +112,13 @@ export function ListsTab({
           value={sheets ?? 'people'}
           onChange={(value) =>
             onChange(
-              { group: null, only: [], sheets: value === 'people' ? null : value, state: null },
+              {
+                group: null,
+                only: [],
+                dimension: null,
+                sheets: value === 'people' ? null : value,
+                state: null,
+              },
               'replace',
             )
           }
@@ -108,7 +129,10 @@ export function ListsTab({
             value={group}
             selectRef={groupRef}
             onChange={(value) =>
-              onChange({ group: value as ElderlyListGroup, only: [], sheets: null }, 'replace')
+              onChange(
+                { group: value as ElderlyListGroup, only: [], dimension: null, sheets: null },
+                'replace',
+              )
             }
           >
             {LIST_GROUPS.map((key) => (
@@ -138,20 +162,20 @@ export function ListsTab({
           </Choice>
         )}
       </div>
-      {only.length > 0 && (
+      {filters.length > 0 && (
         <ul aria-label="ตัวกรองที่ใช้อยู่" className="flex flex-wrap gap-2">
-          {only.map((trait) => (
-            <li key={trait}>
+          {filters.map(({ name, without }) => (
+            <li key={name}>
               <button
                 type="button"
                 onClick={() => {
                   // This button leaves the page with its filter
                   groupRef.current?.focus();
-                  onChange({ only: only.filter((other) => other !== trait) }, 'replace');
+                  onChange(without, 'replace');
                 }}
                 className="flex min-h-10 items-center gap-2 rounded-lg bg-kram-wash px-3 text-[15px] hover:bg-kram-track focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kram-fill"
               >
-                <span className="sr-only">เลิกกรอง</span> {TRAIT_NAMES[trait]}
+                <span className="sr-only">เลิกกรอง</span> {name}
                 <X aria-hidden="true" className="size-4" />
               </button>
             </li>
@@ -178,14 +202,15 @@ export function ListsTab({
           onVillageFilterChange={(key) => setPickedVillage({ scopeKey, village: key })}
           searchInputRef={searchRef}
         />
-      ) : group === 'screened' ? (
+      ) : group === 'screened' && dimension === null ? (
         <ElderlyScreenedTable active {...area} />
       ) : (
         // Another group, filter or area starts at its first page
         <PeopleList
-          key={`${group}|${only.join()}|${scopeKey}`}
+          key={`${group}|${only.join()}|${dimension}|${scopeKey}`}
           group={group}
           only={only}
+          dimension={dimension}
           isRunning={isRunning}
           {...area}
         />

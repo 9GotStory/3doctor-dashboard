@@ -19,7 +19,8 @@ import { PrioritySection } from './components/priority-section';
 import { ResultsTab } from './components/results-tab';
 import { UnitSection, type BacklogView } from './components/unit-section';
 import { countPeople, getCoverage } from './progress';
-import { elderlySummaryQueryOptions } from './queries';
+import { elderlyResultsQueryOptions, elderlySummaryQueryOptions } from './queries';
+import { buildUnitRisks, describeTopDimension } from './result-units';
 import { buildUnits } from './units';
 
 const SECTIONS: ReadonlyArray<readonly [ElderlySection | 'progress', string]> = [
@@ -32,14 +33,15 @@ const SECTION_TRIGGER =
   'scroll-mt-4 h-auto min-h-11 flex-none rounded-none border-0 border-b-2 border-transparent px-2 py-2 text-[15px] font-medium text-kram-soft hover:text-kram-ink data-[state=active]:border-kram-fill data-[state=active]:bg-transparent data-[state=active]:font-semibold data-[state=active]:text-kram-ink data-[state=active]:shadow-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-kram-fill focus-visible:outline-none sm:px-4 sm:text-[17px]';
 
 /** A section opens without what was chosen on the list before. */
-const NO_LIST_VIEW: Pick<ElderlyView, 'group' | 'only' | 'sheets' | 'state'> = {
+const NO_LIST_VIEW: Pick<ElderlyView, 'group' | 'only' | 'dimension' | 'sheets' | 'state'> = {
   group: null,
   only: [],
+  dimension: null,
   sheets: null,
   state: null,
 };
 
-// The parts that keep the previous design until their own issue replaces it
+// The part that keeps the previous design until its own issue replaces it
 const CLASSIC_PANEL = 'rounded-xl border border-kram-rule bg-white p-4 sm:p-5';
 
 export function ElderlyDashboard({
@@ -79,6 +81,25 @@ export function ElderlyDashboard({
   );
   // Here, so that it is still chosen after a visit to another section
   const [backlogView, setBacklogView] = useState<BacklogView>('coverage');
+  const [dimension, setDimension] = useState<string | null>(null);
+
+  // After the page itself: both read the whole registry. ผลการคัดกรอง opens with the same answer
+  const { data: results, isPlaceholderData: isOldResults } = useQuery({
+    ...elderlyResultsQueryOptions(budgetYear, tambons, units),
+    enabled: data !== undefined && !isPlaceholderData,
+  });
+  const topDimensions = useMemo(
+    () =>
+      new Map(
+        isOldResults
+          ? []
+          : buildUnitRisks(results?.units ?? []).units.map((unit) => [
+              unit.code,
+              describeTopDimension(unit),
+            ]),
+      ),
+    [results, isOldResults],
+  );
 
   // A list opened from a chart stands below it, or on another tab
   const listTabRef = useRef<HTMLButtonElement>(null);
@@ -175,6 +196,7 @@ export function ElderlyDashboard({
                 registryStatus={data.registryStatus}
                 year={year}
                 budgetYear={data.budgetYear}
+                topDimensions={topDimensions}
                 view={backlogView}
                 onViewChange={setBacklogView}
                 pick={{ picked: view.focus, onPick: onPickUnit }}
@@ -200,9 +222,21 @@ export function ElderlyDashboard({
               />
             </TabsContent>
             <TabsContent value="results" className="pt-6">
-              <div className={CLASSIC_PANEL}>
-                <ResultsTab tambons={tambons} units={units} budgetYear={budgetYear} />
-              </div>
+              <ResultsTab
+                tambons={tambons}
+                units={units}
+                budgetYear={budgetYear}
+                isRunning={year.isRunning}
+                pick={{ picked: dimension, onPick: setDimension }}
+                onOpenDimension={(number, unitCode) =>
+                  openList({
+                    group: 'screened',
+                    dimension: number,
+                    ...(unitCode && { units: [unitCode] }),
+                  })
+                }
+                onOpenManyRisks={() => openList({ group: 'threeOrMore' })}
+              />
             </TabsContent>
             <TabsContent value="list" className="pt-6">
               <div className={CLASSIC_PANEL}>

@@ -8,12 +8,15 @@ import { TRACK_NOTE_WIDTH, type TrackedUnit } from './tracked-units';
 const INK = '#161f3d';
 const SOFT = '#525d7a';
 const TODAY = '#d97706';
+/** 0%, 10% and so on. */
+const getTens = (scale: number) => Array.from({ length: scale / 10 + 1 }, (_, i) => i * 10);
+
 /** Room that `TrackBar` needs for its figure. */
 const FIGURE_WIDTH = 70;
 
 /** Every datum spans the whole track; `UnitBar` draws the done part, so a real 0% keeps its track. */
 interface UnitDatum extends TrackedUnit {
-  whole: 100;
+  whole: number;
 }
 
 function UnitBar({
@@ -23,6 +26,7 @@ function UnitBar({
   height = 0,
   payload: unit,
   fill,
+  scale,
   hasNotes,
 }: {
   x?: number;
@@ -31,6 +35,7 @@ function UnitBar({
   height?: number;
   payload?: UnitDatum;
   fill: string;
+  scale: number;
   hasNotes: boolean;
 }) {
   if (!unit) return null;
@@ -50,6 +55,7 @@ function UnitBar({
         height={height}
         percent={unit.percent}
         previousPercent={unit.previousPercent}
+        scale={scale}
         fill={fill}
       />
       {hasNotes && (
@@ -83,7 +89,7 @@ function UnitTooltip({
 }
 
 /**
- * One share per service unit against the "today" line. The names stand beside the chart, in rows of
+ * One share per service unit, or of another kind of row, against the "today" line. The names stand beside the chart, in rows of
  * the same `rowHeight` that start at `offset`.
  */
 export function UnitTrackChart({
@@ -92,19 +98,23 @@ export function UnitTrackChart({
   rowHeight,
   offset,
   fill,
+  scale,
   hasNotes,
   onSelect,
 }: {
   units: readonly TrackedUnit[];
-  year: FiscalYearProgress;
+  /** `null` = a share that is not measured against the time of the year. */
+  year: FiscalYearProgress | null;
   rowHeight: number;
   offset: number;
   fill: string;
+  /** End of the axis in percent. */
+  scale: number;
   /** Leaves room for `TrackedUnit.note`. */
   hasNotes: boolean;
   onSelect: (code: string) => void;
 }) {
-  const data: UnitDatum[] = units.map((unit) => ({ ...unit, whole: 100 }));
+  const data: UnitDatum[] = units.map((unit) => ({ ...unit, whole: scale }));
   return (
     <ResponsiveContainer
       width="100%"
@@ -130,8 +140,8 @@ export function UnitTrackChart({
         <XAxis
           type="number"
           height={STAGE_AXIS_HEIGHT}
-          domain={[0, 100]}
-          ticks={[0, 25, 50, 75, 100]}
+          domain={[0, scale]}
+          ticks={scale === 100 ? [0, 25, 50, 75, 100] : getTens(scale)}
           // On a narrow phone only some of them fit; 0% and 100% stay
           interval="preserveStartEnd"
           tickFormatter={(v: number) => `${v}%`}
@@ -146,10 +156,10 @@ export function UnitTrackChart({
         />
         <Bar
           dataKey="whole"
-          shape={<UnitBar fill={fill} hasNotes={hasNotes} />}
+          shape={<UnitBar fill={fill} scale={scale} hasNotes={hasNotes} />}
           isAnimationActive={false}
         />
-        {year.isRunning && (
+        {year?.isRunning && (
           <ReferenceLine
             x={year.elapsedPercent}
             stroke={TODAY}

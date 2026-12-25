@@ -39,6 +39,7 @@ export type {
   NcdsLastYearResponse,
   ElderlySummaryResponse,
   ElderlyPeopleResponse,
+  ElderlyResultsResponse,
   ElderlyActionPlanResponse,
   ElderlyActionPlanScreenerRow,
   ElderlyActionPlanVillageRow,
@@ -46,7 +47,6 @@ export type {
   ElderlyScreenedRecord,
   ElderlyScreenedResponse,
   ElderlyScreenedSummary,
-  ElderlyScreenedUnitStat,
   ElderlyWaitListResponse,
   ElderlyWaitVillageOption,
   MetaInfo,
@@ -83,7 +83,7 @@ export type {
   TambonsResponse,
 } from '@shared/index';
 
-import type { AuthUser, ElderlyScreenedResponse, ModuleGroupKey, NcdsCare } from '@shared/index';
+import type { AuthUser, ModuleGroupKey, NcdsCare } from '@shared/index';
 
 export type User = AuthUser;
 
@@ -106,23 +106,6 @@ export interface NcdsResponse {
   /** Counts from ฐานข้อมูล อสม.; `null` unless `careStatus` is `ok` (ADR-0017). */
   care?: NcdsCare | null;
   careStatus?: 'ok' | 'empty' | 'failed';
-}
-
-export interface ElderlyWaitResponse {
-  updatedAt: string;
-  lastStatus: string;
-  total: number;
-  records: NcdsRecord[];
-  error?: string;
-}
-
-export interface ElderlyJsonResponse {
-  budgetYear?: string;
-  wait: ElderlyWaitResponse | { error: string };
-  screened: ElderlyScreenedResponse;
-  /** Always-unfiltered list of tambon names — for dropdown population. */
-  allTambons?: string[];
-  error?: string;
 }
 
 export interface LogEntry {

@@ -1,5 +1,6 @@
-import type { ElderlySummaryResponse } from '@/types/api';
+import type { ElderlyResultsResponse, ElderlySummaryResponse } from '@/types/api';
 import type { ElderlyTotal } from './progress';
+import type { ResultsTotal, ResultsUnit } from './results';
 import type { ElderlySummaryUnit } from './units';
 
 type Village = ElderlySummaryUnit['villages'][number];
@@ -126,3 +127,86 @@ export function makeSummary(
     ...overrides,
   };
 }
+
+/** `risk[i]` people of `people` are at risk in the dimension `i`. */
+const makeDimensions = (people: number, risk: readonly number[]) =>
+  Array.from({ length: 9 }, (_, i) => ({ risk: risk[i] ?? 0, normal: people - (risk[i] ?? 0) }));
+
+type Detail = ResultsTotal['details'][number];
+
+/** Of the people at risk 12 in 40 are women, 8 in 40 men; more with age, and one small band. */
+export const makeDetail = (overrides: Partial<Detail> = {}): Detail => ({
+  lastYear: { risk: 10, normal: 90 },
+  sinceLastYear: { still: 6, resolved: 4, new: 9 },
+  sex: { female: { risk: 12, normal: 28 }, male: { risk: 8, normal: 32 } },
+  ageBands: [
+    { risk: 2, normal: 18 },
+    { risk: 4, normal: 16 },
+    { risk: 5, normal: 15 },
+    { risk: 5, normal: 10 },
+    { risk: 3, normal: 2 },
+    { risk: 1, normal: 0 },
+    { risk: 0, normal: 0 },
+  ],
+  together: [5, 0, 10, 20, 0, 1, 0, 0, 4],
+  ...overrides,
+});
+
+const makeScreeners = (): ResultsTotal['screeners'] => ({
+  all: 12,
+  compared: 10,
+  uniform: { normal: { volunteers: 3, people: 21 }, risk: { volunteers: 1, people: 6 } },
+});
+
+/** Synthetic: 100 people screened, 50 at risk; การมองเห็น (dimension 4) is found most often. */
+export const makeResultsTotal = (overrides: Partial<ResultsTotal> = {}): ResultsTotal => ({
+  screened: 100,
+  dimensions: makeDimensions(100, [5, 0, 15, 20, 0, 2, 0, 0, 12]),
+  riskCounts: { none: 50, one: 30, two: 12, threeOrMore: 8 },
+  screeners: makeScreeners(),
+  details: Array.from({ length: 9 }, () => makeDetail()),
+  riskShares: [3, 0, 1, 1, 2, 1, 1, 0, 0, 0, 0, 1],
+  ...overrides,
+});
+
+export const makeResultsUnit = (overrides: Partial<ResultsUnit> = {}): ResultsUnit => ({
+  unitCode: '90001',
+  unitName: 'รพ.สต.ตัวอย่างหนึ่ง',
+  screened: 60,
+  dimensions: makeDimensions(60, [3, 0, 9, 15, 0, 1, 0, 0, 6]),
+  riskCounts: { none: 30, one: 18, two: 7, threeOrMore: 5 },
+  screeners: makeScreeners(),
+  ...overrides,
+});
+
+export const makeResults = (
+  overrides: Partial<ElderlyResultsResponse> = {},
+): ElderlyResultsResponse => ({
+  budgetYear: '2570',
+  updatedAt: '24/12/2569 08:04',
+  total: makeResultsTotal(),
+  units: [
+    makeResultsUnit(),
+    makeResultsUnit({
+      unitCode: '90002',
+      unitName: 'รพ.สต.ตัวอย่างสอง',
+      screened: 50,
+      dimensions: makeDimensions(50, [2, 0, 6, 5, 0, 1, 0, 0, 6]),
+      riskCounts: { none: 40, one: 5, two: 3, threeOrMore: 2 },
+      screeners: {
+        all: 6,
+        compared: 4,
+        uniform: { normal: { volunteers: 0, people: 0 }, risk: { volunteers: 0, people: 0 } },
+      },
+    }),
+    makeResultsUnit({
+      unitCode: '90003',
+      unitName: 'รพ.สต.ตัวอย่างสาม',
+      screened: 6,
+      dimensions: makeDimensions(6, [3]),
+      riskCounts: { none: 3, one: 3, two: 0, threeOrMore: 0 },
+    }),
+  ],
+  registryStatus: 'ok',
+  ...overrides,
+});

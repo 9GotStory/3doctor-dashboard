@@ -132,7 +132,7 @@ The นับคาร์บ stages use four steps of the ramp below: `#A3B0E0`,
 
 **Stage ramp**, from not started to all six done: `#A3B0E0`, `#8798D6`, `#6C80C9`, `#5268B8`, `#3A4F9E`, `#1E2E5C`. It is one hue that gets darker at every step, and its lightest step has 2.1:1 contrast on white, so the segments keep a 1px white gap, a legend and a tooltip. Darker means further along, not better or worse.
 
-**Charts on the คัดกรองผู้สูงอายุ tab** ([ADR-0020](docs/adr/0020-elderly-tab-definitions-and-person-level-registry-use.md), the last two rows follow in #106):
+**Charts on the คัดกรองผู้สูงอายุ tab** ([ADR-0020](docs/adr/0020-elderly-tab-definitions-and-person-level-registry-use.md)):
 
 | Question | Chart |
 | --- | --- |
@@ -145,8 +145,12 @@ The นับคาร์บ stages use four steps of the ramp below: `#A3B0E0`,
 | How many people wait for each volunteer? | Histogram with one column per head count and an open last column (15 or more) |
 | Which groups are screened less than others? | Small multiples of horizontal bars on one scale, each with an ink line for the share of everybody on view. A group under 10 people shows its count and no bar |
 | Which villages hold the backlog? | Ranked horizontal bars, the first fifteen with a button for all. Never a treemap |
-| Which unit finds which dimension more often? | Heatmap table (HTML) in a single-hue ramp, with the figure in every cell. A cell is a button that opens the list |
-| What share did each volunteer record as at risk? | Histogram in fixed bins, with the two ends (everyone normal, everyone at risk) in the stronger colour |
+| Which dimensions show a risk? | Bullet bars per dimension in `#1E2E5C` with a marker for last year's result, on an axis that ends at the next ten percent. A name opens the detail beside it |
+| In how many dimensions is each person at risk? | One segmented bar (HTML): none `#6C80C9`, one `#5268B8`, two `#3A4F9E`, three or more `#1E2E5C` |
+| Is a risk found more often with age? | Columns on one baseline, one per age band. A band under 10 people has no column |
+| Which unit finds which dimension more often? | Heatmap table (HTML) in the ramp of `UnitHeatmap`, scaled to the next ten percent, with the figure in every cell. A cell is a button that opens the list. Below `lg` it becomes one block per unit. Units with under 50 people screened come last, without colour |
+| What share did each volunteer record as at risk? | Histogram in fixed bins, with the two ends (everyone normal, everyone at risk) in the stronger colour (`#1E2E5C`, the others `#6C80C9`) |
+| How many volunteers per unit recorded one result for everyone? | Stacked horizontal bars by head count: everyone at risk `#1E2E5C`, everyone normal `#5268B8`, with all volunteers of the unit who screened as a note |
 
 One colour means waiting (`#8798D6`) and one means screened (`#1E2E5C`), everywhere on the tab. A split of the screened people uses steps of the stage ramp between them, and `#DDE3F0` marks people who are on neither list this year. Volunteers use `#1E2E5C` (finished), `#6C80C9` (part-way) and `#C9D3F0` (not started); so do the people waiting where they are split by the state of their volunteer, because that bar stands under the volunteers' own.
 
@@ -178,7 +182,7 @@ Loaded via Google Fonts in `index.html` (`<html lang="th">`) and mapped in `src/
 - **Dashboard Shell (`dashboard-page.tsx`, §2.5):** `bg-kram-ground` page with a full-width `bg-kram` masthead and content at `max-w-[1240px]`:
   1. Masthead: `Header` (brand, role, links), then the four module tabs (`ภาพรวมหน่วยบริการ` is the default for district and multi-unit users) beside `GlobalFilterBar` (fiscal year, tambon and unit multi-selects, or a scoped-unit badge for single-unit users, and `ล้างตัวกรอง`)
   2. Overview: continues the masthead with the pace header, then the unit roster on the light ground
-  3. The other tabs: a report header that continues the masthead, then white panels on the light ground. ผลการคัดกรอง and รายชื่อและใบงาน on the elderly tab keep the previous design inside one white panel until #106 and #107
+  3. The other tabs: a report header that continues the masthead, then white panels on the light ground. รายชื่อและใบงาน on the elderly tab keeps the previous design inside one white panel until #107
 - **Additional Light Workspaces (`/personal` & `/admin`):**
   - **`/personal` (`SUPER_ADMIN` / `ADMIN`, Read-Only):** 2-tab workspace (`ทะเบียนรายชื่อ` default 50/page + `วิเคราะห์กลุ่มเปราะบาง & 3 หมอ` lazy-loaded tab with coverage banner, clickable vulnerable-group/3-doctor gap KPI cards, clickable 7-disease bar chart, unit/tambon toggle table with drill-down into Tab 1, Zero-PII aggregate `.xlsx` export, and read-only Detail Modal).
   - **`/admin` (`SUPER_ADMIN` only):** 4-tab light clinical management workspace (`ผู้ใช้งาน`, `หน่วยบริการ`, `พื้นที่อำเภอสอง` with per-unit coverage cards + 85-village Bulk Assign, and `บันทึกการใช้งาน` server-paginated audit viewer).
@@ -205,15 +209,9 @@ Configured in `components.json`: **shadcn/ui `new-york`** (`rsc: false`, `baseCo
 - **Recharts 3 Charts:** Wrapped in `<ResponsiveContainer width="100%" height={...}>` with mobile/desktop height adaptation via `useIsMobile()`:
   - `PaceChart` (§2.5; lazy, custom bar shape, `accessibilityLayer` off because the wrapper has `role="img"`)
   - `OverviewTrendChart` (lazy collapsible 3-line chart on Overview showing daily NCDs, CARB, and Elderly coverage across `30 วัน` / `90 วัน` / `ทั้งปี` from `unit_progress_snapshots`)
-  - `StageChart` (stages on the indigo header of the NCDs and นับคาร์บ tabs) and `ItemPaceChart` (their items against today and the end of last fiscal year), both in `src/client/features/report/`, `StageBarsChart` (stages per service unit, village or sex; in the unit view the names beside it are buttons; shared by the NCDs, นับคาร์บ and คัดกรองผู้สูงอายุ tabs), `UnitTrackChart` (a share per service unit with the "today" line and last year's result: people counted against the population on นับคาร์บ, people screened on คัดกรองผู้สูงอายุ), `CoverageLineChart` (คัดกรองผู้สูงอายุ, share screened by day), `BacklogChart` (the same tab, volunteers by people waiting), `GroupCoverageChart` (the same tab, share screened per group of people) and `CitizensChart` (histogram of volunteers by citizens screened, last fiscal year as a stepped line), `LoadChart` (share started per band of people in care) and `CoverageChart` (volunteers by share of the people in care whom they screened)
-  - `ElderlyResultChart` (donut `PieChart`, `220px` / `250px`), `ElderlyTambonChart` (toggleable per-tambon / per-unit stacked `BarChart`, `240px` / `300px`), `ElderlyDimChart` (vertical-layout 9-dim risk `BarChart`, `420px` / `350px`, `%` / `จำนวน` toggle)
+  - `StageChart` (stages on the indigo header of the NCDs and นับคาร์บ tabs) and `ItemPaceChart` (their items against today and the end of last fiscal year), both in `src/client/features/report/`, `StageBarsChart` (stages per service unit, village or sex; in the unit view the names beside it are buttons; shared by the NCDs, นับคาร์บ and คัดกรองผู้สูงอายุ tabs), `UnitTrackChart` (a share per service unit with the "today" line and last year's result: people counted against the population on นับคาร์บ, people screened and risks per dimension on คัดกรองผู้สูงอายุ), `CoverageLineChart` (คัดกรองผู้สูงอายุ, share screened by day), `BacklogChart` (the same tab, volunteers by people waiting), `GroupCoverageChart` (the same tab, share screened per group of people), `AgeRiskChart` (the same tab, share at risk per age band), `RecordShareChart` (the same tab, volunteers by the share they recorded as at risk) and `CitizensChart` (histogram of volunteers by citizens screened, last fiscal year as a stepped line), `LoadChart` (share started per band of people in care) and `CoverageChart` (volunteers by share of the people in care whom they screened)
   - `PersonalAnalyticsTab` (lazy 7-chronic-disease horizontal `BarChart` with clickable bars & mobile `tickFormatter` truncation on `/personal`)
-- **`UnitHeatmap` (NCDs, §2.5):** HTML table of unit × item with the share in every cell. One indigo hue from `#EEF1FA` to `#8798D6` below 50% with `kram-ink` text, and from `#5268B8` to `kram` from 50% with white text, so the figure keeps 4.5:1 contrast. The unit name in each row is the button, `min-h-10`; cells take no focus because the table headers already name each figure. Item names stand upright on phones.
-- **Executive Heatmap (`ElderlyUnitPerformanceChart`):**
-  - Matrix of service units (`formatUnitName(unit)` + volunteer/target counts, plus trailing `ยังไม่ระบุหน่วยบริการ` row for district roles when unmapped rows exist) vs status/module columns, with one-click drill-down and aggregate-only Zero-PII `.xlsx` export where applicable.
-  - Continuous opacity ramp: `opacity = 0.1 + (normalized / 100) * 0.78` over teal (`rgba(13, 148, 136, opacity)`).
-  - Automatic text contrast switch: `#ffffff` when `percent >= 60`, `#0f172a` below `60%`.
-  - Sticky left service-unit column (`sticky left-0 z-10/z-20 border-r`), `min-h-12` heatmap cells, `tabular-nums`, legend bar, and keyboard-focusable cells (`tabIndex={0}`, `focus-visible:ring-2 focus-visible:ring-ring`, detailed Thai `aria-label` + `title` tooltip).
+- **`UnitHeatmap` (NCDs, §2.5):** HTML table of unit × item with the share in every cell. One indigo hue from `#EEF1FA` to `#8798D6` below 50% with `kram-ink` text, and from `#5268B8` to `kram` from 50% with white text, so the figure keeps 4.5:1 contrast (`getHeatStyle`, shared with the elderly dimensions). The unit name in each row is the button, `min-h-10`; cells take no focus because the table headers already name each figure. Item names stand upright on phones.
 
 ---
 

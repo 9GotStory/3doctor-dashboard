@@ -36,7 +36,7 @@ function toGroups(rows: ReadonlyArray<[name: string, longName: string, work: Cov
   });
 }
 
-const nameAge = (from: number) => {
+export const nameAge = (from: number) => {
   const isLast = from === ELDERLY_AGE_BANDS.at(-1);
   return isLast ? `${from} ปีขึ้นไป` : `${from} ถึง ${from + 4} ปี`;
 };

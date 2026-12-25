@@ -7,13 +7,17 @@ export function PaceLegend({
   fill = '#2b3f86',
   year,
   previousYear,
+  marker = 'ผลงาน',
 }: {
   /** What the filled part of a bar shows. */
   done: string;
   fill?: string;
-  year: FiscalYearProgress;
+  /** `null` when the bars are not measured against it. */
+  year: FiscalYearProgress | null;
   /** `null` when no bar has a marker. */
   previousYear: string | null;
+  /** What the marker shows. */
+  marker?: string;
 }) {
   return (
     <ul className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-kram-soft">
@@ -21,7 +25,7 @@ export function PaceLegend({
         <span aria-hidden="true" className="h-3 w-5 rounded-full" style={{ background: fill }} />
         {keepWords(done)}
       </li>
-      {year.isRunning && (
+      {year?.isRunning && (
         <li className="flex items-center gap-2">
           <span aria-hidden="true" className="h-4 w-[3px] rounded-full bg-[#d97706]" />
           {keepWords('วันนี้ ปีงบประมาณผ่านไปแล้วร้อยละ')}{' '}
@@ -36,7 +40,7 @@ export function PaceLegend({
             aria-hidden="true"
             className="size-3.5 rounded-full border-2 border-kram-ink bg-white"
           />
-          {keepWords(`ผลงานเมื่อสิ้นปีงบประมาณ ${previousYear}`)}
+          {keepWords(`${marker}เมื่อสิ้นปีงบประมาณ ${previousYear}`)}
         </li>
       )}
     </ul>

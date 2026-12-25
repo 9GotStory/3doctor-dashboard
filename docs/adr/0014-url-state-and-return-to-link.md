@@ -24,6 +24,7 @@ Links that have been sent cannot be corrected later, so what may appear in a URL
    - `group`: with `section=list`, the list that is open: `waiting`, `screened`, `normal`, `oneOrTwo` or `threeOrMore`. Absent means the waiting list.
    - `sheets`: with `section=list`, the work sheets in place of a list: `villages` or `volunteers`.
    - `only` ([Issue #105](https://github.com/9GotStory/3doctor-dashboard/issues/105)): on the waiting list, filters separated by commas: `riskLastYear`, `aged80`, `homebound`. Each one narrows the list further. They have the names of the API filters.
+   - `dimension` ([Issue #106](https://github.com/9GotStory/3doctor-dashboard/issues/106)): with `group=screened`, only the people at risk in this one of the nine dimensions, `1` to `9`. It has the name and the numbers of the API filter.
    - `state` (#105): with `sheets=volunteers`, the อสม. to show: `partWay` or `notStarted`. Absent means every อสม. with people waiting.
 3. **Free text never enters a page URL.** `/personal` search and table search stay in component state, because URLs persist in browser history, are copied into chats and are sent as referrers.
 4. **Tab changes and drill-downs push history; filter changes replace it.**

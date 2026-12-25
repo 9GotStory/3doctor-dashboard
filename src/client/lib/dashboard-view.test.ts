@@ -39,6 +39,7 @@ describe('dashboard View Link (ADR-0014)', () => {
     'tab=elderly&section=list&sheets=volunteers',
     'tab=elderly&section=list&sheets=volunteers&state=notStarted',
     'tab=elderly&section=list&group=waiting&only=riskLastYear,aged80',
+    'tab=elderly&units=00588&section=list&group=screened&dimension=4',
   ])('round-trips %j unchanged', (search) => {
     expect(open(search)).toEqual({ search, hasRejectedFilters: false });
   });
@@ -151,6 +152,21 @@ describe('dashboard View Link (ADR-0014)', () => {
       search: `${list}&only=aged80`,
       hasRejectedFilters: false,
     });
+  });
+
+  it('keeps a dimension only on the list of everyone screened (#106)', () => {
+    const list = 'tab=elderly&section=list';
+    expect(open(`${list}&dimension=4`).search).toBe(list);
+    expect(open(`${list}&group=normal&dimension=4`).search).toBe(`${list}&group=normal`);
+    expect(open('tab=elderly&section=results&dimension=4').search).toBe(
+      'tab=elderly&section=results',
+    );
+    for (const value of ['0', '10', '04', 'x']) {
+      expect(open(`${list}&group=screened&dimension=${value}`)).toEqual({
+        search: `${list}&group=screened`,
+        hasRejectedFilters: false,
+      });
+    }
   });
 
   it('says so when the linked unit card belongs to a unit outside the scope', () => {

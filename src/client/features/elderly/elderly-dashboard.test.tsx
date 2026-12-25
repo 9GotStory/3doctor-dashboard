@@ -7,10 +7,12 @@ import 'recharts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '@/lib/api';
 import { NO_ELDERLY_VIEW, type ElderlyView } from '@/lib/dashboard-view';
-import type { ElderlySummaryResponse } from '@/types/api';
+import type { ElderlyResultsResponse, ElderlySummaryResponse } from '@/types/api';
 import { ElderlyDashboard } from './elderly-dashboard';
 import {
   makeRegistry,
+  makeResults,
+  makeResultsTotal,
   makeSummary,
   makeTotal,
   makeUnit,
@@ -67,6 +69,9 @@ function renderElderly(start: Partial<ElderlyView> = {}, year = '2570') {
 const showSummary = (overrides: Partial<ElderlySummaryResponse>) =>
   vi.spyOn(api, 'getElderlySummary').mockResolvedValue(makeSummary(overrides));
 
+const showResults = (overrides: Partial<ElderlyResultsResponse>) =>
+  vi.spyOn(api, 'getElderlyResults').mockResolvedValue(makeResults(overrides));
+
 const TWO_UNITS = [
   makeUnit(),
   makeUnit({
@@ -85,6 +90,7 @@ beforeEach(() => {
   vi.useFakeTimers({ now: new Date('2026-12-24T05:00:00Z'), toFake: ['Date'] });
   Element.prototype.scrollIntoView = vi.fn();
   showSummary({});
+  showResults({});
 });
 
 afterEach(() => {
@@ -133,7 +139,14 @@ describe('the sections under the units (#105)', () => {
       expect.objectContaining({ group: 'waiting', only: ['aged80'], page: 1 }),
     );
     expect(history).toHaveBeenLastCalledWith(
-      { section: 'list', group: 'waiting', only: ['aged80'], sheets: null, state: null },
+      {
+        section: 'list',
+        group: 'waiting',
+        only: ['aged80'],
+        dimension: null,
+        sheets: null,
+        state: null,
+      },
       'push',
     );
     expect(screen.getByText('ปีก่อนพบความเสี่ยง 4 ด้าน กลุ่มติดบ้าน')).toBeVisible();
@@ -201,7 +214,14 @@ describe('the sections under the units (#105)', () => {
     expect(screen.queryByText('นางเริ่ม')).toBeNull();
     expect(screen.queryByText('ไม่ระบุ อสม.รับผิดชอบ')).toBeNull();
     expect(history).toHaveBeenLastCalledWith(
-      { section: 'list', group: null, only: [], sheets: 'volunteers', state: 'notStarted' },
+      {
+        section: 'list',
+        group: null,
+        only: [],
+        dimension: null,
+        sheets: 'volunteers',
+        state: 'notStarted',
+      },
       'push',
     );
 
@@ -255,6 +275,132 @@ describe('the sections under the units (#105)', () => {
     expect(await screen.findByText(/อสม\. ทั้ง 10 คนคัดกรองผู้สูงอายุในความรับผิดชอบครบแล้ว/)).toBeVisible();
     expect(screen.queryByRole('region', { name: 'ควรคัดกรองผู้ใดก่อน' })).toBeNull();
     expect(screen.queryByRole('button', { name: /ดูใบงานของ อสม\./ })).toBeNull();
+  });
+});
+
+describe('the results (#106)', () => {
+  const PEOPLE = {
+    budgetYear: '2570',
+    updatedAt: '',
+    records: [],
+    total: 0,
+    page: 1,
+    pages: 0,
+    hasLastYear: true,
+    registryStatus: 'ok' as const,
+  };
+  const region = (name: string) => screen.findByRole('region', { name });
+  const results = { section: 'results' } as const;
+
+  it('opens the most common dimension first, and another one by keyboard', async () => {
+    const user = userEvent.setup();
+    renderElderly(results);
+    const section = await region('การคัดกรองพบความเสี่ยงด้านใด และพบในผู้ใด');
+    expect(
+      within(section).getByRole('article', { name: 'รายละเอียดของด้านการมองเห็น' }),
+    ).toBeVisible();
+    within(section).getByRole('button', { name: 'การขาดสารอาหาร' }).focus();
+    await user.keyboard('{Enter}');
+    const detail = within(section).getByRole('article', { name: 'รายละเอียดของด้านการขาดสารอาหาร' });
+    expect(within(detail).getByText(/พบความเสี่ยง 15 คน จาก 100 คน/)).toBeVisible();
+    expect(
+      within(detail).getByText(
+        'ผู้ที่มีผลปกติในด้านนี้เมื่อปีงบประมาณ 2569 แล้วพบความเสี่ยงในปีงบประมาณ 2570 มี 9 คน',
+      ),
+    ).toBeVisible();
+    // And it is still open after a visit to another section
+    await user.click(screen.getByRole('tab', { name: 'ความคืบหน้า' }));
+    await user.click(screen.getByRole('tab', { name: 'ผลการคัดกรอง' }));
+    expect(
+      await screen.findByRole('article', { name: 'รายละเอียดของด้านการขาดสารอาหาร' }),
+    ).toBeVisible();
+  });
+
+  it('opens the list of a dimension, and the whole list without it', async () => {
+    const people = vi.spyOn(api, 'getElderlyPeople').mockResolvedValue({ ...PEOPLE, total: 20 });
+    vi.spyOn(api, 'getElderlyScreened').mockReturnValue(new Promise(() => {}));
+    const user = userEvent.setup();
+    renderElderly(results);
+    await user.click(await screen.findByRole('button', { name: 'ดูรายชื่อผู้ที่พบความเสี่ยงด้านนี้ 20 คน' }));
+    expect(await screen.findByText('ผู้ที่พบความเสี่ยงด้านการมองเห็น 20 คน')).toBeVisible();
+    expect(people).toHaveBeenLastCalledWith(
+      expect.objectContaining({ group: null, dimension: 4, only: [] }),
+    );
+    expect(history).toHaveBeenLastCalledWith(
+      expect.objectContaining({ section: 'list', group: 'screened', dimension: 4 }),
+      'push',
+    );
+    await user.click(screen.getByRole('button', { name: 'เลิกกรอง พบความเสี่ยงด้านการมองเห็น' }));
+    expect(history).toHaveBeenLastCalledWith({ dimension: null }, 'replace');
+  });
+
+  it('opens the people of one unit and dimension from a cell', async () => {
+    vi.spyOn(api, 'getElderlyPeople').mockResolvedValue(PEOPLE);
+    const user = userEvent.setup();
+    renderElderly(results);
+    const heat = await region('หน่วยบริการใดพบความเสี่ยงด้านใดมากกว่าหน่วยบริการอื่น');
+    // Nobody at risk: a figure, not a control that opens an empty list
+    expect(within(heat).queryByRole('button', { name: /ตัวอย่างหนึ่ง ด้านการได้ยิน/ })).toBeNull();
+    const small = within(heat).getByRole('button', { name: /ตัวอย่างสาม ด้านความคิดความจำ/ });
+    expect(small).toHaveTextContent('3 คน');
+    const cell = within(heat).getByRole('button', {
+      name: 'รพ.สต.ตัวอย่างหนึ่ง ด้านการมองเห็น พบความเสี่ยง 15 คน จาก 60 คน (ร้อยละ 25.0) ดูรายชื่อ',
+    });
+    cell.focus();
+    await user.keyboard('{Enter}');
+    expect(history).toHaveBeenLastCalledWith(
+      expect.objectContaining({ group: 'screened', dimension: 4, units: ['90001'] }),
+      'push',
+    );
+  });
+
+  it('shows the อสม. as a whole and per unit, and never asks for their names', async () => {
+    const user = userEvent.setup();
+    renderElderly(results);
+    const records = await region('ผลที่ อสม. แต่ละคนบันทึกกระจายตัวอย่างไร');
+    expect(within(records).getByRole('table')).toHaveTextContent('ทุกคนมีผลปกติอสม. 3 คน');
+    await user.click(within(records).getByRole('button', { name: 'รายหน่วยบริการ' }));
+    expect(within(records).getByRole('table')).toHaveTextContent('รพ.สต.ตัวอย่างหนึ่ง13');
+    expect(within(records).getByText(/หน่วยบริการอีก 1 แห่งไม่มี อสม\. กลุ่มนี้/)).toBeVisible();
+    expect(within(records).queryByRole('button', { name: /ระบุตัว/ })).toBeNull();
+  });
+
+  it('compares no units when there is only one', async () => {
+    showResults({ units: makeResults().units.slice(0, 1) });
+    renderElderly(results);
+    await region('ผลที่ อสม. แต่ละคนบันทึกกระจายตัวอย่างไร');
+    expect(screen.queryByRole('region', { name: /หน่วยบริการใดพบความเสี่ยง/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'รายหน่วยบริการ' })).toBeNull();
+  });
+
+  it('says what is missing without last year and without the registry', async () => {
+    const details = makeResultsTotal().details.map((detail) => ({
+      ...detail,
+      lastYear: null,
+      sinceLastYear: null,
+      sex: null,
+    }));
+    showResults({ total: makeResultsTotal({ details }), registryStatus: 'failed' });
+    renderElderly(results);
+    expect(
+      await screen.findByText('โหลดฐานข้อมูล อสม. ไม่สำเร็จ จึงยังเทียบเพศหญิงกับเพศชายไม่ได้'),
+    ).toBeVisible();
+    expect(screen.getByText('ยังไม่มีข้อมูลของปีก่อน จึงยังแสดงส่วนนี้ไม่ได้')).toBeVisible();
+  });
+
+  it('says so when nobody is screened yet', async () => {
+    showResults({ total: makeResultsTotal({ screened: 0 }), units: [] });
+    renderElderly(results);
+    expect(await screen.findByText('ยังไม่มีผลการคัดกรองในพื้นที่และปีที่เลือก')).toBeVisible();
+  });
+
+  it('adds the most common dimension to the card of a unit', async () => {
+    showSummary({ units: TWO_UNITS });
+    renderElderly({ focus: '90001' });
+    const card = await findCard('รพ.สต.ตัวอย่างหนึ่ง');
+    expect(
+      await within(card).findByText(/^ด้านที่พบความเสี่ยงมากที่สุดในผู้ที่คัดกรองแล้ว คือการมองเห็น/),
+    ).toBeVisible();
   });
 });
 
@@ -326,7 +472,14 @@ describe('ElderlyDashboard (#104)', () => {
     ).toBeVisible();
     expect(people).toHaveBeenCalledWith(expect.objectContaining({ group: 'threeOrMore', page: 1 }));
     expect(history).toHaveBeenCalledWith(
-      { section: 'list', group: 'threeOrMore', only: [], sheets: null, state: null },
+      {
+        section: 'list',
+        group: 'threeOrMore',
+        only: [],
+        dimension: null,
+        sheets: null,
+        state: null,
+      },
       'push',
     );
     expect(screen.getByRole('tab', { name: 'รายชื่อและใบงาน' })).toHaveFocus();
@@ -365,7 +518,6 @@ describe('ElderlyDashboard (#104)', () => {
 
   it('keeps the picked unit across the three views and the tabs', async () => {
     showSummary({ units: TWO_UNITS });
-    vi.spyOn(api, 'getElderlyJson').mockReturnValue(new Promise(() => {}));
     const user = userEvent.setup();
     renderElderly();
     // The unit with the lowest share is open first
@@ -434,6 +586,7 @@ describe('ElderlyDashboard (#104)', () => {
         section: 'list',
         group: 'waiting',
         only: [],
+        dimension: null,
         sheets: null,
         state: null,
         units: ['90002'],

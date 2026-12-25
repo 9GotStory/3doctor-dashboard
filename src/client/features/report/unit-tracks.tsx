@@ -21,7 +21,10 @@ export function UnitTracks({
   done,
   year,
   previousYear,
+  marker,
+  scale = 100,
   fill = FILL,
+  rowHeight: fixedHeight,
   selected,
   onSelect,
 }: {
@@ -29,17 +32,25 @@ export function UnitTracks({
   units: readonly TrackedUnit[];
   /** What the filled part of a bar shows. */
   done: string;
-  year: FiscalYearProgress;
+  /** `null` = a share that is not measured against the time of the year. */
+  year: FiscalYearProgress | null;
   previousYear: string;
+  /** What the marker for last year shows. */
+  marker?: string;
+  /** End of the axis in percent. */
+  scale?: number;
   fill?: string;
+  /** For names that take two lines on every screen. */
+  rowHeight?: number;
   selected: string;
   onSelect: (code: string) => void;
 }) {
-  const rowHeight = useUnitRowHeight();
+  const unitHeight = useUnitRowHeight();
+  const rowHeight = fixedHeight ?? unitHeight;
   const hasNotes = useMediaQuery('(min-width: 1280px)') && units.some((unit) => unit.note);
   const hasPrevious = units.some((u) => u.percent !== null && u.previousPercent !== null);
   // Room for the word "วันนี้" above the first bar
-  const offset = year.isRunning ? 24 : 0;
+  const offset = year?.isRunning ? 24 : 0;
   return (
     <>
       <PaceLegend
@@ -47,6 +58,7 @@ export function UnitTracks({
         fill={fill}
         year={year}
         previousYear={hasPrevious ? previousYear : null}
+        marker={marker}
       />
       <div className="mt-2">
         <NamedRows
@@ -66,6 +78,7 @@ export function UnitTracks({
                 rowHeight={rowHeight}
                 offset={offset}
                 fill={fill}
+                scale={scale}
                 hasNotes={hasNotes}
                 onSelect={onSelect}
               />
