@@ -1,5 +1,6 @@
 import {
   buildDashboardBudgetYears,
+  countByCitizensScreened,
   FORBIDDEN_PII_HEADERS,
   getCurrentBudgetYear,
   getNcdsStage,
@@ -1530,6 +1531,7 @@ export async function queryNcdsLastYear(
   let total = 0;
   let complete = 0;
   const itemsDone = NCDS_STATUS_COLUMNS.map(() => 0);
+  const lastYearRecords: GenericRecord[] = [];
   // Two volunteers of one name in one unit are counted together, so none is counted twice.
   // The prefix is left out: it changes from one year to the next more often than the name does.
   const byName = new Map<string, { complete: number; listed: number; notStarted: number }>();
@@ -1544,6 +1546,7 @@ export async function queryNcdsLastYear(
 
     if (row.budget_year === lastYear) {
       total += 1;
+      lastYearRecords.push(record);
       items.forEach((done, i) => {
         if (done) itemsDone[i] = (itemsDone[i] ?? 0) + 1;
       });
@@ -1570,6 +1573,7 @@ export async function queryNcdsLastYear(
       budgetYear: lastYear,
       total,
       itemsDone,
+      citizens: countByCitizensScreened(lastYearRecords),
       complete,
       completeStillListed,
       completeNotStarted,

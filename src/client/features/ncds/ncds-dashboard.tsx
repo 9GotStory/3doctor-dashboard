@@ -1,20 +1,19 @@
-import { isDistrictRole, type NcdsStage } from '@shared/index';
+import { countByCitizensScreened, isDistrictRole, type NcdsStage } from '@shared/index';
 import { useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/hooks/use-auth';
 import { getFiscalYearProgress } from '@/features/overview/pace';
 import type { DashboardUnitOption } from '@/types/api';
 import { ncdsLastYearQueryOptions, ncdsQueryOptions } from './queries';
-import { NCDS_PAGE_SIZE, type NcdsSort, type NcdsRecord } from './types';
-import { filterRecords, sortRecords } from './utils';
+import type { NcdsRecord } from './types';
 import { buildItemPace, describeLastYear, summarizeProgress } from './progress';
 import { PaceSection } from './components/pace-section';
 import { StageHeader } from './components/stage-header';
 import { UnitSection } from './components/unit-section';
 import { summarizeUnits } from './units';
-import { NcdsFilters as NcdsFiltersBar } from './components/ncds-filters';
-import { NcdsTable } from './components/ncds-table';
-import { NcdsExcelExport } from './components/ncds-excel-export';
+import { CitizensSection } from './components/citizens-section';
+import { VolunteerSection } from './components/volunteer-section';
+import { buildVolunteerRows } from './volunteers';
 
 const EMPTY_RECORDS: NcdsRecord[] = [];
 const EMPTY_STRING_ARRAY: string[] = [];
@@ -57,7 +56,6 @@ export function NcdsDashboard({
   const [search, setSearch] = useState('');
   const [stage, setStage] = useState<NcdsStage | null>(null);
   const listRef = useRef<HTMLHeadingElement>(null);
-  const [sort, setSort] = useState<NcdsSort | null>(null);
   const [listUnit, setListUnit] = useState<string | null>(null);
   // A unit chosen in one area or year does not carry over to another
   const scopeKey = `${tambons.join(',')}|${units.join(',')}|${budgetYear ?? ''}`;
@@ -116,20 +114,8 @@ export function NcdsDashboard({
   );
   // The chosen unit may leave when the data is refreshed
   const activeListUnit = unitProgress.some((u) => u.code === listUnit) ? listUnit : null;
-  const filtered = useMemo(
-    () => filterRecords(scoped, { search, tambon: '', unitCode: activeListUnit, stage }),
-    [scoped, search, activeListUnit, stage],
-  );
-  const sorted = useMemo(() => {
-    if (!sort) return filtered;
-    return sortRecords(filtered, sort);
-  }, [filtered, sort]);
-  const totalPages = Math.max(1, Math.ceil(sorted.length / NCDS_PAGE_SIZE));
-  const effectivePage = Math.min(page, totalPages);
-  const paginated = useMemo(
-    () => sorted.slice((effectivePage - 1) * NCDS_PAGE_SIZE, effectivePage * NCDS_PAGE_SIZE),
-    [sorted, effectivePage],
-  );
+  const citizens = useMemo(() => countByCitizensScreened(scoped), [scoped]);
+  const volunteerRows = useMemo(() => buildVolunteerRows(scoped), [scoped]);
 
   if (isLoading) return <NcdsSkeleton />;
 
@@ -213,6 +199,15 @@ export function NcdsDashboard({
           />
         )}
 
+        {progress.total > 0 && (
+          <CitizensSection
+            now={citizens}
+            last={lastYear?.citizens ?? null}
+            budgetYear={activeYear}
+            isRunning={year.isRunning}
+          />
+        )}
+
         <UnitSection
           units={unitProgress}
           withoutUnit={withoutUnit}
@@ -226,42 +221,23 @@ export function NcdsDashboard({
           }}
         />
 
-        <section aria-labelledby="ncds-list-heading" className="space-y-4">
-          <h2
-            id="ncds-list-heading"
-            ref={listRef}
-            tabIndex={-1}
-            className="scroll-mt-4 text-xl font-semibold outline-none lg:text-2xl"
-          >
-            รายชื่อ อสม.
-          </h2>
-          <NcdsFiltersBar
-            search={search}
-            onSearchChange={setSearch}
-            units={listUnits}
-            unitCode={activeListUnit}
-            onUnitChange={setListUnit}
-            stage={stage}
-            onStageChange={setStage}
-            resultCount={filtered.length}
-            isSuperAdmin={isDistrictRole(user)}
-          />
-
-          <div className="flex justify-end">
-            <NcdsExcelExport records={filtered} budgetYear={budgetYear} />
-          </div>
-
-          <NcdsTable
-            records={paginated}
-            sort={sort}
-            onSortChange={setSort}
-            page={effectivePage}
-            totalPages={totalPages}
-            onPageChange={setPage}
-            total={sorted.length}
-            pageSize={NCDS_PAGE_SIZE}
-          />
-        </section>
+        <VolunteerSection
+          rows={volunteerRows}
+          units={listUnits}
+          filters={{ search, unitCode: activeListUnit, stage }}
+          onFiltersChange={(next) => {
+            setSearch(next.search);
+            setListUnit(next.unitCode);
+            setStage(next.stage);
+          }}
+          page={page}
+          onPageChange={setPage}
+          headingRef={listRef}
+          onShowTop={showList}
+          budgetYear={activeYear}
+          isRunning={year.isRunning}
+          canSearchNames={isDistrictRole(user)}
+        />
       </div>
     </div>
   );

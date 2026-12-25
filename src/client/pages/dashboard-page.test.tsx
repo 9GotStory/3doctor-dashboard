@@ -251,10 +251,10 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
 
     // Switches to NCDs tab filtered strictly to unit 6415 (1 of 2 records)
     expect(
-      await screen.findByRole('heading', { name: 'รายชื่อ อสม.' }, { timeout: 5_000 }),
+      await screen.findByRole('heading', { name: /^รายชื่อ อสม\./ }, { timeout: 5_000 }),
     ).toBeInTheDocument();
     await waitFor(() => {
-      expect(screen.getByText('1 รายการ')).toBeInTheDocument();
+      expect(screen.getByText(/^พบ อสม\. 1 คน/)).toBeInTheDocument();
     });
     expect(screen.getByRole('button', { name: /หน่วยบริการ: รพ\.สต\.บ้านวังดิน/ })).toBeInTheDocument();
   }, 15_000);
@@ -294,7 +294,7 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
     renderDashboard(singleUnitStaff);
 
     expect(
-      await screen.findByRole('heading', { name: 'รายชื่อ อสม.' }, { timeout: 5_000 }),
+      await screen.findByRole('heading', { name: /^รายชื่อ อสม\./ }, { timeout: 5_000 }),
     ).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: /ภาพรวมหน่วยบริการ/ })).not.toBeInTheDocument();
     expect(
@@ -457,7 +457,7 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
       // 6411 has a row in the overview but is not among the selectable units
       await openNcdsOf(user, 'รพ.สต.บ้านหนุน');
 
-      expect(await screen.findByText('1 รายการ', {}, { timeout: 5_000 })).toBeInTheDocument();
+      expect(await screen.findByText(/^พบ อสม\. 1 คน/, {}, { timeout: 5_000 })).toBeInTheDocument();
       expect(search()).toBe('?tab=ncds&units=6411');
       expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
     });

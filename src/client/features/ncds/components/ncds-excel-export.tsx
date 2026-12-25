@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Download, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
 import { downloadExcel } from '@/lib/excel';
 import type { NcdsRecord } from '../types';
 
@@ -38,19 +37,18 @@ export function NcdsExcelExport({
   }
 
   return (
-    <Button
-      variant="outline"
-      size="sm"
-      onClick={handleExport}
+    <button
+      type="button"
+      onClick={() => void handleExport()}
       disabled={exporting || records.length === 0}
-      className="gap-2"
+      className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-kram-control bg-white px-4 text-[15px] hover:border-kram-fill focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kram-fill disabled:cursor-not-allowed disabled:opacity-60"
     >
       {exporting ? (
-        <Loader2 className="size-4 animate-spin motion-reduce:animate-none" />
+        <Loader2 aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
       ) : (
-        <Download className="size-4" />
+        <Download aria-hidden="true" className="size-4" />
       )}
-      <span className="hidden sm:inline">{exporting ? 'กำลังส่งออก...' : 'Export Excel'}</span>
-    </Button>
+      {exporting ? 'กำลังส่งออก…' : 'ส่งออก Excel'}
+    </button>
   );
 }

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { TOP_CITIZENS_BIN } from '../ncds-stage';
 import { budgetYearSchema, genericRecordSchema } from './common';
 
 export const metaInfoSchema = z.object({
@@ -95,6 +96,11 @@ export const ncdsLastYearResponseSchema = z.object({
       total: z.number().int(),
       /** Volunteers who did each item, in the order of `NCDS_STATUS_COLUMNS`. */
       itemsDone: z.array(z.number().int()).length(6),
+      /** Volunteers by citizens screened, as `countByCitizensScreened` returns them. */
+      citizens: z.object({
+        bins: z.array(z.number().int()).length(TOP_CITIZENS_BIN + 1),
+        unstated: z.number().int(),
+      }),
       complete: z.number().int(),
       /** Of `complete`: on the list of `budgetYear` too, in the same service unit. */
       completeStillListed: z.number().int(),

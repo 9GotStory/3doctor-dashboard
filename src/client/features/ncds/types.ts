@@ -1,39 +1,9 @@
 /**
- * NCDs module types — status definitions, record shape, KPI/filter/sort types.
+ * NCDs module types: the record shape.
  *
  * These types model the data returned by Apps Script's getNcdsJson endpoint.
  * Column names are Thai (matching the Google Sheet headers from 3doctor).
  */
-
-import { NCDS_STATUS_COLUMNS, type NcdsStage } from '@shared/index';
-
-/** 6 NCDs status columns tracked for each อสม. (volunteer). */
-export const NCDS_STATUSES = [
-  {
-    key: NCDS_STATUS_COLUMNS[0],
-    short: 'คัดกรองตนเอง',
-  },
-  {
-    key: NCDS_STATUS_COLUMNS[1],
-    short: 'คัดกรองปชช.',
-  },
-  {
-    key: NCDS_STATUS_COLUMNS[2],
-    short: 'ให้คำแนะนำ',
-  },
-  {
-    key: NCDS_STATUS_COLUMNS[3],
-    short: 'สร้าง อสค.',
-  },
-  {
-    key: NCDS_STATUS_COLUMNS[4],
-    short: 'เยี่ยมบ้าน',
-  },
-  {
-    key: NCDS_STATUS_COLUMNS[5],
-    short: 'รณรงค์ NCDs',
-  },
-] as const;
 
 /**
  * NcdsRecord — one row of NCDS_DATA sheet.
@@ -50,21 +20,3 @@ export interface NcdsRecord {
   สังกัดหน่วยบริการ?: string;
   [key: string]: string | number | null | undefined;
 }
-
-/** Filter state for the dashboard. */
-export interface NcdsFilters {
-  search: string;
-  tambon: string;
-  unitCode: string | null;
-  stage: NcdsStage | null;
-}
-
-/** Sort state. null = no sort (preserve server order). */
-export type NcdsSortColumn = 'ชื่อ-นามสกุล' | 'ตำบล';
-export interface NcdsSort {
-  column: NcdsSortColumn;
-  direction: 'asc' | 'desc';
-}
-
-/** Page size for table pagination. */
-export const NCDS_PAGE_SIZE = 50;

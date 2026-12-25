@@ -1,4 +1,4 @@
-import { isStatusDone, NCDS_STATUS_COLUMNS, readStatusHeadCount } from '@shared/index';
+import { readCitizensScreened } from '@shared/index';
 import { formatCount, joinThaiList } from '@/features/overview/format';
 import { NCDS_ITEM_LABELS } from '@/features/overview/roster';
 import { formatUnitName } from '@/lib/unit';
@@ -27,16 +27,10 @@ export interface UnitProgress extends NcdsProgress {
 }
 
 function countCitizens(rows: readonly NcdsRecord[]) {
-  const headCounts = rows
-    .map((row) => row[NCDS_STATUS_COLUMNS[1]])
-    .filter(isStatusDone)
-    .map(readStatusHeadCount);
-  const stated = headCounts.filter((count) => count !== null);
-  return {
-    citizensScreened:
-      headCounts.length > 0 && stated.length === 0 ? null : stated.reduce((a, b) => a + b, 0),
-    withoutHeadCount: headCounts.length - stated.length,
-  };
+  const headCounts = rows.map(readCitizensScreened);
+  const withoutHeadCount = headCounts.filter((count) => count === null).length;
+  const sum = headCounts.reduce<number>((total, count) => total + (count ?? 0), 0);
+  return { citizensScreened: withoutHeadCount > 0 && sum === 0 ? null : sum, withoutHeadCount };
 }
 
 /** One entry per service unit. Volunteers whose unit is unknown are counted apart. */

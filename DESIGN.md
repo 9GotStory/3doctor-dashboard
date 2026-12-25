@@ -175,7 +175,7 @@ Configured in `components.json`: **shadcn/ui `new-york`** (`rsc: false`, `baseCo
 - **Recharts 3 Charts:** Wrapped in `<ResponsiveContainer width="100%" height={...}>` with mobile/desktop height adaptation via `useIsMobile()`:
   - `PaceChart` (§2.5; lazy, custom bar shape, `accessibilityLayer` off because the wrapper has `role="img"`)
   - `OverviewTrendChart` (lazy collapsible 3-line chart on Overview showing daily NCDs, CARB, and Elderly coverage across `30 วัน` / `90 วัน` / `ทั้งปี` from `unit_progress_snapshots`)
-  - `StageChart` (NCDs stages on the indigo header; each row is a keyboard-operable button), `ItemPaceChart` (NCDs items against today and the end of last fiscal year) and `UnitStageChart` (stages per service unit; the unit names beside it are the buttons)
+  - `StageChart` (NCDs stages on the indigo header; each row is a keyboard-operable button), `ItemPaceChart` (NCDs items against today and the end of last fiscal year), `UnitStageChart` (stages per service unit; the unit names beside it are the buttons) and `CitizensChart` (histogram of volunteers by citizens screened, last fiscal year as a stepped line)
   - `CarbStatusChart` (vertical-layout horizontal bar view, `180px` mobile / `200px` desktop)
   - `CarbComparisonChart` (vertical-layout bar chart shown when `≥ 2` units or `≥ 2` tambons selected, dynamic height `Math.max(150, data.length * 50)`)
   - `ElderlyResultChart` (donut `PieChart`, `220px` / `250px`), `ElderlyTambonChart` (toggleable per-tambon / per-unit stacked `BarChart`, `240px` / `300px`), `ElderlyDimChart` (vertical-layout 9-dim risk `BarChart`, `420px` / `350px`, `%` / `จำนวน` toggle)
@@ -193,7 +193,8 @@ Configured in `components.json`: **shadcn/ui `new-york`** (`rsc: false`, `baseCo
 
 Primary mobile breakpoint: **`useIsMobile()` → `(max-width: 767px)`** (`src/client/hooks/use-media-query.ts`, lazy `matchMedia` initialization to avoid first-render layout flash).
 
-- **Wide Tables → Card List (`MobileCardList`, `md:hidden`):** Used by `NcdsTable` (9 columns) and `CarbTable` (5 columns). Below `768px`, rows swap to stacked `bg-card border rounded-xl p-3` cards showing name, `ตำบล`, row `#`, and wrapped status chips, plus a centered touch-friendly pagination footer.
+- **Wide Tables → Card List (`MobileCardList`, `md:hidden`):** Used by `CarbTable` (5 columns). Below `768px`, rows swap to stacked `bg-card border rounded-xl p-3` cards showing name, `ตำบล`, row `#`, and wrapped status chips, plus a centered touch-friendly pagination footer.
+- **`VolunteerSection` (NCDs, §2.5):** a table from `1024px`, 20 rows per page; below that, cards that name each item beside its mark, 10 per page, in two columns from `768px`. A mark is a filled or hollow circle with a text alternative. Pager buttons use `aria-disabled`, so they keep the focus on the first and last page.
 - **Narrow Tables → Sticky Name Column + Horizontal Scroll:** Used by `ElderlyWaitTable` and `ElderlyScreenedTable` (`min-w-[640px]`, sticky first data column `ชื่อ-นามสกุล` — col 2 after `#` — using `sticky left-0 z-10 bg-card group-hover:bg-muted/50`).
 - **Filter Bar Mobile Grid:** `grid grid-cols-2 sm:flex gap-2 sm:gap-3` with full-width search input (`col-span-2 sm:flex-1`) and full-width controls below.
 - **Touch Targets & iOS Zoom Prevention:**

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  countByCitizensScreened,
   getNcdsStage,
   getNextNcdsItem,
   isStatusDone,
@@ -19,6 +20,29 @@ describe('readStatusHeadCount', () => {
     ['ดำเนินการสำเร็จ', null],
     [undefined, null],
   ])('reads %j as %j', (value, expected) => expect(readStatusHeadCount(value)).toBe(expected));
+});
+
+describe('countByCitizensScreened', () => {
+  const record = (status: string) => ({ [NCDS_STATUS_COLUMNS[1]]: status });
+
+  it('puts each อสม. in the bin of their head count, with one open bin at the top', () => {
+    const { bins, unstated } = countByCitizensScreened([
+      record('ยังไม่ได้ดำเนินการ'),
+      record('ดำเนินการสำเร็จ (1 คน)'),
+      record('ดำเนินการสำเร็จ (25 คน)'),
+      record('ดำเนินการสำเร็จ (26 คน)'),
+      record('ดำเนินการสำเร็จ (1,005 คน)'),
+    ]);
+    expect(bins).toHaveLength(27);
+    expect([bins[0], bins[1], bins[25], bins[26]]).toEqual([1, 1, 1, 2]);
+    expect(unstated).toBe(0);
+  });
+
+  it('counts a done status without a head count apart, never as zero', () => {
+    const { bins, unstated } = countByCitizensScreened([record('ดำเนินการสำเร็จ')]);
+    expect(unstated).toBe(1);
+    expect(bins.every((n) => n === 0)).toBe(true);
+  });
 });
 
 describe('isStatusDone', () => {
