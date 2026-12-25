@@ -57,6 +57,12 @@ export interface NcdsProgress {
   itemsDone: number[];
 }
 
+/** One bar in the stacked bars of the stages: a service unit, a village or a sex. */
+export interface StageGroup extends Pick<NcdsProgress, 'total' | 'stages'> {
+  code: string;
+  name: string;
+}
+
 export function summarizeProgress(records: readonly NcdsRecord[]): NcdsProgress {
   const stages = Object.fromEntries(NCDS_STAGES.map((stage) => [stage, 0])) as Record<
     NcdsStage,

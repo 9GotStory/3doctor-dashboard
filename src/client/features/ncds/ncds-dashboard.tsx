@@ -1,6 +1,7 @@
 import { countByCitizensScreened } from '@shared/index';
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { formatCount, formatDataDateTime } from '@/features/overview/format';
 import { getFiscalYearProgress } from '@/features/overview/pace';
 import type { DashboardUnitOption } from '@/types/api';
 import { ncdsLastYearQueryOptions, ncdsQueryOptions } from './queries';
@@ -10,7 +11,10 @@ import { PaceSection } from './components/pace-section';
 import { StageHeader } from './components/stage-header';
 import { UnitSection } from './components/unit-section';
 import { summarizeUnits } from './units';
+import { CareNotice } from './components/care-notice';
 import { CitizensSection } from './components/citizens-section';
+import { StartersSection } from './components/starters-section';
+import { compareWithCare, type CareByRecord } from './care';
 
 const EMPTY_RECORDS: NcdsRecord[] = [];
 const EMPTY_STRING_ARRAY: string[] = [];
@@ -36,6 +40,32 @@ function NcdsSkeleton() {
   );
 }
 
+/** What ฐานข้อมูล อสม. means on this page, and whom it leaves out. */
+function CareFootnote({
+  matched,
+  total,
+  updatedAt,
+  endedYear,
+}: {
+  matched: number;
+  total: number;
+  updatedAt: string | null;
+  /** The fiscal year on view when it is over. */
+  endedYear: string | null;
+}) {
+  const date = formatDataDateTime(updatedAt);
+  return (
+    <p className="max-w-[95ch] text-sm text-kram-soft">
+      ฐานข้อมูล อสม. ในหน้านี้หมายถึงข้อมูลหมอคนที่ 1 ในทะเบียน 3 หมอ ซึ่งบอกว่า อสม. แต่ละคนดูแลใครบ้างและอยู่หมู่บ้านใด
+      {date && ` ข้อมูลล่าสุดเมื่อวันที่ ${date}`}
+      {endedYear && ` ซึ่งเป็นข้อมูลปัจจุบัน ไม่ใช่ข้อมูลของปีงบประมาณ ${endedYear}`} พบ อสม. ในฐานข้อมูลนี้{' '}
+      {formatCount(matched)} คน จาก {formatCount(total)} คน
+      {matched < total &&
+        ` ส่วนอีก ${formatCount(total - matched)} คนยังไม่พบ จึงไม่อยู่ในการเทียบกับผู้ที่อยู่ในความดูแล แต่ยังนับรวมในยอดอื่นทุกยอด`}
+    </p>
+  );
+}
+
 export function NcdsDashboard({
   tambons,
   units = EMPTY_STRING_ARRAY,
@@ -47,7 +77,7 @@ export function NcdsDashboard({
   unitOptions?: DashboardUnitOption[];
   budgetYear?: string;
 }) {
-  const { data, isLoading, error, refetch } = useQuery(ncdsQueryOptions(budgetYear));
+  const { data, isLoading, isFetching, error, refetch } = useQuery(ncdsQueryOptions(budgetYear));
 
   const selectedUnitOptions = useMemo(() => {
     if (units.length === 0) return EMPTY_UNIT_OPTIONS;
@@ -86,6 +116,11 @@ export function NcdsDashboard({
   const lastYear = lastYearQuery.data?.lastYear ?? null;
   const { units: unitProgress, withoutUnit } = useMemo(() => summarizeUnits(scoped), [scoped]);
   const year = getFiscalYearProgress(activeYear);
+  const care = data?.care ?? null;
+  const careOf = useMemo<CareByRecord | null>(
+    () => care && new Map(records.map((record, i) => [record, care.volunteers[i] ?? null])),
+    [records, care],
+  );
   const citizens = useMemo(() => countByCitizensScreened(scoped), [scoped]);
 
   if (isLoading) return <NcdsSkeleton />;
@@ -109,6 +144,17 @@ export function NcdsDashboard({
       </div>
     );
   }
+
+  const comparisons = careOf && compareWithCare(scoped, careOf, year.isRunning);
+  const careFailed = !careOf && data.careStatus !== 'empty';
+  const careNotice = careFailed ? (
+    <CareNotice problem="failed" isRetrying={isFetching} onRetry={refetch} />
+  ) : (
+    <CareNotice problem={careOf ? 'unmatched' : 'empty'} />
+  );
+  // Without a single match every figure from ฐานข้อมูล อสม. would be missing
+  const usableCare = comparisons ? careOf : null;
+  const matched = usableCare ? scoped.filter((r) => usableCare.get(r)).length : 0;
 
   function lastYearNote() {
     if (lastYear) return <p>{describeLastYear(lastYear, activeYear, year.isRunning)}</p>;
@@ -153,11 +199,25 @@ export function NcdsDashboard({
             total={progress.total}
             year={year}
             budgetYear={activeYear}
+            comparisons={comparisons}
+            careNotice={careNotice}
+          />
+        )}
+
+        {progress.total > 0 && (
+          <StartersSection
+            records={scoped}
+            careOf={usableCare}
+            careNotice={careNotice}
+            isRunning={year.isRunning}
           />
         )}
 
         {progress.total > 0 && (
           <CitizensSection
+            records={scoped}
+            careOf={usableCare}
+            careNotice={careNotice}
             now={citizens}
             last={lastYear?.citizens ?? null}
             budgetYear={activeYear}
@@ -165,7 +225,22 @@ export function NcdsDashboard({
           />
         )}
 
-        <UnitSection units={unitProgress} withoutUnit={withoutUnit} isRunning={year.isRunning} />
+        <UnitSection
+          units={unitProgress}
+          withoutUnit={withoutUnit}
+          isRunning={year.isRunning}
+          careOf={usableCare}
+          careNotice={careNotice}
+        />
+
+        {usableCare && (
+          <CareFootnote
+            matched={matched}
+            total={progress.total}
+            updatedAt={care?.registryUpdatedAt ?? null}
+            endedYear={year.isRunning ? null : activeYear}
+          />
+        )}
       </div>
     </div>
   );

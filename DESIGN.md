@@ -113,6 +113,8 @@ Used by the redesigned Overview tab and by each later page as its own issue repl
 | Where do the volunteers stand? | Ranked horizontal bars, one per stage |
 | Is each item keeping pace? | Bullet bars: share done, the "today" line and a marker for last year's result |
 | Does the number of people in care matter? | Columns on one baseline, one per ordered band |
+| How much of the work for the people in care is done? | Four meters (HTML) with the figures in words |
+| What share of the people in care did each volunteer screen? | Ordered bands as horizontal bars, with head counts |
 | How many citizens did each volunteer screen? | Histogram, with last year as a stepped line on the same axis |
 | How do the stages split per unit, village or sex? | Stacked horizontal bars in the stage ramp, by percent or head count |
 | How does one unit stand on one item? | Heatmap table (HTML), one hue, with the figure in every cell |
@@ -174,7 +176,7 @@ Configured in `components.json`: **shadcn/ui `new-york`** (`rsc: false`, `baseCo
 - **Recharts 3 Charts:** Wrapped in `<ResponsiveContainer width="100%" height={...}>` with mobile/desktop height adaptation via `useIsMobile()`:
   - `PaceChart` (§2.5; lazy, custom bar shape, `accessibilityLayer` off because the wrapper has `role="img"`)
   - `OverviewTrendChart` (lazy collapsible 3-line chart on Overview showing daily NCDs, CARB, and Elderly coverage across `30 วัน` / `90 วัน` / `ทั้งปี` from `unit_progress_snapshots`)
-  - `StageChart` (NCDs stages on the indigo header), `ItemPaceChart` (NCDs items against today and the end of last fiscal year), `UnitStageChart` (stages per service unit; the unit names beside it are the buttons) and `CitizensChart` (histogram of volunteers by citizens screened, last fiscal year as a stepped line)
+  - `StageChart` (NCDs stages on the indigo header), `ItemPaceChart` (NCDs items against today and the end of last fiscal year), `StageBarsChart` (stages per service unit, village or sex; in the unit view the names beside it are buttons) and `CitizensChart` (histogram of volunteers by citizens screened, last fiscal year as a stepped line), `LoadChart` (share started per band of people in care) and `CoverageChart` (volunteers by share of the people in care whom they screened)
   - `CarbStatusChart` (vertical-layout horizontal bar view, `180px` mobile / `200px` desktop)
   - `CarbComparisonChart` (vertical-layout bar chart shown when `≥ 2` units or `≥ 2` tambons selected, dynamic height `Math.max(150, data.length * 50)`)
   - `ElderlyResultChart` (donut `PieChart`, `220px` / `250px`), `ElderlyTambonChart` (toggleable per-tambon / per-unit stacked `BarChart`, `240px` / `300px`), `ElderlyDimChart` (vertical-layout 9-dim risk `BarChart`, `420px` / `350px`, `%` / `จำนวน` toggle)

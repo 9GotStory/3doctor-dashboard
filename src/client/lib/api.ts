@@ -334,7 +334,7 @@ export const api = {
       ...(params?.units && params.units.length > 0 ? { unit: params.units.join(',') } : {}),
     }),
   getNcdsJson: (budgetYear?: string) =>
-    apiGet<NcdsResponse>('/ncds', budgetYear ? { budgetYear } : undefined),
+    apiGet<NcdsResponse>('/ncds', { ...(budgetYear ? { budgetYear } : {}), care: '1' }),
   getNcdsLastYear: (params: { budgetYear: string; tambons: string[]; units: string[] }) =>
     apiGet<NcdsLastYearResponse>('/ncds/last-year', {
       budgetYear: params.budgetYear,

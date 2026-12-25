@@ -1,31 +1,31 @@
 import { NCDS_STAGES } from '@shared/index';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { formatCount, keepWords } from '@/features/overview/format';
-import { getStageText } from '../progress';
-import { STAGE_COLORS, UNIT_AXIS_HEIGHT, type UnitProgress } from '../units';
+import { getStageText, type StageGroup } from '../progress';
+import { STAGE_AXIS_HEIGHT, STAGE_COLORS } from '../units';
 
 const SOFT = '#525d7a';
 
-export type UnitChartMode = 'percent' | 'count';
+export type StageBarsMode = 'percent' | 'count';
 
-function UnitTooltip({
+function GroupTooltip({
   active,
   payload,
   isRunning,
 }: {
   isRunning: boolean;
   active?: boolean;
-  payload?: ReadonlyArray<{ payload?: UnitProgress }>;
+  payload?: ReadonlyArray<{ payload?: StageGroup }>;
 }) {
-  const unit = payload?.[0]?.payload;
-  if (!active || !unit) return null;
+  const group = payload?.[0]?.payload;
+  if (!active || !group) return null;
   return (
     <div className="max-w-[320px] rounded-lg border border-kram-control bg-white px-3.5 py-2.5 text-sm text-kram-ink shadow-lg">
-      <p className="text-[15px] font-semibold">{unit.name}</p>
-      <p className="mb-1">อสม. {formatCount(unit.total)} คน</p>
+      <p className="text-[15px] font-semibold">{group.name}</p>
+      <p className="mb-1">อสม. {formatCount(group.total)} คน</p>
       {NCDS_STAGES.map(
         (stage, i) =>
-          unit.stages[stage] > 0 && (
+          group.stages[stage] > 0 && (
             <p key={stage} className="flex items-center gap-2 whitespace-normal">
               <span
                 aria-hidden="true"
@@ -33,7 +33,7 @@ function UnitTooltip({
                 style={{ background: STAGE_COLORS[i] }}
               />
               <span className="flex-1">{keepWords(getStageText(isRunning)[stage].short)}</span>
-              <span className="font-semibold">{formatCount(unit.stages[stage])} คน</span>
+              <span className="font-semibold">{formatCount(group.stages[stage])} คน</span>
             </p>
           ),
       )}
@@ -42,45 +42,45 @@ function UnitTooltip({
 }
 
 /**
- * How the volunteers of each unit split across the stages. The names stand beside the chart as
- * buttons of the same `rowHeight`.
+ * How the volunteers of each group split across the stages. The names stand beside the chart, in
+ * rows of the same `rowHeight`.
  */
-export function UnitStageChart({
-  units,
+export function StageBarsChart({
+  groups,
   mode,
   rowHeight,
   isRunning,
   onSelect,
 }: {
   isRunning: boolean;
-  units: readonly UnitProgress[];
-  mode: UnitChartMode;
+  groups: readonly StageGroup[];
+  mode: StageBarsMode;
   rowHeight: number;
-  onSelect: (code: string) => void;
+  onSelect?: (code: string) => void;
 }) {
   const isPercent = mode === 'percent';
   return (
     <ResponsiveContainer
       width="100%"
-      height={units.length * rowHeight + UNIT_AXIS_HEIGHT}
+      height={groups.length * rowHeight + STAGE_AXIS_HEIGHT}
       minWidth={0}
     >
       <BarChart
-        data={[...units]}
+        data={[...groups]}
         layout="vertical"
         accessibilityLayer={false}
         barSize={18}
         margin={{ top: 0, right: 20, bottom: 0, left: 12 }}
         onClick={({ activeIndex }) => {
-          const unit = activeIndex == null ? undefined : units[Number(activeIndex)];
-          if (unit) onSelect(unit.code);
+          const group = activeIndex == null ? undefined : groups[Number(activeIndex)];
+          if (group) onSelect?.(group.code);
         }}
-        className="cursor-pointer"
+        className={onSelect && 'cursor-pointer'}
       >
         <CartesianGrid horizontal={false} stroke="#dce2ee" />
         <XAxis
           type="number"
-          height={UNIT_AXIS_HEIGHT}
+          height={STAGE_AXIS_HEIGHT}
           domain={[0, isPercent ? 100 : 'auto']}
           ticks={isPercent ? [0, 25, 50, 75, 100] : undefined}
           allowDecimals={false}
@@ -91,14 +91,14 @@ export function UnitStageChart({
         />
         <YAxis type="category" dataKey="code" hide />
         <Tooltip
-          content={<UnitTooltip isRunning={isRunning} />}
+          content={<GroupTooltip isRunning={isRunning} />}
           cursor={{ fill: 'rgba(22,31,61,.05)', stroke: 'none' }}
         />
         {NCDS_STAGES.map((stage, i) => (
           <Bar
             key={stage}
-            dataKey={(unit: UnitProgress) =>
-              isPercent ? (unit.stages[stage] / unit.total) * 100 : unit.stages[stage]
+            dataKey={(group: StageGroup) =>
+              isPercent ? (group.stages[stage] / group.total) * 100 : group.stages[stage]
             }
             name={getStageText(isRunning)[stage].short}
             stackId="stages"

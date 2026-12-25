@@ -44,7 +44,7 @@ describe('api client (same-origin REST + HttpOnly cookie)', () => {
     expect(res.budgetYear).toBe('2569');
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0]!;
-    expect(url).toBe('/api/ncds?budgetYear=2569');
+    expect(url).toBe('/api/ncds?budgetYear=2569&care=1');
     expect(init?.method).toBe('GET');
     expect(init?.credentials).toBe('same-origin');
   });

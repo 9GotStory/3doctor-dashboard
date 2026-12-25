@@ -2,7 +2,7 @@ import { readCitizensScreened } from '@shared/index';
 import { formatCount, joinThaiList } from '@/features/overview/format';
 import { NCDS_ITEM_LABELS } from '@/features/overview/roster';
 import { formatUnitName } from '@/lib/unit';
-import { summarizeProgress, type NcdsProgress } from './progress';
+import { summarizeProgress, type NcdsProgress, type StageGroup } from './progress';
 import type { NcdsRecord } from './types';
 
 /** Fill of each stage in stacked bars, in the order of `NCDS_STAGES` (DESIGN.md 2.5). */
@@ -14,11 +14,10 @@ export const STAGE_COLORS = [
   '#3a4f9e',
   '#1e2e5c',
 ] as const;
-export const UNIT_AXIS_HEIGHT = 30;
+export const STAGE_AXIS_HEIGHT = 30;
 
-export interface UnitProgress extends NcdsProgress {
-  code: string;
-  name: string;
+export interface UnitProgress extends NcdsProgress, StageGroup {
+  records: readonly NcdsRecord[];
   tambons: string[];
   /** Citizens screened, from the statuses that state a head count. `null` when none of them does. */
   citizensScreened: number | null;
@@ -53,6 +52,7 @@ export function summarizeUnits(records: readonly NcdsRecord[]): {
 
   const units = [...byCode].map(([code, rows]) => ({
     ...summarizeProgress(rows),
+    records: rows,
     code,
     name: formatUnitName(String(rows[0]?.['สังกัดหน่วยบริการ'] || code)),
     tambons: [...new Set(rows.map((r) => String(r['ตำบล'] ?? '').trim()))]
