@@ -1,0 +1,118 @@
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { ELDERLY_DIMENSIONS, type ElderlyResultGroup } from '@shared/index';
+import type { ElderlyPeopleResponse } from '@/types/api';
+import { formatCount, joinThaiList, keepWords } from '@/features/overview/format';
+import { ReportError } from '@/features/report/report-states';
+import { formatUnitName } from '@/lib/unit';
+import { getGroupName } from '../progress';
+import { elderlyPeopleQueryOptions } from '../queries';
+
+type Person = ElderlyPeopleResponse['records'][number];
+
+function describeRisks({ results }: Person): string {
+  const names = ELDERLY_DIMENSIONS.filter((_, i) => results?.[i] === 'risk');
+  return names.length > 0 ? `พบความเสี่ยงด้าน${joinThaiList(names)}` : 'ผลปกติทุกด้าน';
+}
+
+const describePlace = ({ villageNo, villageName, tambon }: Person) =>
+  villageNo === null
+    ? `ต.${tambon} (ยังระบุหมู่บ้านไม่ได้)`
+    : `หมู่ที่ ${villageNo} ${villageName} ต.${tambon}`;
+
+/** The screened people of one result group. #107 gives it the other filters and the export. */
+export function PeopleList({
+  group,
+  tambons,
+  units,
+  budgetYear,
+}: {
+  group: ElderlyResultGroup;
+  tambons: string[];
+  units: string[];
+  budgetYear: string;
+}) {
+  const [page, setPage] = useState(1);
+  const { data, error, isPlaceholderData, refetch } = useQuery(
+    elderlyPeopleQueryOptions({ group, tambons, units, budgetYear, page }),
+  );
+
+  if (!data) {
+    return error ? (
+      <ReportError message={error.message} onRetry={refetch} />
+    ) : (
+      <p role="status" className="py-8 text-center text-kram-soft">
+        กำลังโหลดรายชื่อ…
+      </p>
+    );
+  }
+  const pager =
+    'min-h-10 rounded-lg border border-kram-control bg-white px-4 text-[15px] enabled:hover:border-kram-fill disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kram-fill';
+  return (
+    <div aria-busy={isPlaceholderData}>
+      <p aria-live="polite" className="text-[15px]">
+        {keepWords(getGroupName(group, true))} {formatCount(data.total)} คน
+      </p>
+      {data.records.length === 0 ? (
+        <p className="py-8 text-center text-kram-soft">ไม่มีผู้สูงอายุในกลุ่มนี้ของพื้นที่ที่เลือก</p>
+      ) : (
+        <ul className="mt-3 divide-y divide-kram-rule border-y border-kram-rule">
+          {data.records.map((person, i) => (
+            <li
+              // The list has no public id, and names repeat
+              key={`${data.page}-${i}`}
+              className="grid gap-x-6 gap-y-0.5 py-2.5 text-[15px] md:grid-cols-[minmax(0,1.1fr)_minmax(0,1.3fr)_minmax(0,1.3fr)]"
+            >
+              <p>
+                <span className="font-semibold">
+                  {person.prefix}
+                  {person.name}
+                </span>
+                {person.age !== null && (
+                  <span className="block text-sm text-kram-soft">อายุ {person.age} ปี</span>
+                )}
+              </p>
+              <p>
+                {describePlace(person)}
+                <span className="block text-sm text-kram-soft">
+                  {person.unitCode ? formatUnitName(person.unitName) : person.unitName}
+                </span>
+              </p>
+              <p>
+                {keepWords(describeRisks(person))}
+                {person.volunteer && (
+                  <span className="block text-sm text-kram-soft">ผู้คัดกรอง {person.volunteer}</span>
+                )}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+      {data.pages > 1 && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-kram-soft">
+            หน้าที่ {formatCount(data.page)} จาก {formatCount(data.pages)} หน้า
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              className={pager}
+              disabled={page <= 1}
+              onClick={() => setPage(page - 1)}
+            >
+              หน้าก่อน
+            </button>
+            <button
+              type="button"
+              className={pager}
+              disabled={isPlaceholderData || page >= data.pages}
+              onClick={() => setPage(page + 1)}
+            >
+              หน้าถัดไป
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

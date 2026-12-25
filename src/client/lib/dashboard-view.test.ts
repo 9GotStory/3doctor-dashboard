@@ -34,6 +34,9 @@ describe('dashboard View Link (ADR-0014)', () => {
     'year=2569&tab=elderly&units=00588',
     'year=2570&tambons=บ้านกลาง,บ้านหนุน&units=00588,00589&compare=2569',
     'tab=carb&tambons=บ้านหนุน',
+    'tab=elderly&units=00588&section=results&focus=00588',
+    'tab=elderly&section=list&group=threeOrMore',
+    'tab=elderly&section=list&sheets=volunteers',
   ])('round-trips %j unchanged', (search) => {
     expect(open(search)).toEqual({ search, hasRejectedFilters: false });
   });
@@ -117,5 +120,29 @@ describe('dashboard View Link (ADR-0014)', () => {
       hasRejectedFilters: false,
     });
     expect(open('year=1999', unknown)).toEqual({ search: '', hasRejectedFilters: true });
+  });
+
+  it('keeps the view inside the elderly tab only where it applies (#104)', () => {
+    const elderly = 'section=list&focus=00588&group=waiting';
+    expect(open(`tab=carb&${elderly}`)).toEqual({ search: 'tab=carb', hasRejectedFilters: false });
+    // A group belongs to the list of people, not to the charts or the work sheets
+    expect(open('tab=elderly&group=waiting').search).toBe('tab=elderly');
+    expect(open('tab=elderly&section=list&group=waiting&sheets=villages').search).toBe(
+      'tab=elderly&section=list&sheets=villages',
+    );
+    expect(open('tab=elderly&section=people&group=risk&sheets=x')).toEqual({
+      search: 'tab=elderly',
+      hasRejectedFilters: false,
+    });
+  });
+
+  it('says so when the linked unit card belongs to a unit outside the scope', () => {
+    expect(open('tab=elderly&focus=99999')).toEqual({
+      search: 'tab=elderly',
+      hasRejectedFilters: true,
+    });
+    expect(open('tab=elderly&focus=99999', { unitCodes: null }).search).toBe(
+      'tab=elderly&focus=99999',
+    );
   });
 });

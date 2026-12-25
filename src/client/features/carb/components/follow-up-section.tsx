@@ -11,7 +11,7 @@ import {
 } from '../follow-up';
 import { getStageText, type CarbTotal } from '../progress';
 import { CARB_RAMP } from '../ramp';
-import { SegmentedBar } from './segmented-bar';
+import { SegmentedBar } from '@/features/report/segmented-bar';
 
 function Group({ group, volunteers }: { group: FollowUpGroup; volunteers: number }) {
   return (

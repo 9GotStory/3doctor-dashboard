@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { isDistrictRole } from '@shared/index';
 import { useQuery } from '@tanstack/react-query';
-import { useLocation, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AlertCircle, Building2, Info, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -13,6 +13,7 @@ import { UnitMultiSelect } from '@/components/unit-multi-select';
 import { useAuth } from '@/hooks/use-auth';
 import { useLatestSearchParams } from '@/hooks/use-latest-search-params';
 import {
+  NO_ELDERLY_VIEW,
   parseDashboardView,
   resolveDashboardView,
   resolveLinkedYear,
@@ -51,8 +52,6 @@ const EMPTY_STRINGS: string[] = [];
 const SHELL = 'mx-auto w-full max-w-[1240px] px-3.5 sm:px-6';
 const TAB_TRIGGER =
   'h-auto min-h-10 flex-none rounded-lg px-3 py-1.5 text-base font-normal text-kram-pale hover:text-white data-[state=active]:bg-kram-line data-[state=active]:font-semibold data-[state=active]:text-white data-[state=active]:shadow-none focus-visible:border-transparent focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none';
-// Tabs that keep the previous design until their own issue replaces it
-const CLASSIC_PANEL = 'mt-0 rounded-2xl border bg-card p-4 sm:p-6';
 
 function toggleValue(values: string[], value: string): string[] {
   return values.includes(value) ? values.filter((v) => v !== value) : [...values, value];
@@ -236,8 +235,6 @@ export function DashboardPage() {
   const [noticedSearch, setNoticedSearch] = useState<string | null>(null);
   // Deactivated units keep an overview row while they have data, but are not selectable options.
   const [drilledUnits, setDrilledUnits] = useState(EMPTY_STRINGS);
-  // Kept with the history entry, so Back and Forward reopen the view that entry was opened with
-  const historyState = useLocation().state as { elderlyView?: 'wait' } | null;
   const linkedView = useMemo(() => parseDashboardView(searchParams), [searchParams]);
 
   const fallbackCurrentYear = useMemo(() => getCurrentBudgetYear(), []);
@@ -332,39 +329,38 @@ export function DashboardPage() {
     if (getLatestSearchParams().toString() !== searchParams.toString()) return;
     const cleaned = serializeDashboardView(view);
     if (cleaned.toString() !== searchParams.toString()) {
-      setSearchParams(cleaned, { replace: true, state: historyState });
+      setSearchParams(cleaned, { replace: true });
     }
-  }, [isViewSettled, view, searchParams, historyState, getLatestSearchParams, setSearchParams]);
+  }, [isViewSettled, view, searchParams, getLatestSearchParams, setSearchParams]);
 
   function updateView(
     change: Partial<DashboardView> | ((latest: DashboardView) => Partial<DashboardView>),
     history: 'push' | 'replace',
-    state: { elderlyView: 'wait' } | null = null,
   ) {
     const { view: latest } = parseDashboardView(getLatestSearchParams());
     const patch = typeof change === 'function' ? change(latest) : change;
-    const next = { ...latest, ...patch };
+    // The view inside the elderly tab goes with the tab
+    const next = { ...latest, ...(patch.tab && NO_ELDERLY_VIEW), ...patch };
     if (next.tab === defaultTab) next.tab = null;
     // A comparison belongs to one fiscal year on the overview tab.
     if (patch.tab || patch.year) next.compare = null;
-    setSearchParams(serializeDashboardView(next), {
-      replace: history === 'replace',
-      state: history === 'replace' ? historyState : state,
-    });
+    setSearchParams(serializeDashboardView(next), { replace: history === 'replace' });
   }
 
-  const selectedUnitLabels = useMemo(() => {
-    if (globalUnits.length === 0) return EMPTY_STRINGS;
-    const byCode = new Map(unitOptions.map((u) => [u.code, formatUnitName(u.name)]));
-    return globalUnits.map((code) => byCode.get(code) ?? code);
-  }, [globalUnits, unitOptions]);
+  /** Lets a link carry this unit, also one that is not an option because it was deactivated. */
+  const allowUnit = (code: string) =>
+    setDrilledUnits((codes) => (codes.includes(code) ? codes : [...codes, code]));
 
   function handleDrillDown(unitCode: string, targetTab: DrilldownModuleTab) {
-    setDrilledUnits((codes) => (codes.includes(unitCode) ? codes : [...codes, unitCode]));
+    allowUnit(unitCode);
     updateView(
-      { tambons: [], units: [unitCode], tab: targetTab },
+      {
+        tambons: [],
+        units: [unitCode],
+        tab: targetTab,
+        ...(targetTab === 'elderly' && { section: 'list', group: 'waiting' }),
+      },
       'push',
-      targetTab === 'elderly' ? { elderlyView: 'wait' } : null,
     );
     if (tabsRef.current && typeof tabsRef.current.scrollIntoView === 'function') {
       const reduceMotion =
@@ -504,25 +500,30 @@ export function DashboardPage() {
               )}
             </ChunkErrorBoundary>
           </TabsContent>
-          <TabsContent value="elderly" className={`${SHELL} py-5`}>
-            <div className={CLASSIC_PANEL}>
-              <ChunkErrorBoundary>
-                {isModuleDataBlocked ? (
-                  <DashboardSkeleton />
-                ) : (
-                  <Suspense fallback={<DashboardSkeleton />}>
-                    <ElderlyDashboard
-                      key={historyState?.elderlyView}
-                      tambons={globalTambons}
-                      units={globalUnits}
-                      unitLabels={selectedUnitLabels}
-                      budgetYear={activeBudgetYear}
-                      startView={historyState?.elderlyView ?? 'overview'}
-                    />
-                  </Suspense>
-                )}
-              </ChunkErrorBoundary>
-            </div>
+          <TabsContent value="elderly" className="mt-0">
+            <ChunkErrorBoundary>
+              {isModuleDataBlocked ? (
+                <DashboardSkeleton />
+              ) : (
+                <Suspense fallback={<DashboardSkeleton />}>
+                  <ElderlyDashboard
+                    tambons={globalTambons}
+                    units={globalUnits}
+                    unitOptions={unitOptions}
+                    budgetYear={activeBudgetYear}
+                    view={view}
+                    onViewChange={(change, history) => {
+                      change.units?.forEach(allowUnit);
+                      updateView(change, history);
+                    }}
+                    onPickUnit={(focus) => {
+                      allowUnit(focus);
+                      updateView({ focus }, 'replace');
+                    }}
+                  />
+                </Suspense>
+              )}
+            </ChunkErrorBoundary>
           </TabsContent>
         </main>
       </Tabs>

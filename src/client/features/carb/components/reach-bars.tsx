@@ -1,18 +1,29 @@
-import { lazy, useMemo } from 'react';
+import { useMemo } from 'react';
 import { describeShare, formatCount, keepWords, NO_DATA_LABEL } from '@/features/overview/format';
 import type { FiscalYearProgress } from '@/features/overview/pace';
-import { LazyChart } from '@/features/report/lazy-chart';
-import { NamedRows } from '@/features/report/named-rows';
-import { PaceLegend } from '@/features/report/pace-legend';
-import { STAGE_AXIS_HEIGHT } from '@/features/report/stage-groups';
-import { UnitNameButton } from '@/features/report/unit-picking';
-import { useUnitRowHeight } from '@/features/report/use-unit-pick';
+import type { TrackedUnit } from '@/features/report/tracked-units';
+import { UnitTracks } from '@/features/report/unit-tracks';
 import { buildReach, type CarbUnit, type UnitReach } from '../units';
-
-const ReachChart = lazy(() => import('./reach-chart').then((m) => ({ default: m.ReachChart })));
 
 const showCount = (count: number | null) => (count === null ? NO_DATA_LABEL : formatCount(count));
 const showShare = (share: number | null) => (share === null ? NO_DATA_LABEL : describeShare(share));
+
+function describeReach(unit: UnitReach, previousYear: string): string[] {
+  const { counted, population, percent, countedLastYear, previousPercent, unstated } = unit;
+  return [
+    counted === null
+      ? 'ไม่มีตัวเลขประชาชนที่ได้รับการนับคาร์บ'
+      : `ประชาชนได้รับการนับคาร์บ ${formatCount(counted)} คน`,
+    population === null ? 'ไม่มีข้อมูลประชากร' : `ประชากรในทะเบียน 3 หมอ ${formatCount(population)} คน`,
+    ...(percent === null ? [] : [`คิดเป็น${describeShare(percent)}`]),
+    ...(unstated > 0 ? [`ไม่รวมผลงานของ อสม. ${formatCount(unstated)} คนที่ไม่ได้ระบุจำนวน`] : []),
+    ...(countedLastYear === null
+      ? []
+      : [
+          `ปีงบประมาณ ${previousYear} นับได้ ${formatCount(countedLastYear)} คน${previousPercent === null ? '' : ` (${describeShare(previousPercent)})`}`,
+        ]),
+  ];
+}
 
 /** The chart in figures, for screen readers. */
 function ReachTable({
@@ -67,14 +78,14 @@ export function ReachBars({
   selected: string;
   onSelect: (code: string) => void;
 }) {
-  const rows = useMemo(() => buildReach(units), [units]);
-  const rowHeight = useUnitRowHeight();
   const previousYear = String(Number(budgetYear) - 1);
-  const hasPrevious = rows.some((row) => row.percent !== null && row.previousPercent !== null);
+  const rows = useMemo(() => buildReach(units), [units]);
+  const tracks = useMemo(
+    (): TrackedUnit[] => rows.map((row) => ({ ...row, lines: describeReach(row, previousYear) })),
+    [rows, previousYear],
+  );
   const unstated = rows.reduce((sum, row) => sum + row.unstated, 0);
   const isAbove = rows.some((row) => Math.max(row.percent ?? 0, row.previousPercent ?? 0) > 100);
-  // Room for the word "วันนี้" above the first bar
-  const offset = year.isRunning ? 24 : 0;
   return (
     <>
       <p className="mb-3 max-w-[70ch] text-sm text-kram-soft">
@@ -82,35 +93,14 @@ export function ReachBars({
           'แต่ละแถบแสดงจำนวนประชาชนที่ได้รับการนับคาร์บเป็นร้อยละของประชากรในพื้นที่รับผิดชอบ เรียงจากหน่วยบริการที่มีร้อยละน้อยที่สุด',
         )}
       </p>
-      <PaceLegend
+      <UnitTracks
+        units={tracks}
         done="ประชาชนที่ได้รับการนับคาร์บ"
         year={year}
-        previousYear={hasPrevious ? previousYear : null}
+        previousYear={previousYear}
+        selected={selected}
+        onSelect={onSelect}
       />
-      <div className="mt-2">
-        <NamedRows
-          rows={rows}
-          rowHeight={rowHeight}
-          offset={offset}
-          selected={selected}
-          renderName={(unit) => (
-            <UnitNameButton unit={unit} selected={selected} onSelect={onSelect} />
-          )}
-        >
-          <LazyChart height={offset + rows.length * rowHeight + STAGE_AXIS_HEIGHT}>
-            <div aria-hidden="true">
-              <ReachChart
-                units={rows}
-                year={year}
-                previousYear={previousYear}
-                rowHeight={rowHeight}
-                offset={offset}
-                onSelect={onSelect}
-              />
-            </div>
-          </LazyChart>
-        </NamedRows>
-      </div>
       <ReachTable units={rows} previousYear={previousYear} />
       <p className="mt-1 max-w-[80ch] text-sm text-kram-soft">
         {keepWords(

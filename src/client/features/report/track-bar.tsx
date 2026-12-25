@@ -1,5 +1,4 @@
 const INK = '#161f3d';
-const FILL = '#2b3f86';
 const TRACK = '#e1e6f2';
 const THICKNESS = 14;
 
@@ -14,6 +13,7 @@ export function TrackBar({
   height,
   percent,
   previousPercent,
+  fill = '#2b3f86',
 }: {
   x: number;
   y: number;
@@ -21,6 +21,8 @@ export function TrackBar({
   height: number;
   percent: number;
   previousPercent: number | null;
+  /** Colour of the part done. */
+  fill?: string;
 }) {
   const top = y + (height - THICKNESS) / 2;
   const middle = y + height / 2;
@@ -37,7 +39,7 @@ export function TrackBar({
           width={Math.max(done, 2)}
           height={THICKNESS}
           rx={Math.min(THICKNESS / 2, done / 2)}
-          fill={FILL}
+          fill={fill}
         />
       )}
       {previousPercent !== null && (

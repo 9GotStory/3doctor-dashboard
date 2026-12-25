@@ -11,6 +11,7 @@
  *     TanStack Query caches and navigates to `/login` cleanly via React Router.
  */
 
+import type { ElderlyGroup } from '@shared/index';
 import type {
   AdminAreasResponse,
   AdminAuditLogsResponse,
@@ -35,6 +36,8 @@ import type {
   DashboardUnitDetailResponse,
   DashboardTrendsResponse,
   DashboardUnitsResponse,
+  ElderlySummaryResponse,
+  ElderlyPeopleResponse,
   ElderlyActionPlanResponse,
   ElderlyJsonResponse,
   ElderlyScreenedListResponse,
@@ -293,6 +296,19 @@ async function getMe(options?: { silent?: boolean }): Promise<User> {
   return data as User;
 }
 
+interface AreaParams {
+  budgetYear?: string;
+  tambons: string[];
+  units: string[];
+}
+
+/** `buildApiUrl` leaves empty values out. */
+const toAreaQuery = ({ budgetYear, tambons, units }: AreaParams) => ({
+  budgetYear,
+  tambon: tambons.join(','),
+  unit: units.join(','),
+});
+
 /**
  * Public same-origin REST API surface.
  */
@@ -341,11 +357,19 @@ export const api = {
       ...(params.tambons.length > 0 ? { tambon: params.tambons.join(',') } : {}),
       ...(params.units.length > 0 ? { unit: params.units.join(',') } : {}),
     }),
-  getCarbSummary: (params: { budgetYear?: string; tambons: string[]; units: string[] }) =>
-    apiGet<CarbSummaryResponse>('/carb/summary', {
-      ...(params.budgetYear ? { budgetYear: params.budgetYear } : {}),
-      ...(params.tambons.length > 0 ? { tambon: params.tambons.join(',') } : {}),
-      ...(params.units.length > 0 ? { unit: params.units.join(',') } : {}),
+  getCarbSummary: (area: AreaParams) =>
+    apiGet<CarbSummaryResponse>('/carb/summary', toAreaQuery(area)),
+  getElderlySummary: (area: AreaParams) =>
+    apiGet<ElderlySummaryResponse>('/elderly/summary', toAreaQuery(area)),
+  getElderlyPeople: ({
+    group,
+    page,
+    ...area
+  }: AreaParams & { group: ElderlyGroup; page: number }) =>
+    apiGet<ElderlyPeopleResponse>('/elderly/people', {
+      ...toAreaQuery(area),
+      group,
+      page: String(page),
     }),
   getElderlyJson: (tambons?: string[], budgetYear?: string, units?: string[]) =>
     apiGet<ElderlyJsonResponse>('/elderly', {

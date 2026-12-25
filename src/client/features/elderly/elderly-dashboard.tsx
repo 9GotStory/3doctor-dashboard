@@ -1,238 +1,196 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { HeartPulse } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/card-skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { elderlyQueryOptions } from './queries';
-import type { ElderlyScreenedSummary } from './types';
-import { computeDimChartData, computeTambonChartData, computeResultChartData } from './utils';
-import { ElderlyKpiCards } from './components/elderly-kpi-cards';
-import { ElderlyResultChart } from './components/elderly-result-chart';
-import { ElderlyDimChart } from './components/elderly-dim-chart';
-import { ElderlyTambonChart } from './components/elderly-tambon-chart';
-import { ElderlyUnitPerformanceChart } from './components/elderly-unit-performance-chart';
-import { ElderlyActionPlanTab } from './components/elderly-action-plan-tab';
-import { ElderlyWaitTable } from './components/elderly-wait-table';
-import { ElderlyScreenedTable } from './components/elderly-screened-table';
-import type { ElderlyJsonResponse, ElderlyScreenedUnitStat } from '@/types/api';
+import type { DashboardUnitOption } from '@/types/api';
+import { getFiscalYearProgress } from '@/features/overview/pace';
+import {
+  ReloadingNotice,
+  REPORT_CONTENT,
+  ReportError,
+  ReportSkeleton,
+} from '@/features/report/report-states';
+import type { DashboardView, ElderlySection, ElderlyView } from '@/lib/dashboard-view';
+import { ElderlyHeader } from './components/elderly-header';
+import { ListsTab } from './components/lists-tab';
+import { PaceSection } from './components/pace-section';
+import { ResultsTab } from './components/results-tab';
+import { UnitSection, type BacklogView } from './components/unit-section';
+import { countPeople, getCoverage } from './progress';
+import { elderlySummaryQueryOptions } from './queries';
+import { buildUnits } from './units';
 
-const EMPTY_UNITS: string[] = [];
-const EMPTY_UNIT_STATS: ElderlyScreenedUnitStat[] = [];
+const SECTIONS: ReadonlyArray<readonly [ElderlySection | 'progress', string]> = [
+  ['progress', 'ความคืบหน้า'],
+  ['results', 'ผลการคัดกรอง'],
+  ['list', 'รายชื่อและใบงาน'],
+];
+
+const SECTION_TRIGGER =
+  'scroll-mt-4 h-auto min-h-11 flex-none rounded-none border-0 border-b-2 border-transparent px-2 py-2 text-[15px] font-medium text-kram-soft hover:text-kram-ink data-[state=active]:border-kram-fill data-[state=active]:bg-transparent data-[state=active]:font-semibold data-[state=active]:text-kram-ink data-[state=active]:shadow-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-kram-fill focus-visible:outline-none sm:px-4 sm:text-[17px]';
+
+// The parts that keep the previous design until their own issue replaces it
+const CLASSIC_PANEL = 'rounded-xl border border-kram-rule bg-white p-4 sm:p-5';
 
 export function ElderlyDashboard({
   tambons,
-  units = EMPTY_UNITS,
-  unitLabels = EMPTY_UNITS,
+  units,
+  unitOptions,
   budgetYear,
-  startView = 'overview',
+  view,
+  onViewChange,
+  onPickUnit,
 }: {
   tambons: string[];
-  units?: string[];
-  unitLabels?: string[];
-  budgetYear?: string;
-  /** View shown first; the Overview roster links straight to the waiting list. */
-  startView?: 'overview' | 'wait';
+  units: string[];
+  unitOptions: DashboardUnitOption[];
+  budgetYear: string;
+  /** Lives in the page URL (ADR-0014). */
+  view: ElderlyView;
+  /** `push` for a step that Back should undo. */
+  onViewChange: (
+    change: Partial<ElderlyView & Pick<DashboardView, 'units'>>,
+    history: 'push' | 'replace',
+  ) => void;
+  onPickUnit: (unitCode: string) => void;
 }) {
-  const { data, isLoading, error, refetch } = useQuery(
-    elderlyQueryOptions(tambons, budgetYear, units),
+  const { data, isLoading, isPlaceholderData, error, refetch } = useQuery(
+    elderlySummaryQueryOptions(budgetYear, tambons, units),
   );
-  const [activeTab, setActiveTab] = useState<string>(startView);
-  const waitSearchRef = useRef<HTMLInputElement>(null);
-
-  // Scope-keyed village filter resets automatically whenever global filters or fiscal year change
-  const scopeKey = `${budgetYear ?? ''}|${tambons.join(',')}|${units.join(',')}`;
-  const [waitVillageState, setWaitVillageState] = useState<{ key: string; village: string }>({
-    key: scopeKey,
-    village: '',
-  });
-  const selectedWaitVillage = waitVillageState.key === scopeKey ? waitVillageState.village : '';
-  const setSelectedWaitVillage = (village: string) =>
-    setWaitVillageState({ key: scopeKey, village });
-
-  const rawResponse = data as ElderlyJsonResponse | undefined;
-  const waitData = rawResponse?.wait && 'records' in rawResponse.wait ? rawResponse.wait : null;
-  const screenedData = rawResponse?.screened;
-  const summary = screenedData?.summary as ElderlyScreenedSummary | null;
-
-  const unitStats = summary?.units ?? EMPTY_UNIT_STATS;
-
-  const dimChartData = useMemo(() => (summary ? computeDimChartData(summary) : []), [summary]);
-  const tambonChartData = useMemo(
-    () => (summary ? computeTambonChartData(summary) : []),
-    [summary],
+  // Every pick rewrites the URL, and with it the array of tambons. The charts need stable data
+  const tambonKey = tambons.join(',');
+  const built = useMemo(
+    () => buildUnits(data?.units ?? [], unitOptions, tambonKey ? tambonKey.split(',') : []),
+    [data, unitOptions, tambonKey],
   );
-  const resultChartData = useMemo(
-    () => (summary ? computeResultChartData(summary) : []),
-    [summary],
+  const year = useMemo(
+    () => getFiscalYearProgress(data?.budgetYear ?? budgetYear),
+    [data, budgetYear],
   );
+  // Here, so that it is still chosen after a visit to another section
+  const [backlogView, setBacklogView] = useState<BacklogView>('coverage');
 
-  function handleInspectVillage(villageKey: string) {
-    setSelectedWaitVillage(villageKey);
-    setActiveTab('wait');
-    if (typeof requestAnimationFrame === 'function') {
-      requestAnimationFrame(() => {
-        waitSearchRef.current?.focus();
-      });
-    }
+  // A list opened from a chart stands below it, or on another tab
+  const listTabRef = useRef<HTMLButtonElement>(null);
+  const shouldReveal = useRef(false);
+  function revealList() {
+    shouldReveal.current = false;
+    listTabRef.current?.focus({ preventScroll: true });
+    // At once: a list that loads meanwhile would stop a smooth scroll half-way
+    listTabRef.current?.scrollIntoView({ block: 'start' });
+  }
+  useEffect(() => {
+    if (shouldReveal.current && view.section === 'list') revealList();
+  }, [view]);
+  function openList(change: Parameters<typeof onViewChange>[0]) {
+    shouldReveal.current = true;
+    onViewChange({ section: 'list', sheets: null, ...change }, 'push');
   }
 
-  if (isLoading) {
+  if (isLoading) return <ReportSkeleton label="การคัดกรองผู้สูงอายุ" />;
+  // A failed retry keeps the figures already on the page
+  if (!data) {
     return (
-      <div role="status" aria-busy="true" className="space-y-4">
-        <span className="sr-only">กำลังโหลดข้อมูลผู้สูงอายุ…</span>
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <Skeleton key={i} className="h-20 rounded-xl" />
-          ))}
-        </div>
-        <Skeleton className="h-[300px] rounded-xl" />
-        <Skeleton className="h-[300px] rounded-xl" />
-      </div>
+      <ReportError
+        message={error instanceof Error ? error.message : 'โหลดข้อมูลไม่สำเร็จ'}
+        onRetry={refetch}
+      />
     );
   }
 
-  if (error || rawResponse?.error) {
-    return (
-      <Card role="alert">
-        <CardContent className="py-8 text-center space-y-3">
-          <p className="text-sm text-destructive">
-            {rawResponse?.error ??
-              (error instanceof Error ? error.message : 'ไม่สามารถโหลดข้อมูลผู้สูงอายุได้')}
-          </p>
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-10 sm:h-9"
-            onClick={() => {
-              void refetch();
-            }}
-          >
-            ลองใหม่
-          </Button>
-        </CardContent>
-      </Card>
-    );
-  }
-
-  if (!waitData && !screenedData) {
-    return (
-      <Card>
-        <CardContent className="py-8 text-center text-muted-foreground">
-          ไม่มีข้อมูลผู้สูงอายุ หรือยังไม่ได้ sync
-        </CardContent>
-      </Card>
-    );
-  }
-
-  const filterLabelParts: string[] = [];
-  if (tambons.length > 0) filterLabelParts.push(`ตำบล: ${tambons.join(', ')}`);
-  if (unitLabels.length > 0) filterLabelParts.push(`หน่วย: ${unitLabels.join(', ')}`);
+  const total = data.total && countPeople(data.total) > 0 ? data.total : null;
+  const section = view.section ?? 'progress';
+  const listGroup = section === 'list' && !view.sheets ? (view.group ?? 'waiting') : null;
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h2 className="text-xl font-bold flex items-center gap-2">
-          <HeartPulse className="size-5 text-violet-700" aria-hidden="true" />
-          ผู้สูงอายุ
-        </h2>
-        <p className="text-sm text-muted-foreground mt-1 tabular-nums">
-          {(screenedData?.total ?? 0).toLocaleString('th-TH')} คนคัดกรองแล้ว ·{' '}
-          {(waitData?.total ?? 0).toLocaleString('th-TH')} คนรอคัดกรอง · อัปเดต:{' '}
-          {screenedData?.updatedAt ?? waitData?.updatedAt ?? '—'}
-          {filterLabelParts.length > 0 && (
-            <span className="ml-2 text-violet-700 font-medium">
-              · กรอง: {filterLabelParts.join(' | ')}
-            </span>
-          )}
-        </p>
+    <>
+      <ReloadingNotice active={isPlaceholderData} />
+      <div className="font-looped tabular-nums text-kram-ink" aria-busy={isPlaceholderData}>
+        <ElderlyHeader
+          total={total}
+          unitCount={built.units.length}
+          year={year}
+          budgetYear={data.budgetYear}
+          updatedAt={data.updatedAt}
+          selected={listGroup}
+          onSelectGroup={(group) => {
+            // Already open: a second history entry would make Back seem broken
+            if (group === listGroup) revealList();
+            else openList({ group });
+          }}
+        />
+        {total && (
+          <Tabs
+            value={section}
+            // Automatic activation reacts to focus: it would push twice per click and undo Back
+            activationMode="manual"
+            onValueChange={(value) =>
+              onViewChange(
+                {
+                  section: value === 'progress' ? null : (value as ElderlySection),
+                  group: null,
+                  sheets: null,
+                },
+                'push',
+              )
+            }
+            className={`${REPORT_CONTENT} gap-0 pb-16 pt-4`}
+          >
+            <TabsList
+              aria-label="ส่วนของหน้าคัดกรองผู้สูงอายุ"
+              className="h-auto w-full justify-start overflow-x-auto rounded-none border-b border-kram-control bg-transparent p-0"
+            >
+              {SECTIONS.map(([key, name]) => (
+                <TabsTrigger
+                  key={key}
+                  value={key}
+                  ref={key === 'list' ? listTabRef : undefined}
+                  className={SECTION_TRIGGER}
+                >
+                  {name}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+            <TabsContent value="progress" className="space-y-8 pt-6">
+              <PaceSection
+                total={total}
+                year={year}
+                budgetYear={data.budgetYear}
+                unitShares={built.units.map(getCoverage)}
+              />
+              <UnitSection
+                units={built}
+                summaryUnits={data.units}
+                waiting={total.waiting}
+                registryStatus={data.registryStatus}
+                year={year}
+                budgetYear={data.budgetYear}
+                view={backlogView}
+                onViewChange={setBacklogView}
+                pick={{ picked: view.focus, onPick: onPickUnit }}
+                onOpenList={(unitCode) => openList({ group: 'waiting', units: [unitCode] })}
+              />
+            </TabsContent>
+            <TabsContent value="results" className="pt-6">
+              <div className={CLASSIC_PANEL}>
+                <ResultsTab tambons={tambons} units={units} budgetYear={budgetYear} />
+              </div>
+            </TabsContent>
+            <TabsContent value="list" className="pt-6">
+              <div className={CLASSIC_PANEL}>
+                <ListsTab
+                  group={view.group}
+                  sheets={view.sheets}
+                  tambons={tambons}
+                  units={units}
+                  budgetYear={budgetYear}
+                  isRunning={year.isRunning}
+                  onChange={onViewChange}
+                />
+              </div>
+            </TabsContent>
+          </Tabs>
+        )}
       </div>
-
-      <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <div className="overflow-x-auto py-1 -my-1 px-0.5 -mx-0.5">
-          <TabsList aria-label="มุมมองข้อมูลผู้สูงอายุ" className="flex w-max h-auto min-h-11 sm:min-h-9">
-            <TabsTrigger value="overview" className="min-h-10 sm:min-h-8">
-              ภาพรวม
-            </TabsTrigger>
-            <TabsTrigger value="action-plan" className="min-h-10 sm:min-h-8">
-              <span className="sm:hidden">ใบงานหมู่บ้าน</span>
-              <span className="hidden sm:inline">ใบงานรายหมู่บ้าน / อสม.</span>
-            </TabsTrigger>
-            <TabsTrigger value="wait" className="min-h-10 sm:min-h-8">
-              <span className="sm:hidden tabular-nums">
-                รอ ({(waitData?.total ?? 0).toLocaleString('th-TH')})
-              </span>
-              <span className="hidden sm:inline tabular-nums">
-                รอคัดกรอง ({(waitData?.total ?? 0).toLocaleString('th-TH')})
-              </span>
-            </TabsTrigger>
-            <TabsTrigger value="screened" className="min-h-10 sm:min-h-8">
-              <span className="sm:hidden tabular-nums">
-                แล้ว ({(screenedData?.total ?? 0).toLocaleString('th-TH')})
-              </span>
-              <span className="hidden sm:inline tabular-nums">
-                คัดกรองแล้ว ({(screenedData?.total ?? 0).toLocaleString('th-TH')})
-              </span>
-            </TabsTrigger>
-          </TabsList>
-        </div>
-
-        {/* ─── Tab: ภาพรวม ─── */}
-        <TabsContent value="overview" className="space-y-6 mt-4">
-          <ElderlyKpiCards
-            screened={screenedData?.total ?? 0}
-            wait={waitData?.total ?? 0}
-            normal={summary?.normal ?? 0}
-            risk={summary?.risk ?? 0}
-          />
-
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <ElderlyResultChart data={resultChartData} />
-            <ElderlyTambonChart data={tambonChartData} unitData={unitStats} />
-          </div>
-
-          {unitStats.length >= 2 && (
-            <ElderlyUnitPerformanceChart data={unitStats} budgetYear={budgetYear} />
-          )}
-
-          <ElderlyDimChart data={dimChartData} />
-        </TabsContent>
-
-        {/* ─── Tab: ใบงานรายหมู่บ้าน / อสม. (Lazy) ─── */}
-        <TabsContent value="action-plan" className="mt-4">
-          <ElderlyActionPlanTab
-            active={activeTab === 'action-plan'}
-            tambons={tambons}
-            units={units}
-            budgetYear={budgetYear}
-            onInspectVillage={handleInspectVillage}
-          />
-        </TabsContent>
-
-        {/* ─── Tab: รอคัดกรอง (Lazy Server-Paginated) ─── */}
-        <TabsContent value="wait" className="mt-4">
-          <ElderlyWaitTable
-            active={activeTab === 'wait'}
-            tambons={tambons}
-            units={units}
-            budgetYear={budgetYear}
-            villageFilter={selectedWaitVillage}
-            onVillageFilterChange={setSelectedWaitVillage}
-            searchInputRef={waitSearchRef}
-          />
-        </TabsContent>
-
-        {/* ─── Tab: คัดกรองแล้ว (Lazy Server-Paginated) ─── */}
-        <TabsContent value="screened" className="mt-4">
-          <ElderlyScreenedTable
-            active={activeTab === 'screened'}
-            tambons={tambons}
-            units={units}
-            budgetYear={budgetYear}
-          />
-        </TabsContent>
-      </Tabs>
-    </div>
+    </>
   );
 }

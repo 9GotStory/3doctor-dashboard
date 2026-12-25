@@ -19,6 +19,7 @@ import { Skeleton } from '@/components/ui/card-skeleton';
 import { api } from '@/lib/api';
 import { downloadExcel, formatLocalDate } from '@/lib/excel';
 import { getAccessibleHeatmapCellStyle } from '@/lib/heatmap';
+import type { ElderlySheets } from '@/lib/dashboard-view';
 import { formatUnitName } from '@/lib/unit';
 import type { ElderlyActionPlanScreenerRow, ElderlyActionPlanVillageRow } from '@/types/api';
 import { elderlyActionPlanQueryOptions } from '../queries';
@@ -31,6 +32,7 @@ const ACTION_PLAN_PAGE_SIZE = 50;
 
 interface Props {
   active: boolean;
+  view: ElderlySheets;
   tambons: string[];
   units?: string[];
   budgetYear?: string;
@@ -39,12 +41,12 @@ interface Props {
 
 export function ElderlyActionPlanTab({
   active,
+  view,
   tambons,
   units = EMPTY_STRINGS,
   budgetYear,
   onInspectVillage,
 }: Props) {
-  const [view, setView] = useState<'village' | 'screener'>('village');
   const [search, setSearch] = useState('');
   const [exportingKey, setExportingKey] = useState<string | null>(null);
 
@@ -91,7 +93,7 @@ export function ElderlyActionPlanTab({
     );
   }, [screeners, search]);
 
-  const activeListLength = view === 'village' ? filteredVillages.length : filteredScreeners.length;
+  const activeListLength = view === 'villages' ? filteredVillages.length : filteredScreeners.length;
   const totalPages = Math.max(1, Math.ceil(activeListLength / ACTION_PLAN_PAGE_SIZE));
   const effectivePage = Math.min(page, totalPages);
   const startIndex = (effectivePage - 1) * ACTION_PLAN_PAGE_SIZE;
@@ -261,46 +263,16 @@ export function ElderlyActionPlanTab({
 
       <Card>
         <CardHeader className="space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div>
             <div>
               <CardTitle className="text-base">
-                {view === 'village'
+                {view === 'villages'
                   ? 'สรุปผู้สูงอายุรอคัดกรองรายหมู่บ้าน'
                   : 'สรุปผู้สูงอายุรอคัดกรองราย อสม.รับผิดชอบ'}
               </CardTitle>
               <p className="text-xs text-muted-foreground mt-0.5">
                 เรียงจากจำนวนรอคัดกรองมากไปน้อย เพื่อจัดลำดับลงพื้นที่ติดตามได้ทันที
               </p>
-            </div>
-            <div
-              role="group"
-              aria-label="สลับมุมมองใบงาน"
-              className="inline-flex self-start sm:self-auto rounded-md border bg-muted/40 p-0.5 text-xs"
-            >
-              <button
-                type="button"
-                onClick={() => setView('village')}
-                aria-pressed={view === 'village'}
-                className={`min-h-10 sm:min-h-0 px-3 py-1.5 rounded-sm font-medium tabular-nums transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                  view === 'village'
-                    ? 'bg-background text-foreground shadow-xs'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                รายหมู่บ้าน ({villages.length.toLocaleString('th-TH')})
-              </button>
-              <button
-                type="button"
-                onClick={() => setView('screener')}
-                aria-pressed={view === 'screener'}
-                className={`min-h-10 sm:min-h-0 px-3 py-1.5 rounded-sm font-medium tabular-nums transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                  view === 'screener'
-                    ? 'bg-background text-foreground shadow-xs'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                ราย อสม.รับผิดชอบ ({screeners.length.toLocaleString('th-TH')})
-              </button>
             </div>
           </div>
 
@@ -315,10 +287,10 @@ export function ElderlyActionPlanTab({
                 type="search"
                 autoComplete="off"
                 aria-label={
-                  view === 'village' ? 'ค้นหาหมู่บ้านหรือหน่วยบริการ' : 'ค้นหา อสม. หมู่บ้าน หรือหน่วยบริการ'
+                  view === 'villages' ? 'ค้นหาหมู่บ้านหรือหน่วยบริการ' : 'ค้นหา อสม. หมู่บ้าน หรือหน่วยบริการ'
                 }
                 placeholder={
-                  view === 'village'
+                  view === 'villages'
                     ? 'ค้นหาหมู่บ้าน, ตำบล, หน่วยบริการ…'
                     : 'ค้นหาชื่อ อสม., หมู่บ้าน, หน่วยบริการ…'
                 }
@@ -334,7 +306,7 @@ export function ElderlyActionPlanTab({
         </CardHeader>
 
         <CardContent className="space-y-3">
-          {view === 'village' ? (
+          {view === 'villages' ? (
             filteredVillages.length === 0 ? (
               <div className="py-10 text-center space-y-2 text-sm text-muted-foreground">
                 <p>

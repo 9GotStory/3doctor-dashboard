@@ -1,11 +1,58 @@
 import { queryOptions, keepPreviousData } from '@tanstack/react-query';
+import type { ElderlyGroup } from '@shared/index';
 import { api } from '@/lib/api';
 
-/**
- * elderlyQueryOptions — lightweight overview summary (KPIs + charts + per-unit stats).
- * Wait-list records are fetched lazily via `elderlyWaitQueryOptions` only when the
- * user opens the `รอคัดกรอง` sub-tab (ADR-0011).
- */
+const STALE_TIME = 5 * 60 * 1000;
+
+/** Under `elderly`, which a finished sync refreshes as a whole, like the next one. */
+export const elderlySummaryQueryOptions = (
+  budgetYear: string | undefined,
+  tambons: string[],
+  units: string[],
+) =>
+  queryOptions({
+    queryKey: [
+      'elderly',
+      'summary',
+      budgetYear ?? '',
+      [...tambons].sort(),
+      [...units].sort(),
+    ] as const,
+    queryFn: () => api.getElderlySummary({ budgetYear, tambons, units }),
+    staleTime: STALE_TIME,
+    // The Worker adds up each area, so a filter asks again; the page stays until the answer
+    placeholderData: keepPreviousData,
+  });
+
+export const elderlyPeopleQueryOptions = ({
+  budgetYear,
+  tambons,
+  units,
+  group,
+  page,
+}: {
+  budgetYear: string;
+  tambons: string[];
+  units: string[];
+  group: ElderlyGroup;
+  page: number;
+}) =>
+  queryOptions({
+    queryKey: [
+      'elderly',
+      'people',
+      budgetYear,
+      [...tambons].sort(),
+      [...units].sort(),
+      group,
+      page,
+    ] as const,
+    queryFn: () => api.getElderlyPeople({ budgetYear, tambons, units, group, page }),
+    staleTime: STALE_TIME,
+    placeholderData: keepPreviousData,
+  });
+
+/** The charts of ผลการคัดกรอง. */
 export const elderlyQueryOptions = (tambons: string[], budgetYear?: string, units: string[] = []) =>
   queryOptions({
     queryKey: ['elderly', budgetYear ?? '', [...tambons].sort(), [...units].sort()] as const,

@@ -4,11 +4,13 @@ import type { FiscalYearProgress } from '@/features/overview/pace';
 /** Legend of bars with a "today" line and a marker for last year's result. */
 export function PaceLegend({
   done,
+  fill = '#2b3f86',
   year,
   previousYear,
 }: {
   /** What the filled part of a bar shows. */
   done: string;
+  fill?: string;
   year: FiscalYearProgress;
   /** `null` when no bar has a marker. */
   previousYear: string | null;
@@ -16,7 +18,7 @@ export function PaceLegend({
   return (
     <ul className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-kram-soft">
       <li className="flex items-center gap-2">
-        <span aria-hidden="true" className="h-3 w-5 rounded-full bg-kram-fill" />
+        <span aria-hidden="true" className="h-3 w-5 rounded-full" style={{ background: fill }} />
         {keepWords(done)}
       </li>
       {year.isRunning && (

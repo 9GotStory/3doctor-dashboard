@@ -1,5 +1,6 @@
 import { formatCount, keepWords } from '@/features/overview/format';
-import { formatRates, type CarbRates, type DailyRate } from '../progress';
+import { formatRates, type DailyRate } from '@/features/report/daily-rate';
+import type { CarbRates } from '../progress';
 
 function RateBar({
   label,

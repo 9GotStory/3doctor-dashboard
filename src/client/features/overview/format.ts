@@ -31,9 +31,12 @@ export function formatShortPercent(value: number): string {
   return `${Math.round(value)}%`;
 }
 
-/** For a sentence, without turning a little into 0. */
-export const describeShare = (percent: number) =>
-  percent > 0 && percent < 0.05 ? 'ไม่ถึงร้อยละ 0.1' : `ร้อยละ ${percent.toFixed(1)}`;
+/** For a sentence, without turning a little into 0 or almost all into 100. */
+export function describeShare(percent: number): string {
+  if (percent > 0 && percent < 0.05) return 'ไม่ถึงร้อยละ 0.1';
+  if (percent < 100 && percent.toFixed(1) === '100.0') return 'มากกว่าร้อยละ 99.9';
+  return `ร้อยละ ${percent.toFixed(1)}`;
+}
 
 export const formatCount = (value: number) => value.toLocaleString('th-TH');
 
@@ -51,10 +54,13 @@ export function keepWords(text: string): string {
     .replaceAll('เบาหวาน', 'เบา\u2060หวาน')
     .replaceAll('ผู้ดูแล', 'ผู้\u2060ดูแล')
     .replaceAll('ใกล้เคียง', 'ใกล้\u2060เคียง')
+    .replaceAll('อย่างไรก็ตาม', 'อย่าง\u2060ไร\u2060ก็\u2060ตาม')
+    .replaceAll('วันละ', 'วัน\u2060ละ')
+    .replaceAll('สัปดาห์ละ', 'สัปดาห์\u2060ละ')
     .replaceAll('ปีก่อน', 'ปี\u2060ก่อน')
     .replaceAll('3 หมอ', '3\u00a0หมอ')
     .replaceAll(/ละ (?=\d)/g, 'ละ\u00a0')
-    .replaceAll(/(\d) คน/g, '$1\u00a0คน');
+    .replaceAll(/(\d) (คน|แห่ง|วัน|ปี)/g, '$1\u00a0$2');
 }
 
 /** Thai runs on without spaces, but Latin letters, digits, quotes and `ต.` need one before them. */
