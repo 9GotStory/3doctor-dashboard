@@ -5,7 +5,7 @@ import { ChunkErrorBoundary } from '@/components/error-boundary';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/card-skeleton';
-import { formatPercent } from '../format';
+import { formatPercent, keepWords, THAI_SHORT_MONTHS } from '../format';
 import { dashboardTrendsQueryOptions, type TrendDaysRange } from '../queries';
 import type { TrendChartDatum } from './trend-line-chart';
 
@@ -14,21 +14,6 @@ const importTrendLineChart = () => import('./trend-line-chart');
 const TrendLineChart = lazy(() =>
   importTrendLineChart().then((m) => ({ default: m.TrendLineChart })),
 );
-
-const THAI_SHORT_MONTHS = [
-  'ม.ค.',
-  'ก.พ.',
-  'มี.ค.',
-  'เม.ย.',
-  'พ.ค.',
-  'มิ.ย.',
-  'ก.ค.',
-  'ส.ค.',
-  'ก.ย.',
-  'ต.ค.',
-  'พ.ย.',
-  'ธ.ค.',
-] as const;
 
 const RANGE_OPTIONS: ReadonlyArray<{ value: TrendDaysRange; label: string }> = [
   { value: 30, label: '30 วัน' },
@@ -98,27 +83,27 @@ export function OverviewTrendChart({
     : 'กราฟเส้นแนวโน้มความก้าวหน้าตามเวลา';
 
   return (
-    <Card className="py-0 gap-0 overflow-hidden">
+    <Card className="py-0 gap-0 overflow-hidden rounded-xl border-kram-rule text-kram-ink shadow-none">
       <CardHeader className="p-0">
         <button
           type="button"
           onClick={handleToggle}
           aria-expanded={expanded}
           aria-controls={expanded ? panelId : undefined}
-          className={`flex w-full items-center justify-between gap-3 px-4 py-3.5 sm:px-6 text-left hover:bg-muted/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
+          className={`flex w-full items-center justify-between gap-3 px-4 py-3.5 sm:px-6 text-left hover:bg-kram-wash transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-kram-fill ${
             expanded ? 'rounded-t-xl' : 'rounded-xl'
           }`}
         >
           <div className="min-w-0">
             <div className="flex items-center gap-2 font-semibold text-base">
-              <TrendingUp className="size-4 text-primary flex-shrink-0" aria-hidden="true" />
+              <TrendingUp className="size-4 text-kram-fill flex-shrink-0" aria-hidden="true" />
               <span>แนวโน้มความก้าวหน้าตามเวลา</span>
             </div>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              ติดตามเส้นความก้าวหน้ารายวันของ NCDs · นับคาร์บ · คัดกรองผู้สูงอายุ (โหลดข้อมูลเมื่อเปิดดู)
+            <p className="text-sm text-kram-soft mt-0.5">
+              {keepWords('กราฟรายวันของงานคัดกรองผู้สูงอายุ งาน 5 บทบาท NCDs และงานนับคาร์บ')}
             </p>
           </div>
-          <span className="inline-flex items-center gap-1 text-xs font-medium text-primary flex-shrink-0">
+          <span className="inline-flex items-center gap-1 text-sm font-medium text-kram-fill flex-shrink-0">
             <span>{expanded ? 'ซ่อนกราฟ' : 'แสดงกราฟ'}</span>
             {expanded ? (
               <ChevronUp className="size-4" aria-hidden="true" />
@@ -132,8 +117,8 @@ export function OverviewTrendChart({
       {expanded && (
         <CardContent id={panelId} className="pt-2 pb-5 px-4 sm:px-6 space-y-4 border-t">
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
-            <p className="text-xs text-muted-foreground">
-              แสดงค่าเฉลี่ยถ่วงน้ำหนักตามขอบเขตหน่วยบริการ/ตำบลที่เลือก (บันทึกอัตโนมัติหลังซิงค์รายวัน)
+            <p className="text-sm text-kram-soft">
+              ค่าเฉลี่ยของหน่วยบริการและตำบลที่เลือก ระบบบันทึกวันละครั้งหลังซิงก์ข้อมูล
             </p>
             <div
               role="group"
@@ -148,10 +133,8 @@ export function OverviewTrendChart({
                     type="button"
                     aria-pressed={active}
                     onClick={() => setDays(opt.value)}
-                    className={`min-h-10 sm:min-h-8 px-3 rounded-md text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                      active
-                        ? 'bg-primary text-primary-foreground shadow-xs'
-                        : 'text-muted-foreground hover:text-foreground'
+                    className={`min-h-10 sm:min-h-8 px-3 rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kram-fill ${
+                      active ? 'bg-kram-fill text-white' : 'text-kram-soft hover:text-foreground'
                     }`}
                   >
                     {opt.label}
@@ -197,7 +180,7 @@ export function OverviewTrendChart({
                   ? 'ยังไม่มีประวัติรายวันในช่วงทั้งปีที่เลือก'
                   : `ยังไม่มีประวัติรายวันในช่วง ${days} วันที่เลือก`}
               </p>
-              <p className="text-xs text-muted-foreground max-w-md mx-auto">
+              <p className="text-sm text-kram-soft max-w-md mx-auto">
                 ระบบจะบันทึกภาพรวมความก้าวหน้าอัตโนมัติทุกวันหลังการซิงค์ข้อมูลเสร็จสิ้น เมื่อมีการซิงค์รอบถัดไป
                 เส้นแนวโน้มจะปรากฏขึ้นที่นี่โดยอัตโนมัติ
               </p>
@@ -205,8 +188,8 @@ export function OverviewTrendChart({
           ) : (
             <div className="space-y-3">
               {chartData.length === 1 && latestPoint && (
-                <div className="flex items-start gap-2 rounded-lg border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
-                  <Info className="size-4 flex-shrink-0 mt-0.5 text-primary" aria-hidden="true" />
+                <div className="flex items-start gap-2 rounded-lg border bg-muted/30 px-3 py-2 text-sm text-kram-soft">
+                  <Info className="size-4 flex-shrink-0 mt-0.5 text-kram-fill" aria-hidden="true" />
                   <span>
                     ขณะนี้มีจุดข้อมูลตั้งต้น 1 วัน ({latestPoint.fullDate}) —
                     เส้นแนวโน้มจะเชื่อมต่ออัตโนมัติในรอบการซิงค์วันถัดไป

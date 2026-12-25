@@ -58,15 +58,15 @@ export function TambonMultiSelect({ options, selected, onToggle, onClear }: Prop
         ref={triggerRef}
         type="button"
         onClick={() => setOpen(!open)}
-        className="flex items-center gap-2 h-10 sm:h-9 px-3 rounded-md border border-input bg-background text-sm shadow-xs hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex min-h-10 items-center gap-2 rounded-lg border border-kram-edge bg-kram-line px-3 text-[15px] text-white hover:border-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
         aria-expanded={open}
         aria-controls={panelId}
         aria-label={`ตำบล: ${label}`}
       >
-        <span className="text-muted-foreground">ตำบล:</span>
+        <span className="text-kram-pale">ตำบล:</span>
         <span className="font-medium max-w-[180px] truncate">{label}</span>
         <ChevronDown
-          className={`size-4 text-muted-foreground transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`}
+          className={`size-4 text-kram-pale transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`}
           aria-hidden="true"
         />
       </button>

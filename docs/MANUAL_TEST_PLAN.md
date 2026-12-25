@@ -70,7 +70,7 @@ Opening one person's details in `/personal` also needs a `PERSONAL_PII_KEY` in `
 | ID | Test | Steps | Expected |
 | --- | --- | --- | --- |
 | A1 | Unauthenticated redirect | Open `/` without session cookie | Redirects cleanly to `/login` in ready state; zero unexpected console errors |
-| A2 | `ภาพรวมหน่วยบริการ` + YoY + Trends | Login as `SUPER_ADMIN` or `ADMIN`, open `/` | Executive Overview renders 4 KPIs + 18-unit heatmap; enabling `เทียบกับปีงบประมาณ` shows `▲`/`▼` deltas; expanding `แนวโน้มความก้าวหน้าตามเวลา` loads 3-line chart (`30 วัน`/`90 วัน`/`ทั้งปี`); drill-down & Zero-PII Excel export work |
+| A2 | `ภาพรวมหน่วยบริการ` + ปีก่อน + Trends | Login as `SUPER_ADMIN` or `ADMIN`, open `/` | The header states the elapsed days and which jobs are ahead or behind; the chart shows three bars and a "today" line; the roster lists 17 units without สสอ.สอง; filter chips and sort work; `เทียบกับปีงบประมาณ` adds circle markers; a row opens and leads to the filtered tab; expanding `แนวโน้มความก้าวหน้าตามเวลา` loads the 3-line chart; Zero-PII Excel export works |
 | A3 | `5 บทบาท NCDs` & `นับคาร์บ` | Switch to NCDs & CARB tabs | KPI cards, charts, unit heatmaps, multi-unit/tambon comparison charts, tables, and `.xlsx` exports work |
 | A4 | `คัดกรองผู้สูงอายุ` 4 sub-tabs | Open Elderly → `ภาพรวม`, `ใบงานรายหมู่บ้าน / อสม.`, `รอคัดกรอง`, `คัดกรองแล้ว` | Overview renders SQL aggregates + unit heatmap; lazy Action Plan drills down & exports PDPA-safe worksheets; lazy Wait & Screened paginate (`50`/page), filter by village / `ปกติ`/`เสี่ยง`, and export `.xlsx` |
 | A5 | Cascading filters & fiscal year | Switch `เลือกปีงบประมาณ`, select `ตำบล` and `หน่วยบริการ` | Header year updates; unit options cascade by tambon; `ล้างตัวกรอง` resets cleanly |

@@ -29,35 +29,32 @@ function TrendTooltip({
   const point = first.payload;
 
   return (
-    <div className="rounded-lg border bg-popover text-popover-foreground shadow-lg p-3 text-xs space-y-1.5 min-w-[190px] max-w-[calc(100vw-3rem)]">
+    <div className="rounded-lg border bg-popover text-popover-foreground shadow-lg p-3 text-sm space-y-1.5 min-w-[190px] max-w-[calc(100vw-3rem)]">
       <div className="font-semibold text-sm border-b pb-1">{point.fullDate}</div>
       <div className="flex items-center justify-between gap-4 tabular-nums">
-        <span className="inline-flex items-center gap-1.5 text-teal-700 font-medium">
-          <span className="size-2 rounded-full bg-teal-600" aria-hidden="true" />
+        <span className="inline-flex items-center gap-1.5 text-kram-ink font-medium">
           NCDs เฉลี่ย
         </span>
         <span className="font-semibold">
           {formatPercent(point.ncdsAvgPercent)}{' '}
           <span className="font-normal text-muted-foreground">
-            ({point.ncdsTotal.toLocaleString('th-TH')} ราย)
+            ({point.ncdsTotal.toLocaleString('th-TH')} คน)
           </span>
         </span>
       </div>
       <div className="flex items-center justify-between gap-4 tabular-nums">
-        <span className="inline-flex items-center gap-1.5 text-orange-700 font-medium">
-          <span className="size-2 rounded-full bg-orange-600" aria-hidden="true" />
+        <span className="inline-flex items-center gap-1.5 text-kram-ink font-medium">
           นับคาร์บ เฉลี่ย
         </span>
         <span className="font-semibold">
           {formatPercent(point.carbAvgPercent)}{' '}
           <span className="font-normal text-muted-foreground">
-            ({point.carbTotal.toLocaleString('th-TH')} ราย)
+            ({point.carbTotal.toLocaleString('th-TH')} คน)
           </span>
         </span>
       </div>
       <div className="flex items-center justify-between gap-4 tabular-nums">
-        <span className="inline-flex items-center gap-1.5 text-violet-700 font-medium">
-          <span className="size-2 rounded-full bg-violet-600" aria-hidden="true" />
+        <span className="inline-flex items-center gap-1.5 text-kram-ink font-medium">
           คัดกรองผู้สูงอายุ
         </span>
         <span className="font-semibold">
@@ -67,8 +64,8 @@ function TrendTooltip({
           </span>
         </span>
       </div>
-      <div className="pt-1 border-t text-[11px] text-muted-foreground tabular-nums">
-        รอคัดกรอง {point.elderlyWait.toLocaleString('th-TH')} คน · เสี่ยง{' '}
+      <div className="pt-1 border-t text-sm text-muted-foreground tabular-nums">
+        รอคัดกรอง {point.elderlyWait.toLocaleString('th-TH')} คน พบความเสี่ยง{' '}
         {formatPercent(point.elderlyRiskPercent)}
       </div>
     </div>
@@ -82,24 +79,19 @@ export function TrendLineChart({ data }: { data: TrendChartDatum[] }) {
     <ResponsiveContainer width="100%" height={isMobile ? 240 : 280} minWidth={0}>
       <LineChart data={data} margin={{ top: 10, right: isMobile ? 8 : 20, left: 0, bottom: 4 }}>
         <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
-        <XAxis dataKey="shortDate" tick={{ fontSize: isMobile ? 10 : 11 }} minTickGap={20} />
-        <YAxis
-          domain={[0, 100]}
-          unit="%"
-          tick={{ fontSize: isMobile ? 10 : 11 }}
-          width={isMobile ? 44 : 48}
-        />
+        <XAxis dataKey="shortDate" tick={{ fontSize: 14 }} minTickGap={20} />
+        <YAxis domain={[0, 100]} unit="%" tick={{ fontSize: 14 }} width={52} />
         <Tooltip content={<TrendTooltip />} />
         <Legend
-          wrapperStyle={{ fontSize: '12px', paddingTop: '8px' }}
-          iconType="circle"
+          wrapperStyle={{ fontSize: '14px', paddingTop: '8px' }}
+          iconType="plainline"
           formatter={(value) => <span className="text-foreground">{value}</span>}
         />
         <Line
           type="monotone"
           dataKey="ncdsAvgPercent"
           name="5 บทบาท NCDs"
-          stroke="#0d9488"
+          stroke="#6d7fbf"
           strokeWidth={2.5}
           dot={data.length <= 14 ? { r: 3.5, strokeWidth: 1.5 } : false}
           activeDot={{ r: 5 }}
@@ -108,8 +100,9 @@ export function TrendLineChart({ data }: { data: TrendChartDatum[] }) {
         <Line
           type="monotone"
           dataKey="carbAvgPercent"
-          name="ชวนนับคาร์บ"
-          stroke="#ea580c"
+          name="นับคาร์บ"
+          stroke="#2b3f86"
+          strokeDasharray="6 4"
           strokeWidth={2.5}
           dot={data.length <= 14 ? { r: 3.5, strokeWidth: 1.5 } : false}
           activeDot={{ r: 5 }}
@@ -119,7 +112,7 @@ export function TrendLineChart({ data }: { data: TrendChartDatum[] }) {
           type="monotone"
           dataKey="elderlyCoveragePercent"
           name="คัดกรองผู้สูงอายุ"
-          stroke="#7c3aed"
+          stroke="#1e2e5c"
           strokeWidth={2.5}
           dot={data.length <= 14 ? { r: 3.5, strokeWidth: 1.5 } : false}
           activeDot={{ r: 5 }}

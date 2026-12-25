@@ -120,6 +120,7 @@ interface NcdsUnitAggRow {
   s4: number;
   s5: number;
   s6: number;
+  none_done: number;
 }
 
 interface CarbUnitAggRow {
@@ -127,6 +128,7 @@ interface CarbUnitAggRow {
   total: number;
   c1: number;
   c2: number;
+  none_done: number;
 }
 
 interface WaitUnitAggRow {
@@ -373,6 +375,14 @@ function averagePercentOrNull(doneCounts: readonly unknown[], total: number): nu
   return round1(sum / doneCounts.length);
 }
 
+const ncdsDoneCounts = (row: NcdsUnitAggRow | undefined) =>
+  [row?.s1, row?.s2, row?.s3, row?.s4, row?.s5, row?.s6].map((n) => Number(n) || 0);
+
+const carbDoneCounts = (row: CarbUnitAggRow | undefined) =>
+  [row?.c1, row?.c2].map((n) => Number(n) || 0);
+
+const addCounts = (a: readonly number[], b: readonly number[]) => a.map((n, i) => n + (b[i] ?? 0));
+
 /** Mean of the job percentages that a unit has, or `null` when it has none. */
 function averageOfAvailable(row: DashboardOverviewUnitRow): number | null {
   const values = [row.ncdsAvgPercent, row.carbAvgPercent, row.elderlyCoveragePercent].filter(
@@ -383,6 +393,10 @@ function averageOfAvailable(row: DashboardOverviewUnitRow): number | null {
 
 function sqlColumnIsDone(alias: string): string {
   return `(${alias} LIKE 'ดำเนินการสำเร็จ%' OR ${alias} IN ('ผ่าน', 'done', 'true', '1'))`;
+}
+
+function sqlNoneDone(aliases: readonly string[]): string {
+  return `NOT (${aliases.map(sqlColumnIsDone).join(' OR ')})`;
 }
 
 function buildUnitDirectory(
@@ -729,7 +743,8 @@ export async function queryDashboardOverview(
              COALESCE(SUM(CASE WHEN ${sqlColumnIsDone('v3')} THEN 1 ELSE 0 END), 0) AS s3,
              COALESCE(SUM(CASE WHEN ${sqlColumnIsDone('v4')} THEN 1 ELSE 0 END), 0) AS s4,
              COALESCE(SUM(CASE WHEN ${sqlColumnIsDone('v5')} THEN 1 ELSE 0 END), 0) AS s5,
-             COALESCE(SUM(CASE WHEN ${sqlColumnIsDone('v6')} THEN 1 ELSE 0 END), 0) AS s6
+             COALESCE(SUM(CASE WHEN ${sqlColumnIsDone('v6')} THEN 1 ELSE 0 END), 0) AS s6,
+             COALESCE(SUM(CASE WHEN ${sqlNoneDone(['v1', 'v2', 'v3', 'v4', 'v5', 'v6'])} THEN 1 ELSE 0 END), 0) AS none_done
            FROM (
              SELECT
                unit_code,
@@ -757,7 +772,8 @@ export async function queryDashboardOverview(
              ${SQL_COUNTED_UNIT_CODE} AS unit_code,
              COUNT(*) AS total,
              COALESCE(SUM(CASE WHEN ${sqlColumnIsDone('v1')} THEN 1 ELSE 0 END), 0) AS c1,
-             COALESCE(SUM(CASE WHEN ${sqlColumnIsDone('v2')} THEN 1 ELSE 0 END), 0) AS c2
+             COALESCE(SUM(CASE WHEN ${sqlColumnIsDone('v2')} THEN 1 ELSE 0 END), 0) AS c2,
+             COALESCE(SUM(CASE WHEN ${sqlNoneDone(['v1', 'v2'])} THEN 1 ELSE 0 END), 0) AS none_done
            FROM (
              SELECT
                unit_code,
@@ -879,13 +895,10 @@ export async function queryDashboardOverview(
     const elderlyWait = waitByUnit.get(code) ?? 0;
 
     const ncdsTotal = Number(ncds?.total) || 0;
-    const ncdsAvgPercent = averagePercentOrNull(
-      [ncds?.s1, ncds?.s2, ncds?.s3, ncds?.s4, ncds?.s5, ncds?.s6],
-      ncdsTotal,
-    );
+    const ncdsDone = ncdsDoneCounts(ncds);
 
     const carbTotal = Number(carb?.total) || 0;
-    const carbAvgPercent = averagePercentOrNull([carb?.c1, carb?.c2], carbTotal);
+    const carbDone = carbDoneCounts(carb);
 
     const elderlyScreened = Number(ok?.total) || 0;
     const elderlyNormal = Number(ok?.normal) || 0;
@@ -901,9 +914,13 @@ export async function queryDashboardOverview(
         : (coveredTambonsByUnit.get(code) ?? (meta?.tambon ? [meta.tambon] : [])),
       villageCount: isUnmapped ? 0 : (villageCountByUnit.get(code) ?? 0),
       ncdsTotal,
-      ncdsAvgPercent,
+      ncdsAvgPercent: averagePercentOrNull(ncdsDone, ncdsTotal),
+      ncdsDone,
+      ncdsNotStarted: Number(ncds?.none_done) || 0,
       carbTotal,
-      carbAvgPercent,
+      carbAvgPercent: averagePercentOrNull(carbDone, carbTotal),
+      carbDone,
+      carbNotStarted: Number(carb?.none_done) || 0,
       elderlyScreened,
       elderlyNormal,
       elderlyRisk,
@@ -939,48 +956,29 @@ export async function queryDashboardOverview(
 
   // Aggregate exact totals across all returned rows (including unmapped when present)
   let totalNcds = 0;
-  let sumS1 = 0;
-  let sumS2 = 0;
-  let sumS3 = 0;
-  let sumS4 = 0;
-  let sumS5 = 0;
-  let sumS6 = 0;
+  let totalNcdsDone = ncdsDoneCounts(undefined);
+  let totalNcdsNotStarted = 0;
   let totalCarb = 0;
-  let sumC1 = 0;
-  let sumC2 = 0;
+  let totalCarbDone = carbDoneCounts(undefined);
+  let totalCarbNotStarted = 0;
   let totalElderlyScreened = 0;
   let totalElderlyNormal = 0;
   let totalElderlyRisk = 0;
   let totalElderlyWait = 0;
 
   for (const row of units) {
-    const n = ncdsByUnit.get(row.unitCode);
-    if (n) {
-      totalNcds += Number(n.total) || 0;
-      sumS1 += Number(n.s1) || 0;
-      sumS2 += Number(n.s2) || 0;
-      sumS3 += Number(n.s3) || 0;
-      sumS4 += Number(n.s4) || 0;
-      sumS5 += Number(n.s5) || 0;
-      sumS6 += Number(n.s6) || 0;
-    }
-    const c = carbByUnit.get(row.unitCode);
-    if (c) {
-      totalCarb += Number(c.total) || 0;
-      sumC1 += Number(c.c1) || 0;
-      sumC2 += Number(c.c2) || 0;
-    }
+    totalNcds += row.ncdsTotal;
+    totalNcdsDone = addCounts(totalNcdsDone, row.ncdsDone);
+    totalNcdsNotStarted += row.ncdsNotStarted;
+    totalCarb += row.carbTotal;
+    totalCarbDone = addCounts(totalCarbDone, row.carbDone);
+    totalCarbNotStarted += row.carbNotStarted;
     totalElderlyScreened += row.elderlyScreened;
     totalElderlyNormal += row.elderlyNormal;
     totalElderlyRisk += row.elderlyRisk;
     totalElderlyWait += row.elderlyWait;
   }
 
-  const totalNcdsAvgPercent = averagePercentOrNull(
-    [sumS1, sumS2, sumS3, sumS4, sumS5, sumS6],
-    totalNcds,
-  );
-  const totalCarbAvgPercent = averagePercentOrNull([sumC1, sumC2], totalCarb);
   const totalVillages = activeRows
     .filter((r) => activeUnitCodeSet.has(r.unitCode))
     .reduce((sum, r) => sum + r.villageCount, 0);
@@ -1004,9 +1002,13 @@ export async function queryDashboardOverview(
       unitCount: activeUnitCount,
       villageCount: totalVillages,
       ncdsTotal: totalNcds,
-      ncdsAvgPercent: totalNcdsAvgPercent,
+      ncdsAvgPercent: averagePercentOrNull(totalNcdsDone, totalNcds),
+      ncdsDone: totalNcdsDone,
+      ncdsNotStarted: totalNcdsNotStarted,
       carbTotal: totalCarb,
-      carbAvgPercent: totalCarbAvgPercent,
+      carbAvgPercent: averagePercentOrNull(totalCarbDone, totalCarb),
+      carbDone: totalCarbDone,
+      carbNotStarted: totalCarbNotStarted,
       elderlyScreened: totalElderlyScreened,
       elderlyNormal: totalElderlyNormal,
       elderlyRisk: totalElderlyRisk,

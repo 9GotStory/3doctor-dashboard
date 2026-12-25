@@ -3,17 +3,7 @@ import { isDistrictRole } from '@shared/index';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import {
-  Activity,
-  AlertCircle,
-  Building2,
-  Calendar,
-  HeartPulse,
-  Info,
-  LayoutGrid,
-  Salad,
-  X,
-} from 'lucide-react';
+import { AlertCircle, Building2, Info, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Header } from '@/components/layout/header';
 import { Skeleton } from '@/components/ui/card-skeleton';
@@ -58,6 +48,11 @@ const ElderlyDashboard = lazy(() =>
 
 const EMPTY_UNIT_OPTIONS: DashboardUnitOption[] = [];
 const EMPTY_STRINGS: string[] = [];
+const SHELL = 'mx-auto w-full max-w-[1240px] px-3.5 sm:px-6';
+const TAB_TRIGGER =
+  'h-auto min-h-10 flex-none rounded-lg px-3 py-1.5 text-base font-normal text-kram-pale hover:text-white data-[state=active]:bg-kram-line data-[state=active]:font-semibold data-[state=active]:text-white data-[state=active]:shadow-none focus-visible:border-transparent focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none';
+// Tabs that keep the previous design until their own issue replaces it
+const CLASSIC_PANEL = 'mt-0 rounded-2xl border bg-card p-4 sm:p-6';
 
 function toggleValue(values: string[], value: string): string[] {
   return values.includes(value) ? values.filter((v) => v !== value) : [...values, value];
@@ -137,23 +132,20 @@ function GlobalFilterBar({
   const hasActiveFilters = selectedTambons.length > 0 || selectedUnits.length > 0;
 
   return (
-    <div className="flex flex-wrap items-center gap-2 px-4 py-2 border-b bg-muted/30 rounded-t-2xl">
-      <div className="flex items-center gap-1.5">
-        <Calendar className="size-4 text-muted-foreground flex-shrink-0" aria-hidden="true" />
-        <select
-          aria-label="เลือกปีงบประมาณ"
-          value={budgetYear}
-          onChange={(e) => onBudgetYearChange(e.target.value)}
-          disabled={isBudgetYearsPending}
-          className="h-10 sm:h-9 rounded-md border border-input bg-background px-3 text-base sm:text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-        >
-          {budgetYears.map((y) => (
-            <option key={y} value={y}>
-              ปีงบประมาณ {y}
-            </option>
-          ))}
-        </select>
-      </div>
+    <div className="flex flex-wrap items-center gap-2">
+      <select
+        aria-label="เลือกปีงบประมาณ"
+        value={budgetYear}
+        onChange={(e) => onBudgetYearChange(e.target.value)}
+        disabled={isBudgetYearsPending}
+        className="min-h-10 rounded-lg border border-kram-edge bg-kram-line px-3 text-base text-white hover:border-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-60 lg:text-[15px]"
+      >
+        {budgetYears.map((y) => (
+          <option key={y} value={y}>
+            ปีงบประมาณ {y}
+          </option>
+        ))}
+      </select>
 
       {tambons.length > 1 && (
         <TambonMultiSelect
@@ -176,10 +168,10 @@ function GlobalFilterBar({
       {!canSelectMultipleUnits && scopedUnitLabels.length > 0 && (
         <Badge
           variant="secondary"
-          className="gap-1 font-normal text-xs py-1 max-w-full min-w-0"
+          className="gap-1 bg-kram-line font-normal text-sm text-white py-1 max-w-full min-w-0"
           title={`ขอบเขตหน่วยบริการที่ได้รับสิทธิ์: ${scopedUnitLabels.join(', ')}`}
         >
-          <Building2 className="size-3 text-primary flex-shrink-0" aria-hidden="true" />
+          <Building2 className="size-3 flex-shrink-0" aria-hidden="true" />
           <span className="truncate">หน่วยบริการ: {scopedUnitLabels.join(', ')}</span>
         </Badge>
       )}
@@ -188,24 +180,21 @@ function GlobalFilterBar({
         <button
           type="button"
           onClick={onClearFilters}
-          className="min-h-10 sm:min-h-0 px-1.5 text-xs text-muted-foreground hover:text-foreground underline rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="min-h-10 px-1.5 text-sm text-white underline underline-offset-4 rounded-sm focus-visible:outline-2 focus-visible:outline-white"
         >
           ล้างตัวกรอง
         </button>
       )}
 
       {unitsError && (
-        <div
-          role="alert"
-          className="inline-flex items-center gap-1.5 text-xs text-destructive ml-auto"
-        >
+        <div role="alert" className="inline-flex items-center gap-1.5 text-sm">
           <AlertCircle className="size-3.5 flex-shrink-0" aria-hidden="true" />
           <span>โหลดรายการหน่วยบริการไม่สำเร็จ</span>
           {onRetryUnits && (
             <button
               type="button"
               onClick={onRetryUnits}
-              className="underline font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+              className="underline underline-offset-4 font-medium focus-visible:outline-2 focus-visible:outline-white rounded-sm"
             >
               ลองใหม่
             </button>
@@ -219,22 +208,21 @@ function GlobalFilterBar({
 /** Same wording for "no access" and "does not exist", and never names the rejected value. */
 function RejectedFiltersNotice({ onDismiss }: { onDismiss: () => void }) {
   return (
-    <div
-      role="status"
-      className="flex items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900"
-    >
-      <span className="inline-flex items-center gap-1.5">
-        <Info className="size-4 flex-shrink-0" aria-hidden="true" />
-        ตัวกรองบางรายการในลิงก์ใช้ไม่ได้ จึงแสดงข้อมูลตามสิทธิ์ของคุณ
-      </span>
-      <button
-        type="button"
-        onClick={onDismiss}
-        aria-label="ปิดข้อความแจ้งเตือน"
-        className="inline-flex size-10 sm:size-8 flex-shrink-0 items-center justify-center rounded-md hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <X className="size-4" aria-hidden="true" />
-      </button>
+    <div role="status" className="border-b border-kram-rule bg-kram-wash text-sm text-kram-ink">
+      <div className={`${SHELL} flex items-center justify-between gap-2 py-1.5`}>
+        <span className="inline-flex items-center gap-1.5">
+          <Info className="size-4 flex-shrink-0" aria-hidden="true" />
+          ตัวกรองบางรายการในลิงก์ใช้ไม่ได้ จึงแสดงข้อมูลตามสิทธิ์ของคุณ
+        </span>
+        <button
+          type="button"
+          onClick={onDismiss}
+          aria-label="ปิดข้อความแจ้งเตือน"
+          className="inline-flex size-10 sm:size-8 flex-shrink-0 items-center justify-center rounded-md hover:bg-white focus-visible:outline-2 focus-visible:outline-kram-fill"
+        >
+          <X className="size-4" aria-hidden="true" />
+        </button>
+      </div>
     </div>
   );
 }
@@ -299,7 +287,8 @@ export function DashboardPage() {
     () =>
       resolveDashboardView(linkedView, {
         years: knownYears,
-        compareYears: validBudgetYears?.syncedYears ?? null,
+        // The marker shows how an earlier year ended, so later years cannot be compared
+        compareYears: validBudgetYears?.syncedYears.filter((y) => y < activeBudgetYear) ?? null,
         defaultYear: defaultBudgetYear,
         tambons: unitsData?.tambons ?? null,
         unitCodes: unitsData ? [...unitsData.units.map((u) => u.code), ...drilledUnits] : null,
@@ -310,6 +299,7 @@ export function DashboardPage() {
       linkedView,
       knownYears,
       validBudgetYears,
+      activeBudgetYear,
       defaultBudgetYear,
       unitsData,
       drilledUnits,
@@ -373,99 +363,99 @@ export function DashboardPage() {
   }
 
   return (
-    <div className="min-h-screen bg-muted/30">
+    <div className="min-h-screen bg-kram-ground">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:text-primary-foreground focus:shadow-lg"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:text-kram focus:shadow-lg"
       >
         ข้ามไปยังเนื้อหาหลัก
       </a>
-      <div className="max-w-screen-xl mx-auto px-3 py-4 sm:px-4 sm:py-6">
-        <Header budgetYear={activeBudgetYear} />
-        <main id="main-content" ref={tabsRef}>
-          <Tabs
-            value={activeTab}
-            // Automatic activation reacts to focus: it would push twice per click and undo Back.
-            activationMode="manual"
-            onValueChange={(tab) => updateView({ tab: tab as DashboardTab }, 'push')}
-            className="bg-card border rounded-2xl"
-          >
-            <GlobalFilterBar
-              budgetYear={activeBudgetYear}
-              budgetYears={yearOptions}
-              isBudgetYearsPending={isBudgetYearsPending}
-              onBudgetYearChange={(year) => updateView({ year }, 'replace')}
-              tambons={tambonOptions}
-              selectedTambons={globalTambons}
-              onTambonToggle={(tambon) =>
-                updateView(({ tambons }) => ({ tambons: toggleValue(tambons, tambon) }), 'replace')
-              }
-              onTambonsClear={() => updateView({ tambons: [] }, 'replace')}
-              unitOptions={unitOptions}
-              selectedUnits={globalUnits}
-              onUnitToggle={(code) =>
-                updateView(({ units }) => ({ units: toggleValue(units, code) }), 'replace')
-              }
-              onUnitsClear={() => updateView({ units: [] }, 'replace')}
-              onClearFilters={() => updateView({ tambons: [], units: [] }, 'replace')}
-              canSelectMultipleUnits={canSelectMultipleUnits}
-              unitsError={isUnitsError}
-              onRetryUnits={() => {
-                void refetchUnits();
-              }}
-            />
-            {showRejectedNotice && (
-              <RejectedFiltersNotice onDismiss={() => setShowRejectedNotice(false)} />
-            )}
-            <div className="overflow-x-auto">
-              <TabsList className="bg-transparent border-b rounded-none p-0 h-auto flex w-max">
+      <Tabs
+        value={activeTab}
+        // Automatic activation reacts to focus: it would push twice per click and undo Back.
+        activationMode="manual"
+        onValueChange={(tab) => updateView({ tab: tab as DashboardTab }, 'push')}
+        className="gap-0"
+      >
+        <div className="bg-kram font-looped text-white">
+          <div className={SHELL}>
+            <Header />
+            <div
+              ref={tabsRef}
+              className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 border-b border-kram-line pb-3"
+            >
+              <TabsList className="-mx-1 h-auto w-auto max-w-full justify-start gap-1 overflow-x-auto rounded-none bg-transparent p-1">
                 {showOverviewTab && (
-                  <TabsTrigger
-                    value="overview"
-                    className="gap-2 px-4 py-3 sm:px-5 sm:py-4 rounded-none"
-                  >
-                    <LayoutGrid className="size-5" aria-hidden="true" />
-                    <span>ภาพรวมหน่วยบริการ</span>
+                  <TabsTrigger value="overview" className={TAB_TRIGGER}>
+                    ภาพรวมหน่วยบริการ
                   </TabsTrigger>
                 )}
-                <TabsTrigger value="ncds" className="gap-2 px-4 py-3 sm:px-5 sm:py-4 rounded-none">
-                  <Activity className="size-5" aria-hidden="true" />
-                  <span>5 บทบาท NCDs</span>
+                <TabsTrigger value="ncds" className={TAB_TRIGGER}>
+                  5 บทบาท NCDs
                 </TabsTrigger>
-                <TabsTrigger value="carb" className="gap-2 px-4 py-3 sm:px-5 sm:py-4 rounded-none">
-                  <Salad className="size-5" aria-hidden="true" />
-                  <span>นับคาร์บ</span>
+                <TabsTrigger value="carb" className={TAB_TRIGGER}>
+                  นับคาร์บ
                 </TabsTrigger>
-                <TabsTrigger
-                  value="elderly"
-                  className="gap-2 px-4 py-3 sm:px-5 sm:py-4 rounded-none"
-                >
-                  <HeartPulse className="size-5" aria-hidden="true" />
-                  <span>คัดกรองผู้สูงอายุ</span>
+                <TabsTrigger value="elderly" className={TAB_TRIGGER}>
+                  คัดกรองผู้สูงอายุ
                 </TabsTrigger>
               </TabsList>
+              <GlobalFilterBar
+                budgetYear={activeBudgetYear}
+                budgetYears={yearOptions}
+                isBudgetYearsPending={isBudgetYearsPending}
+                onBudgetYearChange={(year) => updateView({ year }, 'replace')}
+                tambons={tambonOptions}
+                selectedTambons={globalTambons}
+                onTambonToggle={(tambon) =>
+                  updateView(
+                    ({ tambons }) => ({ tambons: toggleValue(tambons, tambon) }),
+                    'replace',
+                  )
+                }
+                onTambonsClear={() => updateView({ tambons: [] }, 'replace')}
+                unitOptions={unitOptions}
+                selectedUnits={globalUnits}
+                onUnitToggle={(code) =>
+                  updateView(({ units }) => ({ units: toggleValue(units, code) }), 'replace')
+                }
+                onUnitsClear={() => updateView({ units: [] }, 'replace')}
+                onClearFilters={() => updateView({ tambons: [], units: [] }, 'replace')}
+                canSelectMultipleUnits={canSelectMultipleUnits}
+                unitsError={isUnitsError}
+                onRetryUnits={() => {
+                  void refetchUnits();
+                }}
+              />
             </div>
-            {showOverviewTab && (
-              <TabsContent value="overview" className="p-4 sm:p-6 mt-0">
-                <ChunkErrorBoundary>
-                  {isModuleDataBlocked ? (
-                    <DashboardSkeleton />
-                  ) : (
-                    <Suspense fallback={<DashboardSkeleton />}>
-                      <OverviewDashboard
-                        budgetYear={activeBudgetYear}
-                        tambons={globalTambons}
-                        units={globalUnits}
-                        compareYear={view.compare}
-                        onCompareYearChange={(compare) => updateView({ compare }, 'replace')}
-                        onDrillDown={handleDrillDown}
-                      />
-                    </Suspense>
-                  )}
-                </ChunkErrorBoundary>
-              </TabsContent>
-            )}
-            <TabsContent value="ncds" className="p-4 sm:p-6 mt-0">
+          </div>
+        </div>
+        {showRejectedNotice && (
+          <RejectedFiltersNotice onDismiss={() => setShowRejectedNotice(false)} />
+        )}
+        <main id="main-content">
+          {showOverviewTab && (
+            <TabsContent value="overview" className="mt-0">
+              <ChunkErrorBoundary>
+                {isModuleDataBlocked ? (
+                  <DashboardSkeleton />
+                ) : (
+                  <Suspense fallback={<DashboardSkeleton />}>
+                    <OverviewDashboard
+                      budgetYear={activeBudgetYear}
+                      tambons={globalTambons}
+                      units={globalUnits}
+                      compareYear={view.compare}
+                      onCompareYearChange={(compare) => updateView({ compare }, 'replace')}
+                      onDrillDown={handleDrillDown}
+                    />
+                  </Suspense>
+                )}
+              </ChunkErrorBoundary>
+            </TabsContent>
+          )}
+          <TabsContent value="ncds" className={`${SHELL} py-5`}>
+            <div className={CLASSIC_PANEL}>
               <ChunkErrorBoundary>
                 {isModuleDataBlocked ? (
                   <DashboardSkeleton />
@@ -481,8 +471,10 @@ export function DashboardPage() {
                   </Suspense>
                 )}
               </ChunkErrorBoundary>
-            </TabsContent>
-            <TabsContent value="carb" className="p-4 sm:p-6 mt-0">
+            </div>
+          </TabsContent>
+          <TabsContent value="carb" className={`${SHELL} py-5`}>
+            <div className={CLASSIC_PANEL}>
               <ChunkErrorBoundary>
                 {isModuleDataBlocked ? (
                   <DashboardSkeleton />
@@ -498,8 +490,10 @@ export function DashboardPage() {
                   </Suspense>
                 )}
               </ChunkErrorBoundary>
-            </TabsContent>
-            <TabsContent value="elderly" className="p-4 sm:p-6 mt-0">
+            </div>
+          </TabsContent>
+          <TabsContent value="elderly" className={`${SHELL} py-5`}>
+            <div className={CLASSIC_PANEL}>
               <ChunkErrorBoundary>
                 {isModuleDataBlocked ? (
                   <DashboardSkeleton />
@@ -514,10 +508,10 @@ export function DashboardPage() {
                   </Suspense>
                 )}
               </ChunkErrorBoundary>
-            </TabsContent>
-          </Tabs>
+            </div>
+          </TabsContent>
         </main>
-      </div>
+      </Tabs>
     </div>
   );
 }

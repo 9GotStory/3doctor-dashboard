@@ -94,17 +94,17 @@ export function UnitMultiSelect({ options, selected, onToggle, onClear }: Props)
           setOpen((prev) => !prev);
           setSearch('');
         }}
-        className="flex items-center gap-2 h-10 sm:h-9 px-3 rounded-md border border-input bg-background text-sm shadow-xs hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex min-h-10 items-center gap-2 rounded-lg border border-kram-edge bg-kram-line px-3 text-[15px] text-white hover:border-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
         aria-expanded={open}
         aria-controls={panelId}
         aria-label={`หน่วยบริการ: ${label}`}
         title={selectedLabels.length > 0 ? selectedLabels.join(', ') : 'ทุกหน่วยบริการ'}
       >
-        <Building2 className="size-3.5 text-muted-foreground flex-shrink-0" aria-hidden="true" />
-        <span className="text-muted-foreground">หน่วย:</span>
+        <Building2 className="size-3.5 text-kram-pale flex-shrink-0" aria-hidden="true" />
+        <span className="text-kram-pale">หน่วย:</span>
         <span className="font-medium max-w-[180px] truncate">{label}</span>
         <ChevronDown
-          className={`size-4 text-muted-foreground transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`}
+          className={`size-4 text-kram-pale transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`}
           aria-hidden="true"
         />
       </button>

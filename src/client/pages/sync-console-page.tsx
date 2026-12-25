@@ -324,7 +324,7 @@ export function SyncConsolePage() {
   return (
     <div className="dark [color-scheme:dark] min-h-screen bg-background text-foreground">
       <div className="max-w-screen-xl mx-auto px-3 py-4 sm:px-4 sm:py-6">
-        <Header budgetYear={targetBudgetYear} />
+        <Header />
         <Card className="bg-zinc-900 border-zinc-800">
           <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div className="space-y-1">

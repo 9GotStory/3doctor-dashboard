@@ -17,6 +17,8 @@ The PO approved a new Overview design on 2026-12-24. Later pages follow it, so t
 
 ## Decision
 
+This replaces the KPI cards and heatmap of ADR-0010 and the year-on-year deltas of ADR-0012 on the Overview tab. Their queries, scoping, snapshots and trend chart stay.
+
 1. **Pace is the reference.** Progress of each job is compared with the elapsed share of the fiscal year, from 1 October to 30 September in Asia/Bangkok, counting today as elapsed. A job at or above that share is "คืบหน้าเร็วกว่าเวลาที่ผ่านไป"; below it, "ช้ากว่า". A past fiscal year is fully elapsed, so its pages show results without a pace verdict.
 2. **Pace is an aid, not a target.** It assumes that work is spread evenly over the year. The page says so next to the chart, and no export or message calls it a target or a pass mark.
 3. **No status colours.** The new surfaces do not use red, green or graded colour to judge a unit. Position against the "today" line carries the message. One indigo hue shows work done; one amber is reserved for "today" and is used for nothing else.

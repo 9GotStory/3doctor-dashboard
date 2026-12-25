@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest';
+import { describeDataDates, formatDataDateTime, formatShortPercent } from './format';
+
+describe('formatShortPercent', () => {
+  it('never rounds an unfinished job to 100% or a started one to 0%', () => {
+    expect(formatShortPercent(46.4)).toBe('46%');
+    expect(formatShortPercent(0)).toBe('0%');
+    expect(formatShortPercent(0.3)).toBe('<1%');
+    expect(formatShortPercent(99.7)).toBe('>99%');
+    expect(formatShortPercent(100)).toBe('100%');
+  });
+});
+
+describe('data dates', () => {
+  it('writes the stored Thai date and time in words', () => {
+    expect(formatDataDateTime('24/12/2569 14:41:09')).toBe('24 ธ.ค. 2569 เวลา 14.41 น.');
+    expect(formatDataDateTime('2026-12-24T07:41:00Z')).toBe('24 ธ.ค. 2569 เวลา 14.41 น.');
+    expect(formatDataDateTime('-')).toBeNull();
+  });
+
+  it('says nothing more when every module is as new as the latest', () => {
+    const day = '24/12/2569 08:0';
+    expect(
+      describeDataDates(
+        {
+          ncds: `${day}1`,
+          carb: `${day}2`,
+          elderlyWait: `${day}3`,
+          elderlyOk: `${day}4`,
+        },
+        `${day}4`,
+      ),
+    ).toEqual([]);
+  });
+
+  it('names modules that are older or missing', () => {
+    expect(
+      describeDataDates(
+        {
+          ncds: '20/12/2569 08:01',
+          carb: null,
+          elderlyWait: null,
+          elderlyOk: '24/12/2569 08:04',
+        },
+        '24/12/2569 08:04',
+      ),
+    ).toEqual([
+      'ข้อมูล 5 บทบาท NCDs เป็นของวันที่ 20 ธ.ค. 2569',
+      'ยังไม่มีข้อมูลนับคาร์บ และผู้สูงอายุที่รอคัดกรองในปีงบประมาณนี้',
+    ]);
+  });
+});

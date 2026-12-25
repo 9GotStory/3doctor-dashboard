@@ -157,7 +157,7 @@ describe('App routing, cookie auth guard, and OAuth callback', () => {
 
     const { router, queryClient } = renderAtPath('/');
 
-    await screen.findByRole('heading', { name: /Dashboard อสม\./i });
+    await screen.findByRole('heading', { name: 'ติดตามงาน 3 หมอ' });
     expect(queryClient.getQueryData(['auth'])).toMatchObject({ email: 'admin@example.test' });
 
     window.dispatchEvent(new CustomEvent(UNAUTHORIZED_EVENT));

@@ -311,6 +311,15 @@ describe('Phase 3 Dashboard Unit Analytics & Executive Overview APIs (#30, ADR-0
     expect(body.totals.ncdsAvgPercent).toBe(50);
     expect(body.totals.carbTotal).toBe(2);
     expect(body.totals.carbAvgPercent).toBe(75);
+    // Counts behind the averages (#82): 6415 did all six items, 6416 three, 6411 none
+    expect(body.totals.ncdsDone.reduce((sum, n) => sum + n, 0)).toBe(9);
+    expect(body.totals.ncdsNotStarted).toBe(1);
+    expect(body.totals.carbDone).toEqual([2, 1]);
+    expect(body.totals.carbNotStarted).toBe(0);
+    expect(body.units.find((u) => u.unitCode === '6411')).toMatchObject({
+      ncdsDone: [0, 0, 0, 0, 0, 0],
+      ncdsNotStarted: 1,
+    });
     expect(body.totals.elderlyScreened).toBe(5);
     expect(body.totals.elderlyWait).toBe(3);
     expect(body.totals.elderlyNormal).toBe(3);
@@ -392,6 +401,10 @@ describe('Phase 3 Dashboard Unit Analytics & Executive Overview APIs (#30, ADR-0
     expect(narrowOverview.status).toBe(200);
     const narrowBody = dashboardOverviewResponseSchema.parse(await narrowOverview.json());
     expect(narrowBody.units.map((u) => u.unitCode)).toEqual(['6415']);
+    expect(narrowBody.totals).toMatchObject({
+      ncdsDone: [1, 1, 1, 1, 1, 1],
+      ncdsNotStarted: 0,
+    });
     expect(narrowBody.units.some((u) => u.isUnmapped)).toBe(false);
   });
 

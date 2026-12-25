@@ -26,7 +26,7 @@ Single Cloudflare Worker (React 19 Static Assets + Hono API) + Cloudflare D1 (**
 
 | Environment | Worker Name | D1 Database | หมายเหตุ |
 | --- | --- | --- | --- |
-| **Production** | `3doctor` | `3doctor-dashboard-db-production` | ใช้งานจริงสำหรับ สสอ.สอง และ 18 หน่วยบริการ |
+| **Production** | `3doctor` | `3doctor-dashboard-db-production` | ใช้งานจริงสำหรับ สสอ.สอง และ 17 หน่วยบริการ |
 | **Staging** | `3doctor-staging` | `3doctor-dashboard-db-staging` | ทดสอบก่อนปล่อยขึ้น Production |
 | **Local Dev** | `3doctor-dashboard-local` | `00000000-0000-0000-0000-000000000000` | Miniflare + Local SQLite D1 เท่านั้น (ห้าม deploy) |
 

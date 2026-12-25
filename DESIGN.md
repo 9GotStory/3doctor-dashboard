@@ -53,11 +53,10 @@ Extracted from `src/client/components/layout/header.tsx`, `ncds-table.tsx`, and 
 | `ADMIN` badge (`Admin`) | `bg-indigo-100 text-indigo-700 hover:bg-indigo-100` | `aria-label="Admin (เจ้าหน้าที่ สสอ.สอง)"` |
 | `UNIT_ADMIN` badge (`หัวหน้า`) | `bg-blue-100 text-blue-700 hover:bg-blue-100` | `aria-label="หัวหน้า (หัวหน้าหน่วย)"` |
 | `STAFF` badge (`เจ้าหน้าที่`) | `bg-emerald-100 text-emerald-700 hover:bg-emerald-100` | `aria-label="เจ้าหน้าที่"` |
-| `PDPA` indicator badge | `bg-amber-100 text-amber-700 hover:bg-amber-100 gap-1` | Shown only when `user && !isDistrictRole(user)` (`UNIT_ADMIN`/`STAFF`) with `ShieldCheck` (`size-3`) |
+| `PDPA` indicator badge | `bg-amber-100 text-amber-700 hover:bg-amber-100 gap-1` | `bg-kram-line text-white` on the masthead. Shown only when `user && !isDistrictRole(user)` (`UNIT_ADMIN`/`STAFF`) with `ShieldCheck` (`size-3`) |
 | Status Done chip (`✓` / `✓ N คน`) | `bg-emerald-100 text-emerald-700` | Rounded pill (`rounded-full`); uses `text-emerald-700` for WCAG 2.1 AA contrast |
-| YoY Delta indicators (`▲` / `▼`) | `text-emerald-700` (positive) / `text-red-700` (negative) / `text-muted-foreground` (neutral) | Always paired with explicit directional glyph (`▲` / `▼`) and numeric percentage-point/count sign — never color-only |
 | Status Pending chip | `bg-amber-50 text-amber-700` | Truncated pill (`max-w-[80px] truncate`, full text in `title`) |
-| Rejected View Link filters notice (`/`) | `border-b border-amber-200 bg-amber-50 text-amber-900 text-xs` | `role="status"` strip below the Global Filter Bar with a dismiss button; one generic wording that never names the rejected value |
+| Rejected View Link filters notice (`/`) | `border-b border-kram-rule bg-kram-wash text-kram-ink text-sm` | `role="status"` strip below the masthead with a dismiss button; one generic wording that never names the rejected value |
 | Empty cell placeholder | `text-muted-foreground/30` | Em-dash (`—`) |
 | Missing figure (Overview cards, matrix, trend tooltip) | `text-muted-foreground` | "ไม่มีข้อมูล", never `0%` or an em-dash; such rows sort last in both directions (#78) |
 
@@ -88,6 +87,9 @@ Used by the redesigned Overview tab and by each later page as its own issue repl
 | Token | Value | Role |
 | --- | --- | --- |
 | `kram` | `#1E2E5C` | Page masthead and verdict band; white text on it |
+| `kram-edge` | `#4A5C99` | Control borders on the masthead |
+| `kram-ground` | `#F3F5F9` | Page background |
+| `kram-rule` / `kram-control` | `#DCE2EE` / `#BFC8DB` | Hairlines and control borders on white |
 | `kram-line` | `#2F4079` | Hairlines, controls and empty bar track on the masthead |
 | `kram-pale` | `#C9D3F0` | Secondary text and thinner bars' labels on the masthead |
 | `kram-fill` | `#2B3F86` | Work done in meters and bars, primary button, pressed chip |
@@ -126,12 +128,12 @@ Loaded via Google Fonts in `index.html` (`<html lang="th">`) and mapped in `src/
 
 ## 4. Layout, Spacing & Elevation
 
-- **Page Shell (`dashboard-page.tsx`, `sync-console-page.tsx`):** `min-h-screen bg-muted/30` (light) or `dark min-h-screen bg-background` (sync), centered container `max-w-screen-xl mx-auto px-3 py-4 sm:px-4 sm:py-6`. On `/`, `Header` renders a dynamic subtitle `อำเภอสอง จังหวัดแพร่ • ปีงบประมาณ {displayBudgetYear}` synchronized with the active fiscal year (falling back to `getCurrentBudgetYear()`).
+- **Page Shell (`sync-console-page.tsx`, `personal-page.tsx`, `admin-page.tsx`):** `min-h-screen bg-muted/30` (light) or `dark min-h-screen bg-background` (sync), centered container `max-w-screen-xl mx-auto px-3 py-4 sm:px-4 sm:py-6`.
 - **Auth Shell (`login-page.tsx`, `auth-callback-page.tsx`):** Centered `min-h-screen flex items-center justify-center bg-muted/30 p-4` with `Card className="max-w-md w-full"`.
-- **Main Dashboard Container:** Single rounded card shell (`bg-card border rounded-2xl overflow-hidden`) housing:
-  1. `GlobalFilterBar` (`border-b bg-muted/30 px-4 py-2`, housing the fiscal year `<select>` with `Calendar` icon, cascading `TambonMultiSelect` + `UnitMultiSelect` — or compact scoped-unit badge for single-unit `UNIT_ADMIN`/`STAFF` — optional `เทียบกับปีงบประมาณ` YoY `<select>` on Overview, and conditional `ล้างตัวกรอง` reset button)
-  2. Horizontally scrollable `TabsList` (`border-b`, 4 primary module tabs: `ภาพรวมหน่วยบริการ` [default for district & multi-unit users], `5 บทบาท NCDs`, `นับคาร์บ`, `คัดกรองผู้สูงอายุ`; active triggers expose clear high-contrast border/ring states)
-  3. `TabsContent` (`p-4 sm:p-6`, vertical section cadence `space-y-6`)
+- **Dashboard Shell (`dashboard-page.tsx`, §2.5):** `bg-kram-ground` page with a full-width `bg-kram` masthead and content at `max-w-[1240px]`:
+  1. Masthead: `Header` (brand, role, links), then the four module tabs (`ภาพรวมหน่วยบริการ` is the default for district and multi-unit users) beside `GlobalFilterBar` (fiscal year, tambon and unit multi-selects, or a scoped-unit badge for single-unit users, and `ล้างตัวกรอง`)
+  2. Overview: continues the masthead with the pace header, then the unit roster on the light ground
+  3. The other tabs: the previous design inside one `bg-card border rounded-2xl` panel until their own issues replace it
 - **Additional Light Workspaces (`/personal` & `/admin`):**
   - **`/personal` (`SUPER_ADMIN` / `ADMIN`, Read-Only):** 2-tab workspace (`ทะเบียนรายชื่อ` default 50/page + `วิเคราะห์กลุ่มเปราะบาง & 3 หมอ` lazy-loaded tab with coverage banner, clickable vulnerable-group/3-doctor gap KPI cards, clickable 7-disease bar chart, unit/tambon toggle table with drill-down into Tab 1, Zero-PII aggregate `.xlsx` export, and read-only Detail Modal).
   - **`/admin` (`SUPER_ADMIN` only):** 4-tab light clinical management workspace (`ผู้ใช้งาน`, `หน่วยบริการ`, `พื้นที่อำเภอสอง` with per-unit coverage cards + 85-village Bulk Assign, and `บันทึกการใช้งาน` server-paginated audit viewer).
@@ -156,13 +158,14 @@ Configured in `components.json`: **shadcn/ui `new-york`** (`rsc: false`, `baseCo
 
 ### 5.2 Data Visualization & Executive Heatmaps
 - **Recharts 3 Charts:** Wrapped in `<ResponsiveContainer width="100%" height={...}>` with mobile/desktop height adaptation via `useIsMobile()`:
-  - `UnitProgressTrendChart` (lazy collapsible 3-line chart on Overview showing daily NCDs, CARB, and Elderly coverage across `30 วัน` / `90 วัน` / `ทั้งปี` from `unit_progress_snapshots`)
+  - `PaceChart` (§2.5; lazy, custom bar shape, `accessibilityLayer` off because the wrapper has `role="img"`)
+  - `OverviewTrendChart` (lazy collapsible 3-line chart on Overview showing daily NCDs, CARB, and Elderly coverage across `30 วัน` / `90 วัน` / `ทั้งปี` from `unit_progress_snapshots`)
   - `NcdsStatusChart` (`240px` mobile / `300px` desktop, rotated `-20°` X-axis labels, white inside-top percentage labels)
   - `CarbStatusChart` (vertical-layout horizontal bar view, `180px` mobile / `200px` desktop)
   - `NcdsComparisonChart` / `CarbComparisonChart` (vertical-layout bar chart shown when `≥ 2` units or `≥ 2` tambons selected, dynamic height `Math.max(150, data.length * 50)`)
   - `ElderlyResultChart` (donut `PieChart`, `220px` / `250px`), `ElderlyTambonChart` (toggleable per-tambon / per-unit stacked `BarChart`, `240px` / `300px`), `ElderlyDimChart` (vertical-layout 9-dim risk `BarChart`, `420px` / `350px`, `%` / `จำนวน` toggle)
   - `PersonalAnalyticsTab` (lazy 7-chronic-disease horizontal `BarChart` with clickable bars & mobile `tickFormatter` truncation on `/personal`)
-- **Executive Heatmaps (`ExecutiveOverviewTab`, `NcdsUnitPerformanceChart`, `CarbUnitPerformanceChart`, `ElderlyUnitPerformanceChart`):**
+- **Executive Heatmaps (`NcdsUnitPerformanceChart`, `CarbUnitPerformanceChart`, `ElderlyUnitPerformanceChart`):**
   - Matrix of service units (`formatUnitName(unit)` + volunteer/target counts, plus trailing `ยังไม่ระบุหน่วยบริการ` row for district roles when unmapped rows exist) vs status/module columns, with one-click drill-down and aggregate-only Zero-PII `.xlsx` export where applicable.
   - Continuous opacity ramp: `opacity = 0.1 + (normalized / 100) * 0.78` over teal (`rgba(13, 148, 136, opacity)`) for NCDs or per-status RGB (`#ea580c` / `#f59e0b`) for CARB.
   - Automatic text contrast switch: `#ffffff` when `percent >= 60`, `#0f172a` below `60%`.
