@@ -87,7 +87,7 @@ function Coverage({
     () => buildCoverageBands(records, careOf, isRunning),
     [records, careOf, isRunning],
   );
-  if (!coverage) return <CareNotice problem="unmatched" />;
+  if (!coverage) return <CareNotice problem="incomplete" />;
   const { bands, leftOut } = coverage;
   return (
     <>

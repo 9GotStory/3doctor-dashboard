@@ -47,23 +47,30 @@ function CareFootnote({
   updatedAt,
   endedYear,
 }: {
-  matched: number;
+  /** `null` when there are no counts to speak of. */
+  matched: number | null;
   total: number;
   updatedAt: string | null;
   /** The fiscal year on view when it is over. */
   endedYear: string | null;
 }) {
   const date = formatDataDateTime(updatedAt);
-  return (
-    <p className="max-w-[95ch] text-sm text-kram-soft">
-      ฐานข้อมูล อสม. ในหน้านี้หมายถึงข้อมูลหมอคนที่ 1 ในทะเบียน 3 หมอ ซึ่งบอกว่า อสม. แต่ละคนดูแลใครบ้างและอยู่หมู่บ้านใด
-      {date && ` ข้อมูลล่าสุดเมื่อวันที่ ${date}`}
-      {endedYear && ` ซึ่งเป็นข้อมูลปัจจุบัน ไม่ใช่ข้อมูลของปีงบประมาณ ${endedYear}`} พบ อสม. ในฐานข้อมูลนี้{' '}
-      {formatCount(matched)} คน จาก {formatCount(total)} คน
-      {matched < total &&
-        ` ส่วนอีก ${formatCount(total - matched)} คนยังไม่พบ จึงไม่อยู่ในการเทียบกับผู้ที่อยู่ในความดูแล แต่ยังนับรวมในยอดอื่นทุกยอด`}
-    </p>
-  );
+  const sentences = [
+    'ฐานข้อมูล อสม. ในหน้านี้หมายถึงข้อมูลหมอคนที่ 1 ในทะเบียน 3 หมอ ซึ่งบอกว่า อสม. แต่ละคนดูแลใครบ้าง และคนเหล่านั้นอาศัยอยู่หมู่บ้านใด',
+    ...(matched === null
+      ? []
+      : [
+          ...(date ? [`ข้อมูลล่าสุดเมื่อวันที่ ${date}`] : []),
+          ...(endedYear ? [`ฐานข้อมูลนี้เป็นข้อมูลปัจจุบัน ไม่ใช่ข้อมูลของปีงบประมาณ ${endedYear}`] : []),
+          `จับคู่ อสม. กับฐานข้อมูลนี้ได้ ${formatCount(matched)} คน จาก ${formatCount(total)} คน`,
+          ...(matched < total
+            ? [
+                `ส่วนอีก ${formatCount(total - matched)} คนยังจับคู่ไม่ได้ จึงไม่อยู่ในการเทียบกับผู้ที่อยู่ในความดูแล แต่ยังนับรวมในยอดอื่นทุกยอด`,
+              ]
+            : []),
+        ]),
+  ];
+  return <p className="max-w-[95ch] text-sm text-kram-soft">{sentences.join(' ')}</p>;
 }
 
 export function NcdsDashboard({
@@ -125,7 +132,8 @@ export function NcdsDashboard({
 
   if (isLoading) return <NcdsSkeleton />;
 
-  if (error || data?.error || !data) {
+  // A failed retry keeps the figures already on the page
+  if (!data || data.error) {
     return (
       <div className={`${CONTENT} pt-8`}>
         <div
@@ -154,7 +162,7 @@ export function NcdsDashboard({
   );
   // Without a single match every figure from ฐานข้อมูล อสม. would be missing
   const usableCare = comparisons ? careOf : null;
-  const matched = usableCare ? scoped.filter((r) => usableCare.get(r)).length : 0;
+  const matched = usableCare && scoped.filter((r) => usableCare.get(r)).length;
 
   function lastYearNote() {
     if (lastYear) return <p>{describeLastYear(lastYear, activeYear, year.isRunning)}</p>;
@@ -233,7 +241,7 @@ export function NcdsDashboard({
           careNotice={careNotice}
         />
 
-        {usableCare && (
+        {progress.total > 0 && (
           <CareFootnote
             matched={matched}
             total={progress.total}

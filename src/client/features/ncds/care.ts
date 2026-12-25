@@ -23,17 +23,20 @@ export interface CareComparison {
   note?: string;
 }
 
+/** Places of the related items in `NCDS_STATUS_COLUMNS`. */
+const ITEM = { advice: 2, osk: 3, homeVisit: 4 } as const;
+
 /** อสม. with one kind of person in their care, and how many of them did the related item. */
 function countRelated(
   matched: ReadonlyArray<readonly [NcdsRecord, VolunteerCare]>,
   kind: 'chronicDisease' | 'homebound' | 'oskMembers',
-  item: number,
+  item: keyof typeof ITEM,
 ) {
   const having = matched.filter(([, care]) => care[kind] > 0);
   return {
     volunteers: having.length,
     people: having.reduce((sum, [, care]) => sum + care[kind], 0),
-    done: having.filter(([record]) => readNcdsItems(record)[item]).length,
+    done: having.filter(([record]) => readNcdsItems(record)[ITEM[item]]).length,
   };
 }
 
@@ -56,6 +59,8 @@ export function compareWithCare(
   let unstated = 0;
   for (const [record, care] of matched) {
     const screened = readCitizensScreened(record);
+    // Nobody to compare with; the note below speaks of missing head counts only
+    if (aged35Plus(care) === 0) continue;
     if (screened === null) {
       unstated += 1;
       continue;
@@ -74,7 +79,7 @@ export function compareWithCare(
     describeNote: (people: string) => string | undefined,
   ): CareComparison =>
     volunteers === 0
-      ? { title, figures: 'ไม่มี อสม. ที่ดูแลคนกลุ่มนี้', percent: null }
+      ? { title, figures: 'ไม่พบผู้ที่อยู่ในกลุ่มนี้ตามที่บันทึกไว้', percent: null }
       : {
           title,
           figures: `อสม. ${formatCount(done)} คน จาก ${formatCount(volunteers)} คน คิดเป็น${formatShare(percentOf(done, volunteers))}`,
@@ -82,7 +87,7 @@ export function compareWithCare(
           note: describeNote(formatCount(inCare)),
         };
 
-  const osk = countRelated(matched, 'oskMembers', 3);
+  const osk = countRelated(matched, 'oskMembers', 'osk');
   return [
     {
       title: `ประชาชนที่คัดกรอง${already} เทียบกับผู้ที่มีอายุ 35 ปีขึ้นไปในความดูแล`,
@@ -101,17 +106,17 @@ export function compareWithCare(
     },
     relatedTo(
       `อสม. ที่ดูแลผู้มีโรคเรื้อรัง และให้คำแนะนำ${already}`,
-      countRelated(matched, 'chronicDisease', 2),
+      countRelated(matched, 'chronicDisease', 'advice'),
       (n) => `ผู้มีโรคเรื้อรังในความดูแลตามที่บันทึกไว้มี ${n} คน`,
     ),
     relatedTo(
       `อสม. ที่ดูแลผู้สูงอายุติดบ้านหรือติดเตียง และเยี่ยมบ้าน${already}`,
-      countRelated(matched, 'homebound', 4),
+      countRelated(matched, 'homebound', 'homeVisit'),
       (n) => `ผู้สูงอายุติดบ้านหรือติดเตียงในความดูแลมี ${n} คน`,
     ),
     relatedTo(`อสม. ที่มีสมาชิก อสค. ในความดูแล และบันทึกว่าสร้าง อสค. แล้ว`, osk, (n) =>
       osk.done < osk.volunteers
-        ? `สมาชิก อสค. ในความดูแลมี ${n} คน งานนี้อาจทำแล้วแต่ยังไม่ได้บันทึกในระบบ 3 หมอ`
+        ? `สมาชิก อสค. ในความดูแลมี ${n} คน งานนี้อาจทำแล้วแต่${isRunning ? 'ยัง' : ''}ไม่ได้บันทึกในระบบ 3 หมอ`
         : `สมาชิก อสค. ในความดูแลมี ${n} คน`,
     ),
   ];
@@ -162,12 +167,13 @@ const ALIKE = 10;
 export function describeLoad(bands: readonly LoadBand[], isRunning: boolean): string {
   const already = isRunning ? 'แล้ว' : '';
   const large = bands.filter((b) => b.volunteers >= MIN_BAND);
-  if (large.length < 2) return 'แต่ละกลุ่มมี อสม. จำนวนน้อย จึงยังเทียบกันไม่ได้';
+  if (large.length < 2) return `มีกลุ่มที่มี อสม. ตั้งแต่ ${MIN_BAND} คนขึ้นไปไม่ถึง 2 กลุ่ม จึงเทียบกันไม่ได้`;
   const percents = large.map((b) => b.percent ?? 0);
   const [low, high] = [Math.min(...percents), Math.max(...percents)];
   const rest = bands.some((b) => b.volunteers > 0 && b.volunteers < MIN_BAND)
     ? ` ทั้งนี้ไม่รวมกลุ่มที่มี อสม. ไม่ถึง ${MIN_BAND} คน`
     : '';
+  if (high === 0) return `${isRunning ? 'ยัง' : ''}ไม่มี อสม. กลุ่มใดเริ่มงาน${rest}`;
   if (low.toFixed(1) === high.toFixed(1)) {
     return `อสม. ทุกกลุ่มเริ่มงาน${already}เท่ากัน คือ ${formatShare(low)}${rest}`;
   }
@@ -202,7 +208,7 @@ export function groupBySex(records: readonly NcdsRecord[]): {
 export function describeSexes(groups: readonly StageGroup[], isRunning: boolean): string {
   if (groups.length === 0) return 'ระบุเพศของ อสม. จากคำนำหน้าชื่อไม่ได้';
   if (groups.every((g) => g.stages.notStarted === 0)) {
-    return `${joinThaiList(groups.map((g) => g.name))}ทุกคนเริ่มงานแล้ว`;
+    return groups.length > 1 ? 'อสม. ทั้งหญิงและชายทุกคนเริ่มงานแล้ว' : `${groups[0]?.name}ทุกคนเริ่มงานแล้ว`;
   }
   // A share says little about a handful of people, so a small group is given in heads
   const inHeads = groups.some((g) => g.total < MIN_BAND);
@@ -255,9 +261,11 @@ export function buildCoverageBands(
 
 export function describeCoverage(bands: readonly CoverageBand[], isRunning: boolean): string {
   const screened = bands.slice(1).reduce((sum, b) => sum + b.volunteers, 0);
-  if (screened === 0) return `${isRunning ? 'ยัง' : ''}ไม่มี อสม. คนใดคัดกรองประชาชน`;
+  if (screened === 0) {
+    return `ในกลุ่ม อสม. ที่มีข้อมูลให้เทียบ ${isRunning ? 'ยัง' : ''}ไม่มีผู้ใดคัดกรองประชาชน`;
+  }
   const half = bands.slice(3).reduce((sum, b) => sum + b.volunteers, 0);
-  const lead = `ในกลุ่ม อสม. ที่คัดกรองประชาชน${isRunning ? 'แล้ว' : ''} ${formatCount(screened)} คน`;
+  const lead = `ในกลุ่ม อสม. ที่คัดกรองประชาชน${isRunning ? 'แล้ว' : ''}และมีข้อมูลให้เทียบ ${formatCount(screened)} คน`;
   const reach = 'คัดกรองได้ตั้งแต่ครึ่งหนึ่งของจำนวนผู้ที่อยู่ในความดูแล';
   if (half === 0) return `${lead} ${isRunning ? 'ยัง' : ''}ไม่มีผู้ใด${reach}`;
   return half === screened ? `${lead} ทุกคน${reach}` : `${lead} มี ${formatCount(half)} คนที่${reach}`;
@@ -305,8 +313,8 @@ export function describeVillages(groups: readonly StageGroup[], isRunning: boole
   const most = Math.max(0, ...known.map((g) => g.stages.notStarted));
   if (most === 0) {
     return known.length < groups.length
-      ? 'อสม. ทุกคนที่ระบุหมู่บ้านได้เริ่มงานแล้ว'
-      : 'อสม. ทุกหมู่บ้านเริ่มงานแล้วทุกคน';
+      ? 'อสม. ทุกคนที่ทราบหมู่บ้านเริ่มงานแล้ว'
+      : 'อสม. ในทุกหมู่บ้านเริ่มงานแล้วทุกคน';
   }
   const top = known.filter((g) => g.stages.notStarted === most);
   const idle = `อสม. ที่${isRunning ? 'ยัง' : ''}ไม่ได้เริ่มงาน`;

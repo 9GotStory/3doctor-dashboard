@@ -58,7 +58,7 @@ export function CoverageChart({ bands }: { bands: readonly CoverageBand[] }) {
           <LabelList
             dataKey="volunteers"
             position="right"
-            formatter={(v) => `${formatCount(Number(v))} คน`}
+            formatter={(v) => `${formatCount(Number(v))}\u00A0คน`}
             style={{ fontSize: 14, fontWeight: 600, fill: INK }}
           />
         </Bar>

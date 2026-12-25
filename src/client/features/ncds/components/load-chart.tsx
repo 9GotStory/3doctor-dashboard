@@ -8,6 +8,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { useMediaQuery } from '@/hooks/use-media-query';
 import { formatCount } from '@/features/overview/format';
 import { LOAD_CHART_HEIGHT, type LoadBand } from '../care';
 
@@ -47,11 +48,13 @@ function BandTick({
   y = 0,
   index = 0,
   bands,
+  isNarrow,
 }: {
   x?: number | string;
   y?: number | string;
   index?: number;
   bands: readonly LoadBand[];
+  isNarrow: boolean;
 }) {
   const band = bands[index];
   if (!band) return null;
@@ -61,7 +64,8 @@ function BandTick({
         {band.label}
       </text>
       <text dy={31} fill={SOFT}>
-        {formatCount(band.volunteers)} คน
+        {formatCount(band.volunteers)}
+        {!isNarrow && ' คน'}
       </text>
     </g>
   );
@@ -69,6 +73,8 @@ function BandTick({
 
 /** Share of อสม. who have started, by how many people aged 35 and over they look after. */
 export function LoadChart({ bands }: { bands: readonly LoadBand[] }) {
+  // Columns are too close on a phone for the units and the scale; the labels state every value
+  const isNarrow = useMediaQuery('(max-width: 479px)');
   return (
     <ResponsiveContainer width="100%" height={LOAD_CHART_HEIGHT} minWidth={0}>
       <BarChart
@@ -82,11 +88,12 @@ export function LoadChart({ bands }: { bands: readonly LoadBand[] }) {
           dataKey="label"
           interval={0}
           height={44}
-          tick={<BandTick bands={bands} />}
+          tick={<BandTick bands={bands} isNarrow={isNarrow} />}
           axisLine={{ stroke: '#bfc8db' }}
           tickLine={false}
         />
         <YAxis
+          hide={isNarrow}
           width="auto"
           domain={[0, 100]}
           ticks={[0, 25, 50, 75, 100]}
@@ -103,7 +110,7 @@ export function LoadChart({ bands }: { bands: readonly LoadBand[] }) {
           <LabelList
             dataKey="percent"
             position="top"
-            formatter={(v) => (typeof v === 'number' ? `${v.toFixed(1)}%` : '')}
+            formatter={(v) => (typeof v === 'number' ? v.toFixed(1) : '')}
             style={{ fontSize: 14, fontWeight: 600, fill: INK }}
           />
         </Bar>

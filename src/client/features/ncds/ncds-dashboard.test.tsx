@@ -293,7 +293,7 @@ describe('NcdsDashboard (#87, #88, #89, #90)', () => {
       const pace = await screen.findByRole('region', { name: /คืบหน้าทันกับเวลา/ });
       expect(within(pace).getByText('อสม. 1 คน จาก 2 คน คิดเป็นร้อยละ 50.0')).toBeVisible();
       expect(screen.getByRole('heading', { name: /อสม\. 2 คน จาก 3 คน/ })).toBeVisible();
-      expect(screen.getByText(/พบ อสม\. ในฐานข้อมูลนี้ 2 คน จาก 3 คน ส่วนอีก 1 คนยังไม่พบ/)).toBeVisible();
+      expect(screen.getByText(/กับฐานข้อมูลนี้ได้ 2 คน จาก 3 คน ส่วนอีก 1 คนยังจับคู่ไม่ได้/)).toBeVisible();
 
       const units = screen.getByRole('region', { name: 'ควรติดตามหน่วยบริการใดในเรื่องใด' });
       const villages = within(units).getByRole('table', { name: /จำแนกตามหมู่บ้าน/ });
@@ -319,8 +319,8 @@ describe('NcdsDashboard (#87, #88, #89, #90)', () => {
       vi.mocked(api.getNcdsJson).mockResolvedValue(respond('empty'));
       renderNcds();
       expect(await screen.findAllByText(/ยังไม่มีข้อมูลของพื้นที่นี้/)).toHaveLength(4);
-      expect(screen.queryByText(/เทียบกับ 0 คน/)).not.toBeInTheDocument();
-      expect(screen.queryByText(/พบ อสม\. ในฐานข้อมูลนี้/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/ไม่มีผู้ที่มีอายุ 35 ปีขึ้นไปในความดูแล/)).not.toBeInTheDocument();
+      expect(screen.getByText(/ฐานข้อมูล อสม\. ในหน้านี้หมายถึง/)).not.toHaveTextContent('จับคู่');
       // The split by sex needs no registry
       expect(screen.getByRole('table', { name: /จำแนกตามเพศ/ })).toBeInTheDocument();
     });
@@ -338,12 +338,28 @@ describe('NcdsDashboard (#87, #88, #89, #90)', () => {
       await waitFor(() => expect(pace).toHaveFocus());
     });
 
+    it('keeps the page when loading the registry again fails', async () => {
+      vi.mocked(api.getNcdsJson)
+        .mockResolvedValueOnce(respond('failed'))
+        .mockRejectedValue(new Error('ออฟไลน์'));
+      const user = userEvent.setup();
+      renderNcds();
+      const pace = await screen.findByRole('region', { name: /คืบหน้าทันกับเวลา/ });
+      const calls = vi.mocked(api.getNcdsJson).mock.calls.length;
+      await user.click(within(pace).getByRole('button', { name: 'ลองใหม่' }));
+      await waitFor(() =>
+        expect(vi.mocked(api.getNcdsJson).mock.calls.length).toBeGreaterThan(calls),
+      );
+      expect(await within(pace).findByRole('button', { name: 'ลองใหม่' })).toHaveFocus();
+      expect(screen.queryByText('ออฟไลน์')).not.toBeInTheDocument();
+    });
+
     it('says so when nobody on view is in the registry', async () => {
       const response = respond('ok');
       response.care!.volunteers = [];
       vi.mocked(api.getNcdsJson).mockResolvedValue(response);
       renderNcds();
-      expect(await screen.findAllByText(/ยังไม่พบ อสม\. ของพื้นที่นี้/)).toHaveLength(4);
+      expect(await screen.findAllByText(/ยังจับคู่ อสม\. ของพื้นที่นี้/)).toHaveLength(4);
     });
   });
 });

@@ -59,11 +59,13 @@ describe('compareWithCare (#90)', () => {
     const [people, chronic] = compareWithCare(unstated.records, unstated.careOf, true) ?? [];
     expect(people).toMatchObject({ percent: null });
     expect(people?.figures).toContain('ไม่ได้ระบุจำนวน');
-    expect(chronic).toMatchObject({ percent: null, figures: 'ไม่มี อสม. ที่ดูแลคนกลุ่มนี้' });
+    expect(chronic).toMatchObject({ percent: null, figures: 'ไม่พบผู้ที่อยู่ในกลุ่มนี้ตามที่บันทึกไว้' });
 
     const mixed = pair(
       [makeVolunteer('010000'), makeCare()],
       [makeVolunteer('010000', screened(20)), makeCare()],
+      // Nobody aged 35+ to compare the five with
+      [makeVolunteer('010000', screened(5)), makeCare({ aged35To59: 0, aged60Plus: 0 })],
     );
     const [both] = compareWithCare(mixed.records, mixed.careOf, true) ?? [];
     expect(both?.percent).toBe(200);
@@ -112,7 +114,8 @@ describe('load bands (#90)', () => {
       'กลุ่มที่ดูแลตั้งแต่ 26 คนขึ้นไป เริ่มงานแล้วน้อยที่สุด คือ ร้อยละ 25.0 ส่วนกลุ่มที่ดูแลไม่เกิน 10 คน เริ่มงานแล้วมากที่สุด คือ ร้อยละ 75.0 ทั้งนี้ไม่รวมกลุ่มที่มี อสม. ไม่ถึง 10 คน',
     );
     expect(describeOf([10, 0], [10, 0])).toBe('อสม. ทุกกลุ่มเริ่มงานแล้วเท่ากัน คือ ร้อยละ 100.0');
-    expect(describeOf([10, 0], [9, 0])).toBe('แต่ละกลุ่มมี อสม. จำนวนน้อย จึงยังเทียบกันไม่ได้');
+    expect(describeOf([10, 0], [9, 0])).toBe('มีกลุ่มที่มี อสม. ตั้งแต่ 10 คนขึ้นไปไม่ถึง 2 กลุ่ม จึงเทียบกันไม่ได้');
+    expect(describeOf([0, 10], [0, 10])).toBe('ยังไม่มี อสม. กลุ่มใดเริ่มงาน');
   });
 });
 
@@ -166,7 +169,7 @@ describe('coverage bands (#90)', () => {
     expect(coverage?.bands.map((b) => b.volunteers)).toEqual([1, 1, 2, 2, 2, 2]);
     expect(coverage?.leftOut).toBe(3);
     expect(describeCoverage(coverage?.bands ?? [], true)).toBe(
-      'ในกลุ่ม อสม. ที่คัดกรองประชาชนแล้ว 9 คน มี 6 คนที่คัดกรองได้ตั้งแต่ครึ่งหนึ่งของจำนวนผู้ที่อยู่ในความดูแล',
+      'ในกลุ่ม อสม. ที่คัดกรองประชาชนแล้วและมีข้อมูลให้เทียบ 9 คน มี 6 คนที่คัดกรองได้ตั้งแต่ครึ่งหนึ่งของจำนวนผู้ที่อยู่ในความดูแล',
     );
   });
 
@@ -174,7 +177,9 @@ describe('coverage bands (#90)', () => {
     expect(buildCoverageBands([makeVolunteer('000000')], new Map(), true)).toBeNull();
     const { records, careOf } = pair([makeVolunteer('000000'), inCare]);
     const coverage = buildCoverageBands(records, careOf, true);
-    expect(describeCoverage(coverage?.bands ?? [], true)).toBe('ยังไม่มี อสม. คนใดคัดกรองประชาชน');
+    expect(describeCoverage(coverage?.bands ?? [], true)).toBe(
+      'ในกลุ่ม อสม. ที่มีข้อมูลให้เทียบ ยังไม่มีผู้ใดคัดกรองประชาชน',
+    );
   });
 });
 
@@ -219,7 +224,7 @@ describe('groupByVillage (#90)', () => {
   it('says that every village has started', () => {
     const { records, careOf } = pair([makeVolunteer('100000'), at(1, 'บ้านหนึ่ง')]);
     expect(describeVillages(groupByVillage(records, careOf), true)).toBe(
-      'อสม. ทุกหมู่บ้านเริ่มงานแล้วทุกคน',
+      'อสม. ในทุกหมู่บ้านเริ่มงานแล้วทุกคน',
     );
   });
 });
