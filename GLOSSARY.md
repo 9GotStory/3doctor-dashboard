@@ -118,14 +118,14 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
 **นับคาร์บ ([ADR-0018](docs/adr/0018-carb-tab-figures.md))**
 
 - **ขั้นของงานนับคาร์บ (`CarbStage`)**
-  How far one อสม. has got through the two items (`getCarbStage()` in `src/shared/carb-stage.ts`). The page splits the first stage in two, by their full names, when the fiscal year before is known.
+  How far one อสม. has got through the two items (`getCarbStage()` in `src/shared/carb-stage.ts`). The page splits the first stage in two when the fiscal year before is known; otherwise it reads ยังไม่ได้เริ่มนับคาร์บ. For a year that has ended the names leave out ยัง and ปีนี้.
 
   | Stage | Thai name | Short name |
   | --- | --- | --- |
-  | `notStarted`, listed last year | อยู่ในบัญชีตั้งแต่ปีก่อน และปีนี้ยังไม่ได้เริ่มนับคาร์บ | ยังไม่ได้เริ่ม |
-  | `notStarted`, new this year | เพิ่งมีชื่อในบัญชีปีนี้ และยังไม่ได้เริ่มนับคาร์บ | ยังไม่ได้เริ่ม |
+  | `notStarted`, listed last year | อยู่ในบัญชีตั้งแต่ปีก่อน และปีนี้ยังไม่ได้เริ่มนับคาร์บ | ยังไม่ได้เริ่ม (มีชื่อตั้งแต่ปีก่อน) |
+  | `notStarted`, new this year | เพิ่งมีชื่อในบัญชีปีนี้ และยังไม่ได้เริ่มนับคาร์บ | ยังไม่ได้เริ่ม (เพิ่งมีชื่อปีนี้) |
   | `selfOnly` | นับคาร์บของตนเองแล้ว แต่ยังไม่ได้นับให้ประชาชน | ยังไม่ได้นับให้ประชาชน |
-  | `citizensOnly` | นับคาร์บให้ประชาชนแล้ว แต่ยังไม่ได้นับของตนเอง | ยังไม่ได้นับของตนเอง |
+  | `citizensOnly` | นับคาร์บให้ประชาชนแล้ว แต่ยังไม่ได้นับของตนเอง | ยังไม่ได้นับคาร์บของตนเอง |
   | `complete` | ทำครบทั้ง 2 รายการแล้ว | ทำครบ 2 รายการแล้ว |
 
 - **กลุ่มที่ควรติดตาม (`Follow-up groups`)**
@@ -141,7 +141,7 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
 - Join a modifying clause with `ที่` (`อสม. ที่ยังไม่เริ่ม`), and introduce a list with `ได้แก่ … และ…`.
 - Write `ร้อยละ 23` in a sentence; `23%` belongs in charts, tables and meters.
 - Write the way a Thai health officer speaks. Do not translate English phrases word for word, and do not join phrases with middle dots.
-- Keep compounds such as `คัดกรอง` and `นับคาร์บ` on one line.
+- Keep compounds such as `คัดกรอง`, `นับคาร์บ` and `ปีงบประมาณ`, and a number and `คน`, on one line (`keepWords()`).
 
 ### Access Control, Privacy & Operations
 

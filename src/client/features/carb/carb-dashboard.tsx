@@ -1,189 +1,100 @@
-import { isDistrictRole } from '@shared/index';
-import { useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { Salad } from 'lucide-react';
-import { Card, CardContent } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/card-skeleton';
-import { useAuth } from '@/hooks/use-auth';
-import { formatUnitName } from '@/lib/unit';
-import type { DashboardUnitOption } from '@/types/api';
-import { carbQueryOptions } from './queries';
-import { CARB_PAGE_SIZE, type CarbRecord, type CarbFilters, type CarbSort } from './types';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepWords } from '@/features/overview/format';
+import { getFiscalYearProgress } from '@/features/overview/pace';
+import { CareNotice } from '@/features/report/care-notice';
 import {
-  computeKpis,
-  computeChartData,
-  computeUnitPerformance,
-  filterRecords,
-  sortRecords,
-} from './utils';
-import { CarbKpiGrid } from './components/carb-kpi-card';
-import { CarbStatusChart } from './components/carb-status-chart';
-import { CarbComparisonChart } from './components/carb-comparison-chart';
-import { CarbUnitPerformanceChart } from './components/carb-unit-performance-chart';
-import { CarbFiltersBar } from './components/carb-filters';
-import { CarbTable } from './components/carb-table';
-import { CarbExcelExport } from './components/carb-excel-export';
+  ReloadingNotice,
+  REPORT_CONTENT,
+  ReportError,
+  ReportSkeleton,
+} from '@/features/report/report-states';
+import { StageHeader } from '@/features/report/stage-header';
+import type { DashboardUnitOption } from '@/types/api';
+import { CarbClassicSection } from './components/carb-classic-section';
+import { PaceSection } from './components/pace-section';
+import { buildHeadline, buildStageRows, describeLastYear } from './progress';
+import { carbSummaryQueryOptions } from './queries';
 
-const EMPTY_RECORDS: CarbRecord[] = [];
 const EMPTY_STRING_ARRAY: string[] = [];
-const EMPTY_UNIT_OPTIONS: DashboardUnitOption[] = [];
 
 export function CarbDashboard({
   tambons,
   units = EMPTY_STRING_ARRAY,
-  unitOptions = EMPTY_UNIT_OPTIONS,
-  unitLabels = EMPTY_STRING_ARRAY,
+  unitOptions,
   budgetYear,
 }: {
   tambons: string[];
   units?: string[];
   unitOptions?: DashboardUnitOption[];
-  unitLabels?: string[];
   budgetYear?: string;
 }) {
-  const { data: user } = useAuth();
-  const { data, isLoading, error } = useQuery(carbQueryOptions(budgetYear));
-
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<CarbFilters['statusFilter']>('all');
-  const [sort, setSort] = useState<CarbSort | null>(null);
-  const filterKey = `${search}|${tambons.join(',')}|${units.join(',')}|${statusFilter}|${budgetYear ?? ''}`;
-  const [pageState, setPageState] = useState<{ key: string; page: number }>({
-    key: filterKey,
-    page: 1,
+  const { data, isLoading, isFetching, isPlaceholderData, error, refetch } = useQuery({
+    ...carbSummaryQueryOptions(budgetYear, tambons, units),
+    // The Worker adds up each area, so a filter asks again; the page stays until the answer
+    placeholderData: keepPreviousData,
   });
-  const page = pageState.key === filterKey ? pageState.page : 1;
-  const setPage = (nextPage: number) => setPageState({ key: filterKey, page: nextPage });
 
-  const selectedUnitOptions = useMemo(() => {
-    if (units.length === 0) return EMPTY_UNIT_OPTIONS;
-    const set = new Set(units);
-    return unitOptions.filter((u) => set.has(u.code));
-  }, [units, unitOptions]);
-
-  const records = (data?.records ?? EMPTY_RECORDS) as CarbRecord[];
-  const scoped = useMemo(() => {
-    const unitCodeSet = units.length > 0 ? new Set(units) : null;
-    const unitNameSet =
-      selectedUnitOptions.length > 0 ? new Set(selectedUnitOptions.map((u) => u.name)) : null;
-
-    return records.filter((r) => {
-      if (tambons.length > 0 && !tambons.includes(String(r['ตำบล'] ?? '').trim())) {
-        return false;
-      }
-      if (unitCodeSet) {
-        const recCode = String(r.unit_code ?? '').trim();
-        const recUnitName = String(r['สังกัดหน่วยบริการ'] ?? '').trim();
-        const matchesCode = recCode !== '' && unitCodeSet.has(recCode);
-        const matchesName =
-          unitNameSet !== null && recUnitName !== '' && unitNameSet.has(recUnitName);
-        if (!matchesCode && !matchesName) return false;
-      }
-      return true;
-    });
-  }, [records, tambons, units, selectedUnitOptions]);
-
-  const kpis = useMemo(() => computeKpis(scoped), [scoped]);
-  const chartData = useMemo(() => computeChartData(scoped), [scoped]);
-  const unitPerformance = useMemo(() => computeUnitPerformance(scoped), [scoped]);
-  const filtered = useMemo(
-    () => filterRecords(scoped, { search, tambon: '', statusFilter }),
-    [scoped, search, statusFilter],
-  );
-  const sorted = useMemo(() => {
-    if (!sort) return filtered;
-    return sortRecords(filtered, sort);
-  }, [filtered, sort]);
-  const totalPages = Math.max(1, Math.ceil(sorted.length / CARB_PAGE_SIZE));
-  const effectivePage = Math.min(page, totalPages);
-  const paginated = useMemo(
-    () => sorted.slice((effectivePage - 1) * CARB_PAGE_SIZE, effectivePage * CARB_PAGE_SIZE),
-    [sorted, effectivePage],
-  );
-
-  if (isLoading) {
+  if (isLoading) return <ReportSkeleton label="นับคาร์บ" />;
+  // A failed retry keeps the figures already on the page
+  if (!data) {
     return (
-      <div className="space-y-4">
-        <div className="grid grid-cols-2 gap-3">
-          {Array.from({ length: 2 }).map((_, i) => (
-            <Skeleton key={i} className="h-24 rounded-xl" />
-          ))}
-        </div>
-        <Skeleton className="h-[200px] rounded-xl" />
-        <Skeleton className="h-96 rounded-xl" />
-      </div>
+      <ReportError
+        message={error instanceof Error ? error.message : 'โหลดข้อมูลไม่สำเร็จ'}
+        onRetry={refetch}
+      />
     );
   }
 
-  if (error || data?.error) {
-    return (
-      <Card role="alert">
-        <CardContent className="py-8 text-center text-muted-foreground">
-          {data?.error ?? (error instanceof Error ? error.message : 'เกิดข้อผิดพลาด')}
-        </CardContent>
-      </Card>
+  const { total } = data;
+  const year = getFiscalYearProgress(data.budgetYear);
+  const careNotice =
+    data.careStatus === 'failed' ? (
+      <CareNotice problem="failed" isRetrying={isFetching} onRetry={refetch} />
+    ) : (
+      <CareNotice problem="empty" />
     );
-  }
-
-  const filterLabelParts: string[] = [];
-  if (tambons.length > 0) filterLabelParts.push(`ตำบล: ${tambons.join(', ')}`);
-  if (unitLabels.length > 0) {
-    filterLabelParts.push(`หน่วย: ${unitLabels.join(', ')}`);
-  } else if (selectedUnitOptions.length > 0) {
-    filterLabelParts.push(
-      `หน่วย: ${selectedUnitOptions.map((u) => formatUnitName(u.name)).join(', ')}`,
-    );
-  } else if (units.length > 0) {
-    filterLabelParts.push(`หน่วย: ${units.join(', ')}`);
-  }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h2 className="text-xl font-bold flex items-center gap-2">
-          <Salad className="size-5 text-orange-700" aria-hidden="true" />
-          ชวนนับคาร์บ
-        </h2>
-        <p className="text-sm text-muted-foreground mt-1 tabular-nums">
-          อสม. {scoped.length.toLocaleString('th-TH')} ราย
-          {scoped.length !== (data?.total ?? 0) &&
-            ` (จากทั้งหมด ${(data?.total ?? 0).toLocaleString('th-TH')} ราย)`}{' '}
-          · อัปเดต: {data?.updatedAt ?? '—'}
-          {filterLabelParts.length > 0 && (
-            <span className="ml-2 text-orange-700 font-medium">
-              · กรอง: {filterLabelParts.join(' | ')}
-            </span>
-          )}
-        </p>
-      </div>
-      {kpis && <CarbKpiGrid kpis={kpis} />}
-      {chartData && <CarbStatusChart data={chartData} />}
+    <div className="font-looped tabular-nums text-kram-ink" aria-busy={isPlaceholderData}>
+      <ReloadingNotice active={isPlaceholderData} />
+      <StageHeader
+        label="ขั้นของงานนับคาร์บ"
+        lead="งานนับคาร์บมี 2 รายการ ได้แก่ การนับคาร์บของตนเองและการนับคาร์บให้ประชาชน"
+        headline={buildHeadline(total, data.budgetYear, year.isRunning)}
+        rows={total ? buildStageRows(total, year.isRunning) : []}
+        total={total?.volunteers ?? 0}
+        unitCount={data.units.filter((u) => u.unitCode !== '' && u.volunteers > 0).length}
+        year={year}
+        budgetYear={data.budgetYear}
+        updatedAt={data.updatedAt}
+        lastYearNote={
+          total?.lastYear ? (
+            <p>{keepWords(describeLastYear(total.lastYear, data.budgetYear, year.isRunning))}</p>
+          ) : (
+            <p className="text-kram-pale">
+              ไม่มีข้อมูลของปีงบประมาณ {Number(data.budgetYear) - 1} ให้เทียบ
+            </p>
+          )
+        }
+      />
 
-      {unitPerformance.length >= 2 && <CarbUnitPerformanceChart data={unitPerformance} />}
-
-      {(selectedUnitOptions.length >= 2 || tambons.length >= 2) && (
-        <CarbComparisonChart records={scoped} tambons={tambons} units={selectedUnitOptions} />
+      {total && (
+        <div className={`${REPORT_CONTENT} space-y-8 pb-16 pt-7`}>
+          <PaceSection
+            total={total}
+            year={year}
+            budgetYear={data.budgetYear}
+            registryUpdatedAt={data.registryUpdatedAt}
+            careNotice={careNotice}
+          />
+          <CarbClassicSection
+            tambons={tambons}
+            units={units}
+            unitOptions={unitOptions}
+            budgetYear={budgetYear}
+          />
+        </div>
       )}
-      <CarbFiltersBar
-        search={search}
-        onSearchChange={setSearch}
-        statusFilter={statusFilter}
-        onStatusFilterChange={setStatusFilter}
-        resultCount={filtered.length}
-        isSuperAdmin={isDistrictRole(user)}
-      />
-      <div className="flex justify-end">
-        <CarbExcelExport records={filtered} budgetYear={budgetYear} />
-      </div>
-      <CarbTable
-        records={paginated}
-        sort={sort}
-        onSortChange={setSort}
-        page={effectivePage}
-        totalPages={totalPages}
-        onPageChange={setPage}
-        total={sorted.length}
-      />
     </div>
   );
 }

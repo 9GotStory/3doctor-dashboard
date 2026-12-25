@@ -1,0 +1,164 @@
+import { cloneElement, type ReactElement } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+// Completes the mock below before any test: on CI, lazy charts once got it without its exports
+import 'recharts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { api } from '@/lib/api';
+import { CarbDashboard } from './carb-dashboard';
+import { makeSummary, makeTotal } from './test-fixtures';
+
+// The invisible joiners between words would hide the text from every query; format.test.ts covers them
+vi.mock('@/features/overview/format', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/overview/format')>()),
+  keepWords: (text: string) => text,
+}));
+
+// jsdom has no layout, so Recharts would draw nothing in a container of width 0
+vi.mock('recharts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('recharts')>()),
+  ResponsiveContainer: ({ children, height }: { children: ReactElement; height: number }) =>
+    cloneElement(children as ReactElement<{ width: number; height: number }>, {
+      width: 900,
+      height,
+    }),
+}));
+
+type Props = Partial<Parameters<typeof CarbDashboard>[0]>;
+
+function renderCarb(props: Props = {}) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const page = (more: Props) => (
+    <QueryClientProvider client={qc}>
+      <CarbDashboard tambons={[]} budgetYear="2570" {...more} />
+    </QueryClientProvider>
+  );
+  const { rerender } = render(page(props));
+  return { show: (more: Props) => rerender(page(more)) };
+}
+
+const plain = (text: string | null) => (text ?? '').replaceAll('\u00a0', '');
+const findPace = () => screen.findByRole('region', { name: /คืบหน้าทันกับเวลา/ });
+
+describe('CarbDashboard (#94)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date('2026-12-24T05:00:00Z'), toFake: ['Date'] });
+    vi.spyOn(api, 'getMe').mockResolvedValue({ authorized: false } as never);
+    vi.spyOn(api, 'getCarbSummary').mockResolvedValue(makeSummary());
+    vi.spyOn(api, 'getCarbJson').mockResolvedValue({
+      budgetYear: '2570',
+      updatedAt: '24/12/2569 08:04',
+      lastStatus: 'ok',
+      total: 0,
+      records: [],
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('opens with the day, the headline, the known units, the data date and last year', async () => {
+    renderCarb();
+    const heading = await screen.findByRole('heading', { name: /ปีงบประมาณ 2570 ผ่านไปแล้ว 85/ });
+    expect(plain(heading.textContent)).toContain(
+      'อสม. 80 คน จาก 100 คน ยังไม่ได้เริ่มนับคาร์บ ประชาชนได้รับการนับคาร์บแล้ว 90 คน ขณะที่ตลอดปีงบประมาณ 2569 นับได้ 1,000 คน',
+    );
+    // Volunteers without a unit are not a unit
+    expect(screen.getByText(/24 ธ\.ค\. 2569 เวลา 08\.04 น\. จากหน่วยบริการ 1 แห่ง/)).toBeVisible();
+    expect(screen.getByText(/มี 45 คนที่ปีนี้ยังไม่ได้เริ่มนับคาร์บ/)).toBeVisible();
+  });
+
+  it('gives the five stages in figures', async () => {
+    renderCarb();
+    const table = await screen.findByRole('table', { name: 'อสม. 100 คน จำแนกตามขั้นของงาน' });
+    expect(within(table).getAllByRole('row').slice(1)).toHaveLength(5);
+    expect(within(table).getByRole('row', { name: /เพิ่งมีชื่อในบัญชีปีนี้/ })).toHaveTextContent('2020.0');
+  });
+
+  it('puts the work beside time, last year and the population', async () => {
+    renderCarb();
+    const pace = await findPace();
+    expect(
+      await within(pace).findByRole('img', {
+        name: /นับคาร์บให้ประชาชน ร้อยละ 15\.0 สิ้นปีงบประมาณ 2569 ทำได้ร้อยละ 90\.0/,
+      }),
+    ).toBeVisible();
+    expect(within(pace).getByText('วันละ 1.1 คน')).toBeVisible();
+    expect(within(pace).getByText('วันละ 3.3 คน')).toBeVisible();
+    expect(within(pace).getByText(/เวลาที่เหลืออีก 280 วัน/)).toBeVisible();
+    expect(within(pace).getByText('ร้อยละ 7.5')).toBeVisible();
+    expect(within(pace).getByText(/นับได้ 1,000 คน หรือร้อยละ 83\.3/)).toBeVisible();
+  });
+
+  it('leaves the comparisons out when the year before is unknown', async () => {
+    vi.mocked(api.getCarbSummary).mockResolvedValue(
+      makeSummary({ total: makeTotal({ lastYear: null, yearOnYear: null }) }),
+    );
+    renderCarb();
+    const pace = await findPace();
+    expect(screen.getByText('ไม่มีข้อมูลของปีงบประมาณ 2569 ให้เทียบ')).toBeVisible();
+    expect(pace).not.toHaveTextContent('2569 นับได้');
+    expect(within(pace).queryByRole('heading', { name: /ต้องทำวันละเท่าใด/ })).toBeNull();
+  });
+
+  it('shows no rate and no "today" for a year that has ended', async () => {
+    vi.mocked(api.getCarbSummary).mockResolvedValue(makeSummary({ budgetYear: '2569' }));
+    renderCarb({ budgetYear: '2569' });
+    const pace = await screen.findByRole('region', { name: /เมื่อสิ้นปีงบประมาณ 2569/ });
+    expect(pace).not.toHaveTextContent(/วันละ|วันนี้|ปีนี้|คืบหน้า/);
+  });
+
+  it('explains a registry without people instead of showing zero', async () => {
+    vi.mocked(api.getCarbSummary).mockResolvedValue(
+      makeSummary({ total: makeTotal({ care: null }), careStatus: 'empty' }),
+    );
+    renderCarb();
+    const pace = await findPace();
+    expect(within(pace).getByText(/ยังไม่มีข้อมูลของพื้นที่นี้/)).toBeVisible();
+    expect(pace).not.toHaveTextContent('ประชากรในทะเบียน');
+  });
+
+  it('offers to load a failed registry again', async () => {
+    vi.mocked(api.getCarbSummary).mockResolvedValueOnce(
+      makeSummary({ total: makeTotal({ care: null }), careStatus: 'failed' }),
+    );
+    renderCarb();
+    const pace = await findPace();
+    await userEvent.click(within(pace).getByRole('button', { name: 'ลองใหม่' }));
+    expect(await within(pace).findByText('ร้อยละ 7.5')).toBeVisible();
+    expect(pace).toHaveFocus();
+  });
+
+  it('asks the Worker for the area on view and keeps the page until it answers', async () => {
+    const { show } = renderCarb();
+    await findPace();
+    vi.mocked(api.getCarbSummary).mockReturnValue(new Promise(() => {}));
+    show({ units: ['90001'], tambons: ['บ้านกลาง'] });
+    await waitFor(() =>
+      expect(api.getCarbSummary).toHaveBeenLastCalledWith({
+        budgetYear: '2570',
+        tambons: ['บ้านกลาง'],
+        units: ['90001'],
+      }),
+    );
+    expect(await findPace()).toBeVisible();
+    expect(screen.getByText('กำลังโหลดข้อมูล…')).toBeVisible();
+  });
+
+  it('says that there is no data, or that it cannot be read', async () => {
+    vi.mocked(api.getCarbSummary).mockResolvedValue(
+      makeSummary({ total: null, units: [], careStatus: null }),
+    );
+    const { show } = renderCarb();
+    expect(await screen.findByRole('heading', { name: /ยังไม่มีข้อมูลของ อสม\./ })).toBeVisible();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+
+    vi.mocked(api.getCarbSummary).mockRejectedValue(new Error('ออฟไลน์'));
+    show({ budgetYear: '2568' });
+    expect(await screen.findByRole('alert')).toHaveTextContent('ออฟไลน์');
+    expect(screen.getByRole('button', { name: 'ลองใหม่' })).toBeVisible();
+  });
+});

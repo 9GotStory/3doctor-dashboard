@@ -22,25 +22,6 @@ export interface CarbRecord {
   [key: string]: string | number | null | undefined;
 }
 
-export interface CarbKpi {
-  key: string;
-  short: string;
-  description: string;
-  color: string;
-  done: number;
-  pending: number;
-  total: number;
-  percent: number;
-}
-
-export interface CarbChartDatum {
-  short: string;
-  percent: number;
-  done: number;
-  pending: number;
-  color: string;
-}
-
 export interface CarbFilters {
   search: string;
   tambon: string;

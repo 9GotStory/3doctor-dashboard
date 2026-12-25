@@ -1,20 +1,19 @@
 import { lazy, type ReactNode } from 'react';
-import { NCDS_STAGES } from '@shared/index';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { formatCount, formatDataDateTime, keepWords } from '@/features/overview/format';
 import type { FiscalYearProgress } from '@/features/overview/pace';
-import { buildHeadline, getStageText, stageChartHeight, type NcdsProgress } from '../progress';
 import { LazyChart } from './lazy-chart';
+import { stageChartHeight, type StageRow } from './stage-rows';
 
-// Recharts is most of this tab's JavaScript; the headline must not wait for it
+// Recharts is most of a report tab's JavaScript; the headline must not wait for it
 const StageChart = lazy(() => import('./stage-chart').then((m) => ({ default: m.StageChart })));
 
 /** The chart in figures, for screen readers. */
-function StageTable({ progress, isRunning }: { progress: NcdsProgress; isRunning: boolean }) {
+function StageTable({ rows, total }: { rows: readonly StageRow[]; total: number }) {
   return (
     <div className="sr-only">
       <table>
-        <caption>{`อสม. ${formatCount(progress.total)} คน จำแนกตามขั้นของงาน`}</caption>
+        <caption>{`อสม. ${formatCount(total)} คน จำแนกตามขั้นของงาน`}</caption>
         <thead>
           <tr>
             <th scope="col">ขั้นของงาน</th>
@@ -23,11 +22,11 @@ function StageTable({ progress, isRunning }: { progress: NcdsProgress; isRunning
           </tr>
         </thead>
         <tbody>
-          {NCDS_STAGES.map((stage) => (
-            <tr key={stage}>
-              <th scope="row">{getStageText(isRunning)[stage].name}</th>
-              <td>{formatCount(progress.stages[stage])}</td>
-              <td>{((progress.stages[stage] / progress.total) * 100).toFixed(1)}</td>
+          {rows.map((row) => (
+            <tr key={row.key}>
+              <th scope="row">{row.name}</th>
+              <td>{formatCount(row.count)}</td>
+              <td>{((row.count / total) * 100).toFixed(1)}</td>
             </tr>
           ))}
         </tbody>
@@ -36,14 +35,28 @@ function StageTable({ progress, isRunning }: { progress: NcdsProgress; isRunning
   );
 }
 
+/** Top of a report tab: the day of the fiscal year, a computed headline and one bar per stage. */
 export function StageHeader({
-  progress,
+  label,
+  lead,
+  headline,
+  rows,
+  total,
+  unitCount,
   year,
   budgetYear,
   updatedAt,
   lastYearNote,
 }: {
-  progress: NcdsProgress;
+  label: string;
+  /** What the items of this report are. */
+  lead: string;
+  /** Parts that may each start a new line. */
+  headline: readonly string[];
+  rows: readonly StageRow[];
+  /** Volunteers in all `rows`; with 0 only the headline shows. */
+  total: number;
+  unitCount: number;
   year: FiscalYearProgress;
   budgetYear: string;
   updatedAt: string | null;
@@ -53,20 +66,23 @@ export function StageHeader({
   const latest = formatDataDateTime(updatedAt);
   const facts = [
     ...(latest ? [`ข้อมูลล่าสุดเมื่อวันที่ ${latest}`] : []),
-    ...(progress.unitCount > 0 ? [`จากหน่วยบริการ ${formatCount(progress.unitCount)} แห่ง`] : []),
+    ...(unitCount > 0 ? [`จากหน่วยบริการ ${formatCount(unitCount)} แห่ง`] : []),
   ];
 
   return (
-    <section aria-label="ขั้นของงาน 5 บทบาท NCDs" className="bg-kram text-white">
+    <section aria-label={label} className="bg-kram text-white">
       <div className="mx-auto max-w-[1240px] px-3.5 pb-7 pt-5 sm:px-6 lg:pt-8">
         <h2 className="text-[22px] font-semibold leading-normal lg:text-[30px]">
           <span className="mb-0.5 block text-base font-medium text-kram-pale lg:text-xl">
-            {year.isRunning
-              ? `ปีงบประมาณ ${budgetYear} ผ่านไปแล้ว ${year.elapsedDays} จาก ${year.totalDays} วัน`
-              : `ผลงานเมื่อสิ้นปีงบประมาณ ${budgetYear}`}{' '}
-            {keepWords('งาน NCDs มี 6 รายการ ได้แก่ การคัดกรองตนเองและงานตาม 5 บทบาท')}{' '}
+            {keepWords(
+              `${
+                year.isRunning
+                  ? `ปีงบประมาณ ${budgetYear} ผ่านไปแล้ว ${year.elapsedDays} จาก ${year.totalDays} วัน`
+                  : `ผลงานเมื่อสิ้นปีงบประมาณ ${budgetYear}`
+              } ${lead}`,
+            )}{' '}
           </span>
-          {buildHeadline(progress, year.isRunning).map((part) => (
+          {headline.map((part) => (
             <span key={part} className="inline-block">
               {keepWords(part)}
               {part.endsWith(' ') && '\u00a0'}
@@ -75,16 +91,16 @@ export function StageHeader({
         </h2>
         {facts.length > 0 && <p className="mt-1.5 text-[15px] text-kram-pale">{facts.join(' ')}</p>}
 
-        {progress.total > 0 && (
+        {total > 0 && (
           <>
             <div className="mt-5">
-              <LazyChart height={stageChartHeight(wide)}>
+              <LazyChart height={stageChartHeight(rows.length, wide)}>
                 <div aria-hidden="true">
-                  <StageChart progress={progress} wide={wide} isRunning={year.isRunning} />
+                  <StageChart rows={rows} total={total} wide={wide} />
                 </div>
               </LazyChart>
             </div>
-            <StageTable progress={progress} isRunning={year.isRunning} />
+            <StageTable rows={rows} total={total} />
             <p className="mt-1 max-w-[95ch] text-sm text-kram-pale">
               {keepWords('แถบแสดงจำนวน อสม. ในขั้นนั้นเทียบกับ อสม. ทั้งหมด')}
             </p>

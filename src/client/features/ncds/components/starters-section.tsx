@@ -10,7 +10,7 @@ import {
   type LoadBand,
 } from '../care';
 import type { NcdsRecord } from '../types';
-import { LazyChart } from './lazy-chart';
+import { LazyChart } from '@/features/report/lazy-chart';
 import { StageBars, StageLegend } from './stage-bars';
 
 const LoadChart = lazy(() => import('./load-chart').then((m) => ({ default: m.LoadChart })));

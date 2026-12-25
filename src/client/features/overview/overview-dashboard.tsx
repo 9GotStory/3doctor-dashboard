@@ -4,6 +4,7 @@ import { Download, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { budgetYearsQueryOptions } from '@/features/sync/queries';
 import { downloadExcel, formatLocalDate } from '@/lib/excel';
+import { ReloadingNotice, ReportError } from '@/features/report/report-states';
 import type { DashboardOverviewUnitRow } from '@/types/api';
 import { OverviewTrendChart } from './components/overview-trend-chart';
 import { PaceHeader } from './components/pace-header';
@@ -100,21 +101,10 @@ export function OverviewDashboard({
 
   if (error || data?.error || !data) {
     return (
-      <div className={`${CONTENT} pt-8`}>
-        <div
-          role="alert"
-          className="rounded-xl border border-kram-rule bg-white px-5 py-9 text-center text-kram-ink"
-        >
-          <p>{data?.error ?? (error instanceof Error ? error.message : 'โหลดภาพรวมไม่สำเร็จ')}</p>
-          <button
-            type="button"
-            onClick={() => void refetch()}
-            className="mt-3 min-h-10 rounded-lg bg-kram-fill px-4 font-semibold text-white hover:bg-kram focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kram-fill"
-          >
-            ลองใหม่
-          </button>
-        </div>
-      </div>
+      <ReportError
+        message={data?.error ?? (error instanceof Error ? error.message : 'โหลดภาพรวมไม่สำเร็จ')}
+        onRetry={refetch}
+      />
     );
   }
 
@@ -123,16 +113,7 @@ export function OverviewDashboard({
 
   return (
     <div className="font-looped tabular-nums text-kram-ink" aria-busy={isPlaceholderData}>
-      <p
-        role="status"
-        className={
-          isPlaceholderData
-            ? 'fixed bottom-4 left-1/2 z-30 -translate-x-1/2 rounded-full bg-kram-ink px-4 py-2 text-[15px] text-white shadow-lg'
-            : 'sr-only'
-        }
-      >
-        {isPlaceholderData && 'กำลังโหลดข้อมูล…'}
-      </p>
+      <ReloadingNotice active={isPlaceholderData} />
       <PaceHeader
         data={data}
         progress={progress}

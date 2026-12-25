@@ -3,7 +3,7 @@ import { NCDS_STAGES } from '@shared/index';
 import { formatCount, keepWords } from '@/features/overview/format';
 import { getStageText, type StageGroup } from '../progress';
 import { STAGE_COLORS, STAGE_AXIS_HEIGHT } from '../units';
-import { LazyChart } from './lazy-chart';
+import { LazyChart } from '@/features/report/lazy-chart';
 import type { StageBarsMode } from './stage-bars-chart';
 
 const StageBarsChart = lazy(() =>

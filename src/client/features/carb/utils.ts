@@ -1,5 +1,5 @@
 import { CARB_STATUSES } from './types';
-import type { CarbRecord, CarbKpi, CarbChartDatum, CarbFilters, CarbSort } from './types';
+import type { CarbRecord, CarbFilters, CarbSort } from './types';
 
 export function isStatusDone(value: unknown): boolean {
   if (value == null || value === '') return false;
@@ -9,33 +9,6 @@ export function isStatusDone(value: unknown): boolean {
 
 export function isComplete(record: CarbRecord): boolean {
   return CARB_STATUSES.every((status) => isStatusDone(record[status.key]));
-}
-
-export function computeKpis(records: CarbRecord[]): CarbKpi[] {
-  const total = records.length;
-  return CARB_STATUSES.map((status) => {
-    const done = records.filter((r) => isStatusDone(r[status.key])).length;
-    return {
-      key: status.key,
-      short: status.short,
-      description: status.description,
-      color: status.color,
-      done,
-      pending: total - done,
-      total,
-      percent: total > 0 ? Math.round((done / total) * 1000) / 10 : 0,
-    };
-  });
-}
-
-export function computeChartData(records: CarbRecord[]): CarbChartDatum[] {
-  return computeKpis(records).map((k) => ({
-    short: k.short,
-    percent: k.percent,
-    done: k.done,
-    pending: k.pending,
-    color: k.color,
-  }));
 }
 
 export interface CarbUnitPerformanceDatum {

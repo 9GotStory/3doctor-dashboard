@@ -17,8 +17,8 @@ import {
   type CoverageBand,
 } from '../care';
 import type { NcdsRecord } from '../types';
-import { CareNotice } from './care-notice';
-import { LazyChart } from './lazy-chart';
+import { CareNotice } from '@/features/report/care-notice';
+import { LazyChart } from '@/features/report/lazy-chart';
 
 const CitizensChart = lazy(() =>
   import('./citizens-chart').then((m) => ({ default: m.CitizensChart })),

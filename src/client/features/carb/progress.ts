@@ -1,0 +1,246 @@
+import type { CarbSummaryResponse } from '@/types/api';
+import { formatCount } from '@/features/overview/format';
+import type { FiscalYearProgress } from '@/features/overview/pace';
+import { buildItemPace as buildReportItemPace, type ItemPace } from '@/features/report/item-pace';
+import { describeLastYearEnd } from '@/features/report/last-year';
+import type { StageRow } from '@/features/report/stage-rows';
+
+export type CarbTotal = NonNullable<CarbSummaryResponse['total']>;
+type CarbLastYear = NonNullable<CarbTotal['lastYear']>;
+
+/** In the order of `CARB_STATUS_COLUMNS`. */
+const CARB_ITEMS = [
+  { name: 'นับคาร์บของตนเอง', short: 'ของตนเอง' },
+  { name: 'นับคาร์บให้ประชาชน', short: 'ให้ประชาชน' },
+] as const;
+
+type StageName = Pick<StageRow, 'name' | 'short'>;
+
+const LISTED_BEFORE = {
+  running: {
+    name: 'อยู่ในบัญชีตั้งแต่ปีก่อน และปีนี้ยังไม่ได้เริ่มนับคาร์บ',
+    short: 'ยังไม่ได้เริ่ม (มีชื่อตั้งแต่ปีก่อน)',
+  },
+  ended: {
+    name: 'อยู่ในบัญชีตั้งแต่ปีก่อนหน้า แต่ไม่ได้เริ่มนับคาร์บ',
+    short: 'ไม่ได้เริ่ม (มีชื่อตั้งแต่ปีก่อนหน้า)',
+  },
+} as const;
+const NEW_THIS_YEAR = {
+  running: {
+    name: 'เพิ่งมีชื่อในบัญชีปีนี้ และยังไม่ได้เริ่มนับคาร์บ',
+    short: 'ยังไม่ได้เริ่ม (เพิ่งมีชื่อปีนี้)',
+  },
+  ended: {
+    name: 'เพิ่งมีชื่อในบัญชีปีนั้น และไม่ได้เริ่มนับคาร์บ',
+    short: 'ไม่ได้เริ่ม (เพิ่งมีชื่อปีนั้น)',
+  },
+} as const;
+
+/** Names of ขั้นของงานนับคาร์บ, as listed in GLOSSARY.md. */
+const STAGE_TEXT = {
+  notStarted: { name: 'ยังไม่ได้เริ่มนับคาร์บ', short: 'ยังไม่ได้เริ่ม' },
+  selfOnly: {
+    name: 'นับคาร์บของตนเองแล้ว แต่ยังไม่ได้นับให้ประชาชน',
+    short: 'ยังไม่ได้นับให้ประชาชน',
+  },
+  citizensOnly: {
+    name: 'นับคาร์บให้ประชาชนแล้ว แต่ยังไม่ได้นับของตนเอง',
+    short: 'ยังไม่ได้นับคาร์บของตนเอง',
+  },
+  complete: { name: 'ทำครบทั้ง 2 รายการแล้ว', short: 'ทำครบ 2 รายการแล้ว' },
+} as const;
+
+/**
+ * The bars of the header. Those who have not started are split into old and new names when the
+ * fiscal year before is known, because the two need a different follow-up.
+ */
+export function buildStageRows(
+  { stages, yearOnYear }: Pick<CarbTotal, 'stages' | 'yearOnYear'>,
+  isRunning: boolean,
+): StageRow[] {
+  const when = isRunning ? 'running' : 'ended';
+  // In a year that has ended nothing is "not yet" done
+  const textOf = ({ name, short }: StageName): StageName =>
+    isRunning ? { name, short } : { name: name.replace('ยัง', ''), short: short.replace('ยัง', '') };
+  const idle = yearOnYear
+    ? [
+        {
+          key: 'listedBefore',
+          ...LISTED_BEFORE[when],
+          count: stages.notStarted - yearOnYear.newNotStarted,
+        },
+        { key: 'new', ...NEW_THIS_YEAR[when], count: yearOnYear.newNotStarted },
+      ]
+    : [{ key: 'notStarted', ...textOf(STAGE_TEXT.notStarted), count: stages.notStarted }];
+  return [
+    ...idle,
+    ...(['selfOnly', 'citizensOnly', 'complete'] as const).map((stage) => ({
+      key: stage,
+      ...textOf(STAGE_TEXT[stage]),
+      count: stages[stage],
+    })),
+  ];
+}
+
+/** The headline, in parts that may each start a new line. */
+export function buildHeadline(
+  total: CarbTotal | null,
+  budgetYear: string,
+  isRunning: boolean,
+): string[] {
+  if (!total) return ['ยังไม่มีข้อมูลของ อสม. ในพื้นที่และปีงบประมาณที่เลือก'];
+  const { volunteers, stages, citizensCounted, unstated, lastYear } = total;
+  const all = volunteers === 1 ? 'อสม. 1 คน' : `อสม. ทั้ง ${formatCount(volunteers)} คน`;
+  const of = (count: number) => `อสม. ${formatCount(count)} คน จาก ${formatCount(volunteers)} คน `;
+  const yet = isRunning ? 'ยัง' : '';
+
+  function work(): string {
+    if (stages.complete === volunteers) return `${all}ทำครบทั้ง 2 รายการแล้ว `;
+    if (stages.notStarted === volunteers) return `${all}${yet}ไม่ได้เริ่มนับคาร์บ `;
+    if (!isRunning) {
+      return stages.complete > 0
+        ? `${of(stages.complete)}ทำครบทั้ง 2 รายการ `
+        : 'ไม่มี อสม. คนใดทำครบทั้ง 2 รายการ ';
+    }
+    return stages.notStarted > 0
+      ? `${of(stages.notStarted)}ยังไม่ได้เริ่มนับคาร์บ `
+      : `${all}เริ่มนับคาร์บแล้ว `;
+  }
+
+  function citizens(): string {
+    if (citizensCounted > 0) {
+      return `ประชาชนได้รับการนับคาร์บ${isRunning ? 'แล้ว' : ''} ${formatCount(citizensCounted)} คน `;
+    }
+    return unstated > 0 ? 'ไม่มีตัวเลขประชาชนที่ได้รับการนับคาร์บ ' : `${yet}ไม่มีประชาชนได้รับการนับคาร์บ `;
+  }
+
+  const before =
+    lastYear && lastYear.citizensCounted > 0
+      ? [
+          `ขณะที่ตลอดปีงบประมาณ ${Number(budgetYear) - 1} นับได้ ${formatCount(lastYear.citizensCounted)} คน`,
+        ]
+      : [];
+  return [work(), citizens(), ...before];
+}
+
+export const describeLastYear = (
+  last: CarbLastYear,
+  budgetYear: string,
+  isRunning: boolean,
+): string =>
+  describeLastYearEnd(
+    { ...last, budgetYear: String(Number(budgetYear) - 1), total: last.volunteers },
+    budgetYear,
+    isRunning,
+    { itemCount: CARB_ITEMS.length, start: 'เริ่มนับคาร์บ' },
+  );
+
+const countDone = ({ stages }: Pick<CarbTotal, 'stages'>) => [
+  stages.selfOnly + stages.complete,
+  stages.citizensOnly + stages.complete,
+];
+
+export function buildItemPace(total: CarbTotal): ItemPace[] {
+  const { volunteers, lastYear } = total;
+  return buildReportItemPace(
+    CARB_ITEMS.map((item) => item.name),
+    { total: volunteers, itemsDone: countDone(total) },
+    lastYear && { total: lastYear.volunteers, itemsDone: lastYear.itemsDone },
+  ).map((item, i) => ({ ...item, short: CARB_ITEMS[i]?.short }));
+}
+
+export function describeItemPace(items: readonly ItemPace[], year: FiscalYearProgress): string {
+  const { isRunning, elapsedPercent } = year;
+  const shares = items
+    .map((i) => `${i.name}${isRunning ? 'แล้ว' : 'ได้'}ร้อยละ ${i.percent.toFixed(1)}`)
+    .join(' และ');
+  if (!isRunning) return `อสม. ${shares}`;
+
+  const ahead = items.filter((i) => i.percent >= elapsedPercent);
+  const behind = items.filter((i) => i.percent < elapsedPercent);
+  const verdict =
+    behind.length === 0
+      ? `งานทั้ง ${items.length} รายการคืบหน้าเร็วกว่าเวลาที่ผ่านไป`
+      : ahead.length === 0
+        ? `งานทั้ง ${items.length} รายการยังคืบหน้าช้ากว่าเวลาที่ผ่านไป`
+        : `การ${ahead[0]?.name}คืบหน้าเร็วกว่าเวลาที่ผ่านไป แต่การ${behind[0]?.name}ยังช้ากว่า`;
+  return `${verdict} มี อสม. ${shares} ขณะที่ปีงบประมาณผ่านไปแล้วร้อยละ ${elapsedPercent.toFixed(1)}`;
+}
+
+/** Work per day so far, and per remaining day to end the year level with the year before. */
+export interface DailyRate {
+  done: number;
+  lastYear: number;
+  soFar: number;
+  /** 0 = already level with the year before. */
+  needed: number;
+}
+
+/** `null` when there is nothing to reach, or no day left to reach it in. */
+export function computeDailyRate(
+  done: number,
+  lastYear: number,
+  { isRunning, elapsedDays, totalDays }: FiscalYearProgress,
+): DailyRate | null {
+  const remainingDays = totalDays - elapsedDays;
+  if (!isRunning || remainingDays <= 0 || lastYear <= 0) return null;
+  return {
+    done,
+    lastYear,
+    soFar: elapsedDays > 0 ? done / elapsedDays : 0,
+    needed: Math.max(lastYear - done, 0) / remainingDays,
+  };
+}
+
+export interface CarbRates {
+  citizens: DailyRate | null;
+  /** อสม. who count for citizens. */
+  volunteers: DailyRate | null;
+}
+
+export function computeCarbRates(total: CarbTotal, year: FiscalYearProgress): CarbRates {
+  const { lastYear } = total;
+  return {
+    citizens: computeDailyRate(total.citizensCounted, lastYear?.citizensCounted ?? 0, year),
+    volunteers: computeDailyRate(countDone(total)[1] ?? 0, lastYear?.itemsDone[1] ?? 0, year),
+  };
+}
+
+/** `วันละ 5.3 คน`; a small rate never reads as 0. `about` = a word before the figure. */
+export function formatDailyRate(rate: number, about: '' | 'ประมาณ' = ''): string {
+  if (rate > 0 && rate < 0.1) return 'วันละไม่ถึง 0.1 คน';
+  const figure = rate >= 9.95 ? formatCount(Math.round(rate)) : rate === 0 ? '0' : rate.toFixed(1);
+  return `วันละ${about} ${figure} คน`;
+}
+
+export function describeCitizensRate(rate: DailyRate, previousYear: string): string {
+  const { soFar } = rate;
+  if (rate.needed === 0) {
+    return `ประชาชนได้รับการนับคาร์บไม่น้อยกว่าผลงานตลอดปีงบประมาณ ${previousYear} แล้ว`;
+  }
+  const needed = formatDailyRate(rate.needed, 'ประมาณ');
+  const goal = `หากต้องการให้ผลงานสิ้นปีเท่ากับปีงบประมาณ ${previousYear}`;
+  if (rate.needed <= soFar) {
+    return `ที่ผ่านมานับคาร์บให้ประชาชนได้เฉลี่ย${formatDailyRate(soFar)} ${goal} ต้องนับให้ได้${needed} จึงยังทันหากรักษาจังหวะเดิมไว้`;
+  }
+  return soFar === 0
+    ? `${goal} ต้องนับคาร์บให้ประชาชน${needed}`
+    : `${goal} ต้องนับคาร์บให้ประชาชนเพิ่มเป็น${needed} จากที่ผ่านมาเฉลี่ย${formatDailyRate(soFar)}`;
+}
+
+/** What the status "ดำเนินการสำเร็จ" does not say about citizens counted. */
+export function describeCitizensStatus(total: CarbTotal, isRunning: boolean): string {
+  const single = total.citizens.bins[1] ?? 0;
+  const year = isRunning ? 'ปีนี้' : 'ปีนั้น';
+  return [
+    'สถานะ “ดำเนินการสำเร็จ” ของการนับคาร์บให้ประชาชนเกิดขึ้นตั้งแต่นับได้ 1 คน',
+    ...(single > 0 ? [`${year}มี อสม. ${formatCount(single)} คนที่มีสถานะสำเร็จโดยนับได้เพียง 1 คน`] : []),
+    'หน้านี้จึงแสดงจำนวนประชาชนที่ได้รับการนับคาร์บควบคู่กับสัดส่วน อสม.',
+    ...(total.unstated > 0
+      ? [
+          `ส่วน อสม. อีก ${formatCount(total.unstated)} คนมีสถานะสำเร็จโดยไม่ได้ระบุจำนวนประชาชน จึงไม่มีตัวเลขของกลุ่มนี้ในยอดรวม`,
+        ]
+      : []),
+  ].join(' ');
+}
