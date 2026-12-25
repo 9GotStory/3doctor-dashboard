@@ -11,6 +11,7 @@ import {
   type DashboardOverviewResponse,
   type DashboardOverviewUnitRow,
   type DashboardTrendPoint,
+  type DashboardUnitDetailResponse,
   type DashboardTrendsResponse,
   type DashboardUnitOption,
   type DashboardUnitsResponse,
@@ -1033,6 +1034,101 @@ const BANGKOK_OFFSET_MS = 7 * 60 * 60 * 1000;
 
 export function formatBangkokDate(nowMs: number = Date.now()): string {
   return new Date(nowMs + BANGKOK_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+/** Citizens in a status such as `ดำเนินการสำเร็จ (1,005 คน)`; 0 when it states no number. */
+function citizensInStatus(status: string): number {
+  const match = /\(([\d,]+)\s*คน\)/.exec(status);
+  return match?.[1] ? Number(match[1].replaceAll(',', '')) : 0;
+}
+
+/**
+ * Counts behind one opened row of the Overview roster (#83): elderly backlog per village, and the
+ * citizens that volunteers reported. Same scope rules as `queryDashboardOverview`; no names.
+ */
+export async function queryDashboardUnitDetail(
+  db: D1Database,
+  budgetYear: string,
+  unitCode: string,
+  tambonScope: readonly string[],
+  options: { tambonFilter?: readonly string[]; unitScope?: readonly string[] | null } = {},
+): Promise<DashboardUnitDetailResponse> {
+  const whereTambon = buildTambonWhereClause(
+    resolveEffectiveTambonFilter(tambonScope, options.tambonFilter),
+  );
+  const whereUnit = buildUnitWhereClause(resolveEffectiveUnitFilter(options.unitScope, [unitCode]));
+  const activeRun =
+    'sync_run_id = (SELECT active_run_id FROM sync_meta WHERE budget_year = ? AND module_key = ?)';
+  const statusStmt = (table: 'ncds_records' | 'carb_records', moduleKey: string, column: string) =>
+    db
+      .prepare(
+        `SELECT coalesce(json_extract(record_json, '$."${column}"'), '') AS status
+         FROM ${table}
+         WHERE budget_year = ? AND ${activeRun}${whereTambon.sql}${whereUnit.sql}`,
+      )
+      .bind(budgetYear, budgetYear, moduleKey, ...whereTambon.params, ...whereUnit.params);
+
+  const [metaRes, villageNamesRes, waitRes, ncdsRes, carbRes] = await db.batch([
+    db
+      .prepare(
+        "SELECT module_key FROM sync_meta WHERE budget_year = ? AND module_key IN ('NCDS', 'CARB') AND active_run_id IS NOT NULL",
+      )
+      .bind(budgetYear),
+    db.prepare('SELECT tambon, village_no, name_th, unit_code FROM villages WHERE active = 1'),
+    db
+      .prepare(
+        `SELECT tambon, ${SQL_WAIT_VILLAGE_NO_EXPR} AS village_no, COUNT(*) AS cnt
+         FROM elderly_wait_records
+         WHERE budget_year = ? AND ${activeRun}${whereTambon.sql}${whereUnit.sql}
+         GROUP BY 1, 2`,
+      )
+      .bind(budgetYear, budgetYear, 'ELDERLY_WAIT', ...whereTambon.params, ...whereUnit.params),
+    statusStmt('ncds_records', 'NCDS', NCDS_STATUS_COLUMNS[1]),
+    statusStmt('carb_records', 'CARB', CARB_STATUS_COLUMNS[1]),
+  ]);
+
+  const { villageNameByKey } = buildUnitDirectory(
+    [],
+    (villageNamesRes?.results ?? []) as VillageLookupRow[],
+  );
+  const synced = new Set(
+    ((metaRes?.results ?? []) as Array<{ module_key: string }>).map((r) => r.module_key),
+  );
+  const sumCitizens = (moduleKey: string, result: D1Result | undefined) =>
+    synced.has(moduleKey)
+      ? ((result?.results ?? []) as Array<{ status: string }>).reduce(
+          (sum, r) => sum + citizensInStatus(String(r.status)),
+          0,
+        )
+      : null;
+
+  const waitVillages = ((waitRes?.results ?? []) as WaitVillageCountSqlRow[])
+    .map((r) => {
+      const tambon = (r.tambon ?? '').trim();
+      const villageNo = normalizeVillageNo(r.village_no);
+      return {
+        tambon,
+        villageNo,
+        villageName:
+          villageNo === null ? '' : (villageNameByKey.get(`${tambon}|${villageNo}`) ?? ''),
+        count: Number(r.cnt) || 0,
+      };
+    })
+    .sort(
+      (a, b) =>
+        Number(a.villageNo === null) - Number(b.villageNo === null) ||
+        b.count - a.count ||
+        a.tambon.localeCompare(b.tambon, 'th') ||
+        (a.villageNo ?? 0) - (b.villageNo ?? 0),
+    );
+
+  return {
+    budgetYear,
+    unitCode,
+    waitVillages,
+    citizensScreened: sumCitizens('NCDS', ncdsRes),
+    citizensInvited: sumCitizens('CARB', carbRes),
+  };
 }
 
 /**

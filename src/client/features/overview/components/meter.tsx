@@ -9,7 +9,10 @@ export function Meter({
   previousPercent?: number | null;
 }) {
   return (
-    <span aria-hidden="true" className="relative block h-2.5 flex-1 rounded-full bg-kram-track">
+    <span
+      aria-hidden="true"
+      className="relative block h-2.5 min-w-0 flex-1 rounded-full bg-kram-track"
+    >
       {percent > 0 && (
         <span
           className="absolute inset-y-0 left-0 min-w-1 rounded-full bg-kram-fill"

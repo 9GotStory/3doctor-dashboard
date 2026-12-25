@@ -14,8 +14,7 @@ import {
   type RosterSort,
 } from '../roster';
 import { Meter } from './meter';
-
-export type DrilldownModuleTab = 'ncds' | 'carb' | 'elderly';
+import type { DrilldownModuleTab } from './unit-detail';
 
 type UnitRow = DashboardOverviewUnitRow;
 
@@ -101,7 +100,7 @@ function UnitItem({
   todayPercent,
   open,
   onToggle,
-  onDrillDown,
+  detail,
 }: {
   row: UnitRow;
   previous: UnitRow | undefined;
@@ -109,10 +108,9 @@ function UnitItem({
   todayPercent: number | null;
   open: boolean;
   onToggle: () => void;
-  onDrillDown?: (unitCode: string, tab: DrilldownModuleTab) => void;
+  detail: ReactNode;
 }) {
   const panelId = useId();
-  const unitName = formatUnitName(row.unitName);
 
   return (
     <li className="border-t border-kram-rule first:border-t-0 lg:first:border-t">
@@ -126,7 +124,9 @@ function UnitItem({
         } focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-kram-fill`}
       >
         <span className="col-span-3 pr-8 lg:col-span-1 lg:pr-0">
-          <strong className="block font-semibold leading-snug">{unitName}</strong>
+          <strong className="block font-semibold leading-snug">
+            {formatUnitName(row.unitName)}
+          </strong>
           <span className="text-sm text-kram-soft">{describeUnit(row)}</span>
         </span>
         {JOBS.map((job) => {
@@ -174,7 +174,7 @@ function UnitItem({
       </button>
 
       {open && (
-        <div id={panelId} className="bg-kram-wash px-3.5 pb-4 pt-1 lg:px-[22px]">
+        <div id={panelId} className="bg-kram-wash px-3.5 pb-5 pt-1 lg:pl-[22px] lg:pr-[18px]">
           <ul className="mb-3 text-[15px] text-kram-soft lg:hidden">
             {JOBS.filter((job) => job.percent(row) !== null).map((job) => (
               <li key={job.tab}>
@@ -182,24 +182,7 @@ function UnitItem({
               </li>
             ))}
           </ul>
-          {onDrillDown && (
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="w-full text-[15px] font-semibold lg:mr-2 lg:w-auto">
-                เปิดข้อมูลของหน่วยบริการนี้ในหน้า
-              </span>
-              {JOBS.map((job) => (
-                <button
-                  key={job.tab}
-                  type="button"
-                  aria-label={`เปิดหน้า ${job.name} ของ ${unitName}`}
-                  onClick={() => onDrillDown(row.unitCode, job.tab)}
-                  className={`min-h-10 rounded-lg border border-kram-control bg-white px-3.5 text-[15px] font-semibold text-kram-fill hover:border-kram-fill ${FOCUS_RING}`}
-                >
-                  {keepWords(job.name)}
-                </button>
-              ))}
-            </div>
-          )}
+          {detail}
         </div>
       )}
     </li>
@@ -223,14 +206,15 @@ export function UnitRoster({
   previousByCode,
   previousYear,
   progress,
-  onDrillDown,
+  renderDetail,
   actions,
 }: {
   units: readonly UnitRow[];
   previousByCode: ReadonlyMap<string, UnitRow>;
   previousYear: string | null;
   progress: FiscalYearProgress;
-  onDrillDown?: (unitCode: string, tab: DrilldownModuleTab) => void;
+  /** Content of the opened row; `rows` are all units before the chip filter. */
+  renderDetail: (row: UnitRow, rows: readonly UnitRow[]) => ReactNode;
   actions?: (shownUnits: UnitRow[]) => ReactNode;
 }) {
   const [selectedFilter, setFilter] = useState<RosterFilter>('all');
@@ -270,7 +254,9 @@ export function UnitRoster({
           >
             หน่วยบริการ {formatCount(rows.length)} แห่ง
           </h2>
-          <p className="text-[15px] text-kram-soft">กดที่ชื่อหน่วยบริการเพื่อเปิดข้อมูลของแต่ละงาน</p>
+          <p className="text-[15px] text-kram-soft">
+            กดที่ชื่อหน่วยบริการเพื่อดูประเด็นหารือและรายละเอียดของแต่ละงาน
+          </p>
         </div>
         <div className="flex w-full flex-wrap items-end gap-2.5 lg:w-auto">
           <label className="grid min-w-0 flex-1 gap-0.5 text-sm text-kram-soft">
@@ -367,7 +353,7 @@ export function UnitRoster({
                 todayPercent={todayPercent}
                 open={openUnit === row.unitCode}
                 onToggle={() => setOpenUnit(openUnit === row.unitCode ? null : row.unitCode)}
-                onDrillDown={onDrillDown}
+                detail={openUnit === row.unitCode && renderDetail(row, rows)}
               />
             ))}
           </ul>

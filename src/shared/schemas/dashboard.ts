@@ -126,6 +126,25 @@ export const dashboardOverviewResponseSchema = z.object({
   error: z.string().optional(),
 });
 
+/** Counts behind one opened row of the Overview roster; never a person (#83). */
+export const dashboardUnitDetailResponseSchema = z.object({
+  budgetYear: budgetYearSchema,
+  unitCode: z.string(),
+  /** Largest backlog first. `villageNo` is `null` for people whose record names no village. */
+  waitVillages: z.array(
+    z.object({
+      tambon: z.string(),
+      villageNo: z.number().int().positive().nullable(),
+      villageName: z.string(),
+      count: z.number().int().positive(),
+    }),
+  ),
+  /** Citizens that volunteers reported; `null` when the year has no data for that job. */
+  citizensScreened: z.number().int().nonnegative().nullable(),
+  citizensInvited: z.number().int().nonnegative().nullable(),
+  error: z.string().optional(),
+});
+
 export const dashboardTrendPointSchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   ncdsTotal: z.number().int().nonnegative(),
@@ -280,6 +299,7 @@ export type DashboardUnitsResponse = z.infer<typeof dashboardUnitsResponseSchema
 export type DashboardOverviewUnitRow = z.infer<typeof dashboardOverviewUnitRowSchema>;
 export type DashboardOverviewTotals = z.infer<typeof dashboardOverviewTotalsSchema>;
 export type DashboardOverviewResponse = z.infer<typeof dashboardOverviewResponseSchema>;
+export type DashboardUnitDetailResponse = z.infer<typeof dashboardUnitDetailResponseSchema>;
 export type DashboardTrendPoint = z.infer<typeof dashboardTrendPointSchema>;
 export type DashboardTrendsResponse = z.infer<typeof dashboardTrendsResponseSchema>;
 export type NcdsResponse = z.infer<typeof ncdsResponseSchema>;

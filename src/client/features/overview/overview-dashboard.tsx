@@ -7,7 +7,8 @@ import { downloadExcel, formatLocalDate } from '@/lib/excel';
 import type { DashboardOverviewUnitRow } from '@/types/api';
 import { OverviewTrendChart } from './components/overview-trend-chart';
 import { PaceHeader } from './components/pace-header';
-import { UnitRoster, type DrilldownModuleTab } from './components/unit-roster';
+import { UnitDetail, type DrilldownModuleTab } from './components/unit-detail';
+import { UnitRoster } from './components/unit-roster';
 import { buildOverviewExportRows } from './export-rows';
 import { getFiscalYearProgress } from './pace';
 import { dashboardOverviewQueryOptions } from './queries';
@@ -182,7 +183,18 @@ export function OverviewDashboard({
           previousByCode={previousByCode}
           previousYear={previousYear}
           progress={progress}
-          onDrillDown={onDrillDown}
+          renderDetail={(row, rows) => (
+            <UnitDetail
+              row={row}
+              rows={rows}
+              previous={previousByCode.get(row.unitCode)}
+              previousYear={previousYear}
+              budgetYear={data.budgetYear}
+              tambons={tambons}
+              ready={!isPlaceholderData}
+              onDrillDown={onDrillDown}
+            />
+          )}
           actions={(shown) => (
             <button
               type="button"

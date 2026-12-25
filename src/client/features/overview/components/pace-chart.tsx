@@ -69,7 +69,7 @@ function PaceBar({
         <circle
           cx={x + (row.previousPercent / 100) * width}
           cy={middle}
-          r={7}
+          r={isJob ? 7 : 5}
           fill={SURFACE}
           stroke={BAR}
           strokeWidth={2}

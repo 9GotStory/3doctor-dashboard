@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { isDistrictRole } from '@shared/index';
 import { useQuery } from '@tanstack/react-query';
-import { useSearchParams } from 'react-router';
+import { useLocation, useSearchParams } from 'react-router';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AlertCircle, Building2, Info, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -235,6 +235,8 @@ export function DashboardPage() {
   const [showRejectedNotice, setShowRejectedNotice] = useState(false);
   // Deactivated units keep an overview row while they have data, but are not selectable options.
   const [drilledUnits, setDrilledUnits] = useState(EMPTY_STRINGS);
+  // Kept with the history entry, so Back and Forward reopen the view that entry was opened with
+  const historyState = useLocation().state as { elderlyView?: 'wait' } | null;
   const linkedView = useMemo(() => parseDashboardView(searchParams), [searchParams]);
 
   const fallbackCurrentYear = useMemo(() => getCurrentBudgetYear(), []);
@@ -325,12 +327,15 @@ export function DashboardPage() {
     // A newer URL is about to render; cleaning this one would overwrite it.
     if (getLatestSearchParams().toString() !== searchParams.toString()) return;
     const cleaned = serializeDashboardView(view);
-    if (cleaned.toString() !== searchParams.toString()) setSearchParams(cleaned, { replace: true });
-  }, [isViewSettled, view, searchParams, getLatestSearchParams, setSearchParams]);
+    if (cleaned.toString() !== searchParams.toString()) {
+      setSearchParams(cleaned, { replace: true, state: historyState });
+    }
+  }, [isViewSettled, view, searchParams, historyState, getLatestSearchParams, setSearchParams]);
 
   function updateView(
     change: Partial<DashboardView> | ((latest: DashboardView) => Partial<DashboardView>),
     history: 'push' | 'replace',
+    state: { elderlyView: 'wait' } | null = null,
   ) {
     const { view: latest } = parseDashboardView(getLatestSearchParams());
     const patch = typeof change === 'function' ? change(latest) : change;
@@ -338,7 +343,10 @@ export function DashboardPage() {
     if (next.tab === defaultTab) next.tab = null;
     // A comparison belongs to one fiscal year on the overview tab.
     if (patch.tab || patch.year) next.compare = null;
-    setSearchParams(serializeDashboardView(next), { replace: history === 'replace' });
+    setSearchParams(serializeDashboardView(next), {
+      replace: history === 'replace',
+      state: history === 'replace' ? historyState : state,
+    });
   }
 
   const selectedUnitLabels = useMemo(() => {
@@ -349,7 +357,11 @@ export function DashboardPage() {
 
   function handleDrillDown(unitCode: string, targetTab: DrilldownModuleTab) {
     setDrilledUnits((codes) => (codes.includes(unitCode) ? codes : [...codes, unitCode]));
-    updateView({ tambons: [], units: [unitCode], tab: targetTab }, 'push');
+    updateView(
+      { tambons: [], units: [unitCode], tab: targetTab },
+      'push',
+      targetTab === 'elderly' ? { elderlyView: 'wait' } : null,
+    );
     if (tabsRef.current && typeof tabsRef.current.scrollIntoView === 'function') {
       const reduceMotion =
         typeof window !== 'undefined' &&
@@ -374,7 +386,9 @@ export function DashboardPage() {
         value={activeTab}
         // Automatic activation reacts to focus: it would push twice per click and undo Back.
         activationMode="manual"
-        onValueChange={(tab) => updateView({ tab: tab as DashboardTab }, 'push')}
+        onValueChange={(tab) => {
+          updateView({ tab: tab as DashboardTab }, 'push');
+        }}
         className="gap-0"
       >
         <div className="bg-kram font-looped text-white">
@@ -500,10 +514,12 @@ export function DashboardPage() {
                 ) : (
                   <Suspense fallback={<DashboardSkeleton />}>
                     <ElderlyDashboard
+                      key={historyState?.elderlyView}
                       tambons={globalTambons}
                       units={globalUnits}
                       unitLabels={selectedUnitLabels}
                       budgetYear={activeBudgetYear}
+                      startView={historyState?.elderlyView ?? 'overview'}
                     />
                   </Suspense>
                 )}

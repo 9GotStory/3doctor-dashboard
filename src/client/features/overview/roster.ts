@@ -15,7 +15,7 @@ export const NCDS_ITEM_LABELS = [
 export const CARB_ITEM_LABELS = ['นับของตนเอง', 'ชวนประชาชนนับ'] as const;
 const HOME_VISIT = 4;
 const CAMPAIGN = 5;
-const INVITE_CITIZENS = 1;
+export const INVITE_CITIZENS = 1;
 
 export type RosterFilter = 'all' | 'slow' | 'wait' | 'visit' | 'carb';
 

@@ -38,9 +38,16 @@ export function keepWords(text: string): string {
   return text.replaceAll('คัดกรอง', 'คัด\u2060กรอง').replaceAll('นับคาร์บ', 'นับ\u2060คาร์บ');
 }
 
+/** Thai runs on without spaces, but Latin letters, digits, quotes and `ต.` need one before them. */
+export function padStart(text: string): string {
+  return /^(?:[A-Za-z0-9“]|ต\.)/.test(text) ? ` ${text}` : text;
+}
+
 /** `ก ข และค` */
 export function joinThaiList(items: readonly string[]): string {
-  return items.length > 1 ? `${items.slice(0, -1).join(' ')} และ${items.at(-1)}` : (items[0] ?? '');
+  return items.length > 1
+    ? `${items.slice(0, -1).join(' ')} และ${padStart(items.at(-1) ?? '')}`
+    : (items[0] ?? '');
 }
 
 /** Thai runs on without spaces, but Latin letters and digits need one before the next Thai word. */
@@ -100,5 +107,5 @@ export function describeDataDates(
 
 /** Spaces around Latin letters and digits that meet Thai text. */
 function padThai(text: string): string {
-  return `${/^[A-Za-z0-9]/.test(text) ? ' ' : ''}${padLatinEnd(text)}`;
+  return padStart(padLatinEnd(text));
 }

@@ -31,6 +31,17 @@ export const dashboardOverviewQueryOptions = (
     staleTime: 5 * 60 * 1000,
   });
 
+export const dashboardUnitDetailQueryOptions = (
+  budgetYear: string,
+  unitCode: string,
+  tambons: string[],
+) =>
+  queryOptions({
+    queryKey: ['dashboardUnitDetail', budgetYear, unitCode, [...tambons].sort()] as const,
+    queryFn: () => api.getDashboardUnitDetail({ budgetYear, unitCode, tambons }),
+    staleTime: 5 * 60 * 1000,
+  });
+
 export const dashboardTrendsQueryOptions = (
   budgetYear?: string,
   days: TrendDaysRange = 30,

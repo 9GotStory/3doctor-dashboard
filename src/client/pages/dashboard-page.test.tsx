@@ -41,13 +41,20 @@ function renderDashboard(user: AuthUser, initialEntry = '/') {
   };
 }
 
-/** Opens the unit's row on the overview, then follows its link to the NCDs tab. */
-async function openNcdsOf(user: ReturnType<typeof userEvent.setup>, unitName: string) {
+/** Opens the unit's row on the overview, then follows one of its links. */
+async function openFromRow(
+  user: ReturnType<typeof userEvent.setup>,
+  unitName: string,
+  link: RegExp,
+) {
   await user.click(
     await screen.findByRole('button', { name: new RegExp(`^${unitName}`) }, { timeout: 5_000 }),
   );
-  await user.click(screen.getByRole('button', { name: `เปิดหน้า 5 บทบาท NCDs ของ ${unitName}` }));
+  await user.click(screen.getByRole('button', { name: link }));
 }
+
+const openNcdsOf = (user: ReturnType<typeof userEvent.setup>, unitName: string) =>
+  openFromRow(user, unitName, /^เปิดรายชื่อ อสม\. งาน NCDs ของ/);
 
 describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
   const superAdmin: AuthUser = {
@@ -69,6 +76,13 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
   };
 
   beforeEach(() => {
+    vi.spyOn(api, 'getDashboardUnitDetail').mockResolvedValue({
+      budgetYear: '2570',
+      unitCode: '6415',
+      waitVillages: [],
+      citizensScreened: null,
+      citizensInvited: null,
+    });
     vi.spyOn(api, 'getBudgetYears').mockResolvedValue({
       currentBudgetYear: '2570',
       defaultBudgetYear: '2570',
@@ -386,6 +400,47 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
 
       await act(() => router.navigate(-1));
       await waitFor(() => expect(search()).toBe('?tambons=บ้านกลาง&compare=2569'));
+    });
+
+    it("opens the unit's waiting list, and the elderly tab itself still starts on its overview", async () => {
+      vi.spyOn(api, 'getMe').mockResolvedValue(superAdmin);
+      vi.spyOn(api, 'getElderlyJson').mockResolvedValue({
+        budgetYear: '2570',
+        wait: { updatedAt: '25/12/2569 08:03', lastStatus: 'ok', total: 3, records: [] },
+        screened: { total: 0, updatedAt: '-', lastStatus: 'unknown', summary: null },
+      });
+      const wait = vi.spyOn(api, 'getElderlyWait').mockResolvedValue({
+        budgetYear: '2570',
+        updatedAt: '-',
+        lastStatus: 'ok',
+        records: [],
+        total: 0,
+        page: 1,
+        pages: 0,
+        villages: [],
+      });
+      const user = userEvent.setup();
+      const { router, search } = renderDashboard(superAdmin);
+
+      await openFromRow(user, 'รพ.สต.บ้านวังดิน', /^เปิดรายชื่อผู้สูงอายุที่รอคัดกรอง ของ/);
+      await waitFor(() => expect(search()).toBe('?tab=elderly&units=6415'));
+      expect(
+        await screen.findByRole('tab', { name: /รอคัดกรอง \(3\)/ }, { timeout: 5_000 }),
+      ).toHaveAttribute('aria-selected', 'true');
+
+      expect(wait).toHaveBeenCalledWith(expect.objectContaining({ units: ['6415'] }));
+
+      await user.click(screen.getByRole('tab', { name: 'นับคาร์บ' }));
+      await user.click(screen.getByRole('tab', { name: 'คัดกรองผู้สูงอายุ' }));
+      expect(
+        await screen.findByRole('tab', { name: 'ภาพรวม' }, { timeout: 5_000 }),
+      ).toHaveAttribute('aria-selected', 'true');
+
+      // Each history entry keeps the view it was opened with
+      await act(() => router.navigate(-2));
+      expect(
+        await screen.findByRole('tab', { name: /รอคัดกรอง \(3\)/ }, { timeout: 5_000 }),
+      ).toHaveAttribute('aria-selected', 'true');
     });
 
     it('drills into a deactivated unit that the overview still reports', async () => {
