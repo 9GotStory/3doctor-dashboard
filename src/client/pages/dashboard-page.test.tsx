@@ -41,6 +41,14 @@ function renderDashboard(user: AuthUser, initialEntry = '/') {
   };
 }
 
+/** Opens the unit's row on the overview, then follows its link to the NCDs tab. */
+async function openNcdsOf(user: ReturnType<typeof userEvent.setup>, unitName: string) {
+  await user.click(
+    await screen.findByRole('button', { name: new RegExp(`^${unitName}`) }, { timeout: 5_000 }),
+  );
+  await user.click(screen.getByRole('button', { name: `เปิดหน้า 5 บทบาท NCDs ของ ${unitName}` }));
+}
+
 describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
   const superAdmin: AuthUser = {
     authorized: true,
@@ -101,8 +109,12 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
         villageCount: 8,
         ncdsTotal: 20,
         ncdsAvgPercent: 85.5,
+        ncdsDone: [8, 8, 8, 8, 8, 8],
+        ncdsNotStarted: 1,
         carbTotal: 20,
         carbAvgPercent: 90,
+        carbDone: [9, 8],
+        carbNotStarted: 1,
         elderlyScreened: 100,
         elderlyNormal: 80,
         elderlyRisk: 20,
@@ -119,8 +131,12 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
           villageCount: 3,
           ncdsTotal: 10,
           ncdsAvgPercent: 75,
+          ncdsDone: [8, 8, 8, 8, 8, 8],
+          ncdsNotStarted: 1,
           carbTotal: 10,
           carbAvgPercent: 80,
+          carbDone: [9, 8],
+          carbNotStarted: 1,
           elderlyScreened: 40,
           elderlyNormal: 32,
           elderlyRisk: 8,
@@ -136,8 +152,12 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
           villageCount: 5,
           ncdsTotal: 10,
           ncdsAvgPercent: 96,
+          ncdsDone: [8, 8, 8, 8, 8, 8],
+          ncdsNotStarted: 1,
           carbTotal: 10,
           carbAvgPercent: 100,
+          carbDone: [9, 8],
+          carbNotStarted: 1,
           elderlyScreened: 55,
           elderlyNormal: 44,
           elderlyRisk: 11,
@@ -153,8 +173,12 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
           villageCount: 0,
           ncdsTotal: 0,
           ncdsAvgPercent: 0,
+          ncdsDone: [8, 8, 8, 8, 8, 8],
+          ncdsNotStarted: 1,
           carbTotal: 0,
           carbAvgPercent: 0,
+          carbDone: [9, 8],
+          carbNotStarted: 1,
           elderlyScreened: 5,
           elderlyNormal: 4,
           elderlyRisk: 1,
@@ -195,24 +219,20 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
     vi.restoreAllMocks();
   });
 
-  it('defaults SUPER_ADMIN to ภาพรวมหน่วยบริการ tab, renders unmapped row, and supports drill-down to NCDs', async () => {
+  it('defaults SUPER_ADMIN to ภาพรวมหน่วยบริการ tab, states people without a unit, and supports drill-down to NCDs', async () => {
     vi.spyOn(api, 'getMe').mockResolvedValue(superAdmin);
     const user = userEvent.setup();
     renderDashboard(superAdmin);
 
     // Overview tab is default and renders matrix + unmapped row + unit filter
     expect(
-      await screen.findByText('ภาพรวมผลงานรายหน่วยบริการ', {}, { timeout: 5_000 }),
+      await screen.findByRole('heading', { name: 'หน่วยบริการ 2 แห่ง' }, { timeout: 5_000 }),
     ).toBeInTheDocument();
     expect(screen.getAllByText('รพ.สต.บ้านวังดิน').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('ยังไม่ระบุหน่วยบริการ').length).toBeGreaterThan(0);
+    expect(screen.getByText(/5 คน ซึ่งยังระบุหน่วยบริการไม่ได้/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /หน่วยบริการ: ทุกหน่วยบริการ/ })).toBeInTheDocument();
 
-    // Drill down from รพ.สต.บ้านวังดิน into NCDs tab (both desktop & mobile views expose accessible button)
-    const drillBtns = screen.getAllByRole('button', {
-      name: 'เจาะดู 5 บทบาท NCDs ของ รพ.สต.บ้านวังดิน',
-    });
-    await user.click(drillBtns[0]!);
+    await openNcdsOf(user, 'รพ.สต.บ้านวังดิน');
 
     // Switches to NCDs tab filtered strictly to unit 6415 (1 of 2 records)
     expect(await screen.findByText('ต่อสู้โรค NCDs', {}, { timeout: 5_000 })).toBeInTheDocument();
@@ -282,7 +302,7 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
     renderDashboard(multiUnitAdmin);
 
     expect(
-      await screen.findByText('ภาพรวมผลงานรายหน่วยบริการ', {}, { timeout: 5_000 }),
+      await screen.findByRole('heading', { name: 'หน่วยบริการ 2 แห่ง' }, { timeout: 5_000 }),
     ).toBeInTheDocument();
     expect(ncdsSpy).not.toHaveBeenCalled();
 
@@ -361,12 +381,7 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
       const user = userEvent.setup();
       const { router, search } = renderDashboard(superAdmin, '/?tambons=บ้านกลาง&compare=2569');
 
-      const drillBtns = await screen.findAllByRole(
-        'button',
-        { name: 'เจาะดู 5 บทบาท NCDs ของ รพ.สต.บ้านวังดิน' },
-        { timeout: 5_000 },
-      );
-      await user.click(drillBtns[0]!);
+      await openNcdsOf(user, 'รพ.สต.บ้านวังดิน');
       await waitFor(() => expect(search()).toBe('?tab=ncds&units=6415'));
 
       await act(() => router.navigate(-1));
@@ -380,12 +395,7 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
       const { search } = renderDashboard(superAdmin);
 
       // 6411 has a row in the overview but is not among the selectable units
-      const drillBtns = await screen.findAllByRole(
-        'button',
-        { name: 'เจาะดู 5 บทบาท NCDs ของ รพ.สต.บ้านหนุน' },
-        { timeout: 5_000 },
-      );
-      await user.click(drillBtns[0]!);
+      await openNcdsOf(user, 'รพ.สต.บ้านหนุน');
 
       expect(await screen.findByText(/อสม\. 1 ราย/, {}, { timeout: 5_000 })).toBeInTheDocument();
       expect(search()).toBe('?tab=ncds&units=6411');
@@ -512,7 +522,10 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
       await waitFor(() => expect(search()).toBe('?compare=2569'));
       await user.selectOptions(yearSelect(), '2569');
       await waitFor(() => expect(search()).toBe('?year=2569'));
-      expect(await screen.findByLabelText('เทียบกับปีงบประมาณ')).toHaveValue('');
+      // No synced year is earlier than 2569, so there is nothing left to compare with
+      await waitFor(() =>
+        expect(screen.queryByLabelText('เทียบกับปีงบประมาณ')).not.toBeInTheDocument(),
+      );
     });
 
     it("shows STAFF only their own data when opening another unit's link", async () => {

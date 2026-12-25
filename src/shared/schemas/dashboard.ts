@@ -64,6 +64,9 @@ export const dashboardUnitsResponseSchema = z.object({
 /** A percentage, or `null` when no rows exist to compute it from: missing data is never `0`. */
 const percentOrNoDataSchema = z.number().min(0).max(100).nullable();
 
+/** อสม. who completed each item, in the order of the source columns. */
+const doneCountsSchema = (items: number) => z.array(z.number().int().nonnegative()).length(items);
+
 export const dashboardOverviewUnitRowSchema = z.object({
   unitCode: z.string(),
   unitName: z.string(),
@@ -72,8 +75,12 @@ export const dashboardOverviewUnitRowSchema = z.object({
   villageCount: z.number().int().nonnegative(),
   ncdsTotal: z.number().int().nonnegative(),
   ncdsAvgPercent: percentOrNoDataSchema,
+  ncdsDone: doneCountsSchema(6),
+  ncdsNotStarted: z.number().int().nonnegative(),
   carbTotal: z.number().int().nonnegative(),
   carbAvgPercent: percentOrNoDataSchema,
+  carbDone: doneCountsSchema(2),
+  carbNotStarted: z.number().int().nonnegative(),
   elderlyScreened: z.number().int().nonnegative(),
   elderlyNormal: z.number().int().nonnegative(),
   elderlyRisk: z.number().int().nonnegative(),
@@ -88,8 +95,12 @@ export const dashboardOverviewTotalsSchema = z.object({
   villageCount: z.number().int().nonnegative(),
   ncdsTotal: z.number().int().nonnegative(),
   ncdsAvgPercent: percentOrNoDataSchema,
+  ncdsDone: doneCountsSchema(6),
+  ncdsNotStarted: z.number().int().nonnegative(),
   carbTotal: z.number().int().nonnegative(),
   carbAvgPercent: percentOrNoDataSchema,
+  carbDone: doneCountsSchema(2),
+  carbNotStarted: z.number().int().nonnegative(),
   elderlyScreened: z.number().int().nonnegative(),
   elderlyNormal: z.number().int().nonnegative(),
   elderlyRisk: z.number().int().nonnegative(),

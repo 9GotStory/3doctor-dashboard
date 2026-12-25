@@ -55,6 +55,25 @@
   --font-mono: 'IBM Plex Mono', 'JetBrains Mono', monospace;
 }
 
+/* Pace visual language (ADR-0016, DESIGN.md §2.5). `today` marks the current day and nothing else. */
+@theme {
+  --color-kram: #1e2e5c;
+  --color-kram-line: #2f4079;
+  --color-kram-edge: #4a5c99;
+  --color-kram-pale: #c9d3f0;
+  --color-kram-fill: #2b3f86;
+  --color-kram-track: #e1e6f2;
+  --color-kram-wash: #eef2fa;
+  --color-kram-ground: #f3f5f9;
+  --color-kram-rule: #dce2ee;
+  --color-kram-control: #bfc8db;
+  --color-kram-ink: #161f3d;
+  --color-kram-soft: #525d7a;
+  --color-today: #d97706;
+  --color-today-bright: #f5a524;
+  --font-looped: 'IBM Plex Sans Thai Looped', 'Sarabun', sans-serif;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

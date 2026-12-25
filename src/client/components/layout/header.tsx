@@ -17,8 +17,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
 import { api } from '@/lib/api';
-import { getCurrentBudgetYear } from '@/lib/budget-year';
 import { clearReturnPath } from '@/lib/return-path';
+import { cn } from '@/lib/utils';
 
 const ROLE_CONFIG: Record<string, { label: string; ariaLabel: string; className: string }> = {
   // aria-label includes visible text + Thai context — WCAG 2.5.3 Label in Name compliance
@@ -44,14 +44,19 @@ const ROLE_CONFIG: Record<string, { label: string; ariaLabel: string; className:
   },
 };
 
-const DASHBOARD_NAMES = { heading: 'Dashboard อสม.', tabTitle: 'แดชบอร์ด' };
+const DASHBOARD_NAMES = { heading: 'ติดตามงาน 3 หมอ', tabTitle: 'แดชบอร์ด' };
 const PAGE_NAMES: Record<string, { heading: string; tabTitle: string }> = {
   '/personal': { heading: 'ทะเบียนประชากร 3หมอ', tabTitle: 'ข้อมูลประชากร' },
   '/admin': { heading: 'จัดการระบบ', tabTitle: 'จัดการระบบ' },
   '/sync': { heading: 'Sync Console', tabTitle: 'Sync Console' },
 };
 
-export function Header({ budgetYear }: { budgetYear?: string } = {}) {
+/** Controls on the dark `/` masthead (DESIGN.md §2.5); the other pages keep the light header. */
+const MASTHEAD_BUTTON =
+  'border border-kram-edge bg-kram-line text-white shadow-none hover:bg-white hover:text-kram focus-visible:border-white focus-visible:ring-white/60';
+const MASTHEAD_BADGE = 'bg-kram-line text-white hover:bg-kram-line text-sm font-medium';
+
+export function Header() {
   const { data: user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -59,7 +64,6 @@ export function Header({ budgetYear }: { budgetYear?: string } = {}) {
   const isSuperAdmin = user?.role === ROLES.SUPER_ADMIN;
   const canViewPersonal = isDistrictRole(user);
   const roleConfig = user?.role ? ROLE_CONFIG[user.role] : null;
-  const displayBudgetYear = budgetYear || getCurrentBudgetYear();
 
   // Route-aware navigation: avoid showing nav to the page user is already on
   const onSyncPage = location.pathname === '/sync';
@@ -67,6 +71,7 @@ export function Header({ budgetYear }: { budgetYear?: string } = {}) {
   const onAdminPage = location.pathname === '/admin';
   const onDashboard = location.pathname === '/';
   const page = PAGE_NAMES[location.pathname] ?? DASHBOARD_NAMES;
+  const navButtonClass = cn('gap-1.5 h-10 sm:h-8', onDashboard && [MASTHEAD_BUTTON, 'sm:h-9']);
 
   const logoutMutation = useMutation({
     mutationFn: () => api.logout(),
@@ -83,21 +88,30 @@ export function Header({ budgetYear }: { budgetYear?: string } = {}) {
     <>
       <PageTitle page={page.tabTitle} />
 
-      <header className="flex items-start justify-between gap-2 sm:gap-3 mb-4 sm:mb-6 flex-wrap">
+      <header
+        className={cn(
+          'flex justify-between gap-2 sm:gap-3 flex-wrap',
+          onDashboard ? 'items-center py-3' : 'items-start mb-4 sm:mb-6',
+        )}
+      >
         <div className="min-w-0">
-          <div className="flex items-center gap-2 mb-1.5">
-            <Building2 className="size-4 text-primary flex-shrink-0" aria-hidden="true" />
-            <span className="text-xs sm:text-sm font-bold text-primary tracking-wider font-mono truncate">
-              สำนักงานสาธารณสุขอำเภอสอง
-            </span>
-          </div>
-          <h1 className="text-xl sm:text-3xl font-extrabold leading-snug text-balance">
-            {page.heading}
-          </h1>
-          {onDashboard && (
-            <p className="hidden sm:block text-base text-muted-foreground mt-1">
-              อำเภอสอง จังหวัดแพร่ • ปีงบประมาณ {displayBudgetYear}
-            </p>
+          {onDashboard ? (
+            <div className="flex flex-wrap items-baseline gap-x-2.5">
+              <h1 className="text-lg font-bold leading-snug">{page.heading}</h1>
+              <p className="text-[15px] text-kram-pale">สสอ.สอง จังหวัดแพร่</p>
+            </div>
+          ) : (
+            <>
+              <div className="flex items-center gap-2 mb-1.5">
+                <Building2 className="size-4 text-primary flex-shrink-0" aria-hidden="true" />
+                <span className="text-xs sm:text-sm font-bold text-primary tracking-wider font-mono truncate">
+                  สำนักงานสาธารณสุขอำเภอสอง
+                </span>
+              </div>
+              <h1 className="text-xl sm:text-3xl font-extrabold leading-snug text-balance">
+                {page.heading}
+              </h1>
+            </>
           )}
           {onPersonalPage && (
             <p className="hidden sm:block text-base text-muted-foreground mt-1">
@@ -111,16 +125,27 @@ export function Header({ budgetYear }: { budgetYear?: string } = {}) {
           )}
         </div>
 
-        <div className="flex items-center gap-2 flex-shrink-0 mt-1 flex-wrap justify-end">
+        <div
+          className={cn(
+            'flex items-center gap-2 flex-wrap',
+            onDashboard ? 'min-w-0' : 'flex-shrink-0 justify-end mt-1',
+          )}
+        >
           {user && roleConfig && (
-            <Badge className={roleConfig.className} aria-label={roleConfig.ariaLabel}>
+            <Badge
+              className={onDashboard ? MASTHEAD_BADGE : roleConfig.className}
+              aria-label={roleConfig.ariaLabel}
+            >
               {roleConfig.label}
             </Badge>
           )}
 
           {user && !canViewPersonal && (
             <Badge
-              className="bg-amber-100 text-amber-700 hover:bg-amber-100 gap-1"
+              className={cn(
+                'gap-1',
+                onDashboard ? MASTHEAD_BADGE : 'bg-amber-100 text-amber-700 hover:bg-amber-100',
+              )}
               aria-label="PDPA: ข้อมูลส่วนบุคคลถูก mask เพื่อความเป็นส่วนตัว (กฎหมาย PDPA)"
               title="ข้อมูลส่วนบุคคล (ชื่อ-นามสกุล) ถูก mask เพื่อ PDPA compliance — ติดต่อเจ้าหน้าที่ สสอ.สอง หากต้องการข้อมูลเต็ม"
             >
@@ -131,7 +156,10 @@ export function Header({ budgetYear }: { budgetYear?: string } = {}) {
 
           {user && (
             <span
-              className="text-xs text-muted-foreground hidden md:inline max-w-[180px] truncate"
+              className={cn(
+                'hidden md:inline max-w-[180px] truncate',
+                onDashboard ? 'text-sm text-kram-pale' : 'text-xs text-muted-foreground',
+              )}
               title={user.email}
             >
               {user.email}
@@ -140,7 +168,7 @@ export function Header({ budgetYear }: { budgetYear?: string } = {}) {
 
           <nav aria-label="เมนูหลัก" className="flex items-center gap-2 flex-wrap">
             {user && (onSyncPage || onPersonalPage || onAdminPage) && (
-              <Button variant="default" size="sm" asChild className="gap-1.5 h-10 sm:h-8">
+              <Button variant="default" size="sm" asChild className={navButtonClass}>
                 <Link to="/" title="กลับหน้าแรก">
                   <ArrowLeft className="size-4" aria-hidden="true" />
                   <span className="sr-only sm:not-sr-only">กลับหน้าแรก</span>
@@ -148,7 +176,7 @@ export function Header({ budgetYear }: { budgetYear?: string } = {}) {
               </Button>
             )}
             {user && canViewPersonal && !onPersonalPage && (
-              <Button variant="outline" size="sm" asChild className="gap-1.5 h-10 sm:h-8">
+              <Button variant="outline" size="sm" asChild className={navButtonClass}>
                 <Link to="/personal" title="ข้อมูลประชากร">
                   <Users className="size-4" aria-hidden="true" />
                   <span className="sr-only sm:not-sr-only">ข้อมูลประชากร</span>
@@ -156,7 +184,7 @@ export function Header({ budgetYear }: { budgetYear?: string } = {}) {
               </Button>
             )}
             {user && isSuperAdmin && !onAdminPage && (
-              <Button variant="outline" size="sm" asChild className="gap-1.5 h-10 sm:h-8">
+              <Button variant="outline" size="sm" asChild className={navButtonClass}>
                 <Link to="/admin" title="จัดการระบบ">
                   <Settings className="size-4" aria-hidden="true" />
                   <span className="sr-only sm:not-sr-only">จัดการระบบ</span>
@@ -164,7 +192,7 @@ export function Header({ budgetYear }: { budgetYear?: string } = {}) {
               </Button>
             )}
             {user && isSuperAdmin && !onSyncPage && (
-              <Button variant="default" size="sm" asChild className="gap-1.5 h-10 sm:h-8">
+              <Button variant="default" size="sm" asChild className={navButtonClass}>
                 <Link to="/sync" title="Sync Console">
                   <RefreshCw className="size-4" aria-hidden="true" />
                   <span className="sr-only sm:not-sr-only">Sync Console</span>
@@ -179,7 +207,7 @@ export function Header({ budgetYear }: { budgetYear?: string } = {}) {
               size="sm"
               onClick={() => logoutMutation.mutate()}
               disabled={logoutMutation.isPending}
-              className="gap-1.5"
+              className={navButtonClass}
               title="ออกจากระบบ"
             >
               {logoutMutation.isPending ? (
