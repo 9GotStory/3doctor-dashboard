@@ -119,6 +119,16 @@ Used by the redesigned Overview tab and by each later page as its own issue repl
 | How do the stages split per unit, village or sex? | Stacked horizontal bars in the stage ramp, by percent or head count |
 | How does one unit stand on one item? | Heatmap table (HTML), one hue, with the figure in every cell |
 
+**Charts on the นับคาร์บ tab** ([ADR-0018](docs/adr/0018-carb-tab-figures.md), approved, not built yet). It uses the charts above for the same questions, and these:
+
+| Question | Chart |
+| --- | --- |
+| Do few people start, or do they count few citizens? | One segmented bar per whole (HTML) on a shared scale, with a caption that carries the figures |
+| How much faster must the work go? | Paired bars: the daily rate so far and the daily rate needed to equal last year |
+| How many citizens did each volunteer count for? | One histogram per fiscal year on a shared horizontal axis, each with its own vertical scale |
+
+Its four stages use four steps of the ramp below: `#A3B0E0`, `#6C80C9`, `#3A4F9E`, `#1E2E5C`. Red, yellow and green thresholds are not used.
+
 **Stage ramp**, from not started to all six done: `#A3B0E0`, `#8798D6`, `#6C80C9`, `#5268B8`, `#3A4F9E`, `#1E2E5C`. It is one hue that gets darker at every step, and its lightest step has 2.1:1 contrast on white, so the segments keep a 1px white gap, a legend and a tooltip. Darker means further along, not better or worse.
 
 ---

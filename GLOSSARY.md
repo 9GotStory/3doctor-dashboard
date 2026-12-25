@@ -115,6 +115,26 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
 - **ยังระบุหมู่บ้านไม่ได้ (`Unmatched volunteer`)**
   An อสม. who is not found in ฐานข้อมูล อสม., or who shares a name with another อสม. of the same unit. Always counted and listed.
 
+**นับคาร์บ ([ADR-0018](docs/adr/0018-carb-tab-figures.md))**
+
+- **ขั้นของงานนับคาร์บ (`CarbStage`)**
+  How far one อสม. has got through the two items (`getCarbStage()` in `src/shared/carb-stage.ts`). The page splits the first stage in two, by their full names, when the fiscal year before is known.
+
+  | Stage | Thai name | Short name |
+  | --- | --- | --- |
+  | `notStarted`, listed last year | อยู่ในบัญชีตั้งแต่ปีก่อน และปีนี้ยังไม่ได้เริ่มนับคาร์บ | ยังไม่ได้เริ่ม |
+  | `notStarted`, new this year | เพิ่งมีชื่อในบัญชีปีนี้ และยังไม่ได้เริ่มนับคาร์บ | ยังไม่ได้เริ่ม |
+  | `selfOnly` | นับคาร์บของตนเองแล้ว แต่ยังไม่ได้นับให้ประชาชน | ยังไม่ได้นับให้ประชาชน |
+  | `citizensOnly` | นับคาร์บให้ประชาชนแล้ว แต่ยังไม่ได้นับของตนเอง | ยังไม่ได้นับของตนเอง |
+  | `complete` | ทำครบทั้ง 2 รายการแล้ว | ทำครบ 2 รายการแล้ว |
+
+- **กลุ่มที่ควรติดตาม (`Follow-up groups`)**
+  Three groups in order of readiness: `selfOnly`, then not started and listed last year, then not started and new this year. The page gives their size, never names.
+
+- **ประชากรในพื้นที่รับผิดชอบ (`Area population`)**
+  Everyone in the 3-doctor registry who lives in the villages of a service unit. It is a base to compare with.
+  - _Avoid_: `เป้าหมาย`, `กลุ่มเป้าหมาย` — the data sets no target.
+
 **Copy rules for Thai text on the page**
 
 - Give every count its classifier: noun + number + classifier (`หน่วยบริการ 17 แห่ง`, `อสม. ที่ยังไม่เริ่ม 649 คน`).
@@ -134,7 +154,7 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
   - _Avoid_: `USER`, `VIEWER`, `MANAGER`, `OWNER` (use exact enum names `SUPER_ADMIN`, `ADMIN`, `UNIT_ADMIN`, `STAFF`).
 
 - **ทะเบียนประชากร (`Personal Registry` / `PERSONAL` — [ADR-0008](docs/adr/0008-personal-registry-and-four-tier-rbac.md), [ADR-0013](docs/adr/0013-personal-analytics-and-elderly-unit-resolution.md))**
-  Master non-fiscal-year citizen registry (`personal_records` + `personal_sync_meta`) synced via a **2-Stage Incremental Resumable Sync** from `3doctor.hss.moph.go.th` (`PersonalController/fetch_personal` + `PersonalController/modalPersonal`). Keyed by upstream `personal_id`, enriched with 9-digit `hospcode` (`สังกัดหน่วยบริการ`, mapped via `units.hospcode9`), 3-doctor assignments (`หมอคนที่ 1 อสม.`, `หมอคนที่ 2 รพ.สต.`, `หมอคนที่ 3 รพ.`), elderly dependency group, อสค. status, and 7 chronic disease groups. Accessible strictly read-only at `/personal` (`/api/personal/*`) for **`SUPER_ADMIN`** and **`ADMIN`** only (excluded from `/` Dashboard and non-district roles; the NCDs tab takes counts only, see **ฐานข้อมูล อสม.**), featuring Tab 1 (`ทะเบียนรายชื่อ`, 50/page + `doctorGap` filter + audited Detail Modal) and lazy Tab 2 (`วิเคราะห์กลุ่มเปราะบาง & 3 หมอ`, `GET /api/personal/analytics`, Zero-PII aggregate Excel export).
+  Master non-fiscal-year citizen registry (`personal_records` + `personal_sync_meta`) synced via a **2-Stage Incremental Resumable Sync** from `3doctor.hss.moph.go.th` (`PersonalController/fetch_personal` + `PersonalController/modalPersonal`). Keyed by upstream `personal_id`, enriched with 9-digit `hospcode` (`สังกัดหน่วยบริการ`, mapped via `units.hospcode9`), 3-doctor assignments (`หมอคนที่ 1 อสม.`, `หมอคนที่ 2 รพ.สต.`, `หมอคนที่ 3 รพ.`), elderly dependency group, อสค. status, and 7 chronic disease groups. Accessible strictly read-only at `/personal` (`/api/personal/*`) for **`SUPER_ADMIN`** and **`ADMIN`** only (excluded from `/` Dashboard and non-district roles; the NCDs and นับคาร์บ tabs take counts only, see **ฐานข้อมูล อสม.**), featuring Tab 1 (`ทะเบียนรายชื่อ`, 50/page + `doctorGap` filter + audited Detail Modal) and lazy Tab 2 (`วิเคราะห์กลุ่มเปราะบาง & 3 หมอ`, `GET /api/personal/analytics`, Zero-PII aggregate Excel export).
   - _Avoid_: `patient registry`, `population dashboard`, storing plaintext `เลขบัตรประชาชน` in D1, or exposing personal registry rows to `UNIT_ADMIN`/`STAFF`.
 
 - **Service-Unit Scoping** *(Row-Level Access Scoping — [ADR-0009](docs/adr/0009-admin-portal-area-master-data-and-service-unit-scoping.md))*
