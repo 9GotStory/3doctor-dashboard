@@ -1893,13 +1893,13 @@ export async function queryElderlyOverview(
 
 const THAI_PREFIX_RE = /^(?:นางสาว|เด็กหญิง|เด็กชาย|น\.ส\.|นาง|นาย)\s*/;
 
-function normalizeScreenerName(raw: unknown): string {
+export function normalizeScreenerName(raw: unknown): string {
   return String(raw ?? '')
     .trim()
     .replace(/\s+/g, ' ');
 }
 
-function stripThaiPrefix(name: string): string {
+export function stripThaiPrefix(name: string): string {
   return normalizeScreenerName(name).replace(THAI_PREFIX_RE, '').trim();
 }
 
@@ -1935,7 +1935,7 @@ export async function computeScreenerHash(
   return hex;
 }
 
-const SQL_WAIT_VILLAGE_NO_EXPR =
+export const SQL_WAIT_VILLAGE_NO_EXPR =
   "CAST(ltrim(replace(coalesce(json_extract(record_json, '$.\"หมู่ที่\"'), ''), '''', ''), '0') AS INTEGER)";
 
 function formatShortUnitForSearch(name: string): string {

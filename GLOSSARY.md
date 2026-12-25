@@ -66,8 +66,10 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
   - _Avoid_: `nutrition`, `diet`, `keto`, `carb tracker`, omitting `report_budget` on export.
 
 - **คัดกรองผู้สูงอายุ 9 ด้าน** *(Elderly 9-Dimension Screening Module — [ADR-0011](docs/adr/0011-lazy-elderly-wait-action-plan-and-paid-read-indexes.md))*
-  Dashboard module (`ELDERLY`, split into `elderly_wait_records` via `export-elderly-wait` and `elderly_ok_records` via `export-elderly-success` with dynamic `bgYear=<budgetYear>`). Served via four lazy/paginated endpoints:
+  Dashboard module (`ELDERLY`, split into `elderly_wait_records` via `export-elderly-wait` and `elderly_ok_records` via `export-elderly-success` with dynamic `bgYear=<budgetYear>`). Served via these endpoints:
   - `GET /api/elderly` — lightweight SQL overview (`wait.records: []`, `screened.summary` with `normal`, `risk`, per-`tambons`, per-`units`, and 9-dimension `dimCounts`).
+  - `GET /api/elderly/summary` — counts for the area, each service unit and each village: result groups, อสม. by state, comparison with the year before, age bands, priority groups, registry groups, trend and defects of the lists ([ADR-0020](docs/adr/0020-elderly-tab-definitions-and-person-level-registry-use.md)). Never a name.
+  - `GET /api/elderly/volunteers` — one entry per อสม.: main village, people screened, waiting and in a priority group, and state.
   - `GET /api/elderly/action-plan` — lazy pure-SQL village backlog and responsible-volunteer (`อสม.รับผิดชอบ`) breakdown with keyed HMAC-SHA-256 `screenerHash` tokens that keep names out of URLs.
   - `GET /api/elderly/wait` — lazy server-paginated (`50`/page) waiting list with village, `screenerHash`, search, and sort filters.
   - `GET /api/elderly/screened` — lazy server-paginated (`50`/page) screened list with `ปกติ`/`เสี่ยง` filter and Buddhist Era (`พ.ศ.`) birth year conversion (`formatBirthYear()`).
@@ -105,7 +107,7 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
   | 6 | ทำครบทั้ง 6 รายการแล้ว | ทำครบ 6 รายการแล้ว |
 
 - **ฐานข้อมูล อสม. (`Doctor-1 data`)**
-  The part of `personal_records` that says which อสม. (หมอคนที่ 1) looks after which citizens. Report tabs take counts from it, never people.
+  The part of `personal_records` that says which อสม. (หมอคนที่ 1) looks after which citizens. Report tabs take counts from it, never people, except for the three fields of กลุ่มศักยภาพ, sex and village on the คัดกรองผู้สูงอายุ tab ([ADR-0020](docs/adr/0020-elderly-tab-definitions-and-person-level-registry-use.md)).
   - _Avoid_: `ทะเบียนประชากร` (that is the `/personal` page).
 
 - **ผู้ที่อยู่ในความดูแล (`People in care`)**
@@ -135,6 +137,31 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
   Everyone in the 3-doctor registry who lives in the villages of a service unit. It is a base to compare with.
   - _Avoid_: `เป้าหมาย`, `กลุ่มเป้าหมาย` — the data sets no target.
 
+**คัดกรองผู้สูงอายุ ([ADR-0020](docs/adr/0020-elderly-tab-definitions-and-person-level-registry-use.md))**
+
+- **การคัดกรอง 9 ด้าน (`Dimension`)**
+  The nine results of one screening (`ELDERLY_DIMENSIONS` in `src/shared/elderly-screening.ts`), in the order of the source columns: 1 ความคิดความจำ, 2 การเคลื่อนไหวของร่างกาย, 3 การขาดสารอาหาร, 4 การมองเห็น, 5 การได้ยิน, 6 ภาวะซึมเศร้า, 7 การกลั้นปัสสาวะ, 8 การปฏิบัติกิจวัตรประจำวัน, 9 สุขภาพช่องปาก. Each is `ปกติ` or `เสี่ยง`. The source has numbers only, so the order still has to be checked against the official guide.
+
+- **กลุ่มตามผลการคัดกรอง (`Result group`)**
+  Everyone on the lists is in exactly one: ยังรอคัดกรอง; คัดกรองแล้ว ผลปกติทุกด้าน; พบความเสี่ยง 1 ถึง 2 ด้าน; พบความเสี่ยงตั้งแต่ 3 ด้านขึ้นไป.
+
+- **ความคืบหน้าของ อสม. (`ScreenerState`)**
+  Read from the people an อสม. has screened and is still responsible for: คัดกรองครบแล้ว (nobody left waiting), คัดกรองแล้วบางส่วน (both), ยังไม่ได้คัดกรองผู้ใด (nobody screened).
+  - _Avoid_: judging words such as `ล่าช้า` or `ไม่ทำงาน`.
+
+- **ผู้ที่ควรได้รับการคัดกรองก่อน (`Priority groups`)**
+  People still waiting who were พบความเสี่ยงในปีก่อน, are อายุ 80 ปีขึ้นไป, or are ติดบ้านหรือติดเตียง. One person can be in several groups.
+
+- **กลุ่มศักยภาพ (`Dependency group`)**
+  How far an elderly person can move about, as the 3-doctor registry records it: ติดสังคม, ติดบ้าน, ติดเตียง. Without a record the page says ไม่มีข้อมูลกลุ่ม.
+
+- **ใบงาน (`Work sheet`)**
+  The Excel list of people still waiting in one village or with one อสม., which staff take out and hand to the อสม.
+
+- **อสม. ที่บันทึกผลเหมือนกันทุกคน (`Uniform results`)**
+  An อสม. who screened five people or more and recorded all of them as ปกติ, or all as เสี่ยง. The page shows them to choose records to review with the service unit.
+  - _Avoid_: `ผิดพลาด`, `ผิดปกติ`, `บันทึกเท็จ` — the same result for everyone can be true.
+
 **Copy rules for Thai text on the page**
 
 - Give every count its classifier: noun + number + classifier (`หน่วยบริการ 17 แห่ง`, `อสม. ที่ยังไม่เริ่ม 649 คน`).
@@ -154,7 +181,7 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
   - _Avoid_: `USER`, `VIEWER`, `MANAGER`, `OWNER` (use exact enum names `SUPER_ADMIN`, `ADMIN`, `UNIT_ADMIN`, `STAFF`).
 
 - **ทะเบียนประชากร (`Personal Registry` / `PERSONAL` — [ADR-0008](docs/adr/0008-personal-registry-and-four-tier-rbac.md), [ADR-0013](docs/adr/0013-personal-analytics-and-elderly-unit-resolution.md))**
-  Master non-fiscal-year citizen registry (`personal_records` + `personal_sync_meta`) synced via a **2-Stage Incremental Resumable Sync** from `3doctor.hss.moph.go.th` (`PersonalController/fetch_personal` + `PersonalController/modalPersonal`). Keyed by upstream `personal_id`, enriched with 9-digit `hospcode` (`สังกัดหน่วยบริการ`, mapped via `units.hospcode9`), 3-doctor assignments (`หมอคนที่ 1 อสม.`, `หมอคนที่ 2 รพ.สต.`, `หมอคนที่ 3 รพ.`), elderly dependency group, อสค. status, and 7 chronic disease groups. Accessible strictly read-only at `/personal` (`/api/personal/*`) for **`SUPER_ADMIN`** and **`ADMIN`** only (excluded from `/` Dashboard and non-district roles; the NCDs and นับคาร์บ tabs take counts only, see **ฐานข้อมูล อสม.**), featuring Tab 1 (`ทะเบียนรายชื่อ`, 50/page + `doctorGap` filter + audited Detail Modal) and lazy Tab 2 (`วิเคราะห์กลุ่มเปราะบาง & 3 หมอ`, `GET /api/personal/analytics`, Zero-PII aggregate Excel export).
+  Master non-fiscal-year citizen registry (`personal_records` + `personal_sync_meta`) synced via a **2-Stage Incremental Resumable Sync** from `3doctor.hss.moph.go.th` (`PersonalController/fetch_personal` + `PersonalController/modalPersonal`). Keyed by upstream `personal_id`, enriched with 9-digit `hospcode` (`สังกัดหน่วยบริการ`, mapped via `units.hospcode9`), 3-doctor assignments (`หมอคนที่ 1 อสม.`, `หมอคนที่ 2 รพ.สต.`, `หมอคนที่ 3 รพ.`), elderly dependency group, อสค. status, and 7 chronic disease groups. Accessible strictly read-only at `/personal` (`/api/personal/*`) for **`SUPER_ADMIN`** and **`ADMIN`** only (excluded from `/` Dashboard and non-district roles; what the report tabs may take from it is under **ฐานข้อมูล อสม.**), featuring Tab 1 (`ทะเบียนรายชื่อ`, 50/page + `doctorGap` filter + audited Detail Modal) and lazy Tab 2 (`วิเคราะห์กลุ่มเปราะบาง & 3 หมอ`, `GET /api/personal/analytics`, Zero-PII aggregate Excel export).
   - _Avoid_: `patient registry`, `population dashboard`, storing plaintext `เลขบัตรประชาชน` in D1, or exposing personal registry rows to `UNIT_ADMIN`/`STAFF`.
 
 - **Service-Unit Scoping** *(Row-Level Access Scoping — [ADR-0009](docs/adr/0009-admin-portal-area-master-data-and-service-unit-scoping.md))*

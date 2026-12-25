@@ -128,9 +128,22 @@ Used by the redesigned Overview tab and by each later page as its own issue repl
 | How many citizens did each volunteer count for? | One histogram per fiscal year on a shared horizontal axis, each with its own vertical scale |
 | How far does each unit reach into its population? | Bullet bars per unit: people counted as a share of the population, the "today" line and a marker for last year's result. Bars stop at 100%; the figure beside them does not |
 
-Its four stages use four steps of the ramp below: `#A3B0E0`, `#6C80C9`, `#3A4F9E`, `#1E2E5C`. Red, yellow and green thresholds are not used.
+The นับคาร์บ stages use four steps of the ramp below: `#A3B0E0`, `#6C80C9`, `#3A4F9E`, `#1E2E5C`. Red, yellow and green thresholds are not used.
 
 **Stage ramp**, from not started to all six done: `#A3B0E0`, `#8798D6`, `#6C80C9`, `#5268B8`, `#3A4F9E`, `#1E2E5C`. It is one hue that gets darker at every step, and its lightest step has 2.1:1 contrast on white, so the segments keep a 1px white gap, a legend and a tooltip. Darker means further along, not better or worse.
+
+**Charts on the คัดกรองผู้สูงอายุ tab** ([ADR-0020](docs/adr/0020-elderly-tab-definitions-and-person-level-registry-use.md), to be built in #104–#107):
+
+| Question | Chart |
+| --- | --- |
+| Is screening keeping pace? | Cumulative line: solid with a point for each day that was measured, dashed for the average rate so far, dotted for an even pace to the end of the year, the "today" line, and hollow markers for the final results of the two years before |
+| How does a whole split in two or three? | 100% stacked horizontal bar per group, with head counts in the legend and tooltip |
+| Which groups are screened less than others? | Small multiples of horizontal bars on one scale, each with a line for the district share |
+| Which villages hold the backlog? | Ranked horizontal bars, the first fifteen with a button for all. Never a treemap |
+| Which unit finds which dimension more often? | Heatmap table (HTML) in a single-hue ramp, with the figure in every cell. A cell is a button that opens the list |
+| What share did each volunteer record as at risk? | Histogram in fixed bins, with the two ends (everyone normal, everyone at risk) in the stronger colour |
+
+One colour means waiting (`#8798D6`) and one means screened (`#1E2E5C`), everywhere on the tab. A split of the screened people uses steps of the stage ramp between them, and `#DDE3F0` marks people who are on neither list this year. Volunteers use `#1E2E5C` (finished), `#6C80C9` (part-way) and `#C9D3F0` (not started).
 
 ---
 
