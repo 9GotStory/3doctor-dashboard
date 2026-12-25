@@ -342,6 +342,7 @@ export function createDashboardRoutes(options: WorkerAppOptions = {}) {
         tambonFilter: parsedTambons.value,
         unitScope: access.unitScope,
         unitFilter: parsedUnits.value,
+        withCare: c.req.query('care') === '1',
       });
       return c.json(result, 200);
     })

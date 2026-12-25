@@ -106,6 +106,20 @@ Used by the redesigned Overview tab and by each later page as its own issue repl
 - **Missing data:** the words "ไม่มีข้อมูล" in place of the meter, never an empty bar.
 - **Text:** `IBM Plex Sans Thai Looped` for every role, weights 400, 500, 600 and 700, 14px minimum, tabular figures. It is loaded from the Google Fonts hosts that the CSP already allows.
 
+**Charts on the 5 บทบาท NCDs tab.** Each question gets the chart that fits it. Every chart is Recharts unless noted, with a tooltip and a text alternative.
+
+| Question | Chart |
+| --- | --- |
+| Where do the volunteers stand? | Ranked horizontal bars, one per stage; selecting a bar filters the list |
+| Is each item keeping pace? | Bullet bars: share done, the "today" line and a marker for last year's result |
+| Does the number of people in care matter? | Columns on one baseline, one per ordered band |
+| How many citizens did each volunteer screen? | Histogram, with last year as a stepped line on the same axis |
+| How do the stages split per unit, village or sex? | Stacked horizontal bars in the stage ramp, by percent or head count |
+| How does one unit stand on one item? | Heatmap table (HTML), one hue, with the figure in every cell |
+| Who does what next? | Table (HTML), as cards on phones |
+
+**Stage ramp**, from not started to all six done: `#A3B0E0`, `#8798D6`, `#6C80C9`, `#5268B8`, `#3A4F9E`, `#1E2E5C`. It is one hue that gets darker at every step, and its lightest step has 2.1:1 contrast on white, so the segments keep a 1px white gap, a legend and a tooltip. Darker means further along, not better or worse.
+
 ---
 
 ## 3. Typography & Numeric Formatting

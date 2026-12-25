@@ -15,6 +15,7 @@ Unlike the four fiscal-year Excel export modules (`NCDS`, `CARB`, `ELDERLY_WAIT`
 1. **Paginated DataTables + Per-Person HTML Modal:** `GET /main/PersonalController/fetch_personal` returns paginated JSON rows (~32,669 citizens in อำเภอสอง) containing `data-id`, `data-cid`, masked names, subdistrict, and status — without `สังกัดหน่วยบริการ` (`hospcode`), full address, phone, 3-doctor assignments, elderly dependency group, อสค. status, or 7 chronic disease groups. Those fields live exclusively in `GET /main/PersonalController/modalPersonal?id=<id>&cid=<cid>` (HTML form modal).
 2. **Cloudflare Free Tier Constraints:** Fetching 32,669 `modalPersonal` HTML pages cannot execute in one request on Workers Free (`10ms` CPU, `50` subrequests/invocation), and rewriting 32,669 rows every 6 hours would exhaust D1 Free's `100,000` row writes/day quota.
 3. **Sensitive Data & District-Only Audience:** The Personal Registry contains full names, addresses, phone numbers, 7 chronic disease groups (PDPA Section 26 sensitive health data), and national IDs (`inputCid`, `cidDoctor1`). It must **never** appear in the general Dashboard (`/`) or be accessible to `UNIT_ADMIN` / `STAFF` accounts.
+   - _Amended by [ADR-0017](0017-volunteer-care-counts-on-the-ncds-tab.md): the NCDs tab may show counts of the people in each อสม.'s care, inside the user's Service-Unit scope. Names, addresses, national IDs and registry rows still never appear there._
 
 ---
 

@@ -50,6 +50,7 @@ All client-side Excel exports include the active fiscal year in the filename (`<
 - **KPI Grid:** 6 completion KPI cards covering self-screening (`คัดกรองตนเอง`) + 5 NCDs volunteer roles (`คัดกรองปชช.`, `ให้คำแนะนำ`, `สร้าง อสค.`, `เยี่ยมบ้าน`, `รณรงค์ NCDs`) with pass/pending counts and percentages.
 - **Charts & Heatmaps:** Role completion bar chart (`NcdsStatusChart`), service-unit performance executive heatmap (`NcdsUnitPerformanceChart`, automatically hidden when scoped to a single unit), and multi-unit / multi-tambon comparison chart (`NcdsComparisonChart`, shown when `≥ 2` units or `≥ 2` tambons selected).
 - **Table & Export:** Search, status filter (`ทุกสถานะ` / `ครบทุกบทบาท` / `มีรอดำเนินการ`), Thai-locale sorting (`ชื่อ-นามสกุล`, `ตำบล`), 50-row pagination (`MobileCardList` on `<768px`), and client-side `.xlsx` export (`ncds_<budgetYear>_YYYY-MM-DD.xlsx`) via lazy-loaded SheetJS.
+- **Volunteer-care counts ([ADR-0017](docs/adr/0017-volunteer-care-counts-on-the-ncds-tab.md)):** `GET /api/ncds?care=1` adds, for each อสม., the main village and how many people they look after (35–59, 60+, chronic disease, homebound or bedridden, อสค. members), with sums per unit and for the district. Counts only, inside the user's Service-Unit scope. No page shows them yet (#90).
 
 ### 3.2 `นับคาร์บ` (`GET /api/carb`, `carb_records`)
 - **KPI Grid:** 2 completion KPI cards (`นับคาร์บตนเอง`, `นับคาร์บประชาชน`).

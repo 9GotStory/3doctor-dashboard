@@ -90,6 +90,34 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
 - **อสม. ที่ยังไม่เริ่ม (`Volunteers not started`)**
   An อสม. with a row in the dataset and no completed item: none of the six NCDs items, or neither of the two นับคาร์บ items.
 
+**5 บทบาท NCDs ([ADR-0017](docs/adr/0017-volunteer-care-counts-on-the-ncds-tab.md))**
+
+- **ขั้นของงาน (`Stage`)**
+  How far one อสม. has got through the six NCDs items. An อสม. is in one stage at a time. Someone who has done a later item but neither screening fits none of these names; the data has no such อสม. so far, and #87 decides where they would go.
+
+  | Stage | Thai name | Short name |
+  | --- | --- | --- |
+  | 1 | ยังไม่ได้เริ่มงานรายการใดเลย | ยังไม่ได้เริ่ม |
+  | 2 | คัดกรองประชาชนแล้ว แต่ยังไม่ได้คัดกรองตนเอง | ยังไม่ได้คัดกรองตนเอง |
+  | 3 | คัดกรองตนเองแล้ว แต่ยังไม่ได้คัดกรองประชาชน | ยังไม่ได้คัดกรองประชาชน |
+  | 4 | คัดกรองทั้งตนเองและประชาชนแล้ว แต่ยังไม่ได้ให้คำแนะนำ | ยังไม่ได้ให้คำแนะนำ |
+  | 5 | ทำ 3 รายการแรกแล้ว แต่ยังทำไม่ครบทั้ง 6 รายการ | ยังทำไม่ครบ 6 รายการ |
+  | 6 | ทำครบทั้ง 6 รายการแล้ว | ทำครบ 6 รายการแล้ว |
+
+- **งานที่ควรทำต่อ (`Next item`)**
+  The first item that an อสม. has not done, in the order of the stages.
+
+- **ฐานข้อมูล อสม. (`Doctor-1 data`)**
+  The part of `personal_records` that says which อสม. (หมอคนที่ 1) looks after which citizens. Report tabs take counts from it, never people.
+  - _Avoid_: `ทะเบียนประชากร` (that is the `/personal` page).
+
+- **ผู้ที่อยู่ในความดูแล (`People in care`)**
+  Citizens whose หมอคนที่ 1 is this อสม. and who live in a village of the same service unit.
+  - _Avoid_: `ประชากร`, `เป้าหมาย` — the registry does not cover everyone and sets no target.
+
+- **ยังระบุหมู่บ้านไม่ได้ (`Unmatched volunteer`)**
+  An อสม. who is not found in ฐานข้อมูล อสม., or who shares a name with another อสม. of the same unit. Always counted and listed.
+
 **Copy rules for Thai text on the page**
 
 - Give every count its classifier: noun + number + classifier (`หน่วยบริการ 17 แห่ง`, `อสม. ที่ยังไม่เริ่ม 649 คน`).
@@ -109,7 +137,7 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
   - _Avoid_: `USER`, `VIEWER`, `MANAGER`, `OWNER` (use exact enum names `SUPER_ADMIN`, `ADMIN`, `UNIT_ADMIN`, `STAFF`).
 
 - **ทะเบียนประชากร (`Personal Registry` / `PERSONAL` — [ADR-0008](docs/adr/0008-personal-registry-and-four-tier-rbac.md), [ADR-0013](docs/adr/0013-personal-analytics-and-elderly-unit-resolution.md))**
-  Master non-fiscal-year citizen registry (`personal_records` + `personal_sync_meta`) synced via a **2-Stage Incremental Resumable Sync** from `3doctor.hss.moph.go.th` (`PersonalController/fetch_personal` + `PersonalController/modalPersonal`). Keyed by upstream `personal_id`, enriched with 9-digit `hospcode` (`สังกัดหน่วยบริการ`, mapped via `units.hospcode9`), 3-doctor assignments (`หมอคนที่ 1 อสม.`, `หมอคนที่ 2 รพ.สต.`, `หมอคนที่ 3 รพ.`), elderly dependency group, อสค. status, and 7 chronic disease groups. Accessible strictly read-only at `/personal` (`/api/personal/*`) for **`SUPER_ADMIN`** and **`ADMIN`** only (excluded from `/` Dashboard and non-district roles), featuring Tab 1 (`ทะเบียนรายชื่อ`, 50/page + `doctorGap` filter + audited Detail Modal) and lazy Tab 2 (`วิเคราะห์กลุ่มเปราะบาง & 3 หมอ`, `GET /api/personal/analytics`, Zero-PII aggregate Excel export).
+  Master non-fiscal-year citizen registry (`personal_records` + `personal_sync_meta`) synced via a **2-Stage Incremental Resumable Sync** from `3doctor.hss.moph.go.th` (`PersonalController/fetch_personal` + `PersonalController/modalPersonal`). Keyed by upstream `personal_id`, enriched with 9-digit `hospcode` (`สังกัดหน่วยบริการ`, mapped via `units.hospcode9`), 3-doctor assignments (`หมอคนที่ 1 อสม.`, `หมอคนที่ 2 รพ.สต.`, `หมอคนที่ 3 รพ.`), elderly dependency group, อสค. status, and 7 chronic disease groups. Accessible strictly read-only at `/personal` (`/api/personal/*`) for **`SUPER_ADMIN`** and **`ADMIN`** only (excluded from `/` Dashboard and non-district roles; the NCDs tab takes counts only, see **ฐานข้อมูล อสม.**), featuring Tab 1 (`ทะเบียนรายชื่อ`, 50/page + `doctorGap` filter + audited Detail Modal) and lazy Tab 2 (`วิเคราะห์กลุ่มเปราะบาง & 3 หมอ`, `GET /api/personal/analytics`, Zero-PII aggregate Excel export).
   - _Avoid_: `patient registry`, `population dashboard`, storing plaintext `เลขบัตรประชาชน` in D1, or exposing personal registry rows to `UNIT_ADMIN`/`STAFF`.
 
 - **Service-Unit Scoping** *(Row-Level Access Scoping — [ADR-0009](docs/adr/0009-admin-portal-area-master-data-and-service-unit-scoping.md))*
