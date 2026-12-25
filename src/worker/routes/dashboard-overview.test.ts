@@ -606,6 +606,25 @@ describe('Phase 3 Dashboard Unit Analytics & Executive Overview APIs (#30, ADR-0
       });
     });
 
+    it('gives no elderly coverage while only one of the two elderly datasets is loaded', async () => {
+      for (const moduleKey of ['ELDERLY_WAIT', 'ELDERLY_OK']) {
+        const runId = moduleKey === 'ELDERLY_WAIT' ? 'y69-wait' : 'y69-ok';
+        await env.DB.prepare(
+          "UPDATE sync_meta SET active_run_id = NULL WHERE budget_year = '2569' AND module_key = ?",
+        )
+          .bind(moduleKey)
+          .run();
+        const body = await getOverview(superAdminCookie, 'budgetYear=2569');
+        expect(body.totals.elderlyCoveragePercent).toBeNull();
+        expect(body.units.every((u) => u.elderlyCoveragePercent === null)).toBe(true);
+        await env.DB.prepare(
+          "UPDATE sync_meta SET active_run_id = ? WHERE budget_year = '2569' AND module_key = ?",
+        )
+          .bind(runId, moduleKey)
+          .run();
+      }
+    });
+
     it('returns null, not 0, for percentages that have no rows behind them', async () => {
       const body = await getOverview(superAdminCookie, 'budgetYear=2569');
       expect(body.totals).toMatchObject({

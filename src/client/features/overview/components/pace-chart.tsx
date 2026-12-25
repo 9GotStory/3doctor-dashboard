@@ -58,9 +58,10 @@ function PaceBar({
         <rect
           x={x}
           y={top}
-          width={Math.max(done, thickness)}
+          // Never wider than the work done, or a tiny share could seem to pass "today"
+          width={Math.max(done, 2)}
           height={thickness}
-          rx={thickness / 2}
+          rx={Math.min(thickness / 2, done / 2)}
           fill={isJob ? BAR : SUB_BAR}
         />
       )}
@@ -208,7 +209,7 @@ export function PaceChart({
         />
         <Tooltip
           content={<PaceTooltip previousYear={previousYear} />}
-          cursor={{ fill: 'rgba(255,255,255,.06)' }}
+          cursor={{ fill: 'rgba(255,255,255,.06)', stroke: 'none' }}
         />
         <Bar dataKey="fullYear" shape={<PaceBar wide={wide} />} isAnimationActive={false} />
         {progress.isRunning && (

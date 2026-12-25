@@ -5,7 +5,7 @@ import { ChunkErrorBoundary } from '@/components/error-boundary';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/card-skeleton';
-import { formatPercent, keepWords, THAI_SHORT_MONTHS } from '../format';
+import { BUDDHIST_ERA_OFFSET, formatPercent, keepWords, THAI_SHORT_MONTHS } from '../format';
 import { dashboardTrendsQueryOptions, type TrendDaysRange } from '../queries';
 import type { TrendChartDatum } from './trend-line-chart';
 
@@ -37,7 +37,7 @@ function formatThaiSnapshotDate(isoDate: string): { shortDate: string; fullDate:
   if (!Number.isFinite(yearCe) || !Number.isFinite(day) || !monthLabel) {
     return { shortDate: isoDate, fullDate: isoDate };
   }
-  const yearBe = yearCe + 543;
+  const yearBe = yearCe + BUDDHIST_ERA_OFFSET;
   const shortBe = String(yearBe).slice(-2);
   return {
     shortDate: `${day} ${monthLabel} ${shortBe}`,
@@ -181,7 +181,7 @@ export function OverviewTrendChart({
                   : `ยังไม่มีประวัติรายวันในช่วง ${days} วันที่เลือก`}
               </p>
               <p className="text-sm text-kram-soft max-w-md mx-auto">
-                ระบบจะบันทึกภาพรวมความก้าวหน้าอัตโนมัติทุกวันหลังการซิงค์ข้อมูลเสร็จสิ้น เมื่อมีการซิงค์รอบถัดไป
+                ระบบจะบันทึกภาพรวมความก้าวหน้าอัตโนมัติทุกวันหลังการซิงก์ข้อมูลเสร็จสิ้น เมื่อมีการซิงก์รอบถัดไป
                 เส้นแนวโน้มจะปรากฏขึ้นที่นี่โดยอัตโนมัติ
               </p>
             </div>
@@ -191,8 +191,8 @@ export function OverviewTrendChart({
                 <div className="flex items-start gap-2 rounded-lg border bg-muted/30 px-3 py-2 text-sm text-kram-soft">
                   <Info className="size-4 flex-shrink-0 mt-0.5 text-kram-fill" aria-hidden="true" />
                   <span>
-                    ขณะนี้มีจุดข้อมูลตั้งต้น 1 วัน ({latestPoint.fullDate}) —
-                    เส้นแนวโน้มจะเชื่อมต่ออัตโนมัติในรอบการซิงค์วันถัดไป
+                    ขณะนี้มีจุดข้อมูลตั้งต้น 1 วัน ({latestPoint.fullDate})
+                    เส้นแนวโน้มจะเชื่อมต่ออัตโนมัติในรอบการซิงก์วันถัดไป
                   </span>
                 </div>
               )}

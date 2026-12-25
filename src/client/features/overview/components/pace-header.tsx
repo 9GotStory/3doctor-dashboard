@@ -15,14 +15,22 @@ import { buildPaceRows, paceChartHeight, type PaceRow } from './pace-rows';
 // Recharts is most of this tab's JavaScript; the verdict and the counts must not wait for it
 const PaceChart = lazy(() => import('./pace-chart').then((m) => ({ default: m.PaceChart })));
 
-function describeChart(rows: readonly PaceRow[], progress: FiscalYearProgress): string {
+function describeChart(
+  rows: readonly PaceRow[],
+  progress: FiscalYearProgress,
+  previousYear: string,
+): string {
   const figures = rows
     .filter((row) => row.kind !== 'gap')
-    .map((row) =>
-      row.percent === null
-        ? `${row.name} ${NO_DATA_LABEL}`
-        : `${row.name} ร้อยละ ${row.percent.toFixed(1)} (${row.note})`,
-    );
+    .map((row) => {
+      const figure =
+        row.percent === null
+          ? `${row.name} ${NO_DATA_LABEL}`
+          : `${row.name} ร้อยละ ${row.percent.toFixed(1)} (${row.note})`;
+      return row.previousPercent == null
+        ? figure
+        : `${figure} สิ้นปี ${previousYear} ทำได้ร้อยละ ${row.previousPercent.toFixed(1)}`;
+    });
   const elapsed = progress.isRunning
     ? ` ขณะนี้เวลาผ่านไปแล้วร้อยละ ${Math.round(progress.elapsedPercent)}`
     : '';
@@ -91,16 +99,31 @@ export function PaceHeader({
           )}
         </p>
 
-        <div
-          role="img"
-          aria-label={describeChart(rows, progress)}
-          className="mt-5 min-w-0"
-          style={{ minHeight: paceChartHeight(rows) }}
-        >
-          <ChunkErrorBoundary>
-            <Suspense fallback={null}>
-              <PaceChart rows={rows} progress={progress} previousYear={previousYear} wide={wide} />
-            </Suspense>
+        <div className="mt-5 min-w-0" style={{ minHeight: paceChartHeight(rows) }}>
+          <ChunkErrorBoundary
+            fallback={
+              <p className="py-6 text-[15px]">
+                โหลดกราฟไม่สำเร็จ{' '}
+                <button
+                  type="button"
+                  onClick={() => window.location.reload()}
+                  className="min-h-10 rounded-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                >
+                  โหลดหน้านี้ใหม่
+                </button>
+              </p>
+            }
+          >
+            <div role="img" aria-label={describeChart(rows, progress, previousYear)}>
+              <Suspense fallback={null}>
+                <PaceChart
+                  rows={rows}
+                  progress={progress}
+                  previousYear={previousYear}
+                  wide={wide}
+                />
+              </Suspense>
+            </div>
           </ChunkErrorBoundary>
         </div>
 
@@ -108,7 +131,7 @@ export function PaceHeader({
           <p className="max-w-[95ch]">
             แถบแสดงสัดส่วนงานที่ทำแล้ว
             {progress.isRunning &&
-              ' เส้นสีเหลืองแสดงวันนี้ แถบที่ยังไม่ถึงเส้นหมายถึงงานที่คืบหน้าช้ากว่าเวลาที่ผ่านไป ใช้ดูจังหวะของงานเท่านั้น ไม่ใช่เป้าหมายที่ทางการกำหนด'}
+              ' เส้นสีเหลืองแสดงวันนี้ แถบที่ยังไม่ถึงเส้นหมายถึงงานที่คืบหน้าช้ากว่าเวลาที่ผ่านไป เส้นนี้ถือว่างานกระจายเท่ากันตลอดปี ใช้ดูจังหวะของงานเท่านั้น ไม่ใช่เป้าหมายที่ทางการกำหนด'}
             {previous && ` วงกลมแสดงผลงานเมื่อสิ้นปีงบประมาณ ${previousYear}`}
           </p>
           {hasItems && (

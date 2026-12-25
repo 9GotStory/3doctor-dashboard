@@ -1,4 +1,5 @@
 import type { DashboardOverviewUnitRow } from '@/types/api';
+import { formatCount } from './format';
 
 type UnitRow = DashboardOverviewUnitRow;
 
@@ -18,14 +19,10 @@ const INVITE_CITIZENS = 1;
 
 export type RosterFilter = 'all' | 'slow' | 'wait' | 'visit' | 'carb';
 
-export const ROSTER_FILTERS: ReadonlyArray<{ key: RosterFilter; label: string; help?: string }> = [
+export const ROSTER_FILTERS: ReadonlyArray<{ key: RosterFilter; label: string }> = [
   { key: 'all', label: 'ทุกหน่วยบริการ' },
   { key: 'slow', label: 'ช้ากว่าเวลาที่ผ่านไปทั้งสามงาน' },
-  {
-    key: 'wait',
-    label: 'ผู้สูงอายุรอคัดกรองมากที่สุด',
-    help: 'หน่วยบริการกลุ่มนี้มีผู้สูงอายุที่รอคัดกรองรวมกันประมาณสองในสามของทั้งหมด',
-  },
+  { key: 'wait', label: 'ผู้สูงอายุรอคัดกรองมากที่สุด' },
   { key: 'visit', label: 'ยังไม่มีผลงานเยี่ยมบ้านและรณรงค์' },
   { key: 'carb', label: 'ยังไม่มีการชวนประชาชนนับคาร์บ' },
 ];
@@ -41,6 +38,13 @@ export function unitsHoldingMostWaiting(rows: readonly UnitRow[]): Set<string> {
     codes.add(row.unitCode);
   }
   return codes;
+}
+
+export function describeMostWaiting(rows: readonly UnitRow[]): string {
+  const codes = unitsHoldingMostWaiting(rows);
+  const sum = (list: readonly UnitRow[]) => list.reduce((n, r) => n + r.elderlyWait, 0);
+  const held = sum(rows.filter((r) => codes.has(r.unitCode)));
+  return `หน่วยบริการกลุ่มนี้มีผู้สูงอายุที่รอคัดกรองรวมกัน ${formatCount(held)} คน จาก ${formatCount(sum(rows))} คนของทุกหน่วยบริการในรายการ`;
 }
 
 export function matchesFilter(

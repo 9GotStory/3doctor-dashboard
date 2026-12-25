@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DashboardOverviewUnitRow } from '@/types/api';
-import { matchesFilter, sortUnits, unitsHoldingMostWaiting } from './roster';
+import { describeMostWaiting, matchesFilter, sortUnits, unitsHoldingMostWaiting } from './roster';
 import { makeUnitRow } from './test-fixtures';
 
 const ELAPSED = 23;
@@ -46,6 +46,8 @@ describe('roster filters', () => {
 
   it('"wait" keeps the units that together hold two thirds of the backlog', () => {
     expect(match('wait')).toEqual(['B', 'A']);
+    expect(describeMostWaiting(ROWS)).toContain('90 คน จาก 100 คน');
+    expect(describeMostWaiting([A])).toContain('60 คน จาก 60 คน');
     expect(unitsHoldingMostWaiting([])).toEqual(new Set());
     expect(unitsHoldingMostWaiting([EMPTY])).toEqual(new Set());
   });

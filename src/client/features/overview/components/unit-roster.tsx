@@ -5,6 +5,7 @@ import type { DashboardOverviewUnitRow } from '@/types/api';
 import { formatCount, formatShortPercent, joinThaiList, keepWords, NO_DATA_LABEL } from '../format';
 import type { FiscalYearProgress } from '../pace';
 import {
+  describeMostWaiting,
   matchesFilter,
   ROSTER_FILTERS,
   ROSTER_SORTS,
@@ -96,6 +97,7 @@ function describeUnit(row: UnitRow): string {
 function UnitItem({
   row,
   previous,
+  previousYear,
   todayPercent,
   open,
   onToggle,
@@ -103,6 +105,7 @@ function UnitItem({
 }: {
   row: UnitRow;
   previous: UnitRow | undefined;
+  previousYear: string | null;
   todayPercent: number | null;
   open: boolean;
   onToggle: () => void;
@@ -118,7 +121,7 @@ function UnitItem({
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         onClick={onToggle}
-        className={`relative grid w-full grid-cols-3 items-center gap-x-4 gap-y-2 px-3.5 py-3 text-left lg:py-[13px] ${ROW_GRID} ${
+        className={`relative grid w-full grid-cols-3 items-center gap-x-4 gap-y-2 px-3.5 py-3 text-left lg:scroll-mt-20 lg:py-[13px] ${ROW_GRID} ${
           open ? 'bg-kram-wash' : 'hover:bg-[#f6f8fc]'
         } focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-kram-fill`}
       >
@@ -128,6 +131,7 @@ function UnitItem({
         </span>
         {JOBS.map((job) => {
           const percent = job.percent(row);
+          const previousPercent = previous ? job.percent(previous) : null;
           return (
             <span key={job.tab} className="block min-w-0">
               <span className="block text-sm text-kram-soft lg:sr-only">
@@ -141,11 +145,17 @@ function UnitItem({
                     <Meter
                       percent={percent}
                       todayPercent={todayPercent}
-                      previousPercent={previous ? job.percent(previous) : null}
+                      previousPercent={previousPercent}
                     />
                     <span className="flex-[0_0_42px] text-right text-[15px] font-semibold lg:text-base">
                       {formatShortPercent(percent)}
                     </span>
+                    {previousPercent !== null && (
+                      <span className="sr-only">
+                        {' '}
+                        สิ้นปี {previousYear} ทำได้ {formatShortPercent(previousPercent)}
+                      </span>
+                    )}
                   </span>
                   <span className="mt-0.5 hidden text-sm text-kram-soft lg:block">
                     <Remaining job={job} row={row} />
@@ -303,9 +313,9 @@ export function UnitRoster({
           </button>
         ))}
       </div>
-      {filter.help && (
+      {filter.key === 'wait' && (
         <p role="status" className="mb-2.5 text-[15px] text-kram-soft">
-          {keepWords(filter.help)}
+          {keepWords(describeMostWaiting(rows))}
         </p>
       )}
 
@@ -353,6 +363,7 @@ export function UnitRoster({
                 key={row.unitCode}
                 row={row}
                 previous={previousByCode.get(row.unitCode)}
+                previousYear={previousYear}
                 todayPercent={todayPercent}
                 open={openUnit === row.unitCode}
                 onToggle={() => setOpenUnit(openUnit === row.unitCode ? null : row.unitCode)}

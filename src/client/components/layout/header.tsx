@@ -127,8 +127,8 @@ export function Header() {
 
         <div
           className={cn(
-            'flex items-center gap-2 flex-shrink-0 flex-wrap justify-end',
-            !onDashboard && 'mt-1',
+            'flex items-center gap-2 flex-wrap',
+            onDashboard ? 'min-w-0' : 'flex-shrink-0 justify-end mt-1',
           )}
         >
           {user && roleConfig && (

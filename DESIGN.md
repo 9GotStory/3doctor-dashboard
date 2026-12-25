@@ -92,7 +92,8 @@ Used by the redesigned Overview tab and by each later page as its own issue repl
 | `kram-rule` / `kram-control` | `#DCE2EE` / `#BFC8DB` | Hairlines and control borders on white |
 | `kram-line` | `#2F4079` | Hairlines, controls and empty bar track on the masthead |
 | `kram-pale` | `#C9D3F0` | Secondary text and thinner bars' labels on the masthead |
-| `kram-fill` | `#2B3F86` | Work done in meters and bars, primary button, pressed chip |
+| `kram-fill` | `#2B3F86` | Work done in meters on white, primary button, pressed chip |
+| Pace chart bars | `#F4F6FC` (job), `#A9B8E6` (item) | Work done on the masthead, where `kram-fill` has no contrast |
 | `kram-track` | `#E1E6F2` | Empty part of a meter |
 | `kram-wash` | `#EEF2FA` | Expanded row background |
 | `kram-ink` / `kram-soft` | `#161F3D` / `#525D7A` | Primary and secondary text on white |

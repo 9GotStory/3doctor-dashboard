@@ -114,12 +114,12 @@ export function UnitMultiSelect({ options, selected, onToggle, onClear }: Props)
           id={panelId}
           role="group"
           aria-label="เลือกหน่วยบริการ"
-          className="absolute z-50 mt-1 left-0 bg-popover text-popover-foreground border rounded-md shadow-lg max-h-80 overflow-auto overscroll-contain w-80 max-w-[calc(100vw-2rem)]"
+          className="absolute z-50 mt-1 left-0 lg:left-auto lg:right-0 bg-popover text-kram-ink border rounded-md shadow-lg max-h-80 overflow-auto overscroll-contain w-80 max-w-[calc(100vw-2rem)]"
         >
           <div className="sticky top-0 z-10 bg-popover border-b p-2 space-y-1.5">
             <div className="relative">
               <Search
-                className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground"
+                className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-kram-soft"
                 aria-hidden="true"
               />
               <input
@@ -131,16 +131,16 @@ export function UnitMultiSelect({ options, selected, onToggle, onClear }: Props)
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="ค้นหาชื่อหน่วยบริการ หรือตำบล…"
                 aria-label="ค้นหาหน่วยบริการ"
-                className="w-full h-10 sm:h-8 pl-8 pr-2 rounded border border-input bg-background text-base sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="w-full h-10 sm:h-8 pl-8 pr-2 rounded border border-kram-control bg-background text-base sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kram-fill"
               />
             </div>
 
-            <label className="flex items-center gap-2 min-h-10 sm:min-h-0 px-2 py-2 sm:py-1.5 rounded hover:bg-accent focus-within:bg-accent has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-inset cursor-pointer">
+            <label className="flex items-center gap-2 min-h-10 sm:min-h-0 px-2 py-2 sm:py-1.5 rounded hover:bg-kram-wash focus-within:bg-kram-wash has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-kram-fill has-[:focus-visible]:ring-inset cursor-pointer">
               <span
                 className={`size-4 flex items-center justify-center rounded border flex-shrink-0 ${
                   selected.length === 0
-                    ? 'bg-primary text-primary-foreground border-primary'
-                    : 'border-input bg-background'
+                    ? 'bg-kram-fill text-white border-kram-fill'
+                    : 'border-kram-control bg-background'
                 }`}
               >
                 {selected.length === 0 && <Check className="size-3" aria-hidden="true" />}
@@ -156,7 +156,7 @@ export function UnitMultiSelect({ options, selected, onToggle, onClear }: Props)
           </div>
 
           {filteredOptions.length === 0 ? (
-            <div className="px-3 py-4 text-center text-xs text-muted-foreground">
+            <div className="px-3 py-4 text-center text-sm text-kram-soft">
               ไม่พบหน่วยบริการที่ตรงกับคำค้นหา
             </div>
           ) : (
@@ -165,13 +165,13 @@ export function UnitMultiSelect({ options, selected, onToggle, onClear }: Props)
               return (
                 <label
                   key={u.code}
-                  className="flex items-start gap-2 min-h-10 sm:min-h-0 px-3 py-2.5 sm:py-2 hover:bg-accent focus-within:bg-accent has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-inset cursor-pointer"
+                  className="flex items-start gap-2 min-h-10 sm:min-h-0 px-3 py-2.5 sm:py-2 hover:bg-kram-wash focus-within:bg-kram-wash has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-kram-fill has-[:focus-visible]:ring-inset cursor-pointer"
                 >
                   <span
                     className={`mt-0.5 size-4 flex items-center justify-center rounded border flex-shrink-0 ${
                       isSelected
-                        ? 'bg-primary text-primary-foreground border-primary'
-                        : 'border-input bg-background'
+                        ? 'bg-kram-fill text-white border-kram-fill'
+                        : 'border-kram-control bg-background'
                     }`}
                   >
                     {isSelected && <Check className="size-3" aria-hidden="true" />}
@@ -186,9 +186,9 @@ export function UnitMultiSelect({ options, selected, onToggle, onClear }: Props)
                     <span className="block text-sm font-medium leading-tight truncate">
                       {formatUnitName(u.name)}
                     </span>
-                    <span className="block text-[11px] text-muted-foreground truncate">
+                    <span className="block text-sm text-kram-soft truncate">
                       ต.{u.coveredTambons.length > 0 ? u.coveredTambons.join(', ') : u.tambon}
-                      {u.villageCount > 0 ? ` · ${u.villageCount} หมู่บ้าน` : ''}
+                      {u.villageCount > 0 ? ` ${u.villageCount} หมู่บ้าน` : ''}
                     </span>
                   </span>
                 </label>

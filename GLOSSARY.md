@@ -11,7 +11,7 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
 ### Organization & Service Units
 
 - **สสอ.** *(สำนักงานสาธารณสุขอำเภอ — District Public Health Office)*
-  District-level health administration office. In this project, specifically **สสอ.สอง** (อำเภอสอง จังหวัดแพร่, province code `54-แพร่`, district code `5406-สอง`). District staff operate with `SUPER_ADMIN` or `ADMIN` access (see [ADR-0008](docs/adr/0008-personal-registry-and-four-tier-rbac.md)). Formatted as `สสอ.` by `formatUnitName()` (`src/client/lib/unit.ts`).
+  District-level health administration office. In this project, specifically **สสอ.สอง** (อำเภอสอง จังหวัดแพร่, province code `54-แพร่`, district code `5406-สอง`). District staff operate with `SUPER_ADMIN` or `ADMIN` access (see [ADR-0008](docs/adr/0008-personal-registry-and-four-tier-rbac.md)). It organises and monitors the work, so it is never listed as a service unit on `/` ([ADR-0016](docs/adr/0016-pace-concept-and-visual-language.md)). Formatted as `สสอ.` by `formatUnitName()` (`src/client/lib/unit.ts`).
   - _Avoid_: `DHO`, `district office`, `HQ` (when naming Thai organizational units in user-facing or domain contexts).
 
 - **รพ.สต.** *(โรงพยาบาลส่งเสริมสุขภาพตำบล — Subdistrict Health Promoting Hospital)*
@@ -46,7 +46,7 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
 ### Dashboard Modules & Clinical Concepts
 
 - **ภาพรวมหน่วยบริการ (`Executive Overview` — [ADR-0010](docs/adr/0010-dashboard-unit-analytics-and-executive-overview.md), [ADR-0012](docs/adr/0012-yoy-comparison-and-unit-progress-snapshots.md))**
-  Default dashboard tab for district roles (`SUPER_ADMIN`/`ADMIN`) and multi-unit users, backed by pure-SQL `GET /api/dashboard/overview` (4 KPI cards, 18-unit intensity heatmap matrix, one-click drill-down, Zero-PII aggregate Excel export), opt-in **YoY Comparison** (`เทียบกับปีงบประมาณ`), and lazy collapsible **Daily Progress Trends** (`GET /api/dashboard/trends`, `unit_progress_snapshots`).
+  Default dashboard tab for district roles (`SUPER_ADMIN`/`ADMIN`) and multi-unit users, backed by pure-SQL `GET /api/dashboard/overview` (pace header, 17-unit roster, drill-down, Zero-PII aggregate Excel export; [ADR-0016](docs/adr/0016-pace-concept-and-visual-language.md)), opt-in marker for the result of an earlier year (`เทียบกับปีงบประมาณ`), and lazy collapsible **Daily Progress Trends** (`GET /api/dashboard/trends`, `unit_progress_snapshots`).
 
 - **5 บทบาท NCDs** *(NCDs Module — ต่อสู้โรค NCDs)*
   Dashboard module (`NCDS`, table `ncds_records`, endpoint `GET /api/ncds`, upstream export `export-osm-ncds` with dynamic `report_budget=<budgetYear>`) tracking non-communicable disease volunteer activities across **6 status columns** per อสม. (`NCDS_STATUSES` in `src/client/features/ncds/types.ts`):

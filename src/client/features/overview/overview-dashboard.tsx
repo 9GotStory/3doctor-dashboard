@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Download, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { budgetYearsQueryOptions } from '@/features/sync/queries';
@@ -49,9 +49,11 @@ export function OverviewDashboard({
   onCompareYearChange: (year: string | null) => void;
   onDrillDown?: (unitCode: string, targetTab: DrilldownModuleTab) => void;
 }) {
-  const { data, isLoading, error, refetch } = useQuery(
-    dashboardOverviewQueryOptions(budgetYear, tambons, units),
-  );
+  const { data, isLoading, isPlaceholderData, error, refetch } = useQuery({
+    ...dashboardOverviewQueryOptions(budgetYear, tambons, units),
+    // Keeps the chosen sort, filter and open row while another area or year loads
+    placeholderData: keepPreviousData,
+  });
   const { data: budgetYearsData } = useQuery(budgetYearsQueryOptions);
   const [exporting, setExporting] = useState(false);
 
@@ -119,7 +121,17 @@ export function OverviewDashboard({
   const unmappedRows = data.units.filter((row) => row.isUnmapped);
 
   return (
-    <div className="font-looped tabular-nums text-kram-ink">
+    <div className="font-looped tabular-nums text-kram-ink" aria-busy={isPlaceholderData}>
+      <p
+        role="status"
+        className={
+          isPlaceholderData
+            ? 'fixed bottom-4 left-1/2 z-30 -translate-x-1/2 rounded-full bg-kram-ink px-4 py-2 text-[15px] text-white shadow-lg'
+            : 'sr-only'
+        }
+      >
+        {isPlaceholderData && 'กำลังโหลดข้อมูล…'}
+      </p>
       <PaceHeader
         data={data}
         progress={progress}
@@ -182,7 +194,7 @@ export function OverviewDashboard({
                     : shown,
                 )
               }
-              disabled={exporting || shown.length === 0}
+              disabled={exporting || isPlaceholderData || shown.length === 0}
               className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-kram-control bg-white px-3.5 text-[15px] font-semibold text-kram-fill hover:border-kram-fill focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kram-fill disabled:opacity-60"
             >
               {exporting ? (

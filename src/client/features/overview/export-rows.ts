@@ -25,6 +25,8 @@ export function buildOverviewExportRows(
 ): ExportRow[] {
   return rows.map((row, index) => {
     const previous = previousByCode.get(row.unitCode);
+    const elderly = (count: number) =>
+      row.elderlyCoveragePercent === null ? NO_DATA_LABEL : count;
     return {
       ลำดับ: index + 1,
       รหัสหน่วยบริการ: row.unitCode || '-',
@@ -32,10 +34,10 @@ export function buildOverviewExportRows(
       ตำบลที่ดูแล: row.coveredTambons.join(', ') || row.tambon || '-',
       จำนวนหมู่บ้าน: row.villageCount,
       'ผู้สูงอายุ คัดกรองแล้ว (%)': orNoData(row.elderlyCoveragePercent),
-      'ผู้สูงอายุ คัดกรองแล้ว (คน)': row.elderlyScreened,
-      'ผู้สูงอายุ รอคัดกรอง (คน)': row.elderlyCoveragePercent === null ? NO_DATA_LABEL : row.elderlyWait,
-      'ผู้สูงอายุ ปกติ (คน)': row.elderlyNormal,
-      'ผู้สูงอายุ เสี่ยง (คน)': row.elderlyRisk,
+      'ผู้สูงอายุ คัดกรองแล้ว (คน)': elderly(row.elderlyScreened),
+      'ผู้สูงอายุ รอคัดกรอง (คน)': elderly(row.elderlyWait),
+      'ผู้สูงอายุ ปกติ (คน)': elderly(row.elderlyNormal),
+      'ผู้สูงอายุ เสี่ยง (คน)': elderly(row.elderlyRisk),
       'ผู้สูงอายุ เสี่ยง (%)': orNoData(row.elderlyRiskPercent),
       'NCDs เฉลี่ย (%)': orNoData(row.ncdsAvgPercent),
       'NCDs อสม. ทั้งหมด (คน)': row.ncdsTotal,

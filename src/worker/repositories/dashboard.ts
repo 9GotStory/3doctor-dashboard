@@ -887,6 +887,11 @@ export async function queryDashboardOverview(
     }
   }
 
+  // Coverage divides one dataset by both: with only one of them it would read as 0% or 100%
+  const hasElderlyPair = Boolean(waitMeta?.active_run_id && okMeta?.active_run_id);
+  const elderlyCoverageOf = (screened: number, target: number) =>
+    hasElderlyPair ? percentOrNull(screened, target) : null;
+
   const buildUnitRow = (code: string, isUnmapped: boolean): DashboardOverviewUnitRow => {
     const meta = unitByCode.get(code);
     const ncds = ncdsByUnit.get(code);
@@ -925,7 +930,7 @@ export async function queryDashboardOverview(
       elderlyNormal,
       elderlyRisk,
       elderlyWait,
-      elderlyCoveragePercent: percentOrNull(elderlyScreened, elderlyTarget),
+      elderlyCoveragePercent: elderlyCoverageOf(elderlyScreened, elderlyTarget),
       elderlyRiskPercent: percentOrNull(elderlyRisk, elderlyScreened),
       ...(isUnmapped ? { isUnmapped: true } : {}),
     };
@@ -1013,7 +1018,7 @@ export async function queryDashboardOverview(
       elderlyNormal: totalElderlyNormal,
       elderlyRisk: totalElderlyRisk,
       elderlyWait: totalElderlyWait,
-      elderlyCoveragePercent: percentOrNull(
+      elderlyCoveragePercent: elderlyCoverageOf(
         totalElderlyScreened,
         totalElderlyScreened + totalElderlyWait,
       ),
