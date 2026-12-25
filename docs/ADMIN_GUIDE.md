@@ -106,12 +106,12 @@ systemctl --user start --no-block 3doctor-sync.service
 
 ---
 
-## 3. โครงสร้างฐานข้อมูล Cloudflare D1 (17 ตาราง — `migrations/0001` – `0008`)
+## 3. โครงสร้างฐานข้อมูล Cloudflare D1 (17 ตาราง — `migrations/0001` – `0009`)
 
 - **ตารางปฏิบัติการและสิทธิ์ (8 ตาราง):** `users`, `units`, `audit_log`, `oauth_states`, `sessions` (SHA-256 `token_hash`), `sync_runs`, `sync_meta`, `moph_upstream_session` (AES-256-GCM)
 - **ตารางข้อมูลพื้นที่อำเภอสอง (2 ตาราง):** `subdistricts` (8 ตำบล `540601`–`540608`), `villages` (85 หมู่บ้าน ผูก `unit_code` 1:1)
 - **ตารางข้อมูลประจำปีงบประมาณ (4 ตาราง, `WITHOUT ROWID`, เก็บถาวร `2565..2650`):** `ncds_records`, `carb_records`, `elderly_wait_records` (มี SQL `CHECK` ห้ามมี `เลขบัตรประชาชน`), `elderly_ok_records` (normalized columns + Tier 2.5 `personal_records` unit resolution) — ทุกตารางมี composite read index `idx_*_run_unit_tambon` (`0007`) สำหรับ Paid D1
-- **ตารางแนวโน้มรายวัน (1 ตาราง, Zero-PII):** `unit_progress_snapshots` (`0008`)
+- **ตารางแนวโน้มรายวัน (1 ตาราง, Zero-PII):** `unit_progress_snapshots` (`0008` และ `0009` ซึ่งเพิ่มจำนวน อสม. ที่ทำแต่ละบทบาทและจำนวนประชาชน)
 - **ตารางทะเบียนประชากร (2 ตาราง, Non-Fiscal-Year):** `personal_records` (AES-256-GCM `cid_encrypted` / `doctor1_cid_encrypted` + `cid_masked` + `cid_hmac`), `personal_sync_meta`
 
 ---

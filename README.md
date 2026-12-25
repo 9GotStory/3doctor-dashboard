@@ -101,7 +101,7 @@ Timers รันจาก sync checkout แยกที่มีเฉพาะ 
 ├── GLOSSARY.md              ← Canonical Domain Glossary & 17-Table D1 Mapping
 ├── wrangler.jsonc           ← Single Worker + Static Assets + D1 config (local / staging / production)
 ├── package.json             ← pnpm 12 scripts (`pnpm verify`, `pnpm deploy:staging`, `pnpm deploy:production`)
-├── migrations/              ← Ordered Cloudflare D1 SQL migrations (`0001_init.sql` – `0008_unit_progress_snapshots.sql`)
+├── migrations/              ← Ordered Cloudflare D1 SQL migrations (`0001_init.sql` – `0009_snapshot_item_counts.sql`)
 ├── scripts/                 ← Operational & verification scripts
 │   ├── deploy-worker.mjs    ← Fail-closed staging/production deploy guard
 │   ├── deployment-preflight.mjs

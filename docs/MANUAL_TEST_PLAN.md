@@ -11,7 +11,7 @@
 | --- | --- | --- |
 | **Offline Verification Gate** | Every PR / commit / pre-deploy | `pnpm verify` + `gitleaks dir . --redact=100` |
 | **Client, Shared & Script Vitest Suite** | Every PR / client, shared, or script change | `pnpm test:client` (JSDOM + RTL + shared domain + CLI runner/importer/deploy-guard tests) |
-| **Worker + Miniflare D1 Integration Suite** | Every PR / worker or SQL change | `pnpm test:worker` (`@cloudflare/vitest-plugin`, real local SQLite D1 migrations `0001`–`0008`) |
+| **Worker + Miniflare D1 Integration Suite** | Every PR / worker or SQL change | `pnpm test:worker` (`@cloudflare/vitest-plugin`, real local SQLite D1 migrations `0001`–`0009`) |
 | **Deployment Preflight & Guard Dry-Run** | Before any Staging/Prod deploy | `node scripts/deploy-worker.mjs staging --dry-run` / `production --dry-run` |
 | **Offline Browser QA (Desktop + Mobile)** | After UI/client changes (Tier 2/3) | `playwright-cli` against local `pnpm dev` + seeded local Miniflare D1 (`pnpm db:prepare:local`) and `pnpm test-session` |
 | **Live Staging / Production Verification** | Human-authorized rollout only | Live `colo: "BKK"` health check, Google OAuth PKCE, 4-Tier RBAC, Service-Unit Scoping, `/admin`, `/personal`, `/sync`, & `scripts/th-sync-runner.mjs` |
@@ -41,7 +41,7 @@ gitleaks git . --redact=100
 | `pnpm lint` | ESLint 10 + React 19 hooks rules + `no-restricted-imports` guardrails preventing Worker/shared modules from pulling SheetJS (`xlsx`) or React |
 | `pnpm format:check` | Prettier code style compliance |
 | `pnpm test:client` | Client SPA suites (`App`, `dashboard-page`, `personal-page`, `admin-page`, `sync-console-page`, `overview`, `ncds`, `carb`, `elderly`, `api`, `auth`, `sync-client`), shared domain suites (`auth`, `budget-year`, `pdpa`, `excel-parser`, `personal-parser`, Zod v4 `schemas`), and CLI script suites (`deployment-preflight`, `deploy-worker`, `th-sync-runner`, `systemd-units`, `import-legacy-sheets`) |
-| `pnpm test:worker` | Real Miniflare + D1 (`migrations/0001_init.sql` – `0008_unit_progress_snapshots.sql`) integration tests covering `/api/health`, Google OAuth PKCE + HttpOnly cookies + instant revocation + CSRF, 4-Tier RBAC, Service-Unit Scoping + PDPA masking, Executive Overview + YoY + Daily Snapshots, Lazy Elderly Wait & Action Plan, `/personal` list/detail/analytics + AES-256-GCM/HMAC + Tier 2.5 `elderly_ok` unit resolution, `/admin` CRUD + Bulk Assign, and Worker Sync Proxy + `moph_upstream_session` cache + atomic ingest/abort |
+| `pnpm test:worker` | Real Miniflare + D1 (`migrations/0001_init.sql` – `0009_snapshot_item_counts.sql`) integration tests covering `/api/health`, Google OAuth PKCE + HttpOnly cookies + instant revocation + CSRF, 4-Tier RBAC, Service-Unit Scoping + PDPA masking, Executive Overview + YoY + Daily Snapshots, Lazy Elderly Wait & Action Plan, `/personal` list/detail/analytics + AES-256-GCM/HMAC + Tier 2.5 `elderly_ok` unit resolution, `/admin` CRUD + Bulk Assign, and Worker Sync Proxy + `moph_upstream_session` cache + atomic ingest/abort |
 | `pnpm build` | Dual Vite 8 production build (`dist/3doctor_dashboard_local/` Worker bundle without SheetJS + code-split `dist/client/` SPA chunks with lazy SheetJS & lazy analytics tabs) |
 
 ---
