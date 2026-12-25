@@ -165,6 +165,33 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
   An อสม. who screened five people or more with a known result and recorded all of them as ปกติ, or all as เสี่ยง. The page shows them to choose records to review with the service unit.
   - _Avoid_: `ผิดพลาด`, `ผิดปกติ`, `บันทึกเท็จ` — the same result for everyone can be true.
 
+**ทะเบียนประชากร (`/personal`, [ADR-0021](docs/adr/0021-registry-analytics-definitions.md))**
+
+- **ในทะเบียน (`In the registry`)**
+  Goes with every count on `/personal`. The registry holds the people registered in the 3-doctor system, not the population of the district.
+  - _Avoid_: `ประชากรทั้งอำเภอ`, or a comparison of head counts between service units as populations.
+
+- **กลุ่มเปราะบาง (`Vulnerable groups`)**
+  The people `/personal` puts first: those who are ติดบ้านหรือติดเตียง, and those aged 80 and over who are อยู่คนเดียวตามทะเบียน. A figure always says which of the two it counts.
+
+- **อยู่คนเดียวตามทะเบียน (`Living alone in the registry`)**
+  The only active person in the registry with that tambon, หมู่ and house number. Relatives who are not registered may live there, so it is a list to check.
+  - _Avoid_: `อยู่คนเดียว` without `ตามทะเบียน`, `ผู้สูงอายุที่ถูกทอดทิ้ง`.
+
+- **หมอครบ 3 คน (`Three doctors complete`)**
+  หมอคนที่ 1 (อสม.), คนที่ 2 and คนที่ 3 all have a name in the registry. Otherwise the page says ยังมีหมอไม่ครบ 3 คน.
+
+- **อสค.** *(อาสาสมัครประจำครอบครัว — Family Health Volunteer)*
+  A family member who looks after the health of their own household. The registry records who is a member (`เป็นสมาชิก`). Some service units have almost none on record, which may be missing data.
+  - _Avoid_: `ไม่มีผู้ดูแล` for a home without an อสค. member.
+
+- **มีบันทึกโรค (`Recorded disease`)**
+  At least one disease group is ticked in the registry. It tells how complete the record is.
+  - _Avoid_: `ป่วยเป็น`, `ความชุก`, `อัตราป่วย` — most people have nothing recorded.
+
+- **ยังระบุหน่วยบริการไม่ได้ (`Unit not resolved`)**
+  A person whose village has no service unit in the master data and whose unit code matches no unit. Always counted, in the last group.
+
 **Copy rules for Thai text on the page**
 
 - Give every count its classifier: noun + number + classifier (`หน่วยบริการ 17 แห่ง`, `อสม. ที่ยังไม่เริ่ม 649 คน`).
@@ -184,7 +211,7 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
   - _Avoid_: `USER`, `VIEWER`, `MANAGER`, `OWNER` (use exact enum names `SUPER_ADMIN`, `ADMIN`, `UNIT_ADMIN`, `STAFF`).
 
 - **ทะเบียนประชากร (`Personal Registry` / `PERSONAL` — [ADR-0008](docs/adr/0008-personal-registry-and-four-tier-rbac.md), [ADR-0013](docs/adr/0013-personal-analytics-and-elderly-unit-resolution.md))**
-  Master non-fiscal-year citizen registry (`personal_records` + `personal_sync_meta`) synced via a **2-Stage Incremental Resumable Sync** from `3doctor.hss.moph.go.th` (`PersonalController/fetch_personal` + `PersonalController/modalPersonal`). Keyed by upstream `personal_id`, enriched with 9-digit `hospcode` (`สังกัดหน่วยบริการ`, mapped via `units.hospcode9`), 3-doctor assignments (`หมอคนที่ 1 อสม.`, `หมอคนที่ 2 รพ.สต.`, `หมอคนที่ 3 รพ.`), elderly dependency group, อสค. status, and 7 chronic disease groups. Accessible strictly read-only at `/personal` (`/api/personal/*`) for **`SUPER_ADMIN`** and **`ADMIN`** only (excluded from `/` Dashboard and non-district roles; what the report tabs may take from it is under **ฐานข้อมูล อสม.**), featuring Tab 1 (`ทะเบียนรายชื่อ`, 50/page + `doctorGap` filter + audited Detail Modal) and lazy Tab 2 (`วิเคราะห์กลุ่มเปราะบาง & 3 หมอ`, `GET /api/personal/analytics`, Zero-PII aggregate Excel export).
+  Master non-fiscal-year citizen registry (`personal_records` + `personal_sync_meta`) synced via a **2-Stage Incremental Resumable Sync** from `3doctor.hss.moph.go.th` (`PersonalController/fetch_personal` + `PersonalController/modalPersonal`). Keyed by upstream `personal_id`, enriched with 9-digit `hospcode` (`สังกัดหน่วยบริการ`; the service unit comes from the village first and from `units.hospcode9` second, [ADR-0021](docs/adr/0021-registry-analytics-definitions.md)), 3-doctor assignments (`หมอคนที่ 1 อสม.`, `หมอคนที่ 2 รพ.สต.`, `หมอคนที่ 3 รพ.`), elderly dependency group, อสค. status, and 7 chronic disease groups. Accessible strictly read-only at `/personal` (`/api/personal/*`) for **`SUPER_ADMIN`** and **`ADMIN`** only (excluded from `/` Dashboard and non-district roles; what the report tabs may take from it is under **ฐานข้อมูล อสม.**), featuring Tab 1 (`ทะเบียนรายชื่อ`, 50/page + `doctorGap` filter + audited Detail Modal) and lazy Tab 2 (`วิเคราะห์กลุ่มเปราะบาง & 3 หมอ`, `GET /api/personal/analytics`, Zero-PII aggregate Excel export).
   - _Avoid_: `patient registry`, `population dashboard`, storing plaintext `เลขบัตรประชาชน` in D1, or exposing personal registry rows to `UNIT_ADMIN`/`STAFF`.
 
 - **Service-Unit Scoping** *(Row-Level Access Scoping — [ADR-0009](docs/adr/0009-admin-portal-area-master-data-and-service-unit-scoping.md))*

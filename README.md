@@ -16,7 +16,7 @@ Single Cloudflare Worker (React 19 Static Assets + Hono API) + Cloudflare D1 (**
 - **[PRODUCT.md](PRODUCT.md)** — As-Is Product Truth & Core Modules (v6.x)
 - **[DESIGN.md](DESIGN.md)** — As-Is Design System Snapshot (Open `DESIGN.md` Spec — Mandatory PO Design Approval Gate)
 - **[GLOSSARY.md](GLOSSARY.md)** — Canonical Domain Vocabulary & 17-Table D1 Entity Mapping
-- **[docs/adr/](docs/adr/)** — Architecture Decision Records (`0001`–`0020`)
+- **[docs/adr/](docs/adr/)** — Architecture Decision Records (`0001`–`0021`)
 - **[docs/agents/](docs/agents/)** — Issue Tracker (`issue-tracker.md`), Triage Labels (`triage-labels.md`), Domain Metadata (`domain.md`)
 - **[docs/archive/README.md](docs/archive/README.md)** — ดัชนีเอกสารประวัติศาสตร์ v4.x–v5.x และไฟล์ legacy HTML
 
@@ -130,7 +130,7 @@ Timers รันจาก sync checkout แยกที่มีเฉพาะ 
 ├── docs/
 │   ├── USER_GUIDE.md, ADMIN_GUIDE.md, deployment.md, MANUAL_TEST_PLAN.md
 │   ├── agent-workflow.md
-│   ├── adr/                 ← Architecture Decision Records (`0001`–`0020`)
+│   ├── adr/                 ← Architecture Decision Records (`0001`–`0021`)
 │   ├── agents/              ← issue-tracker, triage-labels, domain metadata
 │   └── archive/             ← legacy-index.html + historical v4.x–v5.x plans
 └── README.md
@@ -182,6 +182,7 @@ gitleaks git . --redact=100
 - [ADR-0018](docs/adr/0018-carb-tab-figures.md) — Registry Counts, Population Base and Year-on-Year Matching on the นับคาร์บ Tab
 - [ADR-0019](docs/adr/0019-unit-users-read-names-of-their-own-unit.md) — Unit Users Read the Names of Their Own Service Unit
 - [ADR-0020](docs/adr/0020-elderly-tab-definitions-and-person-level-registry-use.md) — Definitions and Person-Level Registry Use on the Elderly Screening Tab
+- [ADR-0021](docs/adr/0021-registry-analytics-definitions.md) — Definitions for the Registry Analytics on `/personal`
 
 ## 🏷️ Release Milestones
 

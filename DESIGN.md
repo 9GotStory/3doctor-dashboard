@@ -155,6 +155,20 @@ The นับคาร์บ stages use four steps of the ramp below: `#A3B0E0`,
 
 One colour means waiting (`#8798D6`) and one means screened (`#1E2E5C`), everywhere on the tab. A split of the screened people uses steps of the stage ramp between them, and `#DDE3F0` marks people who are on neither list this year. Volunteers use `#1E2E5C` (finished), `#6C80C9` (part-way) and `#C9D3F0` (not started); so do the people waiting where they are split by the state of their volunteer, because that bar stands under the volunteers' own.
 
+**Charts on `/personal`** ([ADR-0021](docs/adr/0021-registry-analytics-definitions.md), for #113–#116). It uses ranked horizontal bars and segmented bars as above, and these:
+
+| Question | Chart |
+| --- | --- |
+| How old are the people in the registry? | Population pyramid: horizontal bars per five-year band, men on the left and women on the right, on one scale that starts at 0 in the middle. The axis shows no minus sign |
+| How many people or households does each อสม. have? | Histogram of a count: equal bins that start at 0, an open last bin, and the median in words. No line marks a "right" number, because there is no standard |
+| How does a whole split per unit? | 100% stacked horizontal bars, sorted by the segment that stands on the baseline, because only that segment can be compared across rows |
+| How complete is each field? | Completeness bars: one bar per field on one 0 to 100 scale, with the share and the head count beside it |
+| Which unit misses which field? | Heatmap table (HTML) in one hue, where darker means that more is missing, with the figure in every cell and the meaning of the ramp above the table |
+
+Missing data is not a bad result: these charts use the indigo ramp and no red, yellow or green.
+
+The rules of ADR-0021 on wording apply to every title and note, above all "ในทะเบียน" and "ตามทะเบียน".
+
 ---
 
 ## 3. Typography & Numeric Formatting
