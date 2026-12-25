@@ -110,7 +110,9 @@ export function CarbDashboard({
             />
             <UnitSection
               summaryUnits={data.units}
+              citizensCounted={total.citizensCounted}
               unitOptions={unitOptions}
+              tambons={tambons}
               year={year}
               budgetYear={data.budgetYear}
               careNotice={careNotice('empty')}

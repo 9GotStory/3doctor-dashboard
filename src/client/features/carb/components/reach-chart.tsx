@@ -1,5 +1,5 @@
 import { Bar, BarChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { formatCount, keepWords } from '@/features/overview/format';
+import { describeShare, formatCount, keepWords, NO_DATA_LABEL } from '@/features/overview/format';
 import type { FiscalYearProgress } from '@/features/overview/pace';
 import { STAGE_AXIS_HEIGHT } from '@/features/report/stage-groups';
 import { TrackBar } from '@/features/report/track-bar';
@@ -31,7 +31,7 @@ function ReachBar({
   if (unit.percent === null) {
     return (
       <text x={x + 14} y={y + height / 2} dy={5} fontSize={14} fill={SOFT}>
-        ไม่มีข้อมูล
+        {NO_DATA_LABEL}
       </text>
     );
   }
@@ -58,17 +58,18 @@ function ReachTooltip({
 }) {
   const unit = payload?.[0]?.payload;
   if (!active || !unit) return null;
-  const { counted, population, percent, countedLastYear, previousPercent } = unit;
+  const { counted, population, percent, countedLastYear, previousPercent, unstated } = unit;
   const lines = [
     counted === null
       ? 'ไม่มีตัวเลขประชาชนที่ได้รับการนับคาร์บ'
       : `ประชาชนได้รับการนับคาร์บ ${formatCount(counted)} คน`,
     population === null ? 'ไม่มีข้อมูลประชากร' : `ประชากรในทะเบียน 3 หมอ ${formatCount(population)} คน`,
-    ...(percent === null ? [] : [`คิดเป็นร้อยละ ${percent.toFixed(1)}`]),
+    ...(percent === null ? [] : [`คิดเป็น${describeShare(percent)}`]),
+    ...(unstated > 0 ? [`ไม่รวมผลงานของ อสม. ${formatCount(unstated)} คนที่ไม่ได้ระบุจำนวน`] : []),
     ...(countedLastYear === null
       ? []
       : [
-          `ปีงบประมาณ ${previousYear} นับได้ ${formatCount(countedLastYear)} คน${previousPercent === null ? '' : ` (ร้อยละ ${previousPercent.toFixed(1)})`}`,
+          `ปีงบประมาณ ${previousYear} นับได้ ${formatCount(countedLastYear)} คน${previousPercent === null ? '' : ` (${describeShare(previousPercent)})`}`,
         ]),
   ];
   return (
@@ -125,6 +126,8 @@ export function ReachChart({
           height={STAGE_AXIS_HEIGHT}
           domain={[0, 100]}
           ticks={[0, 25, 50, 75, 100]}
+          // On a narrow phone only some of them fit; 0% and 100% stay
+          interval="preserveStartEnd"
           tickFormatter={(v: number) => `${v}%`}
           tick={{ fontSize: 14, fill: SOFT }}
           axisLine={false}

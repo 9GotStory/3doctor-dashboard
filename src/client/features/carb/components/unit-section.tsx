@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import type { CarbSummaryResponse, DashboardUnitOption } from '@/types/api';
-import { formatCount, joinThaiList, keepWords } from '@/features/overview/format';
+import { formatCount, joinThaiList, keepWords, NO_DATA_LABEL } from '@/features/overview/format';
 import type { FiscalYearProgress } from '@/features/overview/pace';
 import { CareNotice } from '@/features/report/care-notice';
 import { StageBars, StageLegend } from '@/features/report/stage-bars';
@@ -44,7 +44,7 @@ function UnitCard({
     ],
     [
       emptyVillages === null ? null : `${formatCount(emptyVillages)} แห่ง`,
-      `หมู่บ้านที่${yet}ไม่มีประชาชนได้รับการนับคาร์บ`,
+      `หมู่บ้านที่${yet}ไม่มี อสม. คนใดนับคาร์บให้ประชาชน`,
     ],
   ];
   return (
@@ -63,7 +63,7 @@ function UnitCard({
         {facts.map(([value, label]) => (
           <div key={label} className="flex flex-col-reverse justify-end">
             <dt className="text-sm leading-snug text-kram-soft">{keepWords(label)}</dt>
-            <dd className="text-[22px] font-semibold leading-tight">{value ?? 'ไม่มีข้อมูล'}</dd>
+            <dd className="text-[22px] font-semibold leading-tight">{value ?? NO_DATA_LABEL}</dd>
           </div>
         ))}
       </dl>
@@ -115,7 +115,7 @@ function UnitVillages({
           />
           {withoutVolunteers.length > 0 && (
             <p className="mt-1 max-w-[90ch] text-sm text-kram-soft">
-              หมู่บ้านที่ไม่พบ อสม. ในรายงานนี้ {listNames(withoutVolunteers)}
+              หมู่บ้านที่จับคู่กับ อสม. ในรายงานนี้ไม่ได้ {listNames(withoutVolunteers)}
             </p>
           )}
         </>
@@ -127,14 +127,20 @@ function UnitVillages({
 /** Which service unit, and which of its villages, to follow up. */
 export function UnitSection({
   summaryUnits,
+  citizensCounted,
   unitOptions,
+  tambons,
   year,
   budgetYear,
   careNotice,
 }: {
   summaryUnits: CarbSummaryResponse['units'];
+  /** In the whole area on view. */
+  citizensCounted: number;
   /** For the tambons of a unit. */
   unitOptions: readonly DashboardUnitOption[];
+  /** The tambon filter; empty = all. */
+  tambons: readonly string[];
   year: FiscalYearProgress;
   budgetYear: string;
   /** Stands in for the villages and the population when the registry has none for this area. */
@@ -143,8 +149,8 @@ export function UnitSection({
   const { isRunning } = year;
   const [view, setView] = useState<'stages' | 'reach'>('stages');
   const { units, withoutUnit, withoutVolunteers } = useMemo(
-    () => buildUnits(summaryUnits, unitOptions),
-    [summaryUnits, unitOptions],
+    () => buildUnits(summaryUnits, unitOptions, tambons),
+    [summaryUnits, unitOptions, tambons],
   );
   const byNotStarted = useMemo(() => sortByNotStarted(units), [units]);
   const { unit, select, cardRef } = useUnitPick(units, byNotStarted[0]);
@@ -188,7 +194,9 @@ export function UnitSection({
       <h2 id="carb-units-heading" className="text-xl font-semibold lg:text-2xl">
         {isRunning ? 'ควรติดตามหน่วยบริการและหมู่บ้านใด' : 'ผลงานของแต่ละหน่วยบริการเป็นอย่างไร'}
       </h2>
-      <p className="mt-1 max-w-[90ch]">{keepWords(describeUnits(units, isRunning))}</p>
+      <p className="mt-1 max-w-[90ch]">
+        {keepWords(describeUnits(units, citizensCounted, isRunning))}
+      </p>
       <p className="text-[15px] text-kram-soft">กดที่ชื่อหน่วยบริการเพื่อดูประเด็นที่ควรหารือ</p>
       <div className="mt-3">
         <ChoiceButtons

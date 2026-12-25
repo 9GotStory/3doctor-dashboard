@@ -290,7 +290,9 @@ describe('CarbDashboard (#94)', () => {
       'true',
     );
     const reach = within(section).getByRole('table', { name: /เทียบกับประชากร/ });
-    expect(within(reach).getByRole('row', { name: /^หน่วยบี/ })).toHaveTextContent('130100130.0');
+    expect(within(reach).getByRole('row', { name: /^หน่วยบี/ })).toHaveTextContent(
+      '130100ร้อยละ 130.00',
+    );
     expect(section).toHaveTextContent('สัดส่วนจึงเกินร้อยละ 100 ได้');
 
     await userEvent.click(within(section).getByRole('button', { name: 'หน่วยเอ' }));

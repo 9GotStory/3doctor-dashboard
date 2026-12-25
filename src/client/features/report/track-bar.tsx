@@ -59,7 +59,7 @@ export function TrackBar({
         fontWeight={600}
         fill={INK}
       >
-        {percent.toFixed(1)}%
+        {percent > 0 && percent < 0.05 ? '<0.1' : percent.toFixed(1)}%
       </text>
     </>
   );

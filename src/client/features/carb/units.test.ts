@@ -26,29 +26,39 @@ const village = (villageNo: number, figures: ReturnType<typeof work>, tambon = '
   ...figures,
 });
 
+type SummaryUnit = Parameters<typeof buildUnits>[0][number];
+
 function makeUnit(
   name: string,
   figures: ReturnType<typeof work>,
-  { population = 200, ...overrides }: Partial<CarbUnit> & { population?: number } = {},
+  {
+    population = 200,
+    tambonFilter = [],
+    ...overrides
+  }: Partial<SummaryUnit> & { population?: number; tambonFilter?: string[] } = {},
 ): CarbUnit {
   const { care } = makeTotal();
-  const { units } = buildUnits(
-    makeSummary()
-      .units.slice(0, 1)
-      .map((unit) => ({ ...unit, ...figures, unitName: name })),
+  const [base] = makeSummary().units;
+  if (!base || !care) throw new Error('Expected a unit');
+  const [unit] = buildUnits(
+    [
+      {
+        ...base,
+        ...figures,
+        unitCode: name,
+        unitName: name,
+        lastYear: null,
+        care: { ...care, population },
+        villages: [],
+        withoutVillage: work(0, 0, 0),
+        ...overrides,
+      },
+    ],
     [],
-  );
-  const [unit] = units;
-  if (!unit || !care) throw new Error('Expected a unit');
-  return {
-    ...unit,
-    code: name,
-    lastYear: null,
-    care: { ...care, population },
-    villages: [],
-    withoutVillage: work(0, 0, 0),
-    ...overrides,
-  };
+    tambonFilter,
+  ).units;
+  if (!unit) throw new Error('Expected a unit');
+  return unit;
 }
 const lastYear = (citizensCounted: number): CarbUnit['lastYear'] => ({
   volunteers: 10,
@@ -74,6 +84,7 @@ describe('buildUnits (#97)', () => {
           villageCount: 2,
         },
       ],
+      [],
     );
     expect(built.units).toHaveLength(1);
     expect(built.units[0]).toMatchObject({ code: '90001', tambons: ['บ้านกลาง', 'บ้านหนุน'] });
@@ -108,22 +119,22 @@ describe('describeUnits (#97)', () => {
     units[0] = makeUnit('0', work(1, 1, 40), {
       villages: [village(1, work(1, 0, 0)), village(2, work(0, 1, 40))],
     });
-    expect(describeUnits(units, true)).toBe(
-      'หน่วยบริการ 5 แห่งที่นับคาร์บให้ประชาชนได้มากที่สุด นับได้รวมกันร้อยละ 90.0 ของประชาชนที่ได้รับการนับคาร์บแล้ว หน่วยบริการ 1 แห่ง จาก 8 แห่ง ยังไม่มีประชาชนได้รับการนับคาร์บ หมู่บ้าน 1 แห่ง จาก 2 แห่ง ยังไม่มีประชาชนได้รับการนับคาร์บ',
+    expect(describeUnits(units, 125, true)).toBe(
+      'หน่วยบริการ 5 แห่งที่นับคาร์บให้ประชาชนได้มากที่สุด นับได้รวมกันร้อยละ 72.0 ของประชาชนที่ได้รับการนับคาร์บแล้ว หน่วยบริการ 1 แห่ง จาก 8 แห่ง ยังไม่มีประชาชนได้รับการนับคาร์บ หมู่บ้าน 1 แห่ง จาก 2 แห่ง ยังไม่มี อสม. คนใดนับคาร์บให้ประชาชน',
     );
   });
 
   it('is worded for a few units, for no work, and for a year that has ended', () => {
-    expect(describeUnits(many([4, 0]), true)).toBe(
+    expect(describeUnits(many([4, 0]), 4, true)).toBe(
       'หน่วยบริการ 1 แห่ง จาก 2 แห่ง ยังไม่มีประชาชนได้รับการนับคาร์บ',
     );
-    expect(describeUnits(many([4, 2]), false)).toBe('ทุกหน่วยบริการมีประชาชนได้รับการนับคาร์บ');
-    expect(describeUnits(many([0, 0]), true)).toBe('ยังไม่มีหน่วยบริการใดนับคาร์บให้ประชาชน');
+    expect(describeUnits(many([4, 2]), 6, false)).toBe('ทุกหน่วยบริการมีประชาชนได้รับการนับคาร์บ');
+    expect(describeUnits(many([0, 0]), 0, true)).toBe('ยังไม่มีหน่วยบริการใดนับคาร์บให้ประชาชน');
   });
 
   it('does not take a missing head count for nobody', () => {
     const units = [makeUnit('ก', work(1, 1, 0, 1)), makeUnit('ข', work(1, 1, 0, 1))];
-    expect(describeUnits(units, true)).toBe('ทุกหน่วยบริการมีประชาชนได้รับการนับคาร์บแล้ว');
+    expect(describeUnits(units, 0, true)).toBe('ทุกหน่วยบริการมีประชาชนได้รับการนับคาร์บแล้ว');
   });
 });
 
@@ -142,17 +153,31 @@ describe('villages of a unit (#97)', () => {
   it('names the villages with nobody counted, and says whose work it cannot place', () => {
     expect(countEmptyVillages(unit)).toBe(2);
     expect(describeVillages(unit, true)).toBe(
-      'หมู่บ้าน 2 แห่ง จาก 3 แห่ง ยังไม่มีประชาชนได้รับการนับคาร์บ ได้แก่ หมู่ที่ 1 บ้าน1 และหมู่ที่ 2 บ้าน2 โดยไม่รวมผลงานของ อสม. ที่ยังระบุหมู่บ้านไม่ได้',
+      'หมู่บ้าน 2 แห่ง จาก 3 แห่ง ยังไม่มี อสม. คนใดนับคาร์บให้ประชาชน ได้แก่ หมู่ที่ 1 บ้าน1 และหมู่ที่ 2 บ้าน2 โดยไม่รวม อสม. ที่ยังระบุหมู่บ้านไม่ได้',
     );
     const done = makeUnit('ก', work(0, 2, 9), {
       villages: [village(1, work(0, 1, 5)), village(1, work(0, 1, 4), 'บ้านหนุน')],
     });
-    expect(describeVillages(done, false)).toBe('ทุกหมู่บ้านมีประชาชนได้รับการนับคาร์บ');
+    expect(describeVillages(done, false)).toBe('ทุกหมู่บ้านมี อสม. ที่นับคาร์บให้ประชาชน');
     expect(groupByVillage(done).groups[0]?.name).toContain('ต.บ้านกลาง');
   });
 
-  it('does not know the empty villages without the registry', () => {
+  it('does not know the empty villages without the registry or without a match', () => {
     expect(countEmptyVillages(makeUnit('ก', work(1, 0, 0)))).toBeNull();
+    const unmatched = makeUnit('ก', work(1, 2, 9), {
+      villages: [village(1, work(0, 0, 0))],
+      withoutVillage: work(1, 2, 9),
+    });
+    expect(countEmptyVillages(unmatched)).toBeNull();
+  });
+
+  it('does not judge a village outside the tambon filter, which hides part of its volunteers', () => {
+    const filtered = makeUnit('ก', work(2, 1, 9), {
+      villages: [village(1, work(1, 1, 9)), village(1, work(1, 0, 0), 'บ้านหนุน')],
+      tambonFilter: ['บ้านกลาง'],
+    });
+    expect(countEmptyVillages(filtered)).toBe(0);
+    expect(groupByVillage(filtered).groups).toHaveLength(2);
   });
 });
 
@@ -166,7 +191,12 @@ describe('buildUnitPoints (#97)', () => {
         population: 200,
         stages: {
           ...care.stages,
-          notStarted: { ...care.stages.notStarted, volunteersWithDiabetes: 3, diabetes: 8 },
+          notStarted: {
+            ...care.stages.notStarted,
+            volunteers: 4,
+            volunteersWithDiabetes: 3,
+            diabetes: 8,
+          },
         },
       },
       villages: [village(1, work(4, 0, 0)), village(2, work(1, 2, 50))],
@@ -175,7 +205,7 @@ describe('buildUnitPoints (#97)', () => {
       'อสม. 5 คน จาก 7 คน ยังไม่ได้เริ่มนับคาร์บ หมู่บ้านที่มีจำนวนมากที่สุดคือ หมู่ที่ 1 บ้าน1 จำนวน 4 คน',
       'ประชาชนได้รับการนับคาร์บแล้ว 50 คน คิดเป็นร้อยละ 25.0 ของประชากรในทะเบียน 3 หมอ 200 คน',
       'ตลอดปีงบประมาณ 2569 นับได้ 100 คน ปีนี้นับได้ร้อยละ 50.0 ของจำนวนนั้น',
-      'อสม. ที่ยังไม่ได้เริ่มนับคาร์บ 3 คน มีผู้ป่วยเบาหวานในความดูแลรวม 8 คน',
+      'ในกลุ่มที่ยังไม่ได้เริ่มนับคาร์บ มี อสม. 3 คนที่ดูแลผู้ป่วยเบาหวาน รวมผู้ป่วย 8 คน นับเฉพาะ อสม. ที่จับคู่กับทะเบียน 3 หมอได้',
     ]);
   });
 
@@ -193,7 +223,19 @@ describe('buildUnitPoints (#97)', () => {
     expect(buildUnitPoints(unit, '2570', false)).toEqual([
       'อสม. ทุกคนทำครบทั้ง 2 รายการแล้ว',
       'ประชาชนได้รับการนับคาร์บ 230 คน คิดเป็นร้อยละ 115.0 ของประชากรในทะเบียน 3 หมอ 200 คน ทั้งนี้ทะเบียนยังไม่ครบทุกคน สัดส่วนจึงเกินร้อยละ 100 ได้',
-      'ตลอดปีงบประมาณ 2569 นับได้ 100 คน ปีงบประมาณ 2570 นับได้มากกว่า 130 คน',
+      'ตลอดปีงบประมาณ 2569 นับได้ 100 คน ปีงบประมาณ 2570 นับได้มากกว่าปีก่อนหน้า 130 คน',
+    ]);
+  });
+
+  it('names no village when more idle volunteers have none known', () => {
+    const unit = makeUnit('ก', work(5, 2, 1), {
+      population: 3000,
+      villages: [village(1, work(1, 0, 0)), village(2, work(0, 2, 1))],
+      withoutVillage: work(4, 0, 0),
+    });
+    expect(buildUnitPoints(unit, '2570', true)).toEqual([
+      'อสม. 5 คน จาก 7 คน ยังไม่ได้เริ่มนับคาร์บ',
+      'ประชาชนได้รับการนับคาร์บแล้ว 1 คน คิดเป็นไม่ถึงร้อยละ 0.1 ของประชากรในทะเบียน 3 หมอ 3,000 คน',
     ]);
   });
 
