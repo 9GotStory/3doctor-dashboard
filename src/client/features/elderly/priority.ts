@@ -4,7 +4,7 @@ import { describeShare, formatCount } from '@/features/overview/format';
 import type { ElderlyTrait } from '@/lib/dashboard-view';
 import { ALIKE, MIN_GROUP } from './group-coverage';
 import { getGroupName, type ElderlyTotal } from './progress';
-import { SCREENED_COLOR, WAITING_COLOR } from './units';
+import { NORMAL_COLOR, SCREENED_COLOR, WAITING_COLOR } from './units';
 
 type YearOnYear = NonNullable<ElderlyTotal['yearOnYear']>;
 
@@ -17,7 +17,7 @@ export const TRAIT_NAMES: Record<ElderlyTrait, string> = {
 /** Normal and at risk are the two parts of the screened; `DESIGN.md` lists the colours. */
 export const getOutcomeSteps = (isRunning: boolean): StageStep[] => [
   { key: 'risk', short: 'พบความเสี่ยง', color: SCREENED_COLOR },
-  { key: 'normal', short: 'ผลปกติทุกด้าน', color: '#5268b8' },
+  { key: 'normal', short: 'ผลปกติทุกด้าน', color: NORMAL_COLOR },
   { key: 'waiting', short: getGroupName('waiting', isRunning), color: WAITING_COLOR },
   { key: 'notListed', short: 'ไม่มีชื่อในบัญชีแล้ว', color: '#dde3f0' },
 ];

@@ -3,8 +3,8 @@ const TRACK = '#e1e6f2';
 const THICKNESS = 14;
 
 /**
- * A share done on a track of 0 to 100%, with last year's result as a circle and the figure at its
- * right, where the chart keeps 66px free. Shares above 100% fill the track; the figure is the real one.
+ * A share on a track of 0 to `scale` percent, with last year's result as a circle and the figure at its
+ * right, where the chart keeps 66px free. Shares above the end fill the track; the figure is the real one.
  */
 export function TrackBar({
   x,
@@ -13,6 +13,7 @@ export function TrackBar({
   height,
   percent,
   previousPercent,
+  scale = 100,
   fill = '#2b3f86',
 }: {
   x: number;
@@ -21,12 +22,13 @@ export function TrackBar({
   height: number;
   percent: number;
   previousPercent: number | null;
+  scale?: number;
   /** Colour of the part done. */
   fill?: string;
 }) {
   const top = y + (height - THICKNESS) / 2;
   const middle = y + height / 2;
-  const reach = (share: number) => (Math.min(share, 100) / 100) * width;
+  const reach = (share: number) => (Math.min(share, scale) / scale) * width;
   const done = reach(percent);
   return (
     <>

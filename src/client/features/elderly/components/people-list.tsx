@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ELDERLY_DIMENSIONS, type ElderlyGroup } from '@shared/index';
+import { ELDERLY_DIMENSIONS } from '@shared/index';
 import type { ElderlyPeopleResponse } from '@/types/api';
 import { formatCount, joinThaiList, keepWords } from '@/features/overview/format';
 import { ReportError } from '@/features/report/report-states';
-import type { ElderlyTrait } from '@/lib/dashboard-view';
+import type { ElderlyListGroup, ElderlyTrait } from '@/lib/dashboard-view';
 import { formatUnitName } from '@/lib/unit';
 import { explainRegistry, TRAIT_NAMES } from '../priority';
 import { getGroupName } from '../progress';
@@ -57,13 +57,16 @@ function explainEmpty(
 export function PeopleList({
   group,
   only = NO_TRAITS,
+  dimension = null,
   isRunning,
   tambons,
   units,
   budgetYear,
 }: {
-  group: ElderlyGroup;
+  group: ElderlyListGroup;
   only?: readonly ElderlyTrait[];
+  /** Of the nine, from 1. Only screened people can be at risk in it. */
+  dimension?: number | null;
   isRunning: boolean;
   tambons: string[];
   units: string[];
@@ -71,7 +74,16 @@ export function PeopleList({
 }) {
   const [page, setPage] = useState(1);
   const { data, error, isPlaceholderData, refetch } = useQuery(
-    elderlyPeopleQueryOptions({ group, only, tambons, units, budgetYear, page }),
+    elderlyPeopleQueryOptions({
+      // Every screened person at risk in the dimension is in one of the groups
+      group: group === 'screened' ? null : group,
+      only,
+      dimension,
+      tambons,
+      units,
+      budgetYear,
+      page,
+    }),
   );
 
   if (!data) {
@@ -89,7 +101,9 @@ export function PeopleList({
     <div aria-busy={isPlaceholderData}>
       <p aria-live="polite" className="text-[15px]">
         {keepWords(
-          [getGroupName(group, isRunning), ...only.map((trait) => TRAIT_NAMES[trait])].join(' และ'),
+          dimension === null
+            ? [getGroupName(group, isRunning), ...only.map((t) => TRAIT_NAMES[t])].join(' และ')
+            : `ผู้ที่พบความเสี่ยงด้าน${ELDERLY_DIMENSIONS[dimension - 1] ?? ''}`,
         )}{' '}
         {formatCount(data.total)} คน
       </p>

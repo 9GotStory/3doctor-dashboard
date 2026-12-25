@@ -5,6 +5,7 @@
  * add new names and keep reading the old ones. Free text must never be added here.
  */
 import {
+  ELDERLY_DIMENSIONS,
   ELDERLY_GROUPS,
   MAX_TAMBON_FILTER_COUNT,
   MAX_UNIT_FILTER_COUNT,
@@ -31,6 +32,8 @@ export type ElderlySheets = (typeof ELDERLY_SHEETS)[number];
 const ELDERLY_TRAITS = ['riskLastYear', 'aged80', 'homebound'] as const;
 export type ElderlyTrait = (typeof ELDERLY_TRAITS)[number];
 
+const DIMENSION_NUMBERS = ELDERLY_DIMENSIONS.map((_, i) => i + 1);
+
 /** The อสม. on the work sheets, who all have people waiting. */
 const SHEET_STATES = ['partWay', 'notStarted'] as const satisfies readonly ScreenerState[];
 export type SheetState = (typeof SHEET_STATES)[number];
@@ -45,6 +48,8 @@ export interface ElderlyView {
   group: ElderlyListGroup | null;
   /** On the waiting list. Each one narrows it further. */
   only: ElderlyTrait[];
+  /** On the list of everyone screened: at risk in this one of the nine dimensions, from 1. */
+  dimension: number | null;
   /** `null` = the list of people. */
   sheets: ElderlySheets | null;
   /** On the sheets by volunteer; `null` = every อสม. with people waiting. */
@@ -56,6 +61,7 @@ export const NO_ELDERLY_VIEW: ElderlyView = {
   focus: null,
   group: null,
   only: [],
+  dimension: null,
   sheets: null,
   state: null,
 };
@@ -120,6 +126,7 @@ export function parseDashboardView(params: URLSearchParams): DashboardViewResult
       focus: params.get('focus')?.trim() || null,
       group: parseChoice(params.get('group'), ELDERLY_LIST_GROUPS),
       only: ELDERLY_TRAITS.filter((trait) => parseList(params, 'only').includes(trait)),
+      dimension: DIMENSION_NUMBERS.find((n) => String(n) === params.get('dimension')) ?? null,
       sheets: parseChoice(params.get('sheets'), ELDERLY_SHEETS),
       state: parseChoice(params.get('state'), SHEET_STATES),
     },
@@ -136,7 +143,7 @@ export function resolveLinkedYear(
 }
 
 function resolveElderlyView(
-  { section, focus, group, only, sheets, state }: ElderlyView,
+  { section, focus, group, only, dimension, sheets, state }: ElderlyView,
   unitCodes: readonly string[] | null,
 ): ElderlyView {
   const isList = section === 'list';
@@ -146,6 +153,7 @@ function resolveElderlyView(
     focus: focus !== null && isAllowed(focus, unitCodes) ? focus : null,
     group: isList && sheets === null ? group : null,
     only: isWaitingList ? only : [],
+    dimension: isList && sheets === null && group === 'screened' ? dimension : null,
     sheets: isList ? sheets : null,
     state: isList && sheets === 'volunteers' ? state : null,
   };
@@ -203,6 +211,7 @@ export function serializeDashboardView(view: DashboardView): URLSearchParams {
   if (view.focus) params.set('focus', view.focus);
   if (view.group) params.set('group', view.group);
   if (view.only.length > 0) params.set('only', view.only.join(','));
+  if (view.dimension) params.set('dimension', String(view.dimension));
   if (view.sheets) params.set('sheets', view.sheets);
   if (view.state) params.set('state', view.state);
   return params;

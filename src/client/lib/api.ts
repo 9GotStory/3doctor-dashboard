@@ -39,8 +39,8 @@ import type {
   DashboardUnitsResponse,
   ElderlySummaryResponse,
   ElderlyPeopleResponse,
+  ElderlyResultsResponse,
   ElderlyActionPlanResponse,
-  ElderlyJsonResponse,
   ElderlyScreenedListResponse,
   ElderlyWaitListResponse,
   NcdsLastYearResponse,
@@ -362,23 +362,28 @@ export const api = {
     apiGet<CarbSummaryResponse>('/carb/summary', toAreaQuery(area)),
   getElderlySummary: (area: AreaParams) =>
     apiGet<ElderlySummaryResponse>('/elderly/summary', toAreaQuery(area)),
+  getElderlyResults: (area: AreaParams) =>
+    apiGet<ElderlyResultsResponse>('/elderly/results', toAreaQuery(area)),
   getElderlyPeople: ({
     group,
     only,
+    dimension,
     page,
     ...area
-  }: AreaParams & { group: ElderlyGroup; only: readonly ElderlyTrait[]; page: number }) =>
+  }: AreaParams & {
+    /** `null` = every group. */
+    group: ElderlyGroup | null;
+    only: readonly ElderlyTrait[];
+    /** At risk in this one of the nine, from 1. */
+    dimension: number | null;
+    page: number;
+  }) =>
     apiGet<ElderlyPeopleResponse>('/elderly/people', {
       ...toAreaQuery(area),
-      group,
+      ...(group && { group }),
+      ...(dimension && { dimension: String(dimension) }),
       ...Object.fromEntries(only.map((trait) => [trait, '1'])),
       page: String(page),
-    }),
-  getElderlyJson: (tambons?: string[], budgetYear?: string, units?: string[]) =>
-    apiGet<ElderlyJsonResponse>('/elderly', {
-      ...(tambons && tambons.length > 0 ? { tambon: tambons.join(',') } : {}),
-      ...(units && units.length > 0 ? { unit: units.join(',') } : {}),
-      ...(budgetYear ? { budgetYear } : {}),
     }),
   getElderlyScreened: (
     page = 1,

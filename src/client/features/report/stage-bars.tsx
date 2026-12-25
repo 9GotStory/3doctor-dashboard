@@ -42,6 +42,7 @@ function StageTable({
   groupHeading: string;
   steps: readonly StageStep[];
 }) {
+  const hasNotes = groups.some((group) => group.note);
   return (
     <div className="sr-only">
       <table>
@@ -56,6 +57,7 @@ function StageTable({
                 {step.short}
               </th>
             ))}
+            {hasNotes && <th scope="col">หมายเหตุ</th>}
           </tr>
         </thead>
         <tbody>
@@ -65,6 +67,7 @@ function StageTable({
               {steps.map((step) => (
                 <td key={step.key}>{formatCount(group.stages[step.key] ?? 0)}</td>
               ))}
+              {hasNotes && <td>{group.note}</td>}
             </tr>
           ))}
         </tbody>

@@ -216,12 +216,15 @@ function UnitCard({
   unit,
   year,
   budgetYear,
+  topDimension,
   isWide,
   onOpenList,
 }: {
   unit: ElderlyUnit;
   year: FiscalYearProgress;
   budgetYear: string;
+  /** One more talking point, which loads after the page. */
+  topDimension: string | null;
   /** Alone on the page instead of beside the chart. */
   isWide: boolean;
   onOpenList: () => void;
@@ -250,9 +253,11 @@ function UnitCard({
       </dl>
       <h4 className="mt-5 text-[15px] font-semibold">ประเด็นที่ควรหารือกับหน่วยบริการนี้</h4>
       <ul className="mt-1.5 list-disc space-y-1.5 pl-[18px] text-[15px] marker:text-kram-fill">
-        {buildUnitPoints(unit, year, budgetYear).map((point) => (
-          <li key={point}>{keepWords(point)}</li>
-        ))}
+        {[...buildUnitPoints(unit, year, budgetYear), ...(topDimension ? [topDimension] : [])].map(
+          (point) => (
+            <li key={point}>{keepWords(point)}</li>
+          ),
+        )}
       </ul>
       {unit.waiting > 0 && (
         <button
@@ -319,6 +324,7 @@ export function UnitSection({
   registryStatus,
   year,
   budgetYear,
+  topDimensions,
   view,
   onViewChange,
   pick,
@@ -331,6 +337,8 @@ export function UnitSection({
   registryStatus: ElderlySummaryResponse['registryStatus'];
   year: FiscalYearProgress;
   budgetYear: string;
+  /** By unit code. */
+  topDimensions: ReadonlyMap<string, string | null>;
   view: BacklogView;
   onViewChange: (view: BacklogView) => void;
   /** The unit whose card is open, kept in the URL. */
@@ -369,6 +377,7 @@ export function UnitSection({
       unit={unit}
       year={year}
       budgetYear={budgetYear}
+      topDimension={topDimensions.get(unit.code) ?? null}
       isWide={units.length === 1}
       onOpenList={() => onOpenList(unit.code)}
     />

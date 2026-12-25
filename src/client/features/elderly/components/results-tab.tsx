@@ -1,64 +1,66 @@
-import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import type { ElderlyScreenedUnitStat } from '@/types/api';
 import { ReportError } from '@/features/report/report-states';
-import { elderlyQueryOptions } from '../queries';
-import type { ElderlyScreenedSummary } from '../types';
-import { computeDimChartData, computeResultChartData, computeTambonChartData } from '../utils';
-import { ElderlyDimChart } from './elderly-dim-chart';
-import { ElderlyResultChart } from './elderly-result-chart';
-import { ElderlyTambonChart } from './elderly-tambon-chart';
-import { ElderlyUnitPerformanceChart } from './elderly-unit-performance-chart';
+import type { UnitPick } from '@/features/report/use-unit-pick';
+import { elderlyResultsQueryOptions } from '../queries';
+import { DimensionSection } from './dimension-section';
+import { DimensionUnitSection } from './dimension-unit-section';
+import { RecordSection } from './record-section';
 
-const EMPTY_UNIT_STATS: ElderlyScreenedUnitStat[] = [];
-
-/** ผลการคัดกรอง: the charts of the old page, until #106 replaces them. */
+/** ผลการคัดกรอง: which risks were found, where, and how the อสม. recorded them. */
 export function ResultsTab({
   tambons,
   units,
   budgetYear,
+  isRunning,
+  pick,
+  onOpenDimension,
+  onOpenManyRisks,
 }: {
   tambons: string[];
   units: string[];
   budgetYear: string;
+  isRunning: boolean;
+  /** The dimension whose detail is open, by its number. */
+  pick: UnitPick;
+  /** Opens the list of the people at risk in it, in one unit or everywhere on view. */
+  onOpenDimension: (dimension: number, unitCode?: string) => void;
+  onOpenManyRisks: () => void;
 }) {
-  const { data, isLoading, error, refetch } = useQuery(
-    elderlyQueryOptions(tambons, budgetYear, units),
+  const { data, error, isPlaceholderData, refetch } = useQuery(
+    elderlyResultsQueryOptions(budgetYear, tambons, units),
   );
-  const summary = (data?.screened.summary ?? null) as ElderlyScreenedSummary | null;
-  const results = useMemo(() => (summary ? computeResultChartData(summary) : []), [summary]);
-  const byTambon = useMemo(() => (summary ? computeTambonChartData(summary) : []), [summary]);
-  const dimensions = useMemo(() => (summary ? computeDimChartData(summary) : []), [summary]);
-
-  if (isLoading) {
-    return (
+  if (!data) {
+    return error ? (
+      <ReportError message={error.message} onRetry={refetch} />
+    ) : (
       <p role="status" className="py-8 text-center text-kram-soft">
         กำลังโหลดผลการคัดกรอง…
       </p>
     );
   }
-  if (!data || data.error) {
-    return (
-      <ReportError
-        message={data?.error ?? (error instanceof Error ? error.message : 'โหลดข้อมูลไม่สำเร็จ')}
-        onRetry={refetch}
-      />
-    );
+  const { total } = data;
+  if (!total || total.screened === 0) {
+    return <p className="py-8 text-center text-kram-soft">ไม่มีผลการคัดกรองในพื้นที่และปีที่เลือก</p>;
   }
-  if (!summary) {
-    return <p className="py-8 text-center text-kram-soft">ยังไม่มีผลการคัดกรองในพื้นที่และปีที่เลือก</p>;
-  }
-  const unitStats = summary.units ?? EMPTY_UNIT_STATS;
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <ElderlyResultChart data={results} />
-        <ElderlyTambonChart data={byTambon} unitData={unitStats} />
-      </div>
-      {unitStats.length >= 2 && (
-        <ElderlyUnitPerformanceChart data={unitStats} budgetYear={budgetYear} />
-      )}
-      <ElderlyDimChart data={dimensions} />
+    <div className="space-y-8" aria-busy={isPlaceholderData}>
+      <DimensionSection
+        total={total}
+        registryStatus={data.registryStatus}
+        budgetYear={data.budgetYear}
+        isRunning={isRunning}
+        pick={pick}
+        onOpenDimension={onOpenDimension}
+        onOpenManyRisks={onOpenManyRisks}
+      />
+      <DimensionUnitSection
+        units={data.units}
+        onOpen={(unitCode, dimension) => onOpenDimension(dimension, unitCode)}
+      />
+      <RecordSection total={total} units={data.units} />
+      <p className="max-w-[90ch] text-sm text-kram-soft">
+        ข้อมูลที่ได้รับไม่ได้ระบุว่าผู้ที่พบความเสี่ยงได้รับการประเมินซ้ำหรือส่งต่อแล้วหรือไม่
+      </p>
     </div>
   );
 }

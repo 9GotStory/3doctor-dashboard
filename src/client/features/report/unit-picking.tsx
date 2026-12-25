@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { keepWords } from '@/features/overview/format';
 import type { StageBarsMode, StageGroup, StageStep } from './stage-groups';
 import { StageBars, StageLegend } from './stage-bars';
 import { useUnitRowHeight } from './use-unit-pick';
@@ -55,7 +56,7 @@ export function UnitNameButton({
         code === selected ? 'bg-kram-wash font-semibold' : 'hover:bg-kram-wash'
       } focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-kram-fill`}
     >
-      {name}
+      {keepWords(name)}
     </button>
   );
 }

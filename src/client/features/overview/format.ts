@@ -60,6 +60,9 @@ export function keepWords(text: string): string {
     .replaceAll('ความเสี่ยง', 'ความ\u2060เสี่ยง')
     .replaceAll('รับผิดชอบ', 'รับ\u2060ผิด\u2060ชอบ')
     .replaceAll('ปีก่อน', 'ปี\u2060ก่อน')
+    .replaceAll('ประจำวัน', 'ประจำ\u2060วัน')
+    .replaceAll('ความจำ', 'ความ\u2060จำ')
+    .replaceAll('สารอาหาร', 'สาร\u2060อาหาร')
     .replaceAll('3 หมอ', '3\u00a0หมอ')
     .replaceAll(/ละ (?=\d)/g, 'ละ\u00a0')
     .replaceAll(/(\d) (คน|แห่ง|วัน|ปี)/g, '$1\u00a0$2');

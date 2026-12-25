@@ -1,30 +1,7 @@
 import { formatCount, formatShortPercent, keepWords } from '@/features/overview/format';
 import { NCDS_ITEM_LABELS } from '@/features/overview/roster';
+import { getHeatStyle } from '@/features/report/heat-style';
 import type { UnitProgress } from '../units';
-
-type Rgb = readonly [number, number, number];
-const LOW: readonly [Rgb, Rgb] = [
-  [238, 241, 250],
-  [135, 152, 214],
-];
-const HIGH: readonly [Rgb, Rgb] = [
-  [82, 104, 184],
-  [30, 46, 92],
-];
-
-/**
- * One hue, darker for a higher share. It steps at 50% over the mid tones, on which neither dark
- * nor white text reaches a contrast of 4.5:1.
- */
-function cellStyle(percent: number) {
-  const isHigh = percent >= 50;
-  const [from, to] = isHigh ? HIGH : LOW;
-  const t = (isHigh ? percent - 50 : percent) / 50;
-  const [r, g, b] = [0, 1, 2].map((i) =>
-    Math.round((from[i] ?? 0) + ((to[i] ?? 0) - (from[i] ?? 0)) * t),
-  );
-  return { background: `rgb(${r} ${g} ${b})`, color: isHigh ? '#fff' : '#161f3d' };
-}
 
 /** Share done of each item in each unit. Also the table form of the stage chart. */
 export function UnitHeatmap({
@@ -83,7 +60,7 @@ export function UnitHeatmap({
                   <td
                     key={NCDS_ITEM_LABELS[i]}
                     title={`${NCDS_ITEM_LABELS[i]} ทำแล้ว ${formatCount(done)} คน จาก ${formatCount(unit.total)} คน`}
-                    style={cellStyle(percent)}
+                    style={getHeatStyle(percent)}
                     className={`h-10 rounded text-center text-sm font-medium sm:text-[15px] ${
                       isOn ? 'outline-2 -outline-offset-2 outline-kram-ink' : ''
                     }`}
