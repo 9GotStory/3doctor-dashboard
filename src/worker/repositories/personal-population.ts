@@ -1,4 +1,5 @@
 import {
+  PLACEHOLDER_HOUSE_NUMBERS,
   ELDERLY_AGE_BANDS,
   getElderlyAgeBand,
   type PersonalPopulationResponse,
@@ -68,8 +69,9 @@ export async function queryPersonalPopulation(
     }
     if (!person.household) {
       if (person.houseNumber === '') withoutHousehold.blankHouseNumber += 1;
-      else if (person.villageNo === 0) withoutHousehold.noVillage += 1;
-      else withoutHousehold.placeholderHouseNumber += 1;
+      else if (PLACEHOLDER_HOUSE_NUMBERS.some((n) => n === person.houseNumber)) {
+        withoutHousehold.placeholderHouseNumber += 1;
+      } else withoutHousehold.noVillage += 1;
     }
   }
 
@@ -78,7 +80,7 @@ export async function queryPersonalPopulation(
     people: people.length,
     unknownAge,
     ageBands,
-    units: unitTable.list(),
+    units: unitTable.list((u) => u.people),
     dependencyByAge,
     dependencyByBand,
     under60WithGroup,

@@ -1,4 +1,5 @@
 import {
+  CLINICAL_DISEASE_FIELDS,
   computeCidHmacWithKey,
   decryptPersonalPiiWithKey,
   derivePersonalPiiKeys,
@@ -17,6 +18,7 @@ import {
   type PersonalSyncStatusResponse,
 } from '@shared/index';
 import {
+  SQL_OSK_MEMBER,
   buildPersonalWhere,
   DOCTOR_GAPS,
   type PersonalFilterContext,
@@ -937,8 +939,6 @@ export async function queryPersonalDetailById(
   };
 }
 
-const CLINICAL_DISEASE_FIELDS = PERSONAL_DISEASE_FIELDS.filter((d) => d.name !== 'dise_no');
-
 function percent1(numerator: number, denominator: number): number {
   if (denominator <= 0) return 0;
   return Math.round((numerator / denominator) * 1000) / 10;
@@ -949,7 +949,7 @@ const GROUP_MEASURES = {
   elderlySocial: "pr.elderly_group = 'กลุ่มติดสังคม'",
   elderlyHome: "pr.elderly_group = 'กลุ่มติดบ้าน'",
   elderlyBedridden: "pr.elderly_group = 'กลุ่มติดเตียง'",
-  oskMember: "pr.osk_status = 'เป็นสมาชิก'",
+  oskMember: SQL_OSK_MEMBER,
   withChronicDisease: CLINICAL_DISEASE_FIELDS.map(() => 'instr(pr.diseases_json, ?) > 0').join(
     ' OR ',
   ),

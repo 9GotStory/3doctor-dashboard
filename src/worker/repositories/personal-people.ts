@@ -1,6 +1,6 @@
 import {
+  CLINICAL_DISEASE_FIELDS,
   EARLIEST_BIRTH_YEAR,
-  PERSONAL_DISEASE_FIELDS,
   PERSONAL_ELDERLY_GROUP_MAP,
   UNASSIGNED_HOSPCODE_FILTER,
 } from '@shared/index';
@@ -8,6 +8,7 @@ import {
   DOCTOR_GAPS,
   queryRegistryAgeYear,
   SQL_HAS_HOUSEHOLD,
+  SQL_OSK_MEMBER,
   SQL_USABLE_PHONE,
 } from './personal-filters';
 import { RegistryUnits, SQL_VILLAGE_NO, type RegistryUnit } from './personal-units';
@@ -20,9 +21,9 @@ const DEPENDENCY_GROUPS: Record<string, DependencyGroup | undefined> = {
   [PERSONAL_ELDERLY_GROUP_MAP['3']!]: 'bedridden',
 };
 
-const SQL_HAS_DISEASE = PERSONAL_DISEASE_FIELDS.filter((d) => d.name !== 'dise_no')
-  .map((d) => `instr(pr.diseases_json, '${JSON.stringify(d.label)}') > 0`)
-  .join(' OR ');
+const SQL_HAS_DISEASE = CLINICAL_DISEASE_FIELDS.map(
+  (d) => `instr(pr.diseases_json, '${JSON.stringify(d.label)}') > 0`,
+).join(' OR ');
 
 /** Columns in the order that `PersonTuple` reads them. */
 const peopleSql = (withVolunteers: boolean) => `
@@ -35,7 +36,7 @@ const peopleSql = (withVolunteers: boolean) => `
     CAST(pr.birth_year_be AS INTEGER),
     pr.sex,
     pr.elderly_group,
-    pr.osk_status = 'เป็นสมาชิก',
+    ${SQL_OSK_MEMBER},
     ${SQL_USABLE_PHONE},
     ${SQL_HAS_DISEASE},
     ${DOCTOR_GAPS.missing_doctor1},
@@ -67,10 +68,19 @@ type PersonTuple = [
 ];
 
 export interface Household {
+  tambon: string;
+  villageNo: number;
+  /**
+   * The unit of its members. They can only differ in a village without a unit, by their own unit
+   * codes: then the unit with the lowest code.
+   */
+  unit: RegistryUnit | null;
   members: RegistryPerson[];
 }
 
 export interface RegistryPerson {
+  /** Details are fetched. The others only count as members of their household. */
+  counted: boolean;
   tambon: string;
   villageNo: number;
   hospcode: string;
@@ -96,7 +106,9 @@ export interface Registry {
   units: RegistryUnits;
   /** The people that figures count: active, with details fetched (ADR-0013 §2.1). */
   people: RegistryPerson[];
-  /** Made up of all active people, as in the household filters of the list. */
+  /**
+   * Homes of these people. All active people make them up, as in the household filters of the list.
+   */
   households: Household[];
 }
 
@@ -115,23 +127,42 @@ export async function loadRegistry(
   const people: RegistryPerson[] = [];
   const households = new Map<string, Household>();
   for (const row of rows) {
-    const [tambon, villageNo, hospcode, houseNumber, hasHousehold, birthYear, sex, group] = row;
-    const [osk, phone, disease, noDoctor1, noDoctor2, noDoctor3, synced] = row.slice(8) as Flag[];
+    const [
+      tambon,
+      villageNo,
+      hospcode,
+      houseNumber,
+      hasHousehold,
+      birthYear,
+      sex,
+      group,
+      osk,
+      phone,
+      disease,
+      noDoctor1,
+      noDoctor2,
+      noDoctor3,
+      synced,
+      volunteer,
+    ] = row;
+    const unit = units.resolve({ tambon, village_no: villageNo, hospcode });
 
     let household: Household | null = null;
     if (hasHousehold) {
       const key = `${tambon}|${villageNo}|${houseNumber}`;
-      household = households.get(key) ?? { members: [] };
+      household = households.get(key) ?? { tambon, villageNo, unit, members: [] };
+      if (unit && (!household.unit || unit.key < household.unit.key)) household.unit = unit;
       households.set(key, household);
     }
     const dependency = DEPENDENCY_GROUPS[group] ?? null;
     const person: RegistryPerson = {
+      counted: synced === 1,
       tambon,
       villageNo,
       hospcode,
       houseNumber,
       household,
-      unit: units.resolve({ tambon, village_no: villageNo, hospcode }),
+      unit,
       age: ageInYear(ageYear, birthYear),
       sex,
       group: dependency,
@@ -140,12 +171,17 @@ export async function loadRegistry(
       phone: phone === 1,
       disease: disease === 1,
       missingDoctors: [noDoctor1 === 1, noDoctor2 === 1, noDoctor3 === 1],
-      volunteer: row[15],
+      volunteer,
     };
     household?.members.push(person);
-    if (synced) people.push(person);
+    if (person.counted) people.push(person);
   }
-  return { ageYear, units, people, households: [...households.values()] };
+  return {
+    ageYear,
+    units,
+    people,
+    households: [...households.values()].filter((home) => home.members.some((m) => m.counted)),
+  };
 }
 
 /** `null` for a missing or impossible birth year (พ.ศ.). */
@@ -185,14 +221,14 @@ export const compareGroups = (
   sizeB - sizeA ||
   a.key.localeCompare(b.key);
 
-/** One row per service unit, also for a unit whose villages have nobody in the registry. */
-export class UnitTable<T extends { people: number }> {
+/** One row per service unit, also for a unit without anybody in the registry. */
+export class UnitTable<T extends object> {
   private readonly rows = new Map<string, UnitGroup & T>();
   private readonly empty: () => T;
 
   constructor(units: RegistryUnits, empty: () => T) {
     this.empty = empty;
-    for (const village of units.villages) this.of(village.unit);
+    for (const unit of units.all) this.of(unit);
   }
 
   of(unit: RegistryUnit | null): UnitGroup & T {
@@ -202,7 +238,8 @@ export class UnitTable<T extends { people: number }> {
     return row;
   }
 
-  list(): (UnitGroup & T)[] {
-    return [...this.rows.values()].sort((a, b) => compareGroups(a, b, a.people, b.people));
+  /** Largest first by `sizeOf`, and people without a unit last. */
+  list(sizeOf: (row: T) => number): (UnitGroup & T)[] {
+    return [...this.rows.values()].sort((a, b) => compareGroups(a, b, sizeOf(a), sizeOf(b)));
   }
 }

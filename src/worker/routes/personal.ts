@@ -157,7 +157,7 @@ export function createPersonalRoutes(options: WorkerAppOptions = {}) {
       const result = await queryPersonalVolunteers(
         c.env.DB,
         getNowMs(),
-        { page: page.value, hospcode: c.req.query('hospcode'), load: load.value },
+        { page: page.value, hospcode: c.req.query('hospcode')?.trim(), load: load.value },
         await importVolunteerHmacKey(secret),
       );
       return c.json(result, 200);

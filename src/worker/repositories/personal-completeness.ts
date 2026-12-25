@@ -67,7 +67,11 @@ async function queryRepeatedIds(db: D1Database) {
     .prepare(
       `SELECT COUNT(*) AS ids, SUM(villages > 1) AS in_several_villages
        FROM (
-         SELECT COUNT(DISTINCT pr.tambon || '|' || ${SQL_VILLAGE_NO}) AS villages
+         -- A person without a หมู่ is in another village only when the tambon differs
+         SELECT max(
+           COUNT(DISTINCT CASE WHEN ${SQL_VILLAGE_NO} > 0 THEN pr.tambon || '|' || ${SQL_VILLAGE_NO} END),
+           COUNT(DISTINCT CASE WHEN pr.tambon != '' THEN pr.tambon END)
+         ) AS villages
          FROM personal_records pr
          WHERE pr.is_active = 1 AND pr.detail_synced_at IS NOT NULL AND pr.cid_hmac != ''
          GROUP BY pr.cid_hmac
@@ -100,14 +104,14 @@ export async function queryPersonalCompleteness(
   }
   for (const home of households) {
     addHome(district, home);
-    addHome(unitTable.of(home.members[0]!.unit).fields, home);
+    addHome(unitTable.of(home.unit).fields, home);
   }
 
   const withoutUnitCode = people.filter((p) => p.hospcode === '');
   return {
     people: people.length,
     district,
-    units: unitTable.list(),
+    units: unitTable.list((u) => u.people),
     cautions: {
       ...diseases,
       ...repeatedIds,

@@ -8,10 +8,15 @@ const SQL_VILLAGE = `(pr.tambon, ${SQL_VILLAGE_NO})`;
 
 /** Villages that a working service unit looks after. The district office is not one (#79). */
 const VILLAGES_WITH_UNIT_SQL = `
-  SELECT v.tambon, v.village_no, v.unit_code, v.name_th
+  SELECT v.tambon, v.village_no, v.unit_code
   FROM villages v
   INNER JOIN units u ON u.code = v.unit_code AND u.active = 1 AND ${SQL_NOT_OFFICE}
   WHERE v.active = 1`;
+
+const VILLAGES_SQL = `
+  SELECT tambon, village_no, unit_code, name_th
+  FROM villages
+  WHERE active = 1`;
 
 const UNITS_SQL = `
   SELECT u.code, u.name, u.hospcode9
@@ -30,7 +35,8 @@ export interface RegistryVillage {
   tambon: string;
   village_no: number;
   name_th: string;
-  unit: RegistryUnit;
+  /** `null` when no working unit looks after it. */
+  unit: RegistryUnit | null;
 }
 
 export interface RegistryPlace {
@@ -65,17 +71,15 @@ export class RegistryUnits {
       if (hospcode9) this.byHospcode.set(hospcode9, unit);
     }
     for (const { tambon, village_no, unit_code, name_th } of villages) {
-      const unit = this.byCode.get(unit_code);
-      if (unit)
+      const unit = this.byCode.get(unit_code) ?? null;
+      if (unit || !this.villageOf(tambon, village_no)) {
         this.byVillage.set(`${tambon}|${village_no}`, { tambon, village_no, name_th, unit });
+      }
     }
   }
 
   static async load(db: D1Database): Promise<RegistryUnits> {
-    const [units, villages] = await db.batch([
-      db.prepare(UNITS_SQL),
-      db.prepare(VILLAGES_WITH_UNIT_SQL),
-    ]);
+    const [units, villages] = await db.batch([db.prepare(UNITS_SQL), db.prepare(VILLAGES_SQL)]);
     return new RegistryUnits(
       (units?.results ?? []) as { code: string; name: string; hospcode9: string }[],
       (villages?.results ?? []) as VillageRow[],
@@ -86,7 +90,12 @@ export class RegistryUnits {
     return this.villageOf(tambon, village_no)?.unit ?? this.byHospcode.get(hospcode) ?? null;
   }
 
-  /** Every village that has a unit, also one where nobody is registered. */
+  /** Every working unit, also one without anybody in the registry. */
+  get all(): RegistryUnit[] {
+    return [...this.byCode.values()];
+  }
+
+  /** Every active village, also one without a unit or without anybody in the registry. */
   get villages(): RegistryVillage[] {
     return [...this.byVillage.values()];
   }
@@ -106,7 +115,7 @@ export class RegistryUnits {
     return this.byHospcode.get(filter.toUpperCase()) ?? this.byCode.get(filter) ?? null;
   }
 
-  /** The village of a person, if a unit looks after it. */
+  /** The village of a person, if `villages` has it. */
   villageOf(tambon: string, villageNo: number): RegistryVillage | null {
     return this.byVillage.get(`${tambon}|${villageNo}`) ?? null;
   }

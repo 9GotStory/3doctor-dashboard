@@ -1,8 +1,9 @@
 import { z } from 'zod';
 
 /**
- * Figures of the tabs on `/personal` (ADR-0021). Counts only: no citizen name, address, phone
- * number or national ID. "Dependent" means homebound or bedridden (ติดบ้านหรือติดเตียง).
+ * Figures of the tabs on `/personal` (ADR-0021). No citizen name, address, phone number or national
+ * ID; only the schemas of doctors and อสม. have names. "Dependent" means homebound or bedridden
+ * (ติดบ้านหรือติดเตียง).
  */
 
 const count = z.number().int().nonnegative();
@@ -34,7 +35,7 @@ export const registryGroupCountsSchema = z.object({
   dependentsWithDisease: count,
   dependentsWithPhone: count,
   dependentsInHomesWithoutOsk: count,
-  /** Households. One household counts in one unit, village and tambon. */
+  /** Households of `people`. One household counts in one unit, village and tambon. */
   homes: count,
   homesWithOsk: count,
   dependentHomes: count,
@@ -67,7 +68,7 @@ export const personalVulnerableResponseSchema = z.object({
     alone: count,
     onlyAged60: count,
     withOthers: count,
-    /** No usable house number. */
+    /** In no household: no usable house number, or no หมู่. */
     unknown: count,
   }),
   /** Homes of people aged 60 and over with children under 15 and nobody aged 15 to 59. */

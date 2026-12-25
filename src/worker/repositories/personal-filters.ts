@@ -51,6 +51,8 @@ const SQL_WITHOUT_GROUP = "pr.elderly_group NOT IN ('กลุ่มติดส
 /** Ten digits that start with 0. Hyphens and spaces between them do not count. */
 export const SQL_USABLE_PHONE = `replace(replace(pr.telephone, '-', ''), ' ', '') GLOB '0${'[0-9]'.repeat(9)}'`;
 
+export const SQL_OSK_MEMBER = "pr.osk_status = 'เป็นสมาชิก'";
+
 const SQL_HOUSEHOLD = `pr.tambon, ${SQL_VILLAGE_NO}, trim(pr.address)`;
 export const SQL_HAS_HOUSEHOLD = `pr.is_active = 1 AND ${SQL_VILLAGE_NO} > 0 AND trim(pr.address) NOT IN ('', ${PLACEHOLDER_HOUSE_NUMBERS.map((n) => `'${n}'`).join(', ')})`;
 
@@ -70,7 +72,7 @@ const inHouseholds = (having: string): Condition => ({
 
 const LIVING_ALONE = inHouseholds('COUNT(*) = 1');
 const HOME_WITHOUT_OSK = inHouseholds(
-  `SUM(${SQL_HOMEBOUND_OR_BEDRIDDEN}) > 0 AND SUM(pr.osk_status = 'เป็นสมาชิก') = 0`,
+  `SUM(${SQL_HOMEBOUND_OR_BEDRIDDEN}) > 0 AND SUM(${SQL_OSK_MEMBER}) = 0`,
 );
 
 /** People for whom a doctor is not recorded. */

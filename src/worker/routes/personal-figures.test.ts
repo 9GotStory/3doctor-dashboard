@@ -110,6 +110,7 @@ describe('GET /api/personal/vulnerable (ADR-0021)', () => {
       ['GA0000588', 10],
       ['GA0000589', 2],
       ['00590', 0],
+      ['GA0000592', 0],
       [UNASSIGNED_HOSPCODE_FILTER, 1],
     ]);
   });
@@ -122,8 +123,11 @@ describe('GET /api/personal/vulnerable (ADR-0021)', () => {
     ).toEqual([
       [TAMBON, 1, 'บ้านหนึ่ง', 'GA0000588', 10],
       [TAMBON, 2, 'บ้านสอง', 'GA0000589', 2],
+      [TAMBON, 3, 'บ้านสาม', '', 0],
+      [TAMBON, 4, 'บ้านสี่', '', 0],
       [TAMBON, 9, '', '', 1],
       [OTHER_TAMBON, 1, 'บ้านห้า', '00590', 0],
+      [OTHER_TAMBON, 2, 'บ้านหก', '', 0],
     ]);
     expect(units.some((u) => u.label.includes('สำนักงาน'))).toBe(false);
   });
@@ -188,10 +192,52 @@ describe('GET /api/personal/vulnerable (ADR-0021)', () => {
   });
 });
 
+it('counts a home only with somebody whose details are fetched', async () => {
+  await addPeople({
+    waitingAlone: { address: '1', group: BED, pending: true },
+    counted: { address: '2' },
+    waitingHousemate: { address: '2', group: BED, born: '2480', osk: MEMBER, pending: true },
+  });
+  const { district } = await vulnerable();
+
+  expect(district).toMatchObject({
+    people: 1,
+    homebound: 0,
+    bedridden: 0,
+    homes: 1,
+    homesWithOsk: 1,
+    dependentHomes: 0,
+  });
+});
+
+it('gives a home to one unit, whichever of its members comes first', async () => {
+  // หมู่ 9 has no unit, so each neighbour has the unit of their own code
+  await addPeople({
+    a: { moo: '09', address: '1', hospcode: '' },
+    b: { moo: '09', address: '1', hospcode: 'GA0000589' },
+    c: { moo: '09', address: '1', hospcode: 'GA0000588' },
+  });
+  const { units } = await vulnerable();
+  expect(units.filter((u) => u.homes > 0).map((u) => u.key)).toEqual(['GA0000588']);
+});
+
+it('has a row of zeros for the older people of a unit that has none', async () => {
+  await addPeople({ adult: { address: '1' }, child: { address: '1', born: '2560' } });
+  const { units } = await vulnerable();
+  expect(units[0]).toMatchObject({
+    key: 'GA0000588',
+    people: 2,
+    aged60: 0,
+    aged80Alone: 0,
+    homes: 1,
+    dependentHomes: 0,
+  });
+});
+
 it('answers with zeros for an empty registry', async () => {
   const { district, units, aged60HomesWithChildrenOnly } = await vulnerable();
   expect(Object.values(district).every((n) => n === 0)).toBe(true);
-  expect(units.map((u) => u.people)).toEqual([0, 0, 0]);
+  expect(units.map((u) => u.people)).toEqual([0, 0, 0, 0]);
   expect(aged60HomesWithChildrenOnly).toBe(0);
   expect((await population()).people).toBe(0);
 });
@@ -272,9 +318,13 @@ describe('GET /api/personal/population (ADR-0021)', () => {
       }),
       expect.objectContaining({ key: 'GA0000589', people: 3, under15: 0, aged60: 3 }),
       expect.objectContaining({ key: '00590', people: 0 }),
+      expect.objectContaining({ key: 'GA0000592', people: 0 }),
       expect.objectContaining({ isUnassigned: true, people: 1, aged60: 1 }),
     ]);
     expect(units.reduce((sum, u) => sum + u.people, 0)).toBe(people);
+    for (const { key, aged60 } of units) {
+      expect(await totalOf({ hospcode: key, ageBand: '60-up' })).toBe(aged60);
+    }
     expect(units[0]!.under15).toBe(await totalOf({ hospcode: 'GA0000588', ageBand: '0-14' }));
     expect(units[0]!.aged15To59).toBe(await totalOf({ hospcode: 'GA0000588', ageBand: '15-59' }));
   });
@@ -301,9 +351,10 @@ describe('GET /api/personal/population (ADR-0021)', () => {
   });
 
   it('counts the people who are in no household', async () => {
+    await addPeople({ dummyWithoutVillage: { address: '999', moo: '' } });
     expect((await population()).withoutHousehold).toEqual({
       blankHouseNumber: 1,
-      placeholderHouseNumber: 1,
+      placeholderHouseNumber: 2,
       noVillage: 1,
     });
   });

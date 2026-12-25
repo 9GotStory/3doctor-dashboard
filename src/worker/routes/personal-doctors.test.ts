@@ -233,7 +233,9 @@ describe('GET /api/personal/volunteers (ADR-0021)', () => {
 
   it('gives a key that opens the list of their people', async () => {
     const { records } = await volunteers();
-    for (const { key, people, dependents } of records) {
+    for (const { key, people, dependents, aged60, livingAlone } of records) {
+      expect(await totalOf({ volunteer: key, ageBand: '60-up' })).toBe(aged60);
+      expect(await totalOf({ volunteer: key, livingAlone: '1' })).toBe(livingAlone);
       expect(await totalOf({ volunteer: key })).toBe(people);
       expect(await totalOf({ volunteer: key, elderlyGroup: 'homebound_or_bedridden' })).toBe(
         dependents,
@@ -241,6 +243,15 @@ describe('GET /api/personal/volunteers (ADR-0021)', () => {
     }
     expect(new Set(records.map((v) => v.key)).size).toBe(3);
     expect(await totalOf({ volunteer: 'f'.repeat(32) })).toBe(0);
+  });
+
+  it('prefers a unit to no unit when as many people belong to each', async () => {
+    await addPeople({
+      known: { doctor1: 'นายลม ตัวอย่าง' },
+      unknown: { doctor1: 'นายลม ตัวอย่าง', moo: '09', hospcode: '' },
+    });
+    const { records } = await volunteers({ hospcode: 'GA0000588' });
+    expect(records.map((v) => v.name)).toEqual(['นายลม ตัวอย่าง']);
   });
 
   it('filters by unit and by load', async () => {
@@ -363,6 +374,9 @@ describe('GET /api/personal/completeness (ADR-0021)', () => {
 
   it('counts what a reader has to know', async () => {
     await addPeople({
+      // Without a หมู่ nobody can tell whether the villages differ
+      half1: { address: '', cidHmac: 'half' },
+      half2: { address: '', moo: '', cidHmac: 'half' },
       moved: { address: '', hospcode: 'GA0000588', moo: '02' },
       // Their unit has no 9-digit code to compare with, but the code is that of another unit
       movedToo: { address: '', hospcode: 'GA0000588', tambon: OTHER_TAMBON },
@@ -373,7 +387,7 @@ describe('GET /api/personal/completeness (ADR-0021)', () => {
     expect(cautions).toEqual({
       diabetes: 2,
       hypertension: 1,
-      repeatedIds: 2,
+      repeatedIds: 3,
       repeatedIdsInSeveralVillages: 1,
       // `old`, `moved` and `movedToo`
       codeDiffersFromVillage: 3,
@@ -386,11 +400,11 @@ describe('GET /api/personal/completeness (ADR-0021)', () => {
 
 it('returns no citizen name and no national ID from any of the figures', async () => {
   await addPeople({
-    secret: { name: ['นาง', 'ลับเฉพาะ', 'ห้ามแสดง'], telephone: '0899999999', cidHmac: 'hmac-x' },
+    secret: { name: ['นาง', 'ลับเฉพาะ', 'ห้ามแสดง'], cidHmac: 'hmac-x' },
     secretToo: { name: ['นาย', 'ลับเฉพาะ', 'ห้ามแสดง'], cidHmac: 'hmac-x' },
   });
   for (const path of ['vulnerable', 'population', 'doctors', 'volunteers', 'completeness']) {
     const text = await (await get(`/api/personal/${path}`)).text();
-    expect(text, path).not.toMatch(/ลับเฉพาะ|ห้ามแสดง|0899999999|hmac-x|1-1111|cid/i);
+    expect(text, path).not.toMatch(/ลับเฉพาะ|ห้ามแสดง|0812345678|hmac-x|1-1111|cid/i);
   }
 });

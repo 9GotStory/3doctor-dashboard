@@ -36,17 +36,17 @@ The registry (`personal_records`) does not answer this alone:
    - two or more homebound or bedridden people live there;
    - people aged 60 and over live there with children under 15, and nobody is aged 15 to 59.
 
-   A home belongs to the unit and village of its members. The members can only have different units in a village that no unit looks after, and then the first member in the registry decides. A statement about the ages in a home needs the age of everybody in it: with one unknown age, the home is not counted as one without anybody aged 15 to 59, and an older person there does not count as living only with other older people.
+   A home counts when somebody with details fetched lives there, and it is a home of a homebound or bedridden person when that person has details fetched. So it never counts without the person who makes it count. A home belongs to the unit and village of its members. The members can only have different units in a village that no unit looks after, and then the unit with the lowest code gets the home. A statement about the ages in a home needs the age of everybody in it: with one unknown age, the home is not counted as one without anybody aged 15 to 59, and an older person there does not count as living only with other older people.
 
    Some units have almost no อสค. member on record: fewer than 5% of their homes have one (`FEW_OSK_HOME_SHARE`). This share is our own choice and only decides when the page shows the caution. The page says that this may be missing data, and never that such a unit has no caregivers.
 7. **Three doctors.** Complete when doctor 1, doctor 2 and doctor 3 all have a name.
-8. **Volunteer.** A name of doctor 1 within a tambon. Spaces in the name do not count. No official standard says how many people or households one อสม. should have, so the page compares and does not judge. A volunteer belongs to the unit where most of their people belong. The list can be narrowed to those with 30 people, 15 households, or 1 or 2 homebound or bedridden people or more. These are points to look at, not limits.
+8. **Volunteer.** A name of doctor 1 within a tambon. Spaces in the name do not count. No official standard says how many people or households one อสม. should have, so the page compares and does not judge. A volunteer belongs to the unit where most of their people belong; on a tie, a unit comes before no unit, and then the lowest code. The list can be narrowed to those with 30 people, 15 households, or 1 or 2 homebound or bedridden people or more. These are points to look at, not limits.
 9. **Age of a volunteer.** The age of the active person in the registry of the same tambon whose prefix, first name and last name are the name of doctor 1, not counting spaces. If nobody fits, or several people of different ages fit, the age is unknown and never guessed. The page shows how many are unknown. The bands are under 40, 40–49, 50–59, 60–69, and 70 and over.
 10. **Recorded disease.** A person has one when at least one of the disease groups is ticked. An empty list and "ไม่ทราบ / ไม่ระบุ" both mean not recorded. The share tells how complete the registry is. It is never shown as how common a disease is.
 11. **Usable phone number.** Ten digits that start with 0, not counting hyphens and spaces.
 12. **Aged 60 and over without a group.** Aged 60 or over, with details fetched, and with no dependency group or with "ไม่ระบุ / ไม่ใช่ผู้สูงอายุ".
 13. **Names.** `/personal` names อสม., doctor 2 and doctor 3 in its analytics, because only district roles open the page. Citizens are named only in the list and the detail dialog. The national ID of a doctor stays in the detail dialog. National IDs that appear more than once are counted by their blind index, and nothing is decrypted.
-14. **Links to a list.** Every figure that opens a list uses the filters of `GET /api/personal`, and the list holds as many people as the figure says. A link names an อสม. or a doctor by an opaque key, made like `screenerHash` (ADR-0011) with a purpose of its own. A name never enters a URL.
+14. **Links to a list.** Every figure that opens a list uses the filters of `GET /api/personal`, and the list holds as many people as the figure says. Figures count people with details fetched (ADR-0013), so such a link also carries `detailState=synced`. A link names an อสม. by an opaque key, made like `screenerHash` (ADR-0011) with a purpose of its own. A name never enters a URL.
 15. **Filters.** They narrow each other. A value outside a fixed set is refused with 400. `tambon`, `status`, `oskStatus`, `disease` and `hospcode` are matched as they are, and a wrong value finds nobody. So a mistyped link never shows more people. `hospcode` is in existing links (ADR-0014). It takes the unit's 9-digit code, or the unit's own code when it has none, and finds the people of the resolved unit. A code that no unit has finds the people who carry it. `__UNASSIGNED__` finds the last group of decision 2. A filter for a missing doctor, phone number, unit code or dependency group leaves out people whose details wait to be fetched.
 
 ## Measurements
@@ -69,11 +69,11 @@ The figures of the tabs, measured the same way, best of six requests. Start to e
 | `GET /api/personal/analytics` | 0.2 s | 80,000 |
 | `GET /api/personal/vulnerable` | 0.4 s | 80,000 |
 | `GET /api/personal/population` | 0.4 s | 80,000 |
-| `GET /api/personal/doctors` | 0.8 s | 320,000 |
-| `GET /api/personal/volunteers` | 0.8 s | 160,000 |
+| `GET /api/personal/doctors` | 1.1 s | 320,000 |
+| `GET /api/personal/volunteers` | 0.7 s | 160,000 |
 | `GET /api/personal/completeness` | 0.5 s | 200,000 |
 
-Each is read when its tab opens, and never when `/personal` opens.
+No page reads them yet. Each is for one tab, to be read when that tab opens and never when `/personal` opens.
 
 ## Alternatives Considered
 
@@ -98,5 +98,6 @@ Each is read when its tab opens, and never when `/personal` opens.
 ### Invariants & Guardrails
 - Never return the name of a citizen or any national ID from an endpoint under `/api/personal` that returns figures. Only the list and the detail dialog have them.
 - Never open `/api/personal/*` to a role below `ADMIN`.
+- Never link a figure to the list without `detailState=synced`. Without it, the list also shows people whose details wait for a refresh.
 - Never resolve a unit by a rule other than decision 2 on `/personal`. To challenge this:
   > _Contradicts ADR-0021 (registry analytics definitions), but worth reopening because…_

@@ -71,7 +71,7 @@ function countPerson(person: RegistryPerson): Partial<RegistryGroupCounts> {
 
 function countHome(home: Household): Partial<RegistryGroupCounts> {
   const osk = hasOsk(home);
-  const dependents = home.members.filter((m) => m.dependent).length;
+  const dependents = home.members.filter((m) => m.counted && m.dependent).length;
   return {
     homes: 1,
     homesWithOsk: Number(osk),
@@ -90,6 +90,7 @@ function add(sum: RegistryGroupCounts, counts: Partial<RegistryGroupCounts>) {
   for (const key of COUNT_KEYS) sum[key] += counts[key] ?? 0;
 }
 
+type Place = Pick<RegistryPerson, 'unit' | 'tambon' | 'villageNo'>;
 type VillageRow = PersonalVulnerableResponse['villages'][number];
 type TambonRow = PersonalVulnerableResponse['tambons'][number];
 
@@ -129,19 +130,18 @@ export async function queryPersonalVulnerable(
     tambons.set(tambon, row);
     return row;
   };
-  for (const v of units.villages) villageOf(v.tambon, v.village_no, v.name_th, v.unit.key);
+  for (const v of units.villages) villageOf(v.tambon, v.village_no, v.name_th, v.unit?.key);
 
   // First by unit and village, which are few, and from there to every sum
-  const places = new Map<string, { at: RegistryPerson; counts: RegistryGroupCounts }>();
-  const count = (at: RegistryPerson, counts: Partial<RegistryGroupCounts>) => {
+  const places = new Map<string, { at: Place; counts: RegistryGroupCounts }>();
+  const count = (at: Place, counts: Partial<RegistryGroupCounts>) => {
     const key = `${at.unit?.key ?? ''}|${at.tambon}|${at.villageNo}`;
     const place = places.get(key) ?? { at, counts: emptyCounts() };
     places.set(key, place);
     add(place.counts, counts);
   };
   for (const person of people) count(person, countPerson(person));
-  // Neighbours in a village without a unit can have different unit codes; the first member decides
-  for (const home of households) count(home.members[0]!, countHome(home));
+  for (const home of households) count(home, countHome(home));
   for (const { at, counts } of places.values()) {
     add(district, counts);
     add(unitTable.of(at.unit), counts);
@@ -159,7 +159,7 @@ export async function queryPersonalVulnerable(
     else aged60Living.withOthers += 1;
   }
 
-  const unitRows = unitTable.list();
+  const unitRows = unitTable.list((u) => u.people);
   return {
     ageYear,
     district,
@@ -172,7 +172,7 @@ export async function queryPersonalVulnerable(
     aged60Living,
     aged60HomesWithChildrenOnly: households.filter(
       (home) =>
-        home.members.some((m) => isAged(m, 60)) &&
+        home.members.some((m) => m.counted && isAged(m, 60)) &&
         home.members.some((m) => isAged(m, 0, 14)) &&
         hasNobodyAged(home, 15, 59),
     ).length,

@@ -70,10 +70,17 @@ async function queryVolunteerAges(db: D1Database, ageYear: number) {
   };
 }
 
-/** The entries of a tally, the largest first. Entries of one size keep the order of their keys. */
-const largestFirst = <K extends string | number>(tally: Map<K, number>) =>
+/** On a tie the lowest หมู่ comes first. */
+const largestVillageFirst = (tally: Map<number, number>) =>
+  [...tally].sort(([a, x], [b, y]) => y - x || a - b);
+
+/** On a tie a unit comes before "no unit", and then the lowest code. */
+const largestUnitFirst = (tally: Map<RegistryUnit | null, number>) =>
   [...tally].sort(
-    ([a, x], [b, y]) => y - x || String(a).localeCompare(String(b), undefined, { numeric: true }),
+    ([a, x], [b, y]) =>
+      y - x ||
+      Number(a === null) - Number(b === null) ||
+      (a?.key ?? '').localeCompare(b?.key ?? ''),
   );
 
 function groupBy<T>(items: readonly T[], keyOf: (item: T) => string): Map<string, T[]> {
@@ -98,17 +105,18 @@ function toVolunteer(
   ageOf: (tambon: string, name: string) => number | null,
 ): Volunteer {
   const { tambon, volunteer } = people[0]!;
-  const unitByKey = new Map(people.map((p) => [groupOfUnit(p.unit).key, p.unit]));
-  const [mainUnit] = largestFirst(tallyBy(people, (p) => groupOfUnit(p.unit).key))[0]!;
+  const [mainUnit] = largestUnitFirst(tallyBy(people, (p) => p.unit))[0]!;
   return {
     name: cleanName(volunteer),
     tambon,
-    unit: unitByKey.get(mainUnit) ?? null,
-    villages: largestFirst(tallyBy(people, (p) => p.villageNo)).map(([villageNo, count]) => ({
-      villageNo,
-      villageName: units.villageOf(tambon, villageNo)?.name_th ?? '',
-      people: count,
-    })),
+    unit: mainUnit,
+    villages: largestVillageFirst(tallyBy(people, (p) => p.villageNo)).map(
+      ([villageNo, count]) => ({
+        villageNo,
+        villageName: units.villageOf(tambon, villageNo)?.name_th ?? '',
+        people: count,
+      }),
+    ),
     people: people.length,
     households: new Set(people.map((p) => p.household).filter((h): h is Household => h !== null))
       .size,
@@ -159,12 +167,16 @@ function summariseVolunteers(
   units: RegistryUnits,
 ): PersonalDoctorsResponse['volunteers'] {
   const ageBands = VOLUNTEER_AGE_BANDS.map((from) => ({ from: Number(from), volunteers: 0 }));
-  // `people` orders the rows, so it holds the number of volunteers here
-  const unitTable = new UnitTable(units, () => ({ people: 0, knownAge: 0, aged60: 0, aged70: 0 }));
+  const unitTable = new UnitTable(units, () => ({
+    volunteers: 0,
+    knownAge: 0,
+    aged60: 0,
+    aged70: 0,
+  }));
   let peopleOfAged60 = 0;
   for (const { age, unit, people } of volunteers) {
     const row = unitTable.of(unit);
-    row.people += 1;
+    row.volunteers += 1;
     if (age === null) continue;
     row.knownAge += 1;
     ageBands.findLast((band) => age >= band.from)!.volunteers += 1;
@@ -186,7 +198,7 @@ function summariseVolunteers(
     unknownAge: volunteers.filter((v) => v.age === null).length,
     ageBands,
     peopleOfAged60,
-    units: unitTable.list().map(({ people: count, ...row }) => ({ ...row, volunteers: count })),
+    units: unitTable.list((u) => u.volunteers),
   };
 }
 
@@ -258,7 +270,7 @@ export async function queryPersonalDoctors(
     ageYear,
     people: people.length,
     combinations,
-    units: unitTable.list(),
+    units: unitTable.list((u) => u.people),
     doctor2: await queryDoctors(db, units, 'doctor2_name'),
     doctor3: await queryDoctors(db, units, 'doctor3_name'),
     volunteers: summariseVolunteers(volunteers, units),
@@ -267,7 +279,7 @@ export async function queryPersonalDoctors(
 
 export interface VolunteerListFilters {
   page: number;
-  /** As in `PersonalListFilters`; the unit is that of the อสม., not of each of their people. */
+  /** Key of the unit of the อสม., or `__UNASSIGNED__`. A code that no unit has finds nobody. */
   hospcode?: string;
   load: VolunteerLoad | null;
 }
