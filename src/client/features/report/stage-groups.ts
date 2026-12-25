@@ -12,7 +12,7 @@ export interface StageGroup {
   total: number;
   /** By `StageStep.key`. */
   stages: Readonly<Record<string, number>>;
-  /** Short text after the bar. Give every group one, or none. */
+  /** Short text after the bar. */
   note?: string;
 }
 

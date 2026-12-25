@@ -8,14 +8,17 @@ import {
   NO_DATA_LABEL,
 } from '@/features/overview/format';
 import type { FiscalYearProgress } from '@/features/overview/pace';
+import { SegmentedBar } from '@/features/report/segmented-bar';
 import { StageBars, StageLegend } from '@/features/report/stage-bars';
 import { ChoiceButtons, UnitStageMix } from '@/features/report/unit-picking';
 import { UnitTracks } from '@/features/report/unit-tracks';
 import { useUnitPick, type UnitPick } from '@/features/report/use-unit-pick';
-import { countPeople, getCoverage } from '../progress';
+import { useIsMobile } from '@/hooks/use-media-query';
+import { countPeople, getCoverage, getGroupName } from '../progress';
 import {
   buildUnitPoints,
   buildUnitTracks,
+  countVolunteers,
   describeUnits,
   getFacts,
   getVillageSteps,
@@ -33,7 +36,7 @@ import {
 
 const FIRST_VILLAGES = 15;
 /** A village and its unit take two lines, on a phone up to three. */
-const VILLAGE_ROW_HEIGHT = 48;
+const VILLAGE_ROW_HEIGHT = { phone: 62, wide: 48 };
 
 /** Why the charts of villages leave the screened people out. */
 const NO_REGISTRY = {
@@ -41,12 +44,23 @@ const NO_REGISTRY = {
   failed: 'โหลดฐานข้อมูล อสม. ไม่สำเร็จ',
 } as const;
 
-const describeRegistry = (status: ElderlySummaryResponse['registryStatus']): string =>
+const describeRegistry = (
+  status: ElderlySummaryResponse['registryStatus'],
+  isRunning: boolean,
+): string =>
   status === 'empty' || status === 'failed'
-    ? `${NO_REGISTRY[status]} จึงยังไม่ทราบหมู่บ้านของผู้ที่คัดกรองแล้ว แถบแสดงเฉพาะผู้ที่ไม่ได้รับการคัดกรอง`
+    ? `${NO_REGISTRY[status]} จึงยังไม่ทราบหมู่บ้านของผู้ที่คัดกรองแล้ว แถบแสดงเฉพาะผู้ที่${getGroupName('waiting', isRunning)}`
     : 'หมู่บ้านของผู้ที่คัดกรองแล้วได้จากฐานข้อมูล อสม. เพราะบัญชีของผู้ที่คัดกรองแล้วระบุเพียงตำบล';
 
-function UnitTable({ units, budgetYear }: { units: readonly ElderlyUnit[]; budgetYear: string }) {
+function UnitTable({
+  units,
+  budgetYear,
+  isRunning,
+}: {
+  units: readonly ElderlyUnit[];
+  budgetYear: string;
+  isRunning: boolean;
+}) {
   const previousYear = String(Number(budgetYear) - 1);
   return (
     <div className="sr-only">
@@ -56,7 +70,7 @@ function UnitTable({ units, budgetYear }: { units: readonly ElderlyUnit[]; budge
           <tr>
             <th scope="col">หน่วยบริการ</th>
             <th scope="col">คัดกรองแล้ว (คน)</th>
-            <th scope="col">ไม่ได้รับการคัดกรอง (คน)</th>
+            <th scope="col">{getGroupName('waiting', isRunning)} (คน)</th>
             <th scope="col">สัดส่วนที่คัดกรองแล้ว</th>
             <th scope="col">สัดส่วนเมื่อสิ้นปีงบประมาณ {previousYear}</th>
           </tr>
@@ -107,8 +121,10 @@ function VillageName({
         isSelected ? 'bg-kram-wash font-semibold' : 'hover:bg-kram-wash'
       } focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-kram-fill`}
     >
-      <span className="block truncate sm:text-[15px]">{name}</span>
-      <span className="block truncate font-normal text-kram-soft">{unit.name}</span>
+      <span className="line-clamp-3 sm:line-clamp-none">
+        <span className="block sm:truncate sm:text-[15px]">{name}</span>
+        <span className="block font-normal text-kram-soft sm:truncate">{unit.name}</span>
+      </span>
     </button>
   );
 }
@@ -133,6 +149,7 @@ function VillageRanking({
   onSelect: (code: string) => void;
 }) {
   const [showsAll, setShowsAll] = useState(false);
+  const isMobile = useIsMobile();
   const { villages, unknown } = useMemo(
     () => groupVillages(units, sumWithoutVillage(summaryUnits), { isRunning, hasScreened }),
     [units, summaryUnits, isRunning, hasScreened],
@@ -163,7 +180,7 @@ function VillageRanking({
         groupHeading="หมู่บ้าน"
         steps={steps}
         mode="count"
-        rowHeight={VILLAGE_ROW_HEIGHT}
+        rowHeight={isMobile ? VILLAGE_ROW_HEIGHT.phone : VILLAGE_ROW_HEIGHT.wide}
         wideNames
         selected={groups.filter((g) => g.unit?.code === selected).map((g) => g.code)}
         onSelect={(code) => {
@@ -274,7 +291,7 @@ function UnitVillages({
     <div className="border-t border-kram-rule px-3 py-4 sm:px-5">
       <h3 className="text-[17px] font-semibold">ผู้สูงอายุของ {unit.name} จำแนกตามหมู่บ้าน</h3>
       <p className="mb-3 mt-1 max-w-[90ch] text-sm text-kram-soft">
-        {keepWords(describeRegistry(registryStatus))}
+        {keepWords(describeRegistry(registryStatus, isRunning))}
       </p>
       {groups.length > 0 && (
         <>
@@ -294,7 +311,7 @@ function UnitVillages({
   );
 }
 
-type View = 'coverage' | 'volunteers' | 'villages';
+export type BacklogView = 'coverage' | 'volunteers' | 'villages';
 
 /** Which service unit, which of its อสม. and which village hold the backlog. */
 export function UnitSection({
@@ -304,6 +321,8 @@ export function UnitSection({
   registryStatus,
   year,
   budgetYear,
+  view,
+  onViewChange,
   pick,
   onOpenList,
 }: {
@@ -314,18 +333,20 @@ export function UnitSection({
   registryStatus: ElderlySummaryResponse['registryStatus'];
   year: FiscalYearProgress;
   budgetYear: string;
+  view: BacklogView;
+  onViewChange: (view: BacklogView) => void;
   /** The unit whose card is open, kept in the URL. */
   pick: UnitPick;
   onOpenList: (unitCode: string) => void;
 }) {
   const { isRunning } = year;
-  const [view, setView] = useState<View>('coverage');
   const byCoverage = useMemo(() => sortByCoverage(units), [units]);
   const tracks = useMemo(
     () => buildUnitTracks(byCoverage, budgetYear, isRunning),
     [byCoverage, budgetYear, isRunning],
   );
   const volunteers = useMemo(() => groupVolunteers(units), [units]);
+  const withoutVolunteer = units.reduce((sum, u) => sum + u.withoutVolunteer, 0);
   const { unit, select, cardRef } = useUnitPick(units, byCoverage[0], pick);
   const hasScreened = registryStatus === 'ok';
 
@@ -366,6 +387,18 @@ export function UnitSection({
         </h2>
         <div className="mt-4 rounded-xl border border-kram-rule bg-white">
           <div className="px-4 py-5 sm:px-6">{card}</div>
+          {countVolunteers(unit) > 0 && (
+            <div className="border-t border-kram-rule px-4 py-5 sm:px-6">
+              <SegmentedBar
+                title={`อสม. ${formatCount(countVolunteers(unit))} คน จำแนกตามความคืบหน้าของการคัดกรอง`}
+                segments={getVolunteerSteps(isRunning).map((step) => ({
+                  label: step.short,
+                  count: unit.volunteers[step.key].volunteers,
+                  color: step.color,
+                }))}
+              />
+            </div>
+          )}
           {villages}
         </div>
         {notes}
@@ -385,7 +418,7 @@ export function UnitSection({
         กดที่ชื่อหรือแถบของหน่วยบริการเพื่อดูประเด็นที่ควรหารือและข้อมูลรายหมู่บ้าน
       </p>
       <div className="mt-3">
-        <ChoiceButtons<View>
+        <ChoiceButtons<BacklogView>
           label="มุมมอง"
           options={[
             ['coverage', 'รายหน่วยบริการ'],
@@ -393,7 +426,7 @@ export function UnitSection({
             ['villages', 'รายหมู่บ้าน'],
           ]}
           value={view}
-          onChange={setView}
+          onChange={onViewChange}
         />
       </div>
       <div className="mt-3 rounded-xl border border-kram-rule bg-white">
@@ -415,19 +448,28 @@ export function UnitSection({
                   selected={unit.code}
                   onSelect={select}
                 />
-                <UnitTable units={byCoverage} budgetYear={budgetYear} />
+                <UnitTable units={byCoverage} budgetYear={budgetYear} isRunning={isRunning} />
               </>
             )}
             {view === 'volunteers' && (
-              <UnitStageMix
-                units={volunteers}
-                steps={getVolunteerSteps(isRunning)}
-                note={keepWords(
-                  `แถบแสดง อสม. ทั้งหมดของหน่วยบริการ จำแนกตามความคืบหน้าของการคัดกรอง เรียงจากหน่วยบริการที่มีสัดส่วน อสม. ที่${isRunning ? 'ยัง' : ''}ไม่ได้คัดกรองผู้ใดมากที่สุด`,
+              <>
+                <UnitStageMix
+                  units={volunteers}
+                  steps={getVolunteerSteps(isRunning)}
+                  note={keepWords(
+                    `แถบแสดง อสม. ทั้งหมดของหน่วยบริการ จำแนกตามความคืบหน้าของการคัดกรอง เรียงจากหน่วยบริการที่มีสัดส่วน อสม. ที่${isRunning ? 'ยัง' : ''}ไม่ได้คัดกรองผู้ใดมากที่สุด`,
+                  )}
+                  selected={unit.code}
+                  onSelect={select}
+                />
+                {withoutVolunteer > 0 && (
+                  <p className="mt-3 text-sm text-kram-soft">
+                    {keepWords(
+                      `มีผู้ที่${getGroupName('waiting', isRunning)} ${formatCount(withoutVolunteer)} คนที่บัญชีไม่ระบุชื่อ อสม. ผู้รับผิดชอบ จึงไม่ได้นับรวมในกราฟนี้`,
+                    )}
+                  </p>
                 )}
-                selected={unit.code}
-                onSelect={select}
-              />
+              </>
             )}
             {view === 'villages' && (
               <VillageRanking

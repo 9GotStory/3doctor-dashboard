@@ -24,6 +24,11 @@ describe('buildHeadline (#104)', () => {
     expect(buildHeadline(total, running).join('')).toBe(expected);
   });
 
+  it('never rounds up to everyone, and finds nobody "yet" in a year that has ended', () => {
+    expect(buildHeadline(work(12620, 1), running).join('')).toContain('มากกว่าร้อยละ 99.9 ');
+    expect(buildHeadline(null, past)).toEqual(['ไม่พบรายชื่อผู้สูงอายุในพื้นที่และปีงบประมาณที่เลือก']);
+  });
+
   it('compares a year that has ended with no elapsed time', () => {
     expect(buildHeadline(work(94, 6), past).join('')).toBe(
       'ผู้สูงอายุ 94 คน จาก 100 คน ได้รับการคัดกรอง คิดเป็นร้อยละ 94.0 ',

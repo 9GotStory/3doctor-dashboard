@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { DashboardUnitOption } from '@/types/api';
@@ -14,7 +14,7 @@ import { ElderlyHeader } from './components/elderly-header';
 import { ListsTab } from './components/lists-tab';
 import { PaceSection } from './components/pace-section';
 import { ResultsTab } from './components/results-tab';
-import { UnitSection } from './components/unit-section';
+import { UnitSection, type BacklogView } from './components/unit-section';
 import { countPeople, getCoverage } from './progress';
 import { elderlySummaryQueryOptions } from './queries';
 import { buildUnits } from './units';
@@ -56,10 +56,18 @@ export function ElderlyDashboard({
   const { data, isLoading, isPlaceholderData, error, refetch } = useQuery(
     elderlySummaryQueryOptions(budgetYear, tambons, units),
   );
+  // Every pick rewrites the URL, and with it the array of tambons. The charts need stable data
+  const tambonKey = tambons.join(',');
   const built = useMemo(
-    () => buildUnits(data?.units ?? [], unitOptions, tambons),
-    [data, unitOptions, tambons],
+    () => buildUnits(data?.units ?? [], unitOptions, tambonKey ? tambonKey.split(',') : []),
+    [data, unitOptions, tambonKey],
   );
+  const year = useMemo(
+    () => getFiscalYearProgress(data?.budgetYear ?? budgetYear),
+    [data, budgetYear],
+  );
+  // Here, so that it is still chosen after a visit to another section
+  const [backlogView, setBacklogView] = useState<BacklogView>('coverage');
 
   // A list opened from a chart stands below it, or on another tab
   const listTabRef = useRef<HTMLButtonElement>(null);
@@ -90,7 +98,6 @@ export function ElderlyDashboard({
   }
 
   const total = data.total && countPeople(data.total) > 0 ? data.total : null;
-  const year = getFiscalYearProgress(data.budgetYear);
   const section = view.section ?? 'progress';
   const listGroup = section === 'list' && !view.sheets ? (view.group ?? 'waiting') : null;
 
@@ -157,6 +164,8 @@ export function ElderlyDashboard({
                 registryStatus={data.registryStatus}
                 year={year}
                 budgetYear={data.budgetYear}
+                view={backlogView}
+                onViewChange={setBacklogView}
                 pick={{ picked: view.focus, onPick: onPickUnit }}
                 onOpenList={(unitCode) => openList({ group: 'waiting', units: [unitCode] })}
               />
@@ -175,7 +184,7 @@ export function ElderlyDashboard({
                   units={units}
                   budgetYear={budgetYear}
                   isRunning={year.isRunning}
-                  onChange={(change) => onViewChange(change, 'replace')}
+                  onChange={onViewChange}
                 />
               </div>
             </TabsContent>

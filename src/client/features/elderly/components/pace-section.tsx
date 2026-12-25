@@ -10,6 +10,7 @@ import {
   countPeople,
   describePace,
   getCoverage,
+  getGroupName,
   type CoveragePoint,
   type ElderlyTotal,
 } from '../progress';
@@ -84,9 +85,11 @@ function DayTable({ days }: { days: readonly CoveragePoint[] }) {
 function Figures({
   total,
   year,
+  hasChart,
 }: {
   total: Pick<ElderlyTotal, 'screened' | 'waiting' | 'finals'>;
   year: FiscalYearProgress;
+  hasChart: boolean;
 }) {
   const { isRunning } = year;
   const rate = computeScreeningRate(total, year);
@@ -99,7 +102,7 @@ function Figures({
     },
     {
       key: 'waiting',
-      text: `${isRunning ? 'ยังรอคัดกรอง' : 'ไม่ได้รับการคัดกรอง'} ${formatCount(total.waiting)} คน`,
+      text: `${getGroupName('waiting', isRunning)} ${formatCount(total.waiting)} คน`,
       detail:
         rates && total.waiting > 0
           ? `หากต้องการให้ครบภายในวันสิ้นปีงบประมาณ ต้องคัดกรอง${rates.period}ประมาณ ${rates.needed}`
@@ -113,7 +116,7 @@ function Figures({
   ];
   return (
     <>
-      <h3 className="text-[17px] font-semibold">ตัวเลขที่ใช้ในกราฟ</h3>
+      <h3 className="text-[17px] font-semibold">{hasChart ? 'ตัวเลขที่ใช้ในกราฟ' : 'ตัวเลขสรุป'}</h3>
       <ul className="divide-y divide-kram-rule text-[15px]">
         {items.map((item) => (
           <li key={item.key} className="py-2.5">
@@ -127,7 +130,7 @@ function Figures({
       {isRunning && (
         <p className="mt-1 text-sm text-kram-soft">
           {keepWords(
-            'เส้นประและอัตราต่อวันถือว่างานกระจายเท่ากันทุกวัน ใช้ดูจังหวะของงานเท่านั้น ไม่ใช่เป้าหมายที่ทางการกำหนด',
+            `${hasChart ? 'เส้นประและ' : ''}อัตราต่อวันถือว่างานกระจายเท่ากันทุกวัน ใช้ดูจังหวะของงานเท่านั้น ไม่ใช่เป้าหมายที่ทางการกำหนด`,
           )}
         </p>
       )}
@@ -151,7 +154,7 @@ function describeDays(
       : 'ไม่มีข้อมูลรายวันของปีงบประมาณนี้ จึงแสดงได้เฉพาะยอดเมื่อสิ้นปี';
   }
   return days.length === 1
-    ? `ระบบเริ่มบันทึกข้อมูลรายวันเมื่อวันที่ ${first} กราฟจึงมีข้อมูลจริงเพียง 1 วัน และจะต่อเป็นเส้นเมื่อมีข้อมูลของวันถัดไป`
+    ? `${isRunning ? 'ระบบเริ่มบันทึกข้อมูลรายวันเมื่อ' : 'ระบบบันทึกข้อมูลไว้เฉพาะ'}วันที่ ${first} กราฟจึงมีข้อมูลจริงเพียง 1 วัน${isRunning ? ' และจะต่อเป็นเส้นเมื่อมีข้อมูลของวันถัดไป' : ''}`
     : `ระบบบันทึกข้อมูลไว้ ${formatCount(days.length)} วัน ตั้งแต่วันที่ ${first}`;
 }
 
@@ -169,7 +172,10 @@ export function PaceSection({
 }) {
   const isMobile = useIsMobile();
   const { isRunning } = year;
-  const points = buildCoverageLine(total, year, budgetYear);
+  const points = useMemo(
+    () => buildCoverageLine(total, year, budgetYear),
+    [total, year, budgetYear],
+  );
   const days = points.filter((point) => point.measured !== undefined);
   const finals = useMemo(
     () =>
@@ -222,7 +228,7 @@ export function PaceSection({
           </p>
         </div>
         <div className="border-t border-kram-rule px-4 py-4 sm:px-6 lg:border-l lg:border-t-0">
-          <Figures total={total} year={year} />
+          <Figures total={total} year={year} hasChart={days.length > 0} />
         </div>
       </div>
     </section>

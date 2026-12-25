@@ -97,7 +97,8 @@ export function CoverageLineChart({
   year,
   height,
 }: {
-  points: readonly CoveragePoint[];
+  /** Keep the same array between renders. */
+  points: CoveragePoint[];
   finals: readonly FinalShare[];
   /** Today. */
   percent: number;
@@ -112,7 +113,7 @@ export function CoverageLineChart({
   return (
     <ResponsiveContainer width="100%" height={height} minWidth={0}>
       <LineChart
-        data={[...points]}
+        data={points}
         accessibilityLayer={false}
         margin={{ top: 28, right: 14, bottom: 0, left: 0 }}
       >

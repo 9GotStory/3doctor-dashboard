@@ -12,7 +12,7 @@ import {
   UNKNOWN_VILLAGE_NAME,
 } from '@/features/report/villages';
 import { formatUnitName } from '@/lib/unit';
-import { countPeople, getCoverage, type Coverage } from './progress';
+import { countPeople, getCoverage, type Coverage, getGroupName } from './progress';
 
 export type ElderlySummaryUnit = ElderlySummaryResponse['units'][number];
 
@@ -64,12 +64,15 @@ const getLastYear = ({ finals }: ElderlyUnit, budgetYear: string) =>
 const describeWork = (work: Coverage, isRunning: boolean) =>
   `คัดกรอง${isRunning ? 'แล้ว' : 'ได้'} ${formatCount(work.screened)} คน จาก ${formatCount(countPeople(work))} คน`;
 
+/** Short enough for the end of a bar. */
+const noteWaiting = ({ waiting }: Coverage, isRunning: boolean) =>
+  `${isRunning ? 'รอ' : 'ขาด'} ${formatCount(waiting)} คน`;
+
 export function buildUnitTracks(
   units: readonly ElderlyUnit[],
   budgetYear: string,
   isRunning: boolean,
 ): TrackedUnit[] {
-  const waits = isRunning ? 'รอ' : 'เหลือ';
   return units.map((unit) => {
     const lastYear = getLastYear(unit, budgetYear);
     return {
@@ -77,11 +80,11 @@ export function buildUnitTracks(
       name: unit.name,
       percent: getCoverage(unit),
       previousPercent: lastYear ? getCoverage(lastYear) : null,
-      note: `${waits} ${formatCount(unit.waiting)} คน`,
+      note: noteWaiting(unit, isRunning),
       lines: [
         describeWork(unit, isRunning),
         `คิดเป็น${describeShare(getCoverage(unit))}`,
-        `${isRunning ? 'ยังรอคัดกรอง' : 'ไม่ได้รับการคัดกรอง'} ${formatCount(unit.waiting)} คน`,
+        `${getGroupName('waiting', isRunning)} ${formatCount(unit.waiting)} คน`,
         ...(lastYear
           ? [`ตลอดปีงบประมาณ ${lastYear.budgetYear} คัดกรองได้${describeShare(getCoverage(lastYear))}`]
           : []),
@@ -90,7 +93,9 @@ export function buildUnitTracks(
   });
 }
 
-export const getVolunteerSteps = (isRunning: boolean): StageStep[] => [
+export const getVolunteerSteps = (
+  isRunning: boolean,
+): Array<StageStep & { key: (typeof SCREENER_STATES)[number] }> => [
   { key: 'finished', short: 'คัดกรองครบแล้ว', color: '#1e2e5c' },
   { key: 'partWay', short: 'คัดกรองแล้วบางส่วน', color: '#6c80c9' },
   {
@@ -100,7 +105,7 @@ export const getVolunteerSteps = (isRunning: boolean): StageStep[] => [
   },
 ];
 
-const countVolunteers = ({ volunteers }: ElderlyUnit) =>
+export const countVolunteers = ({ volunteers }: ElderlyUnit) =>
   SCREENER_STATES.reduce((sum, state) => sum + volunteers[state].volunteers, 0);
 
 /** The unit with the largest share of อสม. who have not started comes first. */
@@ -123,7 +128,7 @@ export function groupVolunteers(units: readonly ElderlyUnit[]): StageGroup[] {
 export const getVillageSteps = (isRunning: boolean, hasScreened: boolean): StageStep[] => [
   {
     key: 'waiting',
-    short: isRunning ? 'ยังรอคัดกรอง' : 'ไม่ได้รับการคัดกรอง',
+    short: getGroupName('waiting', isRunning),
     color: WAITING_COLOR,
   },
   ...(hasScreened ? [{ key: 'screened', short: 'คัดกรองแล้ว', color: SCREENED_COLOR }] : []),
@@ -146,13 +151,12 @@ function toVillageGroup(
   work: Coverage,
   { isRunning, hasScreened }: VillageOptions,
 ): VillageGroup {
-  const waits = isRunning ? 'รอ' : 'เหลือ';
   return {
     code,
     name,
     unit,
     ...toStages(work, hasScreened),
-    note: work.waiting > 0 ? `${waits} ${formatCount(work.waiting)} คน` : undefined,
+    note: work.waiting > 0 ? noteWaiting(work, isRunning) : undefined,
   };
 }
 
@@ -301,7 +305,7 @@ export const buildUnitPoints = (
 ];
 
 export const getFacts = (unit: ElderlyUnit, isRunning: boolean): Array<[number | null, string]> => {
-  const waits = isRunning ? 'ยังรอคัดกรอง' : 'ไม่ได้รับการคัดกรอง';
+  const waits = getGroupName('waiting', isRunning);
   return [
     [unit.waiting, waits],
     [

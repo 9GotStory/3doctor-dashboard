@@ -220,6 +220,11 @@ describe('ElderlyDashboard (#104)', () => {
     await user.click(screen.getByRole('tab', { name: 'ผลการคัดกรอง' }));
     await user.click(screen.getByRole('tab', { name: 'ความคืบหน้า' }));
     expect(await findCard('รพ.สต.ตัวอย่างหนึ่ง')).toBeVisible();
+    // And so is the view
+    expect(screen.getByRole('button', { name: 'รายหมู่บ้าน' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
   });
 
   it('shows fifteen villages first, then all, and keeps the unknown ones as one row', async () => {
@@ -262,6 +267,7 @@ describe('ElderlyDashboard (#104)', () => {
     renderElderly();
     expect(await screen.findByRole('heading', { name: 'งานค้างอยู่ที่ อสม. และหมู่บ้านใด' })).toBeVisible();
     expect(screen.queryByRole('group', { name: 'มุมมอง' })).toBeNull();
+    expect(screen.getByText('อสม. 10 คน จำแนกตามความคืบหน้าของการคัดกรอง')).toBeVisible();
   });
 
   it('counts nobody as screened in a village while the registry cannot be read', async () => {
@@ -273,12 +279,19 @@ describe('ElderlyDashboard (#104)', () => {
   });
 
   it('gives a past year its result, without "today", a rate or "not yet"', async () => {
-    showSummary({ budgetYear: '2569', total: makeTotal({ trend: [] }), units: TWO_UNITS });
+    showSummary({
+      budgetYear: '2569',
+      total: makeTotal({ trend: [{ date: '2026-08-31', screened: 80, waiting: 20 }] }),
+      units: TWO_UNITS,
+    });
     renderElderly({}, '2569');
     expect(
       await screen.findByRole('heading', { name: 'การคัดกรองทำได้เท่าใดเมื่อสิ้นปีงบประมาณ 2569' }),
     ).toBeVisible();
-    expect(screen.getByRole('tabpanel')).not.toHaveTextContent(/วันละ|วันนี้|ยังรอ|เวลาที่ผ่านไป/);
+    // Both lazy charts are there
+    expect(await screen.findByText('2569 ร้อยละ 60.0')).toBeInTheDocument();
+    expect((await screen.findAllByText('ขาด 95 คน')).length).toBeGreaterThan(0);
+    expect(screen.getByRole('tabpanel')).not.toHaveTextContent(/วันละ|วันนี้|ยังรอ|เวลาที่ผ่านไป|วันถัดไป/);
   });
 
   it('says so when the area has nobody on the lists', async () => {
@@ -389,6 +402,9 @@ describe('Lists and work sheets (ADR-0011)', () => {
       );
     });
     expect(await screen.findByText(/กิตติ วังตัวอย่าง/)).toBeInTheDocument();
+    // A step that Back undoes, with the focus in the search of the list
+    expect(history).toHaveBeenLastCalledWith({ group: 'waiting', sheets: null }, 'push');
+    expect(screen.getByRole('searchbox')).toHaveFocus();
   }, 15_000);
 
   it('reopens the list and the group of a link', async () => {

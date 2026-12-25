@@ -52,11 +52,7 @@ export const elderlyPeopleQueryOptions = ({
     placeholderData: keepPreviousData,
   });
 
-/**
- * elderlyQueryOptions — lightweight overview summary (KPIs + charts + per-unit stats).
- * Wait-list records are fetched lazily via `elderlyWaitQueryOptions` only when the
- * user opens the `รอคัดกรอง` sub-tab (ADR-0011).
- */
+/** The charts of ผลการคัดกรอง. */
 export const elderlyQueryOptions = (tambons: string[], budgetYear?: string, units: string[] = []) =>
   queryOptions({
     queryKey: ['elderly', budgetYear ?? '', [...tambons].sort(), [...units].sort()] as const,

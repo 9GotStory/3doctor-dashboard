@@ -52,7 +52,7 @@ export function buildHeadline(
 ): string[] {
   const people = total ? countPeople(total) : 0;
   if (!total || people === 0) {
-    return ['ยังไม่มีรายชื่อผู้สูงอายุในพื้นที่และปีงบประมาณที่เลือก'];
+    return [`${isRunning ? 'ยังไม่มี' : 'ไม่พบ'}รายชื่อผู้สูงอายุในพื้นที่และปีงบประมาณที่เลือก`];
   }
   const elapsed = `ขณะที่ปีงบประมาณผ่านไปแล้ว${describeShare(elapsedPercent)}`;
   const time = isRunning ? [elapsed] : [];

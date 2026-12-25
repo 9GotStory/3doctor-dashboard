@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ELDERLY_GROUPS } from '@shared/index';
 import { ChoiceButtons } from '@/features/report/unit-picking';
 import type { ElderlyListGroup, ElderlySheets, ElderlyView } from '@/lib/dashboard-view';
@@ -28,7 +28,7 @@ export function ListsTab({
   units: string[];
   budgetYear: string;
   isRunning: boolean;
-  onChange: (view: Pick<ElderlyView, 'group' | 'sheets'>) => void;
+  onChange: (view: Pick<ElderlyView, 'group' | 'sheets'>, history: 'push' | 'replace') => void;
 }) {
   const group = chosenGroup ?? 'waiting';
   const area = { tambons, units, budgetYear };
@@ -37,6 +37,13 @@ export function ListsTab({
   const [pickedVillage, setPickedVillage] = useState({ scopeKey, village: '' });
   const village = pickedVillage.scopeKey === scopeKey ? pickedVillage.village : '';
   const searchRef = useRef<HTMLInputElement>(null);
+  // The pressed button leaves the page together with the sheet
+  const shouldFocusSearch = useRef(false);
+  useEffect(() => {
+    if (!shouldFocusSearch.current || sheets) return;
+    shouldFocusSearch.current = false;
+    searchRef.current?.focus();
+  }, [sheets]);
 
   return (
     <div className="space-y-4">
@@ -49,7 +56,9 @@ export function ListsTab({
             ['volunteers', 'ใบงานราย อสม.'],
           ]}
           value={sheets ?? 'people'}
-          onChange={(value) => onChange({ group: null, sheets: value === 'people' ? null : value })}
+          onChange={(value) =>
+            onChange({ group: null, sheets: value === 'people' ? null : value }, 'replace')
+          }
         />
         {!sheets && (
           <label className="flex w-full items-center gap-2 text-[15px] sm:w-auto">
@@ -57,7 +66,7 @@ export function ListsTab({
             <select
               value={group}
               onChange={(e) =>
-                onChange({ group: e.target.value as ElderlyListGroup, sheets: null })
+                onChange({ group: e.target.value as ElderlyListGroup, sheets: null }, 'replace')
               }
               className="min-h-10 min-w-0 flex-1 rounded-lg border border-kram-control bg-white px-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kram-fill"
             >
@@ -77,8 +86,8 @@ export function ListsTab({
           {...area}
           onInspectVillage={(key) => {
             setPickedVillage({ scopeKey, village: key });
-            onChange({ group: 'waiting', sheets: null });
-            requestAnimationFrame(() => searchRef.current?.focus());
+            shouldFocusSearch.current = true;
+            onChange({ group: 'waiting', sheets: null }, 'push');
           }}
         />
       ) : group === 'waiting' ? (

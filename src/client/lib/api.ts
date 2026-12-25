@@ -296,9 +296,6 @@ async function getMe(options?: { silent?: boolean }): Promise<User> {
   return data as User;
 }
 
-/**
- * Public same-origin REST API surface.
- */
 interface AreaParams {
   budgetYear?: string;
   tambons: string[];
@@ -312,6 +309,9 @@ const toAreaQuery = ({ budgetYear, tambons, units }: AreaParams) => ({
   unit: units.join(','),
 });
 
+/**
+ * Public same-origin REST API surface.
+ */
 export const api = {
   // Auth
   startOAuth: () => apiPost<AuthStartResponse>('/auth/start', {}, { skipUnauthorizedEvent: true }),

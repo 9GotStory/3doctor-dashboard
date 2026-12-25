@@ -4,7 +4,7 @@ import type { FiscalYearProgress } from '@/features/overview/pace';
 import { describeBottleneck, describeCoverage, summarizeReach } from '../follow-up';
 import { countStarted, type CarbTotal } from '../progress';
 import { CARB_RAMP } from '../ramp';
-import { SegmentedBar } from './segmented-bar';
+import { SegmentedBar } from '@/features/report/segmented-bar';
 
 const DONE = CARB_RAMP.complete;
 const HALF = CARB_RAMP.selfOnly;

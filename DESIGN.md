@@ -76,7 +76,7 @@ Extracted from `src/client/components/layout/header.tsx` and the former `carb-ta
 
 - **NCDs:** uses §2.5.
 - **CARB:** uses §2.5.
-- **Elderly (`text-violet-600` / `#7c3aed`):** KPI & charts — `#7c3aed` (screened / 9-dim risk bars), `#ea580c` (wait), `#10b981` (normal / `ปกติ`), `#ef4444` (risk / `เสี่ยง`).
+- **Elderly:** uses §2.5, except ผลการคัดกรอง until #106: `#7c3aed` (9-dim risk bars), `#10b981` (normal / `ปกติ`), `#ef4444` (risk / `เสี่ยง`).
 
 ### 2.5 Pace Visual Language (approved 2026-12-24, [ADR-0016](docs/adr/0016-pace-concept-and-visual-language.md))
 
