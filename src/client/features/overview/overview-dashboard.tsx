@@ -65,8 +65,8 @@ function NoData() {
   return <span className="text-sm text-muted-foreground">{NO_DATA_LABEL}</span>;
 }
 
-/** Sortable figure of a row, or `null` when the unit has no data for that column. */
-function getSortValue(
+/** Figure of a row for one column, or `null` when the unit has no data for it. */
+function getFigure(
   row: DashboardOverviewUnitRow,
   key: Exclude<SortKey, 'unitName'>,
 ): number | null {
@@ -241,8 +241,8 @@ export function OverviewDashboard({
           if (sort.key === 'unitName') {
             return a.unitName.localeCompare(b.unitName, 'th') * mul;
           }
-          const valueA = getSortValue(a, sort.key);
-          const valueB = getSortValue(b, sort.key);
+          const valueA = getFigure(a, sort.key);
+          const valueB = getFigure(b, sort.key);
           if (valueA === null || valueB === null) {
             // Units without data stay last in both directions
             if (valueA !== valueB) return valueA === null ? 1 : -1;
@@ -300,7 +300,7 @@ export function OverviewDashboard({
           'ผู้สูงอายุคัดกรองแล้ว (คน)': row.elderlyScreened,
           'ผู้สูงอายุปกติ (คน)': row.elderlyNormal,
           'ผู้สูงอายุเสี่ยง (คน)': row.elderlyRisk,
-          'ผู้สูงอายุรอคัดกรอง (คน)': row.elderlyWait,
+          'ผู้สูงอายุรอคัดกรอง (คน)': getFigure(row, 'elderlyWait') ?? NO_DATA_LABEL,
           'ความก้าวหน้าผู้สูงอายุ (%)': row.elderlyCoveragePercent ?? NO_DATA_LABEL,
           'ร้อยละความเสี่ยงผู้สูงอายุ (%)': row.elderlyRiskPercent ?? NO_DATA_LABEL,
         };
@@ -1052,16 +1052,18 @@ export function OverviewDashboard({
                             ) : (
                               <NoData />
                             )}
-                            {prev && (
-                              <div className="flex justify-center">
-                                <DeltaBadge
-                                  current={row.ncdsAvgPercent}
-                                  previous={prev.ncdsAvgPercent}
-                                  compareYear={activeCompareYear}
-                                  compact
-                                />
-                              </div>
-                            )}
+                            {prev &&
+                              row.ncdsAvgPercent !== null &&
+                              prev.ncdsAvgPercent !== null && (
+                                <div className="flex justify-center">
+                                  <DeltaBadge
+                                    current={row.ncdsAvgPercent}
+                                    previous={prev.ncdsAvgPercent}
+                                    compareYear={activeCompareYear}
+                                    compact
+                                  />
+                                </div>
+                              )}
                             {row.ncdsAvgPercent !== null && (
                               <div className="text-[11px] text-muted-foreground tabular-nums">
                                 อสม. {row.ncdsTotal.toLocaleString('th-TH')}
@@ -1077,16 +1079,18 @@ export function OverviewDashboard({
                             ) : (
                               <NoData />
                             )}
-                            {prev && (
-                              <div className="flex justify-center">
-                                <DeltaBadge
-                                  current={row.carbAvgPercent}
-                                  previous={prev.carbAvgPercent}
-                                  compareYear={activeCompareYear}
-                                  compact
-                                />
-                              </div>
-                            )}
+                            {prev &&
+                              row.carbAvgPercent !== null &&
+                              prev.carbAvgPercent !== null && (
+                                <div className="flex justify-center">
+                                  <DeltaBadge
+                                    current={row.carbAvgPercent}
+                                    previous={prev.carbAvgPercent}
+                                    compareYear={activeCompareYear}
+                                    compact
+                                  />
+                                </div>
+                              )}
                             {row.carbAvgPercent !== null && (
                               <div className="text-[11px] text-muted-foreground tabular-nums">
                                 อสม. {row.carbTotal.toLocaleString('th-TH')}
@@ -1102,16 +1106,18 @@ export function OverviewDashboard({
                             ) : (
                               <NoData />
                             )}
-                            {prev && (
-                              <div className="flex justify-center">
-                                <DeltaBadge
-                                  current={row.elderlyCoveragePercent}
-                                  previous={prev.elderlyCoveragePercent}
-                                  compareYear={activeCompareYear}
-                                  compact
-                                />
-                              </div>
-                            )}
+                            {prev &&
+                              row.elderlyCoveragePercent !== null &&
+                              prev.elderlyCoveragePercent !== null && (
+                                <div className="flex justify-center">
+                                  <DeltaBadge
+                                    current={row.elderlyCoveragePercent}
+                                    previous={prev.elderlyCoveragePercent}
+                                    compareYear={activeCompareYear}
+                                    compact
+                                  />
+                                </div>
+                              )}
                             {row.elderlyCoveragePercent !== null && (
                               <div className="text-[11px] text-muted-foreground tabular-nums">
                                 รอ {row.elderlyWait.toLocaleString('th-TH')} · เสี่ยง{' '}

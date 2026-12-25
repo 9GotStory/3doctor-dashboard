@@ -22,6 +22,7 @@ Add a single compact table `unit_progress_snapshots` (bringing total D1 tables f
 - `PRIMARY KEY (budget_year, snapshot_date, unit_code)` where `snapshot_date` is the `Asia/Bangkok` calendar date (`YYYY-MM-DD`).
 - Stores aggregate-only metrics per unit (`ncds_total`, `ncds_avg_percent`, `carb_total`, `carb_avg_percent`, `elderly_screened`, `elderly_normal`, `elderly_risk`, `elderly_wait`, `elderly_coverage_percent`, `elderly_risk_percent`, `captured_at`) — **zero PII**.
 - `idx_unit_progress_snapshots_year_unit_date` on `(budget_year, unit_code, snapshot_date)` for instant unit-scoped range scans (`STAFF`/`UNIT_ADMIN`), complementing the clustered `WITHOUT ROWID` primary key `(budget_year, snapshot_date, unit_code)` for district-wide scans.
+- The percent columns are `NOT NULL`, so a percentage with no rows behind it is stored as `0` beside a zero total. Readers must check the total first: `/api/dashboard/trends` returns `null` for such a percentage (#78).
 
 ### 2.2 Automatic Idempotent Capture on `POST /api/sync/commit` & `POST /api/sync/touch`
 

@@ -428,6 +428,7 @@ describe('OverviewDashboard data dates and missing data (#78)', () => {
     await user.click(await screen.findByRole('button', { name: /ส่งออก Excel/ }));
     await waitFor(() => expect(downloadSpy).toHaveBeenCalledTimes(1));
     const [rows] = downloadSpy.mock.calls[0]!;
+    expect(rows[0]).toMatchObject({ 'ผู้สูงอายุรอคัดกรอง (คน)': 'ไม่มีข้อมูล' });
     expect(rows[1]).toMatchObject({
       'NCDs เฉลี่ย (%)': 'ไม่มีข้อมูล',
       'นับคาร์บ เฉลี่ย (%)': 'ไม่มีข้อมูล',
