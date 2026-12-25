@@ -54,7 +54,11 @@ const SQL_USABLE_PHONE = `replace(replace(pr.telephone, '-', ''), ' ', '') GLOB 
 const SQL_HOUSEHOLD = `pr.tambon, ${SQL_VILLAGE_NO}, trim(pr.address)`;
 const SQL_HAS_HOUSEHOLD = `pr.is_active = 1 AND ${SQL_VILLAGE_NO} > 0 AND trim(pr.address) NOT IN ('', ${PLACEHOLDER_HOUSE_NUMBERS.map((n) => `'${n}'`).join(', ')})`;
 
-/** People whose household as a whole meets `having`. Only active people make up a household. */
+/**
+ * People whose household as a whole meets `having`. Active people make it up, also those whose
+ * details wait for a refresh: they keep the address they had, and leaving them out would make the
+ * others look alone.
+ */
 const inHouseholds = (having: string): Condition => ({
   sql: `${SQL_HAS_HOUSEHOLD} AND (${SQL_HOUSEHOLD}) IN (
     SELECT ${SQL_HOUSEHOLD} FROM personal_records pr
@@ -110,7 +114,10 @@ function inElderlyGroup(group: string, ageYear: number): Condition {
   if (group === HOMEBOUND_OR_BEDRIDDEN_FILTER) return { sql: SQL_HOMEBOUND_OR_BEDRIDDEN };
   if (group === AGED60_WITHOUT_GROUP_FILTER) {
     const aged = agedBetween(ageYear, 60, null);
-    return { sql: `${aged.sql} AND ${SQL_WITHOUT_GROUP}`, params: aged.params };
+    return {
+      sql: `pr.detail_synced_at IS NOT NULL AND ${aged.sql} AND ${SQL_WITHOUT_GROUP}`,
+      params: aged.params,
+    };
   }
   return { sql: 'pr.elderly_group = ?', params: [group] };
 }
@@ -137,7 +144,7 @@ async function ofVolunteer(db: D1Database, key: string, hmacKey: CryptoKey): Pro
   );
   const spellings = results.filter((_, i) => keys[i] === key);
   return {
-    sql: "pr.tambon = ? AND pr.doctor1_name IN (SELECT value FROM json_each(?)) AND trim(pr.doctor1_name) != ''",
+    sql: 'pr.tambon = ? AND pr.doctor1_name IN (SELECT value FROM json_each(?))',
     params: [spellings[0]?.tambon ?? '', JSON.stringify(spellings.map((v) => v.doctor1_name))],
   };
 }

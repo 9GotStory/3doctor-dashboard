@@ -337,7 +337,7 @@ export function AdminUnitsTab() {
       <AdminModal
         open={modalMode !== null}
         title={modalMode === 'create' ? 'เพิ่มหน่วยบริการใหม่' : `แก้ไขหน่วยบริการ (${formCode})`}
-        description="รหัส 9 หลัก (hospcode9) ใช้จับคู่ชื่อหน่วยบริการบนหน้าทะเบียนประชากร 3หมอ อัตโนมัติ"
+        description="รหัส 9 หลัก (hospcode9) ใช้ระบุหน่วยบริการในทะเบียนประชากร 3หมอ เมื่อหมู่บ้านของบุคคลยังไม่มีหน่วยบริการ"
         onClose={() => setModalMode(null)}
       >
         <form

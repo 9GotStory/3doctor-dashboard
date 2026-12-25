@@ -38,11 +38,15 @@ const ELDERLY_GROUP_FILTERS = [
   AGED60_WITHOUT_GROUP_FILTER,
 ];
 
-/** A value that is not known is refused, so that a mistyped link never shows more people. */
+/**
+ * A value outside a fixed set is refused. Free values (tambon, status, disease and the like) are
+ * matched as they are and find nobody when they are wrong. Neither ever shows more people.
+ */
 function parsePersonalListFilters(
   query: (name: string) => string | undefined,
 ): { ok: true; value: PersonalListFilters } | { ok: false; message: string } {
-  const text = (name: string) => query(name)?.trim() || undefined;
+  // A value of spaces alone is a wrong value, not an absent one
+  const text = (name: string) => query(name)?.trim() || query(name) || undefined;
 
   const page = parsePageQuery(query('page'));
   if (!page.ok) return page;

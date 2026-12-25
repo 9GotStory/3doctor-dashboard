@@ -196,6 +196,13 @@ export function PersonalPage() {
     Boolean(filters.search);
 
   const syncMeta = summary?.syncMeta;
+  const unitOptions = summary?.hospcodes ?? [];
+  // A link can hold a code that no service unit has. The list follows it, so the control names it
+  const isUnknownCode =
+    summary !== undefined &&
+    filters.hospcode !== '' &&
+    filters.hospcode !== UNASSIGNED_HOSPCODE_FILTER &&
+    !unitOptions.some((u) => u.hospcode === filters.hospcode);
   const activeCount = syncMeta?.activeCount ?? 0;
   const detailSyncedCount = syncMeta?.detailSyncedCount ?? 0;
   const detailPercent = activeCount > 0 ? Math.round((detailSyncedCount / activeCount) * 100) : 0;
@@ -270,7 +277,7 @@ export function PersonalPage() {
                   <Building2 className="size-4 text-primary" aria-hidden="true" />
                 </div>
                 <div className="text-2xl font-extrabold tabular-nums">
-                  {(syncMeta?.hospcodeCount ?? 0).toLocaleString('th-TH')}
+                  {unitOptions.length.toLocaleString('th-TH')}
                 </div>
                 <p className="text-xs text-muted-foreground">
                   {NO_UNIT_LABEL} {(summary?.unassignedHospcodeCount ?? 0).toLocaleString('th-TH')}{' '}
@@ -376,7 +383,10 @@ export function PersonalPage() {
                   className="h-10 sm:h-9 rounded-md border border-input bg-background text-foreground px-3 text-base sm:text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <option value="">ทุกสังกัดหน่วยบริการ</option>
-                  {(summary?.hospcodes ?? []).map((h) => (
+                  {isUnknownCode && (
+                    <option value={filters.hospcode}>รหัส {filters.hospcode}</option>
+                  )}
+                  {unitOptions.map((h) => (
                     <option key={h.hospcode} value={h.hospcode}>
                       {formatUnitLabel(h.hospcode, h.unitName)} ({h.count.toLocaleString('th-TH')})
                     </option>

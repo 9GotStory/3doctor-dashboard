@@ -3,8 +3,8 @@
 - **Status:** Accepted
 - **Date:** 2026-12-26
 - **Scope:** Personal Registry API (`src/worker/repositories/personal*.ts`, `src/shared/personal-registry.ts`), `/personal` (`src/client/`), Privacy
-- **Supersedes in part:** [ADR-0013](0013-personal-analytics-and-elderly-unit-resolution.md) §2.1, `byUnit` only: the grouping by `hospcode` and the trailing row for a blank `hospcode` (see decision 2). Everything else in ADR-0013 stands.
-- **Related:** [ADR-0008](0008-personal-registry-and-four-tier-rbac.md), [ADR-0014](0014-url-state-and-return-to-link.md), [ADR-0019](0019-unit-users-read-names-of-their-own-unit.md), [ADR-0020](0020-elderly-tab-definitions-and-person-level-registry-use.md), [Issue #108](https://github.com/9GotStory/3doctor-dashboard/issues/108), [Issue #109](https://github.com/9GotStory/3doctor-dashboard/issues/109), [Issue #110](https://github.com/9GotStory/3doctor-dashboard/issues/110)
+- **Supersedes in part:** [ADR-0013](0013-personal-analytics-and-elderly-unit-resolution.md) §2.1, `byUnit` only: the grouping by `hospcode` and the trailing row for a blank `hospcode` (see decision 2). Also [ADR-0008](0008-personal-registry-and-four-tier-rbac.md) §2, the fallback to the raw `hospcode` as the name of a unit. Everything else in both stands.
+- **Related:** [ADR-0014](0014-url-state-and-return-to-link.md), [ADR-0019](0019-unit-users-read-names-of-their-own-unit.md), [ADR-0020](0020-elderly-tab-definitions-and-person-level-registry-use.md), [Issue #108](https://github.com/9GotStory/3doctor-dashboard/issues/108), [Issue #109](https://github.com/9GotStory/3doctor-dashboard/issues/109), [Issue #110](https://github.com/9GotStory/3doctor-dashboard/issues/110)
 
 ---
 
@@ -28,7 +28,7 @@ The registry (`personal_records`) does not answer this alone:
 
    Only an active village and an active unit count, and the district office is never a unit. When the code and the village name different units, the village wins, and the data notes give the number of such people.
 3. **Age.** The calendar year (พ.ศ.) of the latest list sync, minus the birth year. A birth year before 2400 or after that year is unknown, and the person is in no age band. The elderly tab counts from the calendar year in which the fiscal year starts (ADR-0020), so the two pages can differ by one year from January to September. The data notes say so.
-4. **Household.** The active people with the same tambon, หมู่ and trimmed house number. A blank house number and the placeholders in `PLACEHOLDER_HOUSE_NUMBERS` (0 and 999) are no household, nor is an address without a หมู่. These people are left out of every household measure, and the data notes count the blank numbers and the placeholders.
+4. **Household.** The active people with the same tambon, หมู่ and trimmed house number. A blank house number and the placeholders in `PLACEHOLDER_HOUSE_NUMBERS` (0 and 999) are no household, nor is an address without a หมู่. These people are left out of every household measure, and the data notes count them. A person whose details wait for a refresh keeps the last known address and still counts. A person whose details were never fetched has no address, so somebody can look alone until the first fetch is complete. The page shows that progress while it is incomplete.
 5. **"อยู่คนเดียวตามทะเบียน".** The only person of a household. Relatives who are not registered may live there, so it is a list to check. Copy always says "ตามทะเบียน" and never states as a fact that somebody lives alone.
 6. **Homes.** Counted per household:
    - a homebound or bedridden person lives there and nobody is an อสค. member;
@@ -39,13 +39,13 @@ The registry (`personal_records`) does not answer this alone:
    Some units have almost no อสค. member on record. The page says that this may be missing data, and never that such a unit has no caregivers.
 7. **Three doctors.** Complete when doctor 1, doctor 2 and doctor 3 all have a name.
 8. **Volunteer.** A name of doctor 1 within a tambon. Spaces in the name do not count. No official standard says how many people or households one อสม. should have, so the page compares and does not judge.
-9. **Age of a volunteer.** The age of the active person in the registry of the same tambon whose prefix, first name and last name are exactly the name of doctor 1. If nobody fits, or several people of different ages fit, the age is unknown and never guessed. The page shows how many are unknown.
+9. **Age of a volunteer.** The age of the active person in the registry of the same tambon whose prefix, first name and last name are the name of doctor 1, not counting spaces. If nobody fits, or several people of different ages fit, the age is unknown and never guessed. The page shows how many are unknown.
 10. **Recorded disease.** A person has one when at least one of the disease groups is ticked. An empty list and "ไม่ทราบ / ไม่ระบุ" both mean not recorded. The share tells how complete the registry is. It is never shown as how common a disease is.
 11. **Usable phone number.** Ten digits that start with 0, not counting hyphens and spaces.
-12. **Aged 60 and over without a group.** Aged 60 or over with no dependency group, or with "ไม่ระบุ / ไม่ใช่ผู้สูงอายุ".
+12. **Aged 60 and over without a group.** Aged 60 or over, with details fetched, and with no dependency group or with "ไม่ระบุ / ไม่ใช่ผู้สูงอายุ".
 13. **Names.** `/personal` names อสม., doctor 2 and doctor 3 in its analytics, because only district roles open the page. Citizens are named only in the list and the detail dialog. The national ID of a doctor stays in the detail dialog.
 14. **Links to a list.** Every figure that opens a list uses the filters of `GET /api/personal`, and the list holds as many people as the figure says. A link names an อสม. or a doctor by an opaque key, made like `screenerHash` (ADR-0011) with a purpose of its own. A name never enters a URL.
-15. **Filters.** They narrow each other. A value that is not known is refused with 400, so a mistyped link never shows more people. The one exception is `hospcode`, which existing links hold (ADR-0014): it takes the unit's 9-digit code, or the unit's own code when it has none, and finds the people of the resolved unit. A code that no unit has finds the people who carry it. `__UNASSIGNED__` finds the last group of decision 2. A filter for something that is missing leaves out people whose details were not fetched yet, as `doctorGap` does.
+15. **Filters.** They narrow each other. A value outside a fixed set is refused with 400. `tambon`, `status`, `oskStatus`, `disease` and `hospcode` are matched as they are, and a wrong value finds nobody. So a mistyped link never shows more people. `hospcode` is in existing links (ADR-0014). It takes the unit's 9-digit code, or the unit's own code when it has none, and finds the people of the resolved unit. A code that no unit has finds the people who carry it. `__UNASSIGNED__` finds the last group of decision 2. A filter for a missing doctor, phone number, unit code or dependency group leaves out people whose details wait to be fetched.
 
 ## Measurements
 

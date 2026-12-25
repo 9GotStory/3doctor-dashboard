@@ -91,7 +91,7 @@ export class RegistryUnits {
       };
     }
     const key = filter.toUpperCase();
-    const unit = this.byHospcode.get(key) ?? this.byCode.get(key);
+    const unit = this.byHospcode.get(key) ?? this.byCode.get(filter);
     // A code of the registry that no unit has: an old link to it still finds the people who carry it
     if (!unit) return { sql: 'pr.hospcode = ?', params: [key] };
 

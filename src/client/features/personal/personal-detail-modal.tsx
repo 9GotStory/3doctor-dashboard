@@ -245,6 +245,11 @@ export function PersonalDetailModal({
                       <Building2 className="size-3.5" aria-hidden="true" /> สังกัดหน่วยบริการ
                     </dt>
                     <dd className="font-medium mt-0.5">{unitDisplay}</dd>
+                    {data.hospcode && data.hospcode !== data.unitKey && (
+                      <dd className="text-xs text-muted-foreground">
+                        รหัสหน่วยบริการในทะเบียน {data.hospcode}
+                      </dd>
+                    )}
                   </div>
                   <div>
                     <dt className="text-xs text-muted-foreground">เลขบัตรประชาชน (13 หลัก)</dt>

@@ -179,6 +179,16 @@ describe('service unit of a person in the registry (ADR-0021)', () => {
     expect(await idsOf({ hospcode: 'GA0000000' })).toEqual([]);
   });
 
+  it('takes the code of a unit as it is written', async () => {
+    await env.DB.prepare("UPDATE units SET code = 'huamuang-1' WHERE code = '00590'").run();
+    await env.DB.prepare(
+      "UPDATE villages SET unit_code = 'huamuang-1' WHERE unit_code = '00590'",
+    ).run();
+
+    expect(await idsOf({ hospcode: 'huamuang-1' })).toEqual(['8']);
+    expect(await idsOf({ hospcode: 'ga0000589' })).toEqual(['2', '3']);
+  });
+
   it('counts everybody once in the summary, with the totals of the lists', async () => {
     const summary = personalSummaryResponseSchema.parse(
       await (await get('/api/personal/summary')).json(),
@@ -295,6 +305,7 @@ describe('filters of GET /api/personal (ADR-0021)', () => {
       blank: { born: '2480' },
       unspecified: { born: '2509', group: 'ไม่ระบุ / ไม่ใช่ผู้สูงอายุ' },
       young: { born: '2510', group: 'ไม่ระบุ / ไม่ใช่ผู้สูงอายุ' },
+      waiting: { born: '2480', pending: true },
     });
 
     expect(await idsOf({ elderlyGroup: 'homebound_or_bedridden' })).toEqual(['bed', 'home']);
@@ -314,6 +325,8 @@ describe('filters of GET /api/personal (ADR-0021)', () => {
       goneAlone: { address: '31', active: 0 },
       blank: { address: ' ' },
       dummy0: { address: '0' },
+      withWaiting: { address: '50' },
+      waiting: { address: '50', pending: true },
       dummy999: { address: '999' },
       noVillage: { address: '40', moo: '' },
     });
@@ -408,11 +421,24 @@ describe('filters of GET /api/personal (ADR-0021)', () => {
   });
 
   it.each<Record<string, string>>([
+    { tambon: 'ไม่มีตำบลนี้' },
+    { status: 'ไม่มีสถานะนี้' },
+    { oskStatus: 'xyz' },
+    { disease: 'xyz' },
+    { hospcode: ' ' },
+  ])('finds nobody with %o', async (filters) => {
+    await addPeople({ '1': {} });
+    expect(await idsOf(filters)).toEqual([]);
+  });
+
+  it.each<Record<string, string>>([
     { village: 'ไม่มีเลขหมู่' },
     { village: `${TAMBON}|0` },
     { ageBand: '60' },
     { elderlyGroup: 'homebound' },
     { livingAlone: 'true' },
+    { livingAlone: ' ' },
+    { ageBand: ' ' },
     { homeWithoutOsk: '0' },
     { noPhone: 'yes' },
     { noHospcode: '2' },
