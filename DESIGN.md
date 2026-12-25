@@ -2,7 +2,7 @@
 
 > **As-Is Baseline Snapshot — Mandatory PO Design Approval Gate**
 >
-> This document follows the **Open `DESIGN.md` Spec** and records the **As-Is** design system extracted directly from the live production frontend (`src/client/`, migrated verbatim from `frontend/src/` in `#19`). **No UI redesign, token replacement, or new visual direction is permitted without explicit Product Owner (PO) Design Approval** per [docs/agent-workflow.md](docs/agent-workflow.md).
+> This document follows the **Open `DESIGN.md` Spec**. §2.5 holds the approved language for redesigned pages; the rest records the **As-Is** design system extracted directly from the live production frontend (`src/client/`, migrated verbatim from `frontend/src/` in `#19`). **No UI redesign, token replacement, or new visual direction is permitted without explicit Product Owner (PO) Design Approval** per [docs/agent-workflow.md](docs/agent-workflow.md).
 
 ---
 
@@ -80,6 +80,28 @@ Extracted from `src/client/components/layout/header.tsx`, `ncds-table.tsx`, and 
 - **CARB (`#ea580c` primary orange):** 2 status colors — `#ea580c` (นับคาร์บตนเอง), `#f59e0b` (นับคาร์บประชาชน).
 - **Elderly (`text-violet-600` / `#7c3aed`):** KPI & charts — `#7c3aed` (screened / 9-dim risk bars), `#ea580c` (wait), `#10b981` (normal / `ปกติ`), `#ef4444` (risk / `เสี่ยง`).
 - **Multi-Tambon Comparison Thresholds (`NcdsComparisonChart`, `CarbComparisonChart`):** `≥ 80%` `#10b981` (emerald), `50–79%` `#f59e0b` (amber), `< 50%` `#ef4444` (red).
+
+### 2.5 Pace Visual Language (approved 2026-12-24, [ADR-0016](docs/adr/0016-pace-concept-and-visual-language.md))
+
+Used by the redesigned Overview tab and by each later page as its own issue replaces the old design. Redesigned surfaces do not use §2.4 or the red/green rows of §2.2.
+
+| Token | Value | Role |
+| --- | --- | --- |
+| `kram` | `#1E2E5C` | Page masthead and verdict band; white text on it |
+| `kram-line` | `#2F4079` | Hairlines, controls and empty bar track on the masthead |
+| `kram-pale` | `#C9D3F0` | Secondary text and thinner bars' labels on the masthead |
+| `kram-fill` | `#2B3F86` | Work done in meters and bars, primary button, pressed chip |
+| `kram-track` | `#E1E6F2` | Empty part of a meter |
+| `kram-wash` | `#EEF2FA` | Expanded row background |
+| `kram-ink` / `kram-soft` | `#161F3D` / `#525D7A` | Primary and secondary text on white |
+| `today` | `#D97706` (on white), `#F5A524` (on `kram`) | The "today" line and tick, and nothing else |
+
+- **Pace chart:** Recharts horizontal bars on a month axis from ต.ค. to ก.ย. with one vertical "today" line. Each bar ends with its percentage and one count. The chart has a text alternative that states the same figures.
+- **Meter with a "today" tick:** a 10px bar on `kram-track`, filled with `kram-fill`, with a 2px `today` tick that extends past the bar. The percentage stands beside it and one count stands under it.
+- **Question chip:** a rounded filter button whose label is a question or finding in plain Thai, followed by the number of units that match. `aria-pressed` marks the selected one.
+- **Expandable row:** the whole row is one button with `aria-expanded`; the detail opens in place on `kram-wash` and moves no focus.
+- **Missing data:** the words "ไม่มีข้อมูล" in place of the meter, never an empty bar.
+- **Text:** `IBM Plex Sans Thai Looped` for every role, weights 400, 500, 600 and 700, 14px minimum, tabular figures. It is loaded from the Google Fonts hosts that the CSP already allows.
 
 ---
 

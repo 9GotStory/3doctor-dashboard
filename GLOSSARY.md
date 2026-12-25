@@ -75,6 +75,29 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
 
 ---
 
+### Pace & Thai UI Copy ([ADR-0016](docs/adr/0016-pace-concept-and-visual-language.md))
+
+- **เวลาที่ผ่านไปของปีงบประมาณ (`Elapsed share`)**
+  Days from 1 October up to and including today in Asia/Bangkok, divided by the days of that fiscal year (365 or 366). A past fiscal year is fully elapsed.
+
+- **คืบหน้าเร็วกว่า / ช้ากว่าเวลาที่ผ่านไป (`Ahead of / behind pace`)**
+  A job whose progress is at or above / below the elapsed share. It is a pacing aid that assumes work is spread evenly over the year.
+  - _Avoid_: `ผ่านเกณฑ์`, `ตกเกณฑ์`, `เป้าหมาย`, `target` — no official target exists.
+
+- **รอคัดกรอง (`Waiting`)**
+  An elderly person in `elderly_wait_records` who has not been screened this fiscal year.
+
+- **อสม. ที่ยังไม่เริ่ม (`Volunteers not started`)**
+  An อสม. with a row in the dataset and no completed item: none of the six NCDs items, or neither of the two นับคาร์บ items.
+
+**Copy rules for Thai text on the page**
+
+- Give every count its classifier: noun + number + classifier (`หน่วยบริการ 17 แห่ง`, `อสม. ที่ยังไม่เริ่ม 649 คน`).
+- Join a modifying clause with `ที่` (`อสม. ที่ยังไม่เริ่ม`), and introduce a list with `ได้แก่ … และ…`.
+- Write `ร้อยละ 23` in a sentence; `23%` belongs in charts, tables and meters.
+- Write the way a Thai health officer speaks. Do not translate English phrases word for word, and do not join phrases with middle dots.
+- Keep compounds such as `คัดกรอง` and `นับคาร์บ` on one line.
+
 ### Access Control, Privacy & Operations
 
 - **RBAC Roles** *(Four-Tier Role-Based Access Control — [ADR-0008](docs/adr/0008-personal-registry-and-four-tier-rbac.md))*
