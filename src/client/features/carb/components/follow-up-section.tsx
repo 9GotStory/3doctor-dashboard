@@ -3,24 +3,26 @@ import { CARB_STAGES } from '@shared/index';
 import { formatCount, keepWords } from '@/features/overview/format';
 import {
   buildFollowUpGroups,
+  describeCoverage,
   describeDiabetes,
   describeFollowUp,
   summarizeReach,
   type FollowUpGroup,
 } from '../follow-up';
 import { getStageText, type CarbTotal } from '../progress';
+import { CARB_RAMP } from '../ramp';
 import { SegmentedBar } from './segmented-bar';
-
-/** From not started to both items done, in the order of `CARB_STAGES` (DESIGN.md §2.5). */
-const STAGE_RAMP = ['#a3b0e0', '#6c80c9', '#3a4f9e', '#1e2e5c'] as const;
 
 function Group({ group, volunteers }: { group: FollowUpGroup; volunteers: number }) {
   return (
     <li className="py-3 first:pt-0 last:pb-0">
       <div className="flex items-baseline justify-between gap-4">
         <p className="text-[15px] font-semibold">{keepWords(group.name)}</p>
-        <p className="shrink-0 text-[17px] font-semibold">
+        <p className="shrink-0 text-right text-[17px] font-semibold">
           {keepWords(`${formatCount(group.count)} คน`)}
+          <span className="block text-sm font-normal text-kram-soft">
+            {keepWords(`ร้อยละ ${((group.count / volunteers) * 100).toFixed(1)}`)}
+          </span>
         </p>
       </div>
       <span aria-hidden="true" className="my-1.5 block h-2 rounded-full bg-kram-track">
@@ -50,12 +52,13 @@ export function FollowUpSection({
 }) {
   const groups = buildFollowUpGroups(total, isRunning);
   const isEveryoneCounting = groups.every((g) => g.count === 0);
-  const care = summarizeReach(total) && total.care;
+  const reach = summarizeReach(total);
+  const care = reach && total.care;
   const countStages = (field: 'people' | 'diabetes') =>
-    CARB_STAGES.map((stage, i) => ({
-      label: getStageText(stage, isRunning).short,
+    CARB_STAGES.map((stage) => ({
+      label: `อสม. ที่${getStageText(stage, isRunning).short} ดูแล`,
       count: care?.stages[stage][field] ?? 0,
-      color: STAGE_RAMP[i] ?? '',
+      color: CARB_RAMP[stage],
     }));
   const diabetes = countStages('diabetes');
   const people = countStages('people');
@@ -64,7 +67,13 @@ export function FollowUpSection({
   return (
     <section aria-labelledby="carb-groups-heading" tabIndex={-1} className="outline-none">
       <h2 id="carb-groups-heading" className="text-xl font-semibold lg:text-2xl">
-        {keepWords(isRunning ? 'ควรเริ่มติดตาม อสม. กลุ่มใดก่อน' : 'อสม. ที่ไม่ได้นับคาร์บให้ประชาชนอยู่ในกลุ่มใด')}
+        {keepWords(
+          isEveryoneCounting
+            ? 'อสม. นับคาร์บให้ประชาชนครบทุกคนหรือไม่'
+            : isRunning
+              ? 'ควรเริ่มติดตาม อสม. กลุ่มใดก่อน'
+              : 'อสม. ที่ไม่ได้นับคาร์บให้ประชาชนอยู่ในกลุ่มใด',
+        )}
       </h2>
       <p className="mt-1 max-w-[90ch]">{keepWords(describeFollowUp(total, isRunning))}</p>
 
@@ -76,6 +85,9 @@ export function FollowUpSection({
             <h3 className="text-[17px] font-semibold">
               {isRunning ? 'เรียงจากกลุ่มที่พร้อมนับให้ประชาชนมากที่สุด' : 'จำนวน อสม. ในแต่ละกลุ่ม'}
             </h3>
+            <p className="mt-1 text-sm text-kram-soft">
+              {keepWords(`ร้อยละคิดจาก อสม. ทั้งหมด ${formatCount(total.volunteers)} คน`)}
+            </p>
             <ul className="mt-3 divide-y divide-kram-rule">
               {groups.map((group) => (
                 <Group key={group.key} group={group} volunteers={total.volunteers} />
@@ -96,7 +108,7 @@ export function FollowUpSection({
               )}
               <p className="mt-4 text-sm text-kram-soft">
                 {keepWords(
-                  'จำนวนผู้ป่วยมาจากโรคที่บันทึกไว้ในทะเบียน 3 หมอ และแสดงเป็นยอดรวมเท่านั้น ข้อมูลไม่ได้บอกว่าผู้ป่วยคนใดได้รับการนับคาร์บแล้ว',
+                  `จำนวนผู้ป่วยมาจากโรคที่บันทึกไว้ในทะเบียน และแสดงเป็นยอดรวมเท่านั้น ข้อมูลไม่ได้บอกว่าผู้ป่วยคนใดได้รับการนับคาร์บแล้ว ${describeCoverage(reach, total.volunteers, isRunning)}`,
                 )}
               </p>
             </>

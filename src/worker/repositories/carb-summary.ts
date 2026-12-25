@@ -239,7 +239,8 @@ function summarizeCare(
     diabetes: 0,
     volunteersWithDiabetes: 0,
     citizensCounted: 0,
-    reached: 0,
+    peopleStated: 0,
+    citizensReached: 0,
   }));
   const coverage = CARB_COVERAGE_BANDS.map(() => 0);
   let matched = 0;
@@ -253,7 +254,10 @@ function summarizeCare(
     group.diabetes += care.diabetes;
     if (care.diabetes > 0) group.volunteersWithDiabetes += 1;
     group.citizensCounted += volunteer.counted ?? 0;
-    group.reached += Math.min(volunteer.counted ?? 0, care.people);
+    if (volunteer.counted !== null) {
+      group.peopleStated += care.people;
+      group.citizensReached += Math.min(volunteer.counted, care.people);
+    }
     if (volunteer.counted) {
       const band = getCarbCoverageBand(volunteer.counted, care.people);
       coverage[band] = (coverage[band] ?? 0) + 1;

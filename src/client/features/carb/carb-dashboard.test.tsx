@@ -157,7 +157,14 @@ describe('CarbDashboard (#94)', () => {
               notStarted: { ...nobody, volunteers: 78, people: 900, diabetes: 60 },
               selfOnly: nobody,
               citizensOnly: nobody,
-              complete: { ...nobody, volunteers: 10, people: 300, diabetes: 40, reached: 90 },
+              complete: {
+                ...nobody,
+                volunteers: 10,
+                people: 300,
+                diabetes: 40,
+                peopleStated: 300,
+                citizensReached: 90,
+              },
             },
           },
         }),
@@ -167,10 +174,10 @@ describe('CarbDashboard (#94)', () => {
     const bottleneck = await screen.findByRole('region', { name: /งานช้าเพราะ อสม\. ยังไม่ได้เริ่ม/ });
     for (const text of [
       'อสม. 100 คน จำแนกตามการนับคาร์บให้ประชาชน',
-      'เริ่มแล้ว 15 คน (ร้อยละ 15.0)',
-      'อยู่กับ อสม. ที่ยังไม่ได้เริ่ม 900 คน (ร้อยละ 75.0)',
+      'นับให้ประชาชนแล้ว 15 คน (ร้อยละ 15.0)',
+      'อสม. ที่ยังไม่ได้นับให้ประชาชน ดูแล 900 คน (ร้อยละ 75.0)',
       'ได้รับแล้ว 90 คน (ร้อยละ 30.0)',
-      'อสม. 88 คน จาก 100 คนที่จับคู่กับทะเบียน',
+      'จาก อสม. ทั้งหมด 100 คน จับคู่กับทะเบียนได้ 88 คน',
       'ไม่ถึงครึ่งหนึ่งของปีก่อน 5 คน (ร้อยละ 50.0)',
       'รวม 80 คน เทียบกับ 200 คนตลอดปีก่อน',
     ]) {
@@ -178,6 +185,7 @@ describe('CarbDashboard (#94)', () => {
     }
     const groups = screen.getByRole('region', { name: /ควรเริ่มติดตาม อสม\. กลุ่มใดก่อน/ });
     expect(groups).toHaveTextContent('ผู้ป่วยเบาหวานร้อยละ 40.0');
+    expect(groups).toHaveTextContent('อสม. ที่ทำครบ 2 รายการแล้ว ดูแล 40 คน (ร้อยละ 40.0)');
     expect(groups).toHaveTextContent('แสดงเป็นยอดรวมเท่านั้น');
     expect(within(groups).queryByRole('button')).toBeNull();
   });

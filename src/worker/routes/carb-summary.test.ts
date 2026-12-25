@@ -242,22 +242,38 @@ describe('GET /api/carb/summary (#93, ADR-0018)', () => {
       diabetes: 0,
       volunteersWithDiabetes: 0,
       citizensCounted: 0,
-      reached: 0,
+      peopleStated: 0,
+      citizensReached: 0,
     };
     expect(total?.care).toEqual({
       population: 13,
       stages: {
-        notStarted: { ...none, volunteers: 1, people: 4, diabetes: 4, volunteersWithDiabetes: 1 },
+        notStarted: {
+          ...none,
+          volunteers: 1,
+          people: 4,
+          peopleStated: 4,
+          diabetes: 4,
+          volunteersWithDiabetes: 1,
+        },
         selfOnly: none,
         // Counted for 3 with 2 people in care: the third does not make up for anyone else
-        citizensOnly: { ...none, volunteers: 1, people: 2, citizensCounted: 3, reached: 2 },
+        citizensOnly: {
+          ...none,
+          volunteers: 1,
+          people: 2,
+          citizensCounted: 3,
+          peopleStated: 2,
+          citizensReached: 2,
+        },
         complete: {
           volunteers: 1,
           people: 5,
           diabetes: 2,
           volunteersWithDiabetes: 1,
           citizensCounted: 4,
-          reached: 4,
+          peopleStated: 5,
+          citizensReached: 4,
         },
       },
       coverage: [0, 0, 0, 1, 1],

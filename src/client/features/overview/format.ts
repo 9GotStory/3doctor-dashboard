@@ -34,8 +34,8 @@ export function formatShortPercent(value: number): string {
 export const formatCount = (value: number) => value.toLocaleString('th-TH');
 
 /**
- * Keeps compounds that a browser would split, such as คัด|กรอง, on one line (U+2060), and a head
- * count beside its classifier.
+ * Keeps compounds that a browser would split, such as คัด|กรอง, on one line (U+2060), and a number
+ * beside the word it belongs to.
  */
 export function keepWords(text: string): string {
   return text
@@ -43,6 +43,13 @@ export function keepWords(text: string): string {
     .replaceAll('นับคาร์บ', 'นับ\u2060คาร์บ')
     .replaceAll('ปีงบประมาณ', 'ปี\u2060งบ\u2060ประมาณ')
     .replaceAll('ร้อยละ', 'ร้อย\u2060ละ')
+    .replaceAll('ผู้ป่วย', 'ผู้\u2060ป่วย')
+    .replaceAll('เบาหวาน', 'เบา\u2060หวาน')
+    .replaceAll('ผู้ดูแล', 'ผู้\u2060ดูแล')
+    .replaceAll('ใกล้เคียง', 'ใกล้\u2060เคียง')
+    .replaceAll('ปีก่อน', 'ปี\u2060ก่อน')
+    .replaceAll('3 หมอ', '3\u00a0หมอ')
+    .replaceAll(/ละ (?=\d)/g, 'ละ\u00a0')
     .replaceAll(/(\d) คน/g, '$1\u00a0คน');
 }
 

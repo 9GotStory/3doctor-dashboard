@@ -1,13 +1,14 @@
 import type { ReactNode } from 'react';
 import { formatCount, keepWords } from '@/features/overview/format';
 import type { FiscalYearProgress } from '@/features/overview/pace';
-import { countStarted, describeBottleneck, summarizeReach } from '../follow-up';
-import type { CarbTotal } from '../progress';
+import { describeBottleneck, describeCoverage, summarizeReach } from '../follow-up';
+import { countStarted, type CarbTotal } from '../progress';
+import { CARB_RAMP } from '../ramp';
 import { SegmentedBar } from './segmented-bar';
 
-const DONE = '#1e2e5c';
-const HALF = '#6c80c9';
-const REST = '#a3b0e0';
+const DONE = CARB_RAMP.complete;
+const HALF = CARB_RAMP.selfOnly;
+const REST = CARB_RAMP.notStarted;
 
 /** อสม. who count for citizens again, against what each of them reached in the whole last year. */
 function OwnPace({
@@ -24,11 +25,11 @@ function OwnPace({
   return (
     <>
       <h3 className="text-[17px] font-semibold">
-        {keepWords(`อสม. ที่เริ่มแล้วนับได้เท่าใด เมื่อเทียบกับที่ตนเองทำได้ตลอด${before}`)}
+        {keepWords(`อสม. ที่นับให้ประชาชนแล้ว ทำได้เท่าใดเมื่อเทียบกับที่ตนเองทำได้ตลอด${before}`)}
       </h3>
       {volunteers === 0 ? (
         <p className="py-2 text-[15px] text-kram-soft">
-          {yet}ไม่มี อสม. ที่นับคาร์บให้ประชาชนทั้งสองปี จึง{yet}เทียบไม่ได้
+          {keepWords(`${yet}ไม่มี อสม. ที่มีจำนวนประชาชนที่นับคาร์บให้เทียบได้ทั้งสองปี`)}
         </p>
       ) : (
         <div className="mt-3">
@@ -75,8 +76,8 @@ export function BottleneckSection({
       <h2 id="carb-bottleneck-heading" className="text-xl font-semibold lg:text-2xl">
         {keepWords(
           isBehind
-            ? 'งานช้าเพราะ อสม. ยังไม่ได้เริ่ม หรือเพราะเริ่มแล้วแต่นับได้น้อย'
-            : `ผู้ที่${yet}ไม่ได้รับการนับคาร์บอยู่กับ อสม. กลุ่มใด`,
+            ? 'งานช้าเพราะ อสม. ยังไม่ได้เริ่มนับให้ประชาชน หรือเพราะเริ่มแล้วแต่นับได้น้อย'
+            : `ผู้ที่${yet}ไม่ได้รับการนับคาร์บอยู่ในความดูแลของ อสม. กลุ่มใด`,
         )}
       </h2>
       <p className="mt-1 max-w-[90ch]">{keepWords(describeBottleneck(total, reach, isRunning))}</p>
@@ -88,8 +89,8 @@ export function BottleneckSection({
           <SegmentedBar
             title={`อสม. ${formatCount(total.volunteers)} คน จำแนกตามการนับคาร์บให้ประชาชน`}
             segments={[
-              { label: 'เริ่มแล้ว', count: started, color: DONE },
-              { label: `${yet}ไม่ได้เริ่ม`, count: total.volunteers - started, color: REST },
+              { label: 'นับให้ประชาชนแล้ว', count: started, color: DONE },
+              { label: `${yet}ไม่ได้นับให้ประชาชน`, count: total.volunteers - started, color: REST },
             ]}
           />
           {reach ? (
@@ -97,16 +98,20 @@ export function BottleneckSection({
               <SegmentedBar
                 title={`ผู้ที่อยู่ในความดูแล ${formatCount(reach.waiting + reach.started)} คน จำแนกตาม อสม. ผู้ดูแล`}
                 segments={[
-                  { label: 'อยู่กับ อสม. ที่เริ่มแล้ว', count: reach.started, color: DONE },
-                  { label: `อยู่กับ อสม. ที่${yet}ไม่ได้เริ่ม`, count: reach.waiting, color: REST },
+                  { label: 'อสม. ที่นับให้ประชาชนแล้ว ดูแล', count: reach.started, color: DONE },
+                  { label: `อสม. ที่${yet}ไม่ได้นับให้ประชาชน ดูแล`, count: reach.waiting, color: REST },
                 ]}
               />
-              {reach.reached !== null && reach.started > 0 && (
+              {reach.startedStated > 0 && (
                 <SegmentedBar
-                  title={`ผู้ที่อยู่กับ อสม. ที่เริ่มแล้ว ${formatCount(reach.started)} คน จำแนกตามการได้รับการนับคาร์บ`}
+                  title={`ผู้ที่อยู่ในความดูแลของ อสม. ที่นับให้ประชาชนแล้ว ${formatCount(reach.startedStated)} คน จำแนกตามการได้รับการนับคาร์บ`}
                   segments={[
                     { label: 'ได้รับแล้ว', count: reach.reached, color: DONE },
-                    { label: `${yet}ไม่ได้รับ`, count: reach.started - reach.reached, color: REST },
+                    {
+                      label: `${yet}ไม่ได้รับ`,
+                      count: reach.startedStated - reach.reached,
+                      color: REST,
+                    },
                   ]}
                 />
               )}
@@ -114,14 +119,10 @@ export function BottleneckSection({
                 {keepWords(
                   [
                     'ระบบไม่ได้ระบุว่านับคาร์บให้ใคร จึงถือว่าเป็นผู้ที่อยู่ในความดูแลของ อสม. คนนั้น',
-                    ...(reach.matched < total.volunteers
-                      ? [
-                          `ตัวเลขผู้ที่อยู่ในความดูแลมาจาก อสม. ${formatCount(reach.matched)} คน จาก ${formatCount(total.volunteers)} คนที่จับคู่กับทะเบียน 3 หมอได้`,
-                        ]
-                      : []),
+                    describeCoverage(reach, total.volunteers, isRunning),
                     ...(total.unstated > 0
                       ? [
-                          `อสม. ${formatCount(total.unstated)} คนมีสถานะสำเร็จโดยไม่ได้ระบุจำนวนประชาชน จำนวนผู้ที่ได้รับแล้วจึงอาจต่ำกว่าที่ทำได้จริง`,
+                          `ผลงานของ อสม. ${formatCount(total.unstated)} คนที่มีสถานะสำเร็จโดยไม่ได้ระบุจำนวนประชาชน ไม่นำมาคิดว่าผู้ที่อยู่ในความดูแลได้รับการนับคาร์บแล้วหรือไม่`,
                         ]
                       : []),
                   ].join(' '),

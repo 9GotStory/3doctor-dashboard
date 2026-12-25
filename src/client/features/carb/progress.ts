@@ -149,16 +149,15 @@ export const describeLastYear = (
 export const isCountUnstated = ({ citizensCounted, unstated }: CarbTotal): boolean =>
   citizensCounted === 0 && unstated > 0;
 
-const countDone = ({ stages }: Pick<CarbTotal, 'stages'>) => [
-  stages.selfOnly + stages.complete,
-  stages.citizensOnly + stages.complete,
-];
+/** อสม. who count for citizens. */
+export const countStarted = ({ stages }: Pick<CarbTotal, 'stages'>): number =>
+  stages.citizensOnly + stages.complete;
 
 export function buildItemPace(total: CarbTotal): ItemPace[] {
-  const { volunteers, lastYear } = total;
+  const { volunteers, stages, lastYear } = total;
   return buildReportItemPace(
     CARB_ITEMS,
-    { total: volunteers, itemsDone: countDone(total) },
+    { total: volunteers, itemsDone: [stages.selfOnly + stages.complete, countStarted(total)] },
     lastYear && { total: lastYear.volunteers, itemsDone: lastYear.itemsDone },
   );
 }
@@ -224,7 +223,7 @@ export function computeCarbRates(total: CarbTotal, year: FiscalYearProgress): Ca
     volunteers:
       startedLastYear > volunteers
         ? null
-        : computeDailyRate(countDone(total)[1] ?? 0, startedLastYear, year),
+        : computeDailyRate(countStarted(total), startedLastYear, year),
   };
 }
 

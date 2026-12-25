@@ -201,8 +201,10 @@ const carbAreaSchema = carbWorkSchema.extend({
           diabetes: count,
           volunteersWithDiabetes: count,
           citizensCounted: count,
-          /** Head counts up to the people in care of each volunteer: one cannot make up for another. */
-          reached: count,
+          /** People in care of volunteers whose status states a head count, 0 included. */
+          peopleStated: count,
+          /** Of those, how many the head counts cover: one volunteer cannot make up for another. */
+          citizensReached: count,
         }),
       ),
       /** Volunteers who count for citizens, by share of the people in care (`CARB_COVERAGE_BANDS`). */

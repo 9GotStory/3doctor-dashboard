@@ -3,6 +3,7 @@ import type { CarbStage } from '@shared/index';
 import {
   buildFollowUpGroups,
   describeBottleneck,
+  describeCoverage,
   describeDiabetes,
   describeFollowUp,
   summarizeReach,
@@ -19,7 +20,8 @@ const NOBODY: StageCare = {
   diabetes: 0,
   volunteersWithDiabetes: 0,
   citizensCounted: 0,
-  reached: 0,
+  peopleStated: 0,
+  citizensReached: 0,
 };
 const makeCare = (stages: Partial<Record<CarbStage, Partial<StageCare>>>): Care => ({
   population: 1200,
@@ -37,7 +39,12 @@ const withPeople = (waiting: number, started: number, reached: number) =>
   makeTotal({
     care: makeCare({
       notStarted: { volunteers: 80, people: waiting },
-      complete: { volunteers: 15, people: started, reached },
+      complete: {
+        volunteers: 15,
+        people: started,
+        peopleStated: started,
+        citizensReached: reached,
+      },
     }),
   });
 
@@ -49,28 +56,57 @@ describe('describeBottleneck (#95)', () => {
     [
       'starting',
       withPeople(900, 300, 100),
-      'ผู้ที่ยังไม่ได้รับการนับคาร์บส่วนใหญ่ (ร้อยละ 81.8) อยู่กับ อสม. ที่ยังไม่ได้เริ่มนับให้ประชาชน ส่วน อสม. ที่เริ่มแล้ว 15 คน นับได้ร้อยละ 33.3 ของผู้ที่อยู่ในความดูแลของตน',
+      'ผู้ที่ยังไม่ได้รับการนับคาร์บ 1,100 คน ส่วนใหญ่ (ร้อยละ 81.8) อยู่ในความดูแลของ อสม. ที่ยังไม่ได้นับให้ประชาชน ส่วน อสม. ที่นับให้ประชาชนแล้ว นับได้ร้อยละ 33.3 ของผู้ที่อยู่ในความดูแลของตน',
     ],
     [
       'depth',
       withPeople(100, 1000, 100),
-      'ผู้ที่ยังไม่ได้รับการนับคาร์บส่วนใหญ่ (ร้อยละ 90.0) อยู่กับ อสม. ที่เริ่มแล้วแต่ยังนับได้ไม่ครบ ส่วน อสม. ที่เริ่มแล้ว 15 คน นับได้ร้อยละ 10.0 ของผู้ที่อยู่ในความดูแลของตน',
+      'ผู้ที่ยังไม่ได้รับการนับคาร์บ 1,000 คน ส่วนใหญ่ (ร้อยละ 90.0) อยู่ในความดูแลของ อสม. ที่นับให้ประชาชนแล้วแต่ยังไม่ครบ โดยนับได้ร้อยละ 10.0 ของผู้ที่อยู่ในความดูแลของตน',
     ],
     [
       'both alike',
       withPeople(200, 300, 100),
-      'ผู้ที่ยังไม่ได้รับการนับคาร์บอยู่กับ อสม. ที่ยังไม่ได้เริ่มนับให้ประชาชน และ อสม. ที่เริ่มแล้วแต่ยังนับได้ไม่ครบ ในจำนวนใกล้เคียงกัน ส่วน อสม. ที่เริ่มแล้ว 15 คน นับได้ร้อยละ 33.3 ของผู้ที่อยู่ในความดูแลของตน',
+      'ผู้ที่ยังไม่ได้รับการนับคาร์บ 400 คน อยู่ในความดูแลของ อสม. ที่ยังไม่ได้นับให้ประชาชน และ อสม. ที่นับให้ประชาชนแล้วแต่ยังไม่ครบ ในจำนวนใกล้เคียงกัน',
     ],
   ])('names %s from the figures', (_, total, expected) => {
     expect(describeIt(total)).toBe(expected);
   });
 
-  it('says neither "yet" for a year that has ended nor a verdict it cannot support', () => {
+  it('does not call a whole "most"', () => {
+    expect(describeIt(withPeople(900, 300, 300))).toContain(
+      '900 คน ทั้งหมดอยู่ในความดูแลของ อสม. ที่ยังไม่ได้นับให้ประชาชน',
+    );
+  });
+
+  it('leaves "yet" out for a year that has ended', () => {
     expect(describeIt(withPeople(900, 300, 100), false)).not.toContain('ยัง');
-    const plain = 'อสม. 15 คน จาก 100 คน นับคาร์บให้ประชาชนแล้ว';
+  });
+
+  const plain = 'อสม. 15 คน จาก 100 คน นับคาร์บให้ประชาชนแล้ว';
+
+  it('gives no verdict when the registry does not know one of the two sides', () => {
     expect(describeIt(makeTotal({ care: null }))).toBe(plain);
-    // Done without a head count: how many were reached is unknown, not 0
-    expect(describeIt({ ...withPeople(900, 300, 0), citizensCounted: 0, unstated: 15 })).toBe(
+    const onlyWaiting = makeTotal({
+      care: makeCare({ notStarted: { volunteers: 80, people: 900 } }),
+    });
+    expect(summarizeReach(onlyWaiting)).toBeNull();
+    expect(describeIt(onlyWaiting)).toBe(plain);
+  });
+
+  it('keeps people whose อสม. states no head count out of the verdict', () => {
+    // 200 people counted in full, 200 unknown, 150 waiting: nothing says that depth is the problem
+    const complete = {
+      volunteers: 15,
+      people: 400,
+      peopleStated: 200,
+      citizensReached: 200,
+    };
+    const notStarted = { volunteers: 85, people: 150 };
+    expect(describeIt(makeTotal({ care: makeCare({ notStarted, complete }) }))).toContain(
+      '150 คน ทั้งหมดอยู่ในความดูแลของ อสม. ที่ยังไม่ได้นับให้ประชาชน',
+    );
+    const unknown = { ...complete, peopleStated: 0, citizensReached: 0 };
+    expect(describeIt(makeTotal({ care: makeCare({ notStarted, complete: unknown }) }))).toBe(
       plain,
     );
   });
@@ -87,10 +123,23 @@ describe('describeBottleneck (#95)', () => {
   });
 });
 
-const withReturning = (shortfall: number) => {
+describe('describeCoverage (#95)', () => {
+  it('says how many are matched, and that a past year uses the registry of today', () => {
+    const reach = summarizeReach(withPeople(900, 300, 100));
+    if (!reach) throw new Error('Expected figures');
+    expect(describeCoverage(reach, 100, true)).toBe(
+      'จำนวนผู้ที่อยู่ในความดูแลมาจากทะเบียน 3 หมอล่าสุด จาก อสม. ทั้งหมด 100 คน จับคู่กับทะเบียนได้ 95 คน',
+    );
+    expect(describeCoverage(reach, 95, false)).toBe(
+      'จำนวนผู้ที่อยู่ในความดูแลมาจากทะเบียน 3 หมอปัจจุบัน ไม่ใช่ของปีงบประมาณนั้น',
+    );
+  });
+});
+
+const withReturning = (shortfall: number, citizensCountedLastYear = 50) => {
   const { yearOnYear } = makeTotal();
   if (!yearOnYear) throw new Error('Expected a comparison');
-  const known = { volunteers: 4, citizensCounted: 0, citizensCountedLastYear: 50, shortfall };
+  const known = { volunteers: 4, citizensCounted: 0, citizensCountedLastYear, shortfall };
   return makeTotal({
     yearOnYear: { ...yearOnYear, returning: { ...yearOnYear.returning, selfOnly: known } },
   });
@@ -101,10 +150,16 @@ describe('buildFollowUpGroups (#95)', () => {
     expect(
       buildFollowUpGroups(withReturning(50), true).map((g) => [g.key, g.count, g.note]),
     ).toEqual([
-      ['selfOnly', 5, 'ปีก่อน อสม. 4 คนในกลุ่มนี้นับคาร์บให้ประชาชนรวม 50 คน'],
-      ['listedBefore', 60, null],
+      ['selfOnly', 5, 'ปีก่อน อสม. ในกลุ่มนี้ที่เทียบได้ 4 คน นับคาร์บให้ประชาชนรวม 50 คน'],
+      ['listedBefore', 60, 'กลุ่มนี้ไม่มีผลงานของปีก่อนให้เทียบ'],
       ['new', 20, 'กลุ่มนี้ไม่มีผลงานของปีก่อนให้เทียบ'],
     ]);
+  });
+
+  it('does not sum up a last year in which nobody counted', () => {
+    expect(buildFollowUpGroups(withReturning(0, 0), true)[0]?.note).toBe(
+      'ปีก่อน อสม. ในกลุ่มนี้ที่เทียบได้ 4 คน ไม่ได้นับคาร์บให้ประชาชน',
+    );
   });
 
   it('keeps those who have not started together when the year before is unknown', () => {
@@ -124,6 +179,11 @@ describe('describeFollowUp (#95)', () => {
       `${lead} หาก อสม. ที่เทียบกับปีก่อนได้ทุกคนทำได้อย่างน้อยเท่ากับที่ตนเองเคยทำ จะมีประชาชนได้รับการนับคาร์บเพิ่มอีก 50 คน`,
     );
     expect(describeFollowUp(withReturning(0), true)).toBe(lead);
+    // Everyone has started, and can still be behind their own last year
+    const stages = { notStarted: 0, selfOnly: 0, citizensOnly: 0, complete: 100 };
+    expect(describeFollowUp({ ...withReturning(50), stages }, true)).toMatch(
+      /^อสม\. ทุกคนนับคาร์บให้ประชาชนแล้ว หาก .* 50 คน$/,
+    );
     expect(describeFollowUp(withReturning(50), false)).toBe(lead.replace('ยัง', ''));
   });
 });
@@ -138,10 +198,10 @@ describe('describeDiabetes (#95)', () => {
   const others = (n: number) => `อสม. ที่ยังไม่ได้นับคาร์บให้ประชาชน 7 คน มีผู้ป่วยเบาหวานในความดูแลรวม ${n} คน`;
 
   it.each([
-    [30, 70, /ร้อยละ 30\.0 .*ซึ่งสูงกว่าผู้ที่อยู่ในความดูแลทั้งหมด \(ร้อยละ 10\.0\)/],
+    [30, 70, /ร้อยละ 30\.0 .*ซึ่งสูงกว่าสัดส่วนของผู้ที่อยู่ในความดูแลทั้งหมด \(ร้อยละ 10\.0\)/],
     [2, 98, /ร้อยละ 2\.0 .*ซึ่งต่ำกว่า/],
     [12, 88, /ใกล้เคียงกับ.*จึงไม่พบว่างานเริ่มจากผู้ป่วยเบาหวานก่อน/],
-    [3, 7, /3 คน จาก 10 คน .*น้อยเกินกว่าจะเทียบสัดส่วน/],
+    [3, 7, /3 คน จาก 10 คน .*น้อยเกินกว่าจะเทียบเป็นสัดส่วน/],
   ])('compares %i with and %i without a start', (started, waiting, expected) => {
     const text = describeDiabetes(withDiabetes(started, waiting), true);
     expect(text).toMatch(expected);
@@ -154,7 +214,9 @@ describe('describeDiabetes (#95)', () => {
     });
     expect(describeDiabetes(idle, true)).toBe(others(40));
     const done = makeCare({ complete: { people: 900, diabetes: 40, volunteersWithDiabetes: 7 } });
-    expect(describeDiabetes(done, true)).toBe('ผู้ป่วยเบาหวานทั้ง 40 คน อยู่กับ อสม. ที่นับคาร์บให้ประชาชนแล้ว');
+    expect(describeDiabetes(done, true)).toBe(
+      'ผู้ป่วยเบาหวานทุกคน (40 คน) อยู่ในความดูแลของ อสม. ที่นับคาร์บให้ประชาชนแล้ว',
+    );
     expect(describeDiabetes(withDiabetes(0, 0), true)).toMatch(/^ไม่มีผู้ป่วยเบาหวาน/);
   });
 });

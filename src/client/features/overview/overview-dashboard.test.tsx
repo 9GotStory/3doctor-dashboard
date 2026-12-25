@@ -597,7 +597,10 @@ describe('OverviewDashboard with a year that misses modules (#78)', () => {
   it('states results without a pace verdict, and names older and missing modules', async () => {
     renderOverview('2568');
     const heading = await screen.findByRole('heading', { name: /ผลงานเมื่อสิ้นปีงบประมาณ 2568/ });
-    expect(heading).toHaveTextContent(keepWords('งานคัดกรองผู้สูงอายุทำได้ร้อยละ 25'));
+    // The matcher turns a no-break space in the page into a plain one
+    expect(heading).toHaveTextContent(
+      keepWords('งานคัดกรองผู้สูงอายุทำได้ร้อยละ 25').replaceAll('\u00a0', ' '),
+    );
     expect(heading).not.toHaveTextContent('เวลาที่ผ่านไป');
     expect(screen.getByText(/เป็นของวันที่ 29 ก\.ย\. 2568/)).toHaveTextContent(
       keepWords('ยังไม่มีข้อมูล 5 บทบาท NCDs และนับคาร์บในปีงบประมาณนี้'),
