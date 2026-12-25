@@ -16,12 +16,6 @@ export const ELDERLY_DIMENSIONS = [
   'สุขภาพช่องปาก',
 ] as const;
 
-const AT_RISK = 'เสี่ยง';
-
-export function countRiskDimensions(results: readonly unknown[]): number {
-  return results.filter((result) => result === AT_RISK).length;
-}
-
 /** The screened people of the header, by the number of dimensions at risk. */
 export const ELDERLY_RESULT_GROUPS = ['normal', 'oneOrTwo', 'threeOrMore'] as const;
 export type ElderlyResultGroup = (typeof ELDERLY_RESULT_GROUPS)[number];

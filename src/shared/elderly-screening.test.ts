@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  countRiskDimensions,
   ELDERLY_DIMENSIONS,
   getBirthYearFromAge,
   getElderlyAge,
@@ -36,10 +35,6 @@ describe('elderly screening definitions (ADR-0020)', () => {
       'threeOrMore',
       'threeOrMore',
     ]);
-  });
-
-  it('counts only an exact at-risk value', () => {
-    expect(countRiskDimensions(['เสี่ยง', 'ปกติ', '', 'ไม่ทราบ', 'เสี่ยง'])).toBe(2);
   });
 
   it('reads the state of a volunteer from the people they have screened and still wait for', () => {

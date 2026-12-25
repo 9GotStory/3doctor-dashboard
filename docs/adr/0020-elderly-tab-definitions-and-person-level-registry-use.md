@@ -3,8 +3,8 @@
 - **Status:** Accepted
 - **Date:** 2026-12-25
 - **Scope:** Dashboard API (`src/worker/`, `src/shared/elderly-screening.ts`), คัดกรองผู้สูงอายุ tab (`src/client/`), Privacy
-- **Amends:** [ADR-0008](0008-personal-registry-and-four-tier-rbac.md) (the registry stays off the dashboard at `/`), for this tab only
-- **Related:** [ADR-0009](0009-admin-portal-area-master-data-and-service-unit-scoping.md), [ADR-0011](0011-lazy-elderly-wait-action-plan-and-paid-read-indexes.md), [ADR-0012](0012-yoy-comparison-and-unit-progress-snapshots.md), [ADR-0016](0016-pace-concept-and-visual-language.md), [ADR-0017](0017-volunteer-care-counts-on-the-ncds-tab.md), [ADR-0019](0019-unit-users-read-names-of-their-own-unit.md), [Issue #98](https://github.com/9GotStory/3doctor-dashboard/issues/98), [Issue #101](https://github.com/9GotStory/3doctor-dashboard/issues/101), [Issue #102](https://github.com/9GotStory/3doctor-dashboard/issues/102)
+- **Amends:** [ADR-0008](0008-personal-registry-and-four-tier-rbac.md) (the registry stays off the dashboard at `/`), and [ADR-0009](0009-admin-portal-area-master-data-and-service-unit-scoping.md) (rows outside a unit user's scope are never read; see decision 2), both for this tab only
+- **Related:** [ADR-0011](0011-lazy-elderly-wait-action-plan-and-paid-read-indexes.md), [ADR-0012](0012-yoy-comparison-and-unit-progress-snapshots.md), [ADR-0016](0016-pace-concept-and-visual-language.md), [ADR-0017](0017-volunteer-care-counts-on-the-ncds-tab.md), [ADR-0019](0019-unit-users-read-names-of-their-own-unit.md), [Issue #98](https://github.com/9GotStory/3doctor-dashboard/issues/98), [Issue #101](https://github.com/9GotStory/3doctor-dashboard/issues/101), [Issue #102](https://github.com/9GotStory/3doctor-dashboard/issues/102)
 
 ---
 
@@ -25,15 +25,16 @@ ADR-0017 and ADR-0018 allow counts from the registry on two other tabs. This des
 2. **Same person.** Two rows are about the same person when the name without spaces and the tambon are equal and the birth years are at most one apart. An equal birth year beats one that is a year apart. The birth year is part of the rule because many repeated names in a tambon belong to different people. When one row has no birth year, name and tambon decide.
    - Against the registry: if more than one person fits, nobody is matched.
    - Against the year before: if more than one row fits, the row with most dimensions at risk counts. The result may come from another unit of the same tambon, because it is about a person on the reader's own list.
+   - For a unit user the Worker therefore reads the rows of their whole tambon to match on. Only rows of their own units enter a total, a list or a name.
 3. **Unmatched people are never dropped.** They stay in every total. The page shows them as "ยังระบุหมู่บ้านไม่ได้" or "ไม่มีข้อมูลกลุ่ม".
-4. **Repeated people.** Every list row counts once, as in the source. The notes of the page say how many rows repeat a person and how many people are on both lists.
+4. **Repeated people.** Every list row counts once, as in the source. The notes of the page say how many rows repeat a person and how many people are on both lists. Inside one list the birth years must be equal.
 5. **Registry fields of a person.** The tab may show, for a person on either list: dependency group, sex and village. Birth year and name are read to match and are not returned from the registry. No national ID, address, phone number, disease or any other registry field leaves the Worker. The PO decided this on 2026-12-24 for this tab only.
 6. **Registry counts.** The tab may count the people aged 60 and over in the villages of a unit, and how many of them are on neither list.
 7. **Nine dimensions.** Names and order are held once, in `ELDERLY_DIMENSIONS`. The source file carries numbers only, and the order did not come from the official screening guide. If the guide differs, the names change there. The list shows the result of each dimension of a person to everyone who sees the list.
 8. **At risk.** A person is at risk when at least one dimension says `เสี่ยง`. The header groups are: still waiting, normal in every dimension, at risk in one or two, at risk in three or more. A row that the source summarises as at risk with no dimension at risk is in the normal group and is counted in the notes.
-9. **Volunteer state.** An อสม. is identified by name without prefix or spaces inside one service unit. Finished: nobody left waiting. Part-way: some screened and some waiting. Not started: nobody screened. People waiting without a named อสม. are counted apart.
+9. **Volunteer state.** An อสม. is identified by name without prefix or spaces inside one service unit. Where one unit has the same name under two prefixes, the prefix tells them apart. A row without a unit names nobody. Finished: nobody left waiting. Part-way: some screened and some waiting. Not started: nobody screened. People waiting without a named อสม. are counted apart.
 10. **Priority groups.** Among people who still wait: at risk last year; aged 80 or over; ติดบ้าน or ติดเตียง. One person can be in several groups and is counted once in the sum.
-11. **Villages.** A person belongs to the unit of their list row. Their village appears under that unit, also if another unit owns the village.
+11. **Villages.** A person belongs to the unit of their list row. Their village appears under that unit, also if another unit owns the village. The response keeps villages and units where nobody is on a list.
 12. **Trend.** Coverage over time comes from `unit_progress_snapshots`. Only a day with a snapshot is a measured point. A line between or beyond points is drawn as an average or a projection, never as a measurement. Snapshots hold whole units, so there is no trend under a tambon filter.
 13. **อสม. who recorded the same result for everyone.** Among อสม. who screened five people or more, the tab shows a histogram of the share recorded as at risk, the count per unit, and a named list. The list is for choosing records to review together with the service unit. No text or colour calls such a record an error or a fault. Names follow ADR-0019.
 14. **Computed per request.** `GET /api/elderly/summary` returns counts, and `GET /api/elderly/volunteers` one entry per อสม. Both match people in the Worker.
@@ -70,6 +71,8 @@ Matching with a join in SQL took between 0.1 s and 13 s, depending on whether SQ
 - A person who changed name or tambon looks new, and their row of last year looks like someone who left the list.
 - When a past fiscal year is on view, dependency group and village still describe today's registry.
 - Every view of the tab reads the lists again.
+- A `screenerHash` (ADR-0011) covers one spelling of a name. If the waiting list ever spells one อสม. in two ways, their work sheet holds the people of one spelling. No such case existed on 2026-12-25.
+- The trend comes for the area on view. The trend of one unit needs a request with that unit as the filter.
 
 ### Invariants & Guardrails
 - Never return a registry field other than dependency group, sex and village for a person.

@@ -476,7 +476,7 @@ const elderlyAreaSchema = elderlyCoverageSchema.extend({
   }),
   /** How many volunteers have exactly `waiting` people left, from one upwards. */
   backlog: z.array(z.object({ waiting: count.positive(), volunteers: count.positive() })),
-  /** People waiting whose row names no volunteer. */
+  /** People waiting whose row names no volunteer, or no service unit. */
   withoutVolunteer: count,
   /** Last year's result against this year's status; `null` when last year was never synced. */
   yearOnYear: z
@@ -495,10 +495,11 @@ const elderlyAreaSchema = elderlyCoverageSchema.extend({
   priority: z.object({
     /** At risk in at least one dimension last year; `null` when last year was never synced. */
     riskLastYear: z.object({ people: count, threeOrMore: count }).nullable(),
-    aged80: z.object({ people: count, riskLastYear: count }),
+    aged80: z.object({ people: count, riskLastYear: count.nullable() }),
     /** ติดบ้าน or ติดเตียง; `null` without the registry. */
     homebound: count.nullable(),
-    any: count,
+    /** Each person once. */
+    inAnyGroup: count,
   }),
   /** From the 3-doctor registry (ADR-0020); `null` when it is empty or cannot be read. */
   registry: z
@@ -528,7 +529,7 @@ const elderlyAreaSchema = elderlyCoverageSchema.extend({
 export const elderlySummaryResponseSchema = z.object({
   budgetYear: budgetYearSchema,
   updatedAt: z.string(),
-  /** `null` when a list of the fiscal year was never synced, or nobody is on either in scope. */
+  /** `null` when a list of the fiscal year was never synced, or nothing is in scope. */
   total: elderlyAreaSchema
     .extend({
       /** One point per day with a snapshot; `null` under a tambon filter, which snapshots lack. */
@@ -578,7 +579,10 @@ export const elderlyVolunteersResponseSchema = z.object({
   updatedAt: z.string(),
   volunteers: z.array(
     elderlyCoverageSchema.extend({
-      /** Same token as the work sheets and the waiting list use (ADR-0011). */
+      /**
+       * Token of the work sheets and the waiting list (ADR-0011). It covers one spelling of the
+       * name, the one of the waiting list if there is one.
+       */
       screenerHash: z.string().regex(/^[0-9a-f]{32}$/),
       name: z.string(),
       unitCode: z.string(),

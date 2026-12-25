@@ -259,7 +259,7 @@ describe('elderly screening figures (#102, ADR-0020)', () => {
   it('puts every volunteer in one state and counts the people each state holds', async () => {
     const { total } = await summary('super');
     expect(total?.volunteers).toEqual({
-      finished: { volunteers: 3, screened: 5, waiting: 0 },
+      finished: { volunteers: 2, screened: 4, waiting: 0 },
       partWay: { volunteers: 1, screened: 2, waiting: 1 },
       notStarted: { volunteers: 2, screened: 0, waiting: 3 },
     });
@@ -293,13 +293,13 @@ describe('elderly screening figures (#102, ADR-0020)', () => {
     expect(total?.ageOutside).toEqual({ screened: 1, waiting: 0 });
   });
 
-  it('counts the priority groups and each person once in `any`', async () => {
+  it('counts the priority groups and each person once in their sum', async () => {
     const { total } = await summary('super');
     expect(total?.priority).toEqual({
       riskLastYear: { people: 1, threeOrMore: 1 },
       aged80: { people: 1, riskLastYear: 1 },
       homebound: 2,
-      any: 2,
+      inAnyGroup: 2,
     });
   });
 
@@ -381,7 +381,7 @@ describe('elderly screening figures (#102, ADR-0020)', () => {
       units.reduce((n, u) => n + pick(u), 0);
     expect(sum((u) => u.screened)).toBe(total?.screened);
     expect(sum((u) => u.waiting)).toBe(total?.waiting);
-    expect(sum((u) => u.priority.any)).toBe(total?.priority.any);
+    expect(sum((u) => u.priority.inAnyGroup)).toBe(total?.priority.inAnyGroup);
     expect(sum((u) => u.volunteers.notStarted.volunteers)).toBe(
       total?.volunteers.notStarted.volunteers,
     );
@@ -417,6 +417,38 @@ describe('elderly screening figures (#102, ADR-0020)', () => {
     expect(filtered.units.map((u) => u.unitCode)).toEqual(['90002']);
   });
 
+  it('shows a unit where nobody is on a list', async () => {
+    const body = await summary('super', 'budgetYear=2570&unit=90003');
+    expect(body.total).toMatchObject({ screened: 0, waiting: 0, registry: { aged60: 0 } });
+    expect(body.units).toHaveLength(1);
+    expect(body.units[0]?.villages).toMatchObject([{ villageNo: 5, screened: 0, notListed: 0 }]);
+  });
+
+  it('keeps two volunteers apart who share a name under two prefixes', async () => {
+    await env.DB.batch([
+      screened('2570', '90002', NUN, 'แปด ตัวอย่าง', 2500, 0, 'นายร่วมชื่อ ตัวอย่าง'),
+      waiting('2570', '90002', NUN, 'เก้า ตัวอย่าง', 70, '2', 'นางร่วมชื่อ ตัวอย่าง'),
+      waiting('2570', '90002', NUN, 'ไร้อายุ ตัวอย่าง', 0, '2', 'นางร่วมชื่อ ตัวอย่าง'),
+      waiting('2570', '90002', NUN, 'ไร้อายุ ตัวอย่าง', 0, '2', 'นางร่วมชื่อ ตัวอย่าง'),
+    ]);
+    try {
+      const { total } = await summary('staff');
+      expect(total?.volunteers).toMatchObject({
+        finished: { volunteers: 2 },
+        partWay: { volunteers: 0 },
+        notStarted: { volunteers: 2, waiting: 4 },
+      });
+      // Two rows of one name without an age are taken for one person
+      expect(total?.quality.repeatedWaiting).toBe(1);
+      expect(total?.ageOutside).toEqual({ screened: 0, waiting: 2 });
+    } finally {
+      await env.DB.batch([
+        env.DB.prepare("DELETE FROM elderly_ok_records WHERE screener LIKE '%ร่วมชื่อ%'"),
+        env.DB.prepare("DELETE FROM elderly_wait_records WHERE record_json LIKE '%ร่วมชื่อ%'"),
+      ]);
+    }
+  });
+
   it('gives a unit user their own units only, whatever the filter asks', async () => {
     const own = await summary('unit');
     expect(own.units.map((u) => u.unitCode)).toEqual(['90001']);
@@ -437,7 +469,7 @@ describe('elderly screening figures (#102, ADR-0020)', () => {
       expect(screenerHash).toMatch(/^[0-9a-f]{32}$/);
       return rest;
     });
-    expect(rows).toHaveLength(6);
+    expect(rows).toHaveLength(5);
     expect(rows[0]).toEqual({
       name: 'รอเริ่ม ตัวอย่าง',
       unitCode: '90001',
@@ -456,7 +488,8 @@ describe('elderly screening figures (#102, ADR-0020)', () => {
       state: 'partWay',
       village: { villageNo: 3 },
     });
-    expect(rows.find((v) => v.unitCode === '')).toMatchObject({ state: 'finished', village: null });
+    // A volunteer is known by name within a unit, so a row without a unit names nobody
+    expect(rows.some((v) => v.unitCode === '')).toBe(false);
   });
 
   it('uses the volunteer token of the work sheets', async () => {
@@ -509,7 +542,7 @@ describe('elderly screening figures (#102, ADR-0020)', () => {
       const { total } = await summary('super');
       expect(total).toMatchObject({
         yearOnYear: null,
-        priority: { riskLastYear: null, aged80: { people: 1, riskLastYear: 0 }, any: 2 },
+        priority: { riskLastYear: null, aged80: { people: 1, riskLastYear: null }, inAnyGroup: 2 },
       });
       expect(total?.finals.map((f) => f.budgetYear)).toEqual(['2568']);
     } finally {
@@ -545,7 +578,7 @@ describe('elderly screening figures (#102, ADR-0020)', () => {
       expect(body.total).toMatchObject({
         screened: 7,
         registry: null,
-        priority: { homebound: null, any: 1 },
+        priority: { homebound: null, inAnyGroup: 1 },
       });
       const unit = unitOf(body, '90001');
       expect(unit?.villages.map((v) => v.notListed)).toEqual([null, null, null]);

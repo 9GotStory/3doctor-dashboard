@@ -18,7 +18,6 @@ import {
   resolveEffectiveTambonFilter,
   resolveEffectiveUnitFilter,
   SQL_COUNTED_UNIT_CODE,
-  stripThaiPrefix,
 } from './dashboard';
 import {
   loadElderlyPeople,
@@ -63,20 +62,14 @@ function getPriorities(person: MatchedPerson, budgetYear: string) {
   const riskLastYear = !isScreened && lastYear !== null && isAtRisk(lastYear);
   const aged80 = !isScreened && birthYear !== null && getElderlyAge(budgetYear, birthYear) >= 80;
   const homebound = !isScreened && (dependency === 'homebound' || dependency === 'bedridden');
-  return { riskLastYear, aged80, homebound, any: riskLastYear || aged80 || homebound };
+  return { riskLastYear, aged80, homebound, isPriority: riskLastYear || aged80 || homebound };
 }
 
-const volunteerKey = (person: ListedPerson) => {
-  const name = stripThaiPrefix(person.volunteer).replace(/\s+/g, '');
-  return name === '' ? null : `${person.unitCode}|${name}`;
-};
-
-/** One entry per volunteer: a name without prefix or spaces, inside one service unit. */
 function collectVolunteers(people: readonly MatchedPerson[], budgetYear: string): Volunteer[] {
   const volunteers = new Map<string, Volunteer>();
   // People who wait come first, so a volunteer keeps the spelling that the work sheets use
   for (const person of [...people].sort((a, b) => Number(a.isScreened) - Number(b.isScreened))) {
-    const key = volunteerKey(person);
+    const key = person.volunteerKey;
     if (key === null) continue;
     const volunteer = volunteers.get(key) ?? {
       ...emptyCoverage(),
@@ -87,7 +80,7 @@ function collectVolunteers(people: readonly MatchedPerson[], budgetYear: string)
     };
     volunteers.set(key, volunteer);
     add(volunteer, person);
-    if (getPriorities(person, budgetYear).any) volunteer.priority += 1;
+    if (getPriorities(person, budgetYear).isPriority) volunteer.priority += 1;
     if (person.villageNo !== null) {
       const { tambon, villageNo } = person;
       const place = villageKey(tambon, villageNo);
@@ -120,7 +113,7 @@ function summarizeVolunteers(
     backlog: [...backlog]
       .sort(([a], [b]) => a - b)
       .map(([waiting, volunteers]) => ({ waiting, volunteers })),
-    withoutVolunteer: people.filter((p) => !p.isScreened && volunteerKey(p) === null).length,
+    withoutVolunteer: people.filter((p) => !p.isScreened && p.volunteerKey === null).length,
   };
 }
 
@@ -189,7 +182,7 @@ function summarizeArea(
   const riskLastYear = { people: 0, threeOrMore: 0 };
   const aged80 = { people: 0, riskLastYear: 0 };
   let homebound = 0;
-  let any = 0;
+  let inAnyGroup = 0;
   for (const person of now) {
     add(work, person);
     if (person.isScreened) groups[getElderlyGroup(person.riskDimensions)] += 1;
@@ -199,7 +192,7 @@ function summarizeArea(
     add((band !== null && ageBands[ELDERLY_AGE_BANDS.indexOf(band)]) || ageOutside, person);
 
     const priority = getPriorities(person, budgetYear);
-    if (priority.any) any += 1;
+    if (priority.isPriority) inAnyGroup += 1;
     if (priority.homebound) homebound += 1;
     if (priority.aged80) aged80.people += 1;
     if (priority.riskLastYear) {
@@ -238,9 +231,9 @@ function summarizeArea(
     ageOutside,
     priority: {
       riskLastYear: people.lastYear && riskLastYear,
-      aged80,
+      aged80: { ...aged80, riskLastYear: people.lastYear && aged80.riskLastYear },
       homebound: elders ? homebound : null,
-      any,
+      inAnyGroup,
     },
     registry: elders ? summarizeRegistry(now, elders) : null,
   };
@@ -285,10 +278,9 @@ function summarizeVillages(
     add(work, person);
     if (person.isScreened) continue;
     const priority = getPriorities(person, budgetYear);
-    if (priority.any) work.priority += 1;
+    if (priority.isPriority) work.priority += 1;
     if (priority.aged80) work.aged80 += 1;
-    const volunteer = volunteerKey(person);
-    if (volunteer !== null) work.volunteers.add(volunteer);
+    if (person.volunteerKey !== null) work.volunteers.add(person.volunteerKey);
   }
 
   const notListed = new Map<string, number>();
@@ -312,17 +304,11 @@ function summarizeVillages(
 }
 
 function summarizeQuality(now: readonly MatchedPerson[]): Quality {
-  const countRepeated = (people: readonly MatchedPerson[]) => {
-    const keys = people
-      .filter((p) => p.name.trim() !== '' && p.birthYear !== null)
-      .map((p) => `${p.tambon}|${p.name.replace(/\s+/g, '')}|${p.birthYear}`);
-    return keys.length - new Set(keys).size;
-  };
   const screened = now.filter((p) => p.isScreened);
   const waiting = now.filter((p) => !p.isScreened);
   return {
-    repeatedScreened: countRepeated(screened),
-    repeatedWaiting: countRepeated(waiting),
+    repeatedScreened: screened.filter((p) => p.isRepeated).length,
+    repeatedWaiting: waiting.filter((p) => p.isRepeated).length,
     onBothLists: waiting.filter((p) => p.isOnBothLists).length,
     withoutUnit: screened.filter((p) => p.unitCode === '').length,
     riskWithoutDimension: screened.filter((p) => p.isSummarisedAtRisk && !isAtRisk(p)).length,

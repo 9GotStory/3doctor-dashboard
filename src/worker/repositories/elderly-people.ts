@@ -12,6 +12,7 @@ import {
   resolveEffectiveUnitFilter,
   SQL_COUNTED_UNIT_CODE,
   SQL_WAIT_VILLAGE_NO_EXPR,
+  stripThaiPrefix,
   UNMAPPED_UNIT_LABEL,
 } from './dashboard';
 
@@ -67,6 +68,10 @@ export interface MatchedPerson extends ListedPerson {
   registry: RegistryElder | null;
   /** Waiting, and on the screened list too. */
   isOnBothLists: boolean;
+  /** An earlier row of the same list is about this person. */
+  isRepeated: boolean;
+  /** `null` when the row names no volunteer or no service unit. */
+  volunteerKey: string | null;
 }
 
 /** On either list of this year, in any unit of the tambons read. */
@@ -106,12 +111,40 @@ const SQL_RISK_DIMENSIONS = Array.from({ length: 9 }, (_, i) => `(dim${i + 1} = 
   ' + ',
 );
 
+const withoutSpaces = (name: string) => name.replace(/\s+/g, '');
+
+/**
+ * Tells volunteers apart: by name without prefix or spaces inside one service unit. The prefix
+ * counts only where one unit has the same name under two prefixes, as นาย and นาง.
+ */
+function identifyVolunteers(
+  people: readonly ListedPerson[],
+): (person: ListedPerson) => string | null {
+  const nameOf = (p: ListedPerson) => withoutSpaces(stripThaiPrefix(p.volunteer));
+  const prefixOf = (p: ListedPerson) => {
+    const full = withoutSpaces(p.volunteer);
+    return full.slice(0, full.length - nameOf(p).length);
+  };
+  const prefixes = new Map<string, Set<string>>();
+  for (const person of people) {
+    const prefix = prefixOf(person);
+    if (prefix === '') continue;
+    const key = `${person.unitCode}|${nameOf(person)}`;
+    prefixes.set(key, (prefixes.get(key) ?? new Set()).add(prefix));
+  }
+  return (person) => {
+    if (person.unitCode === '' || nameOf(person) === '') return null;
+    const key = `${person.unitCode}|${nameOf(person)}`;
+    return (prefixes.get(key)?.size ?? 0) > 1 ? `${key}|${prefixOf(person)}` : key;
+  };
+}
+
 /**
  * Finds the rows about the same person: same name without spaces, same tambon, and a birth year
  * at most one apart, where an equal year beats a year apart. A row without a birth year fits any.
  */
 function indexPeople<T extends Identity>(people: readonly T[]): (person: Identity) => T[] {
-  const keyOf = (p: Identity) => `${p.tambon}|${p.name.replace(/\s+/g, '')}`;
+  const keyOf = (p: Identity) => `${p.tambon}|${withoutSpaces(p.name)}`;
   const byKey = new Map<string, T[]>();
   for (const person of people) {
     if (person.name.trim() === '') continue;
@@ -211,7 +244,8 @@ async function readRegistryElders(
  * and in the 3-doctor registry (ADR-0020). Matching runs here and not in SQL, where a
  * join over names can read hundreds of millions of rows.
  *
- * Returns `null` when one of the two lists was never synced, or nobody is in scope.
+ * Returns `null` when one of the two lists was never synced, or the scope has no people and no
+ * villages.
  */
 export async function loadElderlyPeople(
   db: D1Database,
@@ -321,30 +355,34 @@ export async function loadElderlyPeople(
   const findWaiting = indexPeople(waiting);
   const findLastYear = indexPeople(lastYear);
   const findElder = indexPeople(elders ?? []);
+  const isRepeated = (person: ListedPerson) => {
+    const [first] = person.isScreened ? findScreened(person) : findWaiting(person);
+    return first !== undefined && first !== person;
+  };
   const withListed = <T extends Identity>(person: T): WithListed<T> => ({
     ...person,
     isListed: findScreened(person).length > 0 || findWaiting(person).length > 0,
   });
 
-  const now = [...screened, ...waiting]
-    .filter((p) => p.inScope)
-    .map((person): MatchedPerson => {
-      const sameLastYear = findLastYear(person);
-      const sameInRegistry = findElder(person);
-      const elder = sameInRegistry.length === 1 ? (sameInRegistry[0] ?? null) : null;
-      return {
-        ...person,
-        villageNo: person.villageNo ?? (elder?.villageNo || null),
-        lastYear: sameLastYear.reduce<ListedPerson | null>(
-          (worst, p) => (worst && worst.riskDimensions >= p.riskDimensions ? worst : p),
-          null,
-        ),
-        registry: elder,
-        isOnBothLists: !person.isScreened && findScreened(person).length > 0,
-      };
-    });
-  if (now.length === 0) return null;
-
+  const listed = [...screened, ...waiting].filter((p) => p.inScope);
+  const volunteerKeyOf = identifyVolunteers(listed);
+  const now = listed.map((person): MatchedPerson => {
+    const sameLastYear = findLastYear(person);
+    const sameInRegistry = findElder(person);
+    const elder = sameInRegistry.length === 1 ? (sameInRegistry[0] ?? null) : null;
+    return {
+      ...person,
+      villageNo: person.villageNo ?? (elder?.villageNo || null),
+      lastYear: sameLastYear.reduce<ListedPerson | null>(
+        (worst, p) => (worst && worst.riskDimensions >= p.riskDimensions ? worst : p),
+        null,
+      ),
+      registry: elder,
+      isOnBothLists: !person.isScreened && findScreened(person).length > 0,
+      isRepeated: isRepeated(person),
+      volunteerKey: volunteerKeyOf(person),
+    };
+  });
   const officeCodes = new Set(
     namedUnits.filter((u) => u.service_type === DISTRICT_OFFICE_SERVICE_TYPE).map((u) => u.code),
   );
@@ -359,6 +397,8 @@ export async function loadElderlyPeople(
       villageNo: v.village_no,
       villageName: v.name_th,
     }));
+  if (now.length === 0 && villages.length === 0) return null;
+
   const inScopeKeys = new Set(villages.map((v) => villageKey(v.tambon, v.villageNo)));
   const latestBirthYear = getBirthYearFromAge(budgetYear, ELDERLY_AGE_BANDS[0]);
   const villageNames = new Map(
