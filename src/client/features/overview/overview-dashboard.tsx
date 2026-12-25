@@ -30,6 +30,7 @@ import { getAccessibleHeatmapCellStyle } from '@/lib/heatmap';
 import { formatUnitName } from '@/lib/unit';
 import type { DashboardOverviewUnitRow } from '@/types/api';
 import { OverviewTrendChart } from './components/overview-trend-chart';
+import { formatPercent, NO_DATA_LABEL } from './format';
 import { dashboardOverviewQueryOptions } from './queries';
 
 export type DrilldownModuleTab = 'ncds' | 'carb' | 'elderly';
@@ -53,6 +54,26 @@ const ORANGE_RGB = [234, 88, 12] as const;
 const VIOLET_RGB = [124, 58, 237] as const;
 const RED_RGB = [239, 68, 68] as const;
 
+const MODULE_DATE_LABELS = [
+  ['ncds', '5 บทบาท NCDs'],
+  ['carb', 'ชวนนับคาร์บ'],
+  ['elderlyWait', 'ผู้สูงอายุที่รอคัดกรอง'],
+  ['elderlyOk', 'ผลการคัดกรองผู้สูงอายุ'],
+] as const;
+
+function NoData() {
+  return <span className="text-sm text-muted-foreground">{NO_DATA_LABEL}</span>;
+}
+
+/** Figure of a row for one column, or `null` when the unit has no data for it. */
+function getFigure(
+  row: DashboardOverviewUnitRow,
+  key: Exclude<SortKey, 'unitName'>,
+): number | null {
+  if (key === 'elderlyWait' && row.elderlyCoveragePercent === null) return null;
+  return row[key];
+}
+
 function SortIcon({ active, direction }: { active: boolean; direction?: 'asc' | 'desc' }) {
   if (!active)
     return <ChevronsUpDown className="size-3 text-muted-foreground/60" aria-hidden="true" />;
@@ -72,6 +93,12 @@ function roundDelta(current: number, previous: number): number {
   return Math.round((current - previous) * 10) / 10;
 }
 
+function exportDelta(current: number | null, previous: number | null | undefined): number | string {
+  return current === null || previous === null || previous === undefined
+    ? '-'
+    : roundDelta(current, previous);
+}
+
 function formatSignedDelta(delta: number): string {
   if (delta > 0) return `+${delta.toFixed(1)}%`;
   if (delta < 0) return `${delta.toFixed(1)}%`;
@@ -86,14 +113,14 @@ function DeltaBadge({
   invertSentiment = false,
   compact = false,
 }: {
-  current: number;
-  previous: number | undefined;
+  current: number | null;
+  previous: number | null;
   compareYear: string;
   surface?: 'card' | 'heatmap';
   invertSentiment?: boolean;
   compact?: boolean;
 }) {
-  if (previous === undefined || !compareYear) return null;
+  if (current === null || previous === null || !compareYear) return null;
   const delta = roundDelta(current, previous);
   const isUp = delta > 0;
   const isDown = delta < 0;
@@ -214,7 +241,15 @@ export function OverviewDashboard({
           if (sort.key === 'unitName') {
             return a.unitName.localeCompare(b.unitName, 'th') * mul;
           }
-          return (a[sort.key] - b[sort.key]) * mul || a.unitName.localeCompare(b.unitName, 'th');
+          const valueA = getFigure(a, sort.key);
+          const valueB = getFigure(b, sort.key);
+          if (valueA === null || valueB === null) {
+            // Units without data stay last in both directions
+            if (valueA !== valueB) return valueA === null ? 1 : -1;
+          } else if (valueA !== valueB) {
+            return (valueA - valueB) * mul;
+          }
+          return a.unitName.localeCompare(b.unitName, 'th');
         })
       : normalRows;
 
@@ -259,35 +294,33 @@ export function OverviewDashboard({
             row.coveredTambons.length > 0 ? row.coveredTambons.join(', ') : row.tambon || '-',
           จำนวนหมู่บ้าน: row.villageCount,
           'อสม. NCDs (ราย)': row.ncdsTotal,
-          'NCDs เฉลี่ย (%)': row.ncdsAvgPercent,
+          'NCDs เฉลี่ย (%)': row.ncdsAvgPercent ?? NO_DATA_LABEL,
           'อสม. นับคาร์บ (ราย)': row.carbTotal,
-          'นับคาร์บ เฉลี่ย (%)': row.carbAvgPercent,
+          'นับคาร์บ เฉลี่ย (%)': row.carbAvgPercent ?? NO_DATA_LABEL,
           'ผู้สูงอายุคัดกรองแล้ว (คน)': row.elderlyScreened,
           'ผู้สูงอายุปกติ (คน)': row.elderlyNormal,
           'ผู้สูงอายุเสี่ยง (คน)': row.elderlyRisk,
-          'ผู้สูงอายุรอคัดกรอง (คน)': row.elderlyWait,
-          'ความก้าวหน้าผู้สูงอายุ (%)': row.elderlyCoveragePercent,
-          'ร้อยละความเสี่ยงผู้สูงอายุ (%)': row.elderlyRiskPercent,
+          'ผู้สูงอายุรอคัดกรอง (คน)': getFigure(row, 'elderlyWait') ?? NO_DATA_LABEL,
+          'ความก้าวหน้าผู้สูงอายุ (%)': row.elderlyCoveragePercent ?? NO_DATA_LABEL,
+          'ร้อยละความเสี่ยงผู้สูงอายุ (%)': row.elderlyRiskPercent ?? NO_DATA_LABEL,
         };
         if (activeCompareYear && compareData) {
-          baseRow[`NCDs เทียบปี ${activeCompareYear} (%)`] =
-            prev && row.ncdsTotal > 0 && prev.ncdsTotal > 0
-              ? roundDelta(row.ncdsAvgPercent, prev.ncdsAvgPercent)
-              : '-';
-          baseRow[`นับคาร์บ เทียบปี ${activeCompareYear} (%)`] =
-            prev && row.carbTotal > 0 && prev.carbTotal > 0
-              ? roundDelta(row.carbAvgPercent, prev.carbAvgPercent)
-              : '-';
-          baseRow[`ผู้สูงอายุ เทียบปี ${activeCompareYear} (%)`] =
-            prev &&
-            row.elderlyScreened + row.elderlyWait > 0 &&
-            prev.elderlyScreened + prev.elderlyWait > 0
-              ? roundDelta(row.elderlyCoveragePercent, prev.elderlyCoveragePercent)
-              : '-';
-          baseRow[`ความเสี่ยงเทียบปี ${activeCompareYear} (%)`] =
-            prev && row.elderlyScreened > 0 && prev.elderlyScreened > 0
-              ? roundDelta(row.elderlyRiskPercent, prev.elderlyRiskPercent)
-              : '-';
+          baseRow[`NCDs เทียบปี ${activeCompareYear} (%)`] = exportDelta(
+            row.ncdsAvgPercent,
+            prev?.ncdsAvgPercent,
+          );
+          baseRow[`นับคาร์บ เทียบปี ${activeCompareYear} (%)`] = exportDelta(
+            row.carbAvgPercent,
+            prev?.carbAvgPercent,
+          );
+          baseRow[`ผู้สูงอายุ เทียบปี ${activeCompareYear} (%)`] = exportDelta(
+            row.elderlyCoveragePercent,
+            prev?.elderlyCoveragePercent,
+          );
+          baseRow[`ความเสี่ยงเทียบปี ${activeCompareYear} (%)`] = exportDelta(
+            row.elderlyRiskPercent,
+            prev?.elderlyRiskPercent,
+          );
         }
         return baseRow;
       });
@@ -339,9 +372,22 @@ export function OverviewDashboard({
             ภาพรวมผลงานรายหน่วยบริการ
           </h2>
           <p className="text-sm text-muted-foreground mt-1">
-            สรุป 3 งานหลัก (NCDs · นับคาร์บ · คัดกรองผู้สูงอายุ) รายหน่วยบริการ · อัปเดต:{' '}
-            {data.updatedAt || '—'}
+            สรุป 3 งานหลัก (NCDs · นับคาร์บ · คัดกรองผู้สูงอายุ) รายหน่วยบริการ
           </p>
+          <p id="overview-data-dates" className="mt-2 text-sm font-medium">
+            วันที่ของข้อมูลแต่ละชุด
+          </p>
+          <dl
+            aria-labelledby="overview-data-dates"
+            className="mt-0.5 flex flex-wrap gap-x-4 gap-y-0.5 text-sm text-muted-foreground"
+          >
+            {MODULE_DATE_LABELS.map(([key, label]) => (
+              <div key={key} className="flex flex-wrap gap-x-1">
+                <dt>{label}:</dt>
+                <dd className="tabular-nums">{data.moduleUpdatedAt[key] ?? NO_DATA_LABEL}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
 
         {compareYearOptions.length > 0 && (
@@ -426,10 +472,16 @@ export function OverviewDashboard({
             <Activity className="size-4 text-teal-700 flex-shrink-0" aria-hidden="true" />
           </div>
           <div className="mt-1 flex flex-wrap items-baseline gap-2">
-            <span className="text-2xl font-extrabold tabular-nums text-teal-700">
-              {totals.ncdsAvgPercent}%
+            <span
+              className={
+                totals.ncdsAvgPercent === null
+                  ? 'text-lg font-semibold text-muted-foreground'
+                  : 'text-2xl font-extrabold tabular-nums text-teal-700'
+              }
+            >
+              {formatPercent(totals.ncdsAvgPercent)}
             </span>
-            {compareTotals && compareTotals.ncdsTotal > 0 && totals.ncdsTotal > 0 && (
+            {compareTotals && (
               <DeltaBadge
                 current={totals.ncdsAvgPercent}
                 previous={compareTotals.ncdsAvgPercent}
@@ -437,14 +489,18 @@ export function OverviewDashboard({
               />
             )}
           </div>
-          <Progress
-            value={totals.ncdsAvgPercent}
-            className="mt-2 h-1.5"
-            aria-label={`5 บทบาท NCDs เฉลี่ย ${totals.ncdsAvgPercent}%`}
-          />
-          <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-            อสม. {totals.ncdsTotal.toLocaleString('th-TH')} ราย
-          </p>
+          {totals.ncdsAvgPercent !== null && (
+            <>
+              <Progress
+                value={totals.ncdsAvgPercent}
+                className="mt-2 h-1.5"
+                aria-label={`5 บทบาท NCDs เฉลี่ย ${totals.ncdsAvgPercent}%`}
+              />
+              <p className="mt-1 text-xs text-muted-foreground tabular-nums">
+                อสม. {totals.ncdsTotal.toLocaleString('th-TH')} ราย
+              </p>
+            </>
+          )}
         </Card>
 
         <Card className="p-4">
@@ -453,10 +509,16 @@ export function OverviewDashboard({
             <Salad className="size-4 text-orange-700 flex-shrink-0" aria-hidden="true" />
           </div>
           <div className="mt-1 flex flex-wrap items-baseline gap-2">
-            <span className="text-2xl font-extrabold tabular-nums text-orange-700">
-              {totals.carbAvgPercent}%
+            <span
+              className={
+                totals.carbAvgPercent === null
+                  ? 'text-lg font-semibold text-muted-foreground'
+                  : 'text-2xl font-extrabold tabular-nums text-orange-700'
+              }
+            >
+              {formatPercent(totals.carbAvgPercent)}
             </span>
-            {compareTotals && compareTotals.carbTotal > 0 && totals.carbTotal > 0 && (
+            {compareTotals && (
               <DeltaBadge
                 current={totals.carbAvgPercent}
                 previous={compareTotals.carbAvgPercent}
@@ -464,14 +526,18 @@ export function OverviewDashboard({
               />
             )}
           </div>
-          <Progress
-            value={totals.carbAvgPercent}
-            className="mt-2 h-1.5"
-            aria-label={`ชวนนับคาร์บ เฉลี่ย ${totals.carbAvgPercent}%`}
-          />
-          <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-            อสม. {totals.carbTotal.toLocaleString('th-TH')} ราย
-          </p>
+          {totals.carbAvgPercent !== null && (
+            <>
+              <Progress
+                value={totals.carbAvgPercent}
+                className="mt-2 h-1.5"
+                aria-label={`ชวนนับคาร์บ เฉลี่ย ${totals.carbAvgPercent}%`}
+              />
+              <p className="mt-1 text-xs text-muted-foreground tabular-nums">
+                อสม. {totals.carbTotal.toLocaleString('th-TH')} ราย
+              </p>
+            </>
+          )}
         </Card>
 
         <Card className="p-4">
@@ -480,28 +546,37 @@ export function OverviewDashboard({
             <HeartPulse className="size-4 text-violet-700 flex-shrink-0" aria-hidden="true" />
           </div>
           <div className="mt-1 flex flex-wrap items-baseline gap-2">
-            <span className="text-2xl font-extrabold tabular-nums text-violet-700">
-              {totals.elderlyCoveragePercent}%
+            <span
+              className={
+                totals.elderlyCoveragePercent === null
+                  ? 'text-lg font-semibold text-muted-foreground'
+                  : 'text-2xl font-extrabold tabular-nums text-violet-700'
+              }
+            >
+              {formatPercent(totals.elderlyCoveragePercent)}
             </span>
-            {compareTotals &&
-              compareTotals.elderlyScreened + compareTotals.elderlyWait > 0 &&
-              totals.elderlyScreened + totals.elderlyWait > 0 && (
-                <DeltaBadge
-                  current={totals.elderlyCoveragePercent}
-                  previous={compareTotals.elderlyCoveragePercent}
-                  compareYear={activeCompareYear}
-                />
-              )}
+            {compareTotals && (
+              <DeltaBadge
+                current={totals.elderlyCoveragePercent}
+                previous={compareTotals.elderlyCoveragePercent}
+                compareYear={activeCompareYear}
+              />
+            )}
           </div>
-          <Progress
-            value={totals.elderlyCoveragePercent}
-            className="mt-2 h-1.5"
-            aria-label={`ความก้าวหน้าคัดกรองผู้สูงอายุ ${totals.elderlyCoveragePercent}%`}
-          />
-          <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-            คัดกรองแล้ว {totals.elderlyScreened.toLocaleString('th-TH')} · รอ{' '}
-            {totals.elderlyWait.toLocaleString('th-TH')} · เสี่ยง {totals.elderlyRiskPercent}%
-          </p>
+          {totals.elderlyCoveragePercent !== null && (
+            <>
+              <Progress
+                value={totals.elderlyCoveragePercent}
+                className="mt-2 h-1.5"
+                aria-label={`ความก้าวหน้าคัดกรองผู้สูงอายุ ${totals.elderlyCoveragePercent}%`}
+              />
+              <p className="mt-1 text-xs text-muted-foreground tabular-nums">
+                คัดกรองแล้ว {totals.elderlyScreened.toLocaleString('th-TH')} · รอ{' '}
+                {totals.elderlyWait.toLocaleString('th-TH')} · เสี่ยง{' '}
+                {formatPercent(totals.elderlyRiskPercent)}
+              </p>
+            </>
+          )}
         </Card>
       </div>
 
@@ -736,7 +811,7 @@ export function OverviewDashboard({
                           </th>
 
                           <td className="border-b p-1.5 text-center align-middle group-last:border-b-0">
-                            {row.ncdsTotal > 0 ? (
+                            {row.ncdsAvgPercent !== null ? (
                               <div
                                 role="group"
                                 tabIndex={0}
@@ -746,7 +821,7 @@ export function OverviewDashboard({
                                 aria-label={`${shortUnit} 5 บทบาท NCDs เฉลี่ย ${row.ncdsAvgPercent} เปอร์เซ็นต์ จาก อสม. ${row.ncdsTotal} ราย`}
                               >
                                 <span>{row.ncdsAvgPercent}%</span>
-                                {prev && prev.ncdsTotal > 0 && (
+                                {prev && (
                                   <DeltaBadge
                                     current={row.ncdsAvgPercent}
                                     previous={prev.ncdsAvgPercent}
@@ -760,12 +835,12 @@ export function OverviewDashboard({
                                 </span>
                               </div>
                             ) : (
-                              <span className="text-xs text-muted-foreground">—</span>
+                              <NoData />
                             )}
                           </td>
 
                           <td className="border-b p-1.5 text-center align-middle group-last:border-b-0">
-                            {row.carbTotal > 0 ? (
+                            {row.carbAvgPercent !== null ? (
                               <div
                                 role="group"
                                 tabIndex={0}
@@ -778,7 +853,7 @@ export function OverviewDashboard({
                                 aria-label={`${shortUnit} ชวนนับคาร์บ เฉลี่ย ${row.carbAvgPercent} เปอร์เซ็นต์ จาก อสม. ${row.carbTotal} ราย`}
                               >
                                 <span>{row.carbAvgPercent}%</span>
-                                {prev && prev.carbTotal > 0 && (
+                                {prev && (
                                   <DeltaBadge
                                     current={row.carbAvgPercent}
                                     previous={prev.carbAvgPercent}
@@ -792,12 +867,12 @@ export function OverviewDashboard({
                                 </span>
                               </div>
                             ) : (
-                              <span className="text-xs text-muted-foreground">—</span>
+                              <NoData />
                             )}
                           </td>
 
                           <td className="border-b p-1.5 text-center align-middle group-last:border-b-0">
-                            {row.elderlyScreened + row.elderlyWait > 0 ? (
+                            {row.elderlyCoveragePercent !== null ? (
                               <div
                                 role="group"
                                 tabIndex={0}
@@ -810,7 +885,7 @@ export function OverviewDashboard({
                                 aria-label={`${shortUnit} คัดกรองผู้สูงอายุแล้ว ${row.elderlyScreened} จาก ${row.elderlyScreened + row.elderlyWait} คน คิดเป็น ${row.elderlyCoveragePercent} เปอร์เซ็นต์`}
                               >
                                 <span>{row.elderlyCoveragePercent}%</span>
-                                {prev && prev.elderlyScreened + prev.elderlyWait > 0 && (
+                                {prev && (
                                   <DeltaBadge
                                     current={row.elderlyCoveragePercent}
                                     previous={prev.elderlyCoveragePercent}
@@ -824,24 +899,28 @@ export function OverviewDashboard({
                                 </span>
                               </div>
                             ) : (
-                              <span className="text-xs text-muted-foreground">—</span>
+                              <NoData />
                             )}
                           </td>
 
                           <td className="border-b px-2 py-2 text-center align-middle tabular-nums group-last:border-b-0">
-                            <span
-                              className={
-                                row.elderlyWait > 0
-                                  ? 'font-semibold text-orange-700'
-                                  : 'text-muted-foreground'
-                              }
-                            >
-                              {row.elderlyWait.toLocaleString('th-TH')}
-                            </span>
+                            {row.elderlyCoveragePercent !== null ? (
+                              <span
+                                className={
+                                  row.elderlyWait > 0
+                                    ? 'font-semibold text-orange-700'
+                                    : 'text-muted-foreground'
+                                }
+                              >
+                                {row.elderlyWait.toLocaleString('th-TH')}
+                              </span>
+                            ) : (
+                              <NoData />
+                            )}
                           </td>
 
                           <td className="border-b p-1.5 text-center align-middle group-last:border-b-0">
-                            {row.elderlyScreened > 0 ? (
+                            {row.elderlyRiskPercent !== null ? (
                               <div
                                 role="group"
                                 tabIndex={0}
@@ -854,7 +933,7 @@ export function OverviewDashboard({
                                 aria-label={`${shortUnit} ผู้สูงอายุพบเสี่ยง ${row.elderlyRisk} จาก ${row.elderlyScreened} คน คิดเป็น ${row.elderlyRiskPercent} เปอร์เซ็นต์`}
                               >
                                 <span>{row.elderlyRiskPercent}%</span>
-                                {prev && prev.elderlyScreened > 0 && (
+                                {prev && (
                                   <DeltaBadge
                                     current={row.elderlyRiskPercent}
                                     previous={prev.elderlyRiskPercent}
@@ -869,7 +948,7 @@ export function OverviewDashboard({
                                 </span>
                               </div>
                             ) : (
-                              <span className="text-xs text-muted-foreground">—</span>
+                              <NoData />
                             )}
                           </td>
 
@@ -966,52 +1045,70 @@ export function OverviewDashboard({
                         <div className="grid grid-cols-3 gap-2 text-center">
                           <div className="min-w-0 rounded-lg bg-muted/40 p-1.5 sm:p-2 space-y-0.5">
                             <div className="text-[11px] text-muted-foreground">NCDs</div>
-                            <div className="font-bold text-sm tabular-nums text-teal-700">
-                              {row.ncdsTotal > 0 ? `${row.ncdsAvgPercent}%` : '—'}
-                            </div>
-                            {prev && row.ncdsTotal > 0 && prev.ncdsTotal > 0 && (
-                              <div className="flex justify-center">
-                                <DeltaBadge
-                                  current={row.ncdsAvgPercent}
-                                  previous={prev.ncdsAvgPercent}
-                                  compareYear={activeCompareYear}
-                                  compact
-                                />
+                            {row.ncdsAvgPercent !== null ? (
+                              <div className="font-bold text-sm tabular-nums text-teal-700">
+                                {row.ncdsAvgPercent}%
+                              </div>
+                            ) : (
+                              <NoData />
+                            )}
+                            {prev &&
+                              row.ncdsAvgPercent !== null &&
+                              prev.ncdsAvgPercent !== null && (
+                                <div className="flex justify-center">
+                                  <DeltaBadge
+                                    current={row.ncdsAvgPercent}
+                                    previous={prev.ncdsAvgPercent}
+                                    compareYear={activeCompareYear}
+                                    compact
+                                  />
+                                </div>
+                              )}
+                            {row.ncdsAvgPercent !== null && (
+                              <div className="text-[11px] text-muted-foreground tabular-nums">
+                                อสม. {row.ncdsTotal.toLocaleString('th-TH')}
                               </div>
                             )}
-                            <div className="text-[11px] text-muted-foreground tabular-nums">
-                              อสม. {row.ncdsTotal.toLocaleString('th-TH')}
-                            </div>
                           </div>
                           <div className="min-w-0 rounded-lg bg-muted/40 p-1.5 sm:p-2 space-y-0.5">
                             <div className="text-[11px] text-muted-foreground">นับคาร์บ</div>
-                            <div className="font-bold text-sm tabular-nums text-orange-700">
-                              {row.carbTotal > 0 ? `${row.carbAvgPercent}%` : '—'}
-                            </div>
-                            {prev && row.carbTotal > 0 && prev.carbTotal > 0 && (
-                              <div className="flex justify-center">
-                                <DeltaBadge
-                                  current={row.carbAvgPercent}
-                                  previous={prev.carbAvgPercent}
-                                  compareYear={activeCompareYear}
-                                  compact
-                                />
+                            {row.carbAvgPercent !== null ? (
+                              <div className="font-bold text-sm tabular-nums text-orange-700">
+                                {row.carbAvgPercent}%
+                              </div>
+                            ) : (
+                              <NoData />
+                            )}
+                            {prev &&
+                              row.carbAvgPercent !== null &&
+                              prev.carbAvgPercent !== null && (
+                                <div className="flex justify-center">
+                                  <DeltaBadge
+                                    current={row.carbAvgPercent}
+                                    previous={prev.carbAvgPercent}
+                                    compareYear={activeCompareYear}
+                                    compact
+                                  />
+                                </div>
+                              )}
+                            {row.carbAvgPercent !== null && (
+                              <div className="text-[11px] text-muted-foreground tabular-nums">
+                                อสม. {row.carbTotal.toLocaleString('th-TH')}
                               </div>
                             )}
-                            <div className="text-[11px] text-muted-foreground tabular-nums">
-                              อสม. {row.carbTotal.toLocaleString('th-TH')}
-                            </div>
                           </div>
                           <div className="min-w-0 rounded-lg bg-muted/40 p-1.5 sm:p-2 space-y-0.5">
                             <div className="text-[11px] text-muted-foreground">ผู้สูงอายุ</div>
-                            <div className="font-bold text-sm tabular-nums text-violet-700">
-                              {row.elderlyScreened + row.elderlyWait > 0
-                                ? `${row.elderlyCoveragePercent}%`
-                                : '—'}
-                            </div>
+                            {row.elderlyCoveragePercent !== null ? (
+                              <div className="font-bold text-sm tabular-nums text-violet-700">
+                                {row.elderlyCoveragePercent}%
+                              </div>
+                            ) : (
+                              <NoData />
+                            )}
                             {prev &&
-                              row.elderlyScreened + row.elderlyWait > 0 &&
-                              prev.elderlyScreened + prev.elderlyWait > 0 && (
+                              row.elderlyCoveragePercent !== null &&
+                              prev.elderlyCoveragePercent !== null && (
                                 <div className="flex justify-center">
                                   <DeltaBadge
                                     current={row.elderlyCoveragePercent}
@@ -1021,10 +1118,12 @@ export function OverviewDashboard({
                                   />
                                 </div>
                               )}
-                            <div className="text-[11px] text-muted-foreground tabular-nums">
-                              รอ {row.elderlyWait.toLocaleString('th-TH')} · เสี่ยง{' '}
-                              {row.elderlyRiskPercent}%
-                            </div>
+                            {row.elderlyCoveragePercent !== null && (
+                              <div className="text-[11px] text-muted-foreground tabular-nums">
+                                รอ {row.elderlyWait.toLocaleString('th-TH')} · เสี่ยง{' '}
+                                {formatPercent(row.elderlyRiskPercent)}
+                              </div>
+                            )}
                           </div>
                         </div>
 

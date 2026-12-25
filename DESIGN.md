@@ -59,6 +59,7 @@ Extracted from `src/client/components/layout/header.tsx`, `ncds-table.tsx`, and 
 | Status Pending chip | `bg-amber-50 text-amber-700` | Truncated pill (`max-w-[80px] truncate`, full text in `title`) |
 | Rejected View Link filters notice (`/`) | `border-b border-amber-200 bg-amber-50 text-amber-900 text-xs` | `role="status"` strip below the Global Filter Bar with a dismiss button; one generic wording that never names the rejected value |
 | Empty cell placeholder | `text-muted-foreground/30` | Em-dash (`—`) |
+| Missing figure (Overview cards, matrix, trend tooltip) | `text-muted-foreground` | "ไม่มีข้อมูล", never `0%` or an em-dash; such rows sort last in both directions (#78) |
 
 ### 2.3 Dark Sync Console Surface (`src/client/pages/sync-console-page.tsx`, `terminal.tsx`, `features/sync/utils.ts`)
 

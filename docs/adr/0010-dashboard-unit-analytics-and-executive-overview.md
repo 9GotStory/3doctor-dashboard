@@ -29,6 +29,7 @@ However, the `/` Dashboard UI and dashboard query endpoints still reflected the 
    - Computes per-unit metrics across all four active dataset runs (`NCDS`, `CARB`, `ELDERLY_WAIT`, `ELDERLY_OK`) in a single batched pure-SQL aggregation (no raw record transfer to browser, zero D1 writes).
    - Joins against active `units` and `villages` counts.
    - Emits per-unit rows: `unitCode`, `unitName`, `tambon`, `coveredTambons`, `villageCount`, `ncdsTotal`, `ncdsAvgPercent`, `carbTotal`, `carbAvgPercent`, `elderlyScreened`, `elderlyNormal`, `elderlyRisk`, `elderlyWait`, `elderlyCoveragePercent`, `elderlyRiskPercent`.
+   - A percentage with no rows behind it is `null`, never `0`, in both `/overview` and `/trends`; the client shows "ไม่มีข้อมูล" and sorts such units last. `moduleUpdatedAt` carries the data date of each module, and `updatedAt` is the latest of them in calendar order (#78).
    - Includes a dedicated trailing synthetic row (`unitCode: ''`, `unitName: 'ยังไม่ระบุหน่วยบริการ'`, `isUnmapped: true`) whenever unmapped records exist within the effective filter (district roles only, since non-district roles fail-closed to active assigned `unit_code`s), ensuring table sums match top-level KPIs 100%.
 3. **Multi-Unit & Multi-Tambon Support on Existing Dashboard Endpoints:**
    - `GET /api/ncds`, `GET /api/carb`, `GET /api/elderly`, `GET /api/elderly/screened` accept optional repeated/comma-separated `unit=` query params (bounded by `MAX_UNIT_FILTER_COUNT = 25`).

@@ -299,4 +299,36 @@ describe('Phase 4B Daily Progress Snapshots & Trends API (#34, ADR-0012)', () =>
     );
     expect(badYear.status).toBe(400);
   });
+
+  it('returns null, not 0, for a day whose snapshot has no NCDs or CARB rows, and still captures such a day (#78)', async () => {
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO sync_runs (run_id, budget_year, module_key, status, content_hash, expected_rows, received_rows) VALUES ('y68-wait', '2568', 'ELDERLY_WAIT', 'committed', ?, 1, 1)",
+      ).bind(SYNTH_HASH),
+      env.DB.prepare(
+        "INSERT INTO sync_meta (budget_year, module_key, active_run_id, updated_at, last_status) VALUES ('2568', 'ELDERLY_WAIT', 'y68-wait', '16/10/2569 08:03', 'ok')",
+      ),
+      env.DB.prepare(
+        "INSERT INTO elderly_wait_records (budget_year, sync_run_id, row_index, tambon, unit_code, record_json) VALUES ('2568', 'y68-wait', 0, 'บ้านกลาง', '6415', '{}')",
+      ),
+    ]);
+    await captureDailyProgressSnapshot(env.DB, '2568', FIXED_NOW_MS);
+
+    const res = await createApp({ now: () => FIXED_NOW_MS }).request(
+      `${HTTPS_ORIGIN}/api/dashboard/trends?budgetYear=2568&days=30`,
+      { headers: cookieHeader(superAdminCookie) },
+      testEnv,
+    );
+    expect(res.status).toBe(200);
+    const body = dashboardTrendsResponseSchema.parse(await res.json());
+    expect(body.points).toHaveLength(1);
+    expect(body.points[0]).toMatchObject({
+      date: '2026-10-16',
+      ncdsAvgPercent: null,
+      carbAvgPercent: null,
+      elderlyWait: 1,
+      elderlyCoveragePercent: 0,
+      elderlyRiskPercent: null,
+    });
+  });
 });

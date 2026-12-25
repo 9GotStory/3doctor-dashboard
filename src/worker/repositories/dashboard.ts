@@ -30,6 +30,7 @@ import {
   type NcdsResponse,
   type TambonsResponse,
 } from '@shared/index';
+import { latestSyncDateTime } from '../lib/thai-datetime';
 import { normalizeVillageNo } from '../services/unit-resolution';
 
 export const ELDERLY_SCREENED_PAGE_SIZE = 50 as const;
@@ -346,6 +347,26 @@ function percent1(numerator: number, denominator: number): number {
   return round1((numerator / denominator) * 100);
 }
 
+/** `null` when there is nothing to divide by: "no data" must stay distinct from a real 0%. */
+function percentOrNull(numerator: number, denominator: number): number | null {
+  return denominator > 0 ? percent1(numerator, denominator) : null;
+}
+
+/** Mean of the item percentages, or `null` when no rows exist. */
+function averagePercentOrNull(doneCounts: readonly unknown[], total: number): number | null {
+  if (total <= 0) return null;
+  const sum = doneCounts.reduce<number>((acc, n) => acc + percent1(Number(n) || 0, total), 0);
+  return round1(sum / doneCounts.length);
+}
+
+/** Mean of the job percentages that a unit has, or `null` when it has none. */
+function averageOfAvailable(row: DashboardOverviewUnitRow): number | null {
+  const values = [row.ncdsAvgPercent, row.carbAvgPercent, row.elderlyCoveragePercent].filter(
+    (v) => v !== null,
+  );
+  return values.length > 0 ? values.reduce((a, b) => a + b, 0) / values.length : null;
+}
+
 function sqlColumnIsDone(alias: string): string {
   return `(${alias} LIKE 'ดำเนินการสำเร็จ%' OR ${alias} IN ('ผ่าน', 'done', 'true', '1'))`;
 }
@@ -646,12 +667,8 @@ export async function queryDashboardOverview(
   ]);
 
   const metaByKey = new Map<string, SyncMetaRow>();
-  let latestUpdatedAt = '-';
   for (const row of (metaRes?.results ?? []) as SyncMetaRow[]) {
     metaByKey.set(row.module_key, row);
-    if (row.updated_at && (latestUpdatedAt === '-' || row.updated_at > latestUpdatedAt)) {
-      latestUpdatedAt = row.updated_at;
-    }
   }
 
   const allUnits = (unitsRes?.results ?? []) as UnitLookupRow[];
@@ -840,28 +857,13 @@ export async function queryDashboardOverview(
     const elderlyWait = waitByUnit.get(code) ?? 0;
 
     const ncdsTotal = Number(ncds?.total) || 0;
-    const ncdsAvgPercent =
-      ncdsTotal > 0 && ncds
-        ? round1(
-            (percent1(Number(ncds.s1) || 0, ncdsTotal) +
-              percent1(Number(ncds.s2) || 0, ncdsTotal) +
-              percent1(Number(ncds.s3) || 0, ncdsTotal) +
-              percent1(Number(ncds.s4) || 0, ncdsTotal) +
-              percent1(Number(ncds.s5) || 0, ncdsTotal) +
-              percent1(Number(ncds.s6) || 0, ncdsTotal)) /
-              6,
-          )
-        : 0;
+    const ncdsAvgPercent = averagePercentOrNull(
+      [ncds?.s1, ncds?.s2, ncds?.s3, ncds?.s4, ncds?.s5, ncds?.s6],
+      ncdsTotal,
+    );
 
     const carbTotal = Number(carb?.total) || 0;
-    const carbAvgPercent =
-      carbTotal > 0 && carb
-        ? round1(
-            (percent1(Number(carb.c1) || 0, carbTotal) +
-              percent1(Number(carb.c2) || 0, carbTotal)) /
-              2,
-          )
-        : 0;
+    const carbAvgPercent = averagePercentOrNull([carb?.c1, carb?.c2], carbTotal);
 
     const elderlyScreened = Number(ok?.total) || 0;
     const elderlyNormal = Number(ok?.normal) || 0;
@@ -884,8 +886,8 @@ export async function queryDashboardOverview(
       elderlyNormal,
       elderlyRisk,
       elderlyWait,
-      elderlyCoveragePercent: percent1(elderlyScreened, elderlyTarget),
-      elderlyRiskPercent: percent1(elderlyRisk, elderlyScreened),
+      elderlyCoveragePercent: percentOrNull(elderlyScreened, elderlyTarget),
+      elderlyRiskPercent: percentOrNull(elderlyRisk, elderlyScreened),
       ...(isUnmapped ? { isUnmapped: true } : {}),
     };
   };
@@ -893,9 +895,14 @@ export async function queryDashboardOverview(
   const activeRows = Array.from(candidateCodes)
     .map((code) => buildUnitRow(code, false))
     .sort((a, b) => {
-      const avgA = (a.ncdsAvgPercent + a.carbAvgPercent + a.elderlyCoveragePercent) / 3;
-      const avgB = (b.ncdsAvgPercent + b.carbAvgPercent + b.elderlyCoveragePercent) / 3;
-      return avgA - avgB || a.unitName.localeCompare(b.unitName, 'th');
+      const avgA = averageOfAvailable(a);
+      const avgB = averageOfAvailable(b);
+      if (avgA === null || avgB === null) {
+        if (avgA !== avgB) return avgA === null ? 1 : -1;
+      } else if (avgA !== avgB) {
+        return avgA - avgB;
+      }
+      return a.unitName.localeCompare(b.unitName, 'th');
     });
 
   const hasUnmappedData =
@@ -947,28 +954,30 @@ export async function queryDashboardOverview(
     totalElderlyWait += row.elderlyWait;
   }
 
-  const totalNcdsAvgPercent =
-    totalNcds > 0
-      ? round1(
-          (percent1(sumS1, totalNcds) +
-            percent1(sumS2, totalNcds) +
-            percent1(sumS3, totalNcds) +
-            percent1(sumS4, totalNcds) +
-            percent1(sumS5, totalNcds) +
-            percent1(sumS6, totalNcds)) /
-            6,
-        )
-      : 0;
-  const totalCarbAvgPercent =
-    totalCarb > 0 ? round1((percent1(sumC1, totalCarb) + percent1(sumC2, totalCarb)) / 2) : 0;
+  const totalNcdsAvgPercent = averagePercentOrNull(
+    [sumS1, sumS2, sumS3, sumS4, sumS5, sumS6],
+    totalNcds,
+  );
+  const totalCarbAvgPercent = averagePercentOrNull([sumC1, sumC2], totalCarb);
   const totalVillages = activeRows
     .filter((r) => activeUnitCodeSet.has(r.unitCode))
     .reduce((sum, r) => sum + r.villageCount, 0);
   const activeUnitCount = activeRows.filter((r) => activeUnitCodeSet.has(r.unitCode)).length;
 
+  // A module whose first sync failed has a row but no data in use, so it carries no date
+  const dataDate = (meta: SyncMetaRow | undefined) =>
+    meta?.active_run_id ? meta.updated_at || null : null;
+  const moduleUpdatedAt = {
+    ncds: dataDate(ncdsMeta),
+    carb: dataDate(carbMeta),
+    elderlyWait: dataDate(waitMeta),
+    elderlyOk: dataDate(okMeta),
+  };
+
   return {
     budgetYear,
-    updatedAt: latestUpdatedAt,
+    updatedAt: latestSyncDateTime(Object.values(moduleUpdatedAt)),
+    moduleUpdatedAt,
     totals: {
       unitCount: activeUnitCount,
       villageCount: totalVillages,
@@ -980,11 +989,11 @@ export async function queryDashboardOverview(
       elderlyNormal: totalElderlyNormal,
       elderlyRisk: totalElderlyRisk,
       elderlyWait: totalElderlyWait,
-      elderlyCoveragePercent: percent1(
+      elderlyCoveragePercent: percentOrNull(
         totalElderlyScreened,
         totalElderlyScreened + totalElderlyWait,
       ),
-      elderlyRiskPercent: percent1(totalElderlyRisk, totalElderlyScreened),
+      elderlyRiskPercent: percentOrNull(totalElderlyRisk, totalElderlyScreened),
     },
     units,
   };
@@ -1070,15 +1079,16 @@ export async function captureDailyProgressSnapshot(
         snapshotDate,
         u.unitCode,
         u.ncdsTotal,
-        u.ncdsAvgPercent,
+        // The percent columns are NOT NULL; a zero total beside them marks "no data"
+        u.ncdsAvgPercent ?? 0,
         u.carbTotal,
-        u.carbAvgPercent,
+        u.carbAvgPercent ?? 0,
         u.elderlyScreened,
         u.elderlyNormal,
         u.elderlyRisk,
         u.elderlyWait,
-        u.elderlyCoveragePercent,
-        u.elderlyRiskPercent,
+        u.elderlyCoveragePercent ?? 0,
+        u.elderlyRiskPercent ?? 0,
       ),
   );
 
@@ -1191,15 +1201,15 @@ export async function queryDashboardTrends(
     return {
       date: r.snapshot_date,
       ncdsTotal,
-      ncdsAvgPercent: ncdsTotal > 0 ? round1((Number(r.ncds_weighted) || 0) / ncdsTotal) : 0,
+      ncdsAvgPercent: ncdsTotal > 0 ? round1((Number(r.ncds_weighted) || 0) / ncdsTotal) : null,
       carbTotal,
-      carbAvgPercent: carbTotal > 0 ? round1((Number(r.carb_weighted) || 0) / carbTotal) : 0,
+      carbAvgPercent: carbTotal > 0 ? round1((Number(r.carb_weighted) || 0) / carbTotal) : null,
       elderlyScreened,
       elderlyNormal,
       elderlyRisk,
       elderlyWait,
-      elderlyCoveragePercent: percent1(elderlyScreened, elderlyScreened + elderlyWait),
-      elderlyRiskPercent: percent1(elderlyRisk, elderlyScreened),
+      elderlyCoveragePercent: percentOrNull(elderlyScreened, elderlyScreened + elderlyWait),
+      elderlyRiskPercent: percentOrNull(elderlyRisk, elderlyScreened),
     };
   });
 
@@ -2013,13 +2023,10 @@ export async function queryElderlyActionPlan(
     .all<SyncMetaRow>();
 
   const metaByKey = new Map<string, SyncMetaRow>();
-  let latestUpdatedAt = '-';
   for (const row of metaRows.results) {
     metaByKey.set(row.module_key, row);
-    if (row.updated_at && (latestUpdatedAt === '-' || row.updated_at > latestUpdatedAt)) {
-      latestUpdatedAt = row.updated_at;
-    }
   }
+  const latestUpdatedAt = latestSyncDateTime(metaRows.results.map((row) => row.updated_at));
 
   const waitMeta = metaByKey.get('ELDERLY_WAIT');
   const okMeta = metaByKey.get('ELDERLY_OK');
