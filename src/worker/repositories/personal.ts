@@ -22,6 +22,7 @@ import {
   type PersonalFilterContext,
   type PersonalListFilters,
 } from './personal-filters';
+import { compareGroups, groupOfUnit } from './personal-people';
 import { RegistryUnits, SQL_VILLAGE_NO } from './personal-units';
 import { formatThaiDateTimeSecond } from './sync';
 
@@ -980,12 +981,6 @@ function addCounts(sum: GroupCounts, row: GroupCounts) {
   for (const key of GROUP_MEASURE_KEYS) sum[key] += row[key];
 }
 
-/** Largest group first; people without a unit or tambon always come last. */
-const compareGroupRows = (a: PersonalAnalyticsGroupRow, b: PersonalAnalyticsGroupRow) =>
-  Number(a.isUnassigned ?? false) - Number(b.isUnassigned ?? false) ||
-  b.total - a.total ||
-  a.key.localeCompare(b.key);
-
 type AnalyticsSqlRow = GroupCounts & {
   tambon: string;
   village_no: number;
@@ -1039,18 +1034,7 @@ export async function queryPersonalAnalytics(db: D1Database): Promise<PersonalAn
   for (const row of synced) {
     addCounts(all, row);
     const unit = units.resolve(row);
-    addTo(
-      byUnit,
-      unit
-        ? { key: unit.key, label: unit.name, hospcode: unit.key }
-        : {
-            key: UNASSIGNED_HOSPCODE_FILTER,
-            label: 'ยังระบุหน่วยบริการไม่ได้',
-            hospcode: '',
-            isUnassigned: true,
-          },
-      row,
-    );
+    addTo(byUnit, { ...groupOfUnit(unit), hospcode: unit?.key ?? '' }, row);
     const tambon = row.tambon.trim();
     addTo(
       byTambon,
@@ -1076,7 +1060,7 @@ export async function queryPersonalAnalytics(db: D1Database): Promise<PersonalAn
       const count = synced.reduce((sum, row) => sum + (row[`disease${i}`] ?? 0), 0);
       return { code: name, label, count, percent: percent1(count, detailSyncedTotal) };
     }),
-    byUnit: [...byUnit.values()].sort(compareGroupRows),
-    byTambon: [...byTambon.values()].sort(compareGroupRows),
+    byUnit: [...byUnit.values()].sort((a, b) => compareGroups(a, b, a.total, b.total)),
+    byTambon: [...byTambon.values()].sort((a, b) => compareGroups(a, b, a.total, b.total)),
   };
 }

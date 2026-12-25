@@ -49,10 +49,10 @@ const SQL_HOMEBOUND_OR_BEDRIDDEN = "pr.elderly_group IN ('กลุ่มติ�
 const SQL_WITHOUT_GROUP = "pr.elderly_group NOT IN ('กลุ่มติดสังคม', 'กลุ่มติดบ้าน', 'กลุ่มติดเตียง')";
 
 /** Ten digits that start with 0. Hyphens and spaces between them do not count. */
-const SQL_USABLE_PHONE = `replace(replace(pr.telephone, '-', ''), ' ', '') GLOB '0${'[0-9]'.repeat(9)}'`;
+export const SQL_USABLE_PHONE = `replace(replace(pr.telephone, '-', ''), ' ', '') GLOB '0${'[0-9]'.repeat(9)}'`;
 
 const SQL_HOUSEHOLD = `pr.tambon, ${SQL_VILLAGE_NO}, trim(pr.address)`;
-const SQL_HAS_HOUSEHOLD = `pr.is_active = 1 AND ${SQL_VILLAGE_NO} > 0 AND trim(pr.address) NOT IN ('', ${PLACEHOLDER_HOUSE_NUMBERS.map((n) => `'${n}'`).join(', ')})`;
+export const SQL_HAS_HOUSEHOLD = `pr.is_active = 1 AND ${SQL_VILLAGE_NO} > 0 AND trim(pr.address) NOT IN ('', ${PLACEHOLDER_HOUSE_NUMBERS.map((n) => `'${n}'`).join(', ')})`;
 
 /**
  * People whose household as a whole meets `having`. Active people make it up, also those whose

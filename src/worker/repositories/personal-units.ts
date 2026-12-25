@@ -8,7 +8,7 @@ const SQL_VILLAGE = `(pr.tambon, ${SQL_VILLAGE_NO})`;
 
 /** Villages that a working service unit looks after. The district office is not one (#79). */
 const VILLAGES_WITH_UNIT_SQL = `
-  SELECT v.tambon, v.village_no, v.unit_code
+  SELECT v.tambon, v.village_no, v.unit_code, v.name_th
   FROM villages v
   INNER JOIN units u ON u.code = v.unit_code AND u.active = 1 AND ${SQL_NOT_OFFICE}
   WHERE v.active = 1`;
@@ -26,10 +26,24 @@ export interface RegistryUnit {
   name: string;
 }
 
-interface RegistryPlace {
+export interface RegistryVillage {
+  tambon: string;
+  village_no: number;
+  name_th: string;
+  unit: RegistryUnit;
+}
+
+export interface RegistryPlace {
   tambon: string;
   village_no: number;
   hospcode: string;
+}
+
+interface VillageRow {
+  tambon: string;
+  village_no: number;
+  unit_code: string;
+  name_th: string;
 }
 
 /**
@@ -37,22 +51,23 @@ interface RegistryPlace {
  * code of the registry only where the village has none.
  */
 export class RegistryUnits {
-  private readonly byVillage = new Map<string, RegistryUnit>();
+  private readonly byVillage = new Map<string, RegistryVillage>();
   private readonly byHospcode = new Map<string, RegistryUnit>();
   private readonly byCode = new Map<string, RegistryUnit>();
 
   private constructor(
     units: { code: string; name: string; hospcode9: string }[],
-    villages: { tambon: string; village_no: number; unit_code: string }[],
+    villages: VillageRow[],
   ) {
     for (const { code, name, hospcode9 } of units) {
       const unit = { key: hospcode9 || code, code, hospcode9, name };
       this.byCode.set(code, unit);
       if (hospcode9) this.byHospcode.set(hospcode9, unit);
     }
-    for (const { tambon, village_no, unit_code } of villages) {
+    for (const { tambon, village_no, unit_code, name_th } of villages) {
       const unit = this.byCode.get(unit_code);
-      if (unit) this.byVillage.set(`${tambon}|${village_no}`, unit);
+      if (unit)
+        this.byVillage.set(`${tambon}|${village_no}`, { tambon, village_no, name_th, unit });
     }
   }
 
@@ -63,12 +78,19 @@ export class RegistryUnits {
     ]);
     return new RegistryUnits(
       (units?.results ?? []) as { code: string; name: string; hospcode9: string }[],
-      (villages?.results ?? []) as { tambon: string; village_no: number; unit_code: string }[],
+      (villages?.results ?? []) as VillageRow[],
     );
   }
 
   resolve({ tambon, village_no, hospcode }: RegistryPlace): RegistryUnit | null {
-    return this.byVillage.get(`${tambon}|${village_no}`) ?? this.byHospcode.get(hospcode) ?? null;
+    return (
+      this.byVillage.get(`${tambon}|${village_no}`)?.unit ?? this.byHospcode.get(hospcode) ?? null
+    );
+  }
+
+  /** Every village that has a unit, also one where nobody is registered. */
+  get villages(): RegistryVillage[] {
+    return [...this.byVillage.values()];
   }
 
   /** The unit as the API describes it on a person. */

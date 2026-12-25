@@ -25,3 +25,6 @@ export const PERSONAL_AGE_BAND_KEYS = Object.keys(PERSONAL_AGE_BANDS) as Persona
 /** Values of `elderlyGroup` that are more than one group of the source. */
 export const HOMEBOUND_OR_BEDRIDDEN_FILTER = 'homebound_or_bedridden' as const;
 export const AGED60_WITHOUT_GROUP_FILTER = 'aged60_without_group' as const;
+
+/** A unit has "hardly any" อสค. member on record when fewer homes than this share have one. */
+export const FEW_OSK_HOME_SHARE = 0.05;

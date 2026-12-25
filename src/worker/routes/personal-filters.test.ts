@@ -1,89 +1,23 @@
-import { env } from 'cloudflare:workers';
 import {
   personalAnalyticsResponseSchema,
   personalDetailResponseSchema,
-  personalListResponseSchema,
   personalSummaryResponseSchema,
   ROLES,
   UNASSIGNED_HOSPCODE_FILTER,
 } from '@shared/index';
+import { env } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createApp } from '../app';
 import { computeVolunteerKey, importVolunteerHmacKey } from '../repositories/personal-filters';
-import { createSession, LOCAL_HTTP_SESSION_COOKIE_NAME } from '../services/session';
-
-const NOW_MS = Date.UTC(2026, 11, 26, 3, 0, 0);
-const PII_KEY = '01'.repeat(32);
-const TAMBON = 'บ้านกลาง';
-const OTHER_TAMBON = 'หัวเมือง';
-
-const app = createApp({ now: () => NOW_MS });
-const testEnv = { ...env, PERSONAL_PII_KEY: PII_KEY };
-
-interface Person {
-  hospcode?: string;
-  tambon?: string;
-  moo?: string;
-  address?: string;
-  born?: string;
-  group?: string;
-  osk?: string;
-  telephone?: string;
-  doctor1?: string;
-  active?: number;
-  pending?: boolean;
-}
-
-/** Everybody is an adult with a unit code, a phone number and a house of their own, unless told otherwise. */
-async function addPeople(people: Record<string, Person>) {
-  let house = 100;
-  await env.DB.batch(
-    Object.entries(people).map(([id, p]) =>
-      env.DB.prepare(
-        `INSERT INTO personal_records (
-           personal_id, cid_masked, hospcode, prefix, first_name, last_name, tambon, moo, address,
-           birth_year_be, elderly_group, osk_status, telephone, doctor1_name, is_active, detail_synced_at
-         ) VALUES (?, '1-1111-1111X-XX-X', ?, 'นาย', 'ทดสอบ', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).bind(
-        id,
-        p.hospcode ?? 'GA0000588',
-        `สมมุติ${id}`,
-        p.tambon ?? TAMBON,
-        p.moo ?? '01',
-        p.address ?? String(house++),
-        p.born ?? '2520',
-        p.group ?? '',
-        p.osk ?? 'ไม่เป็นสมาชิก',
-        p.telephone ?? '0812345678',
-        p.doctor1 ?? 'นางอสม ตัวอย่าง',
-        p.active ?? 1,
-        p.pending ? null : '2026-12-23T01:00:00Z',
-      ),
-    ),
-  );
-}
-
-async function cookieFor(role: string) {
-  const email = `${role.toLowerCase()}@example.test`;
-  await env.DB.prepare(
-    'INSERT OR REPLACE INTO users (email, tambon, role, active) VALUES (?, ?, ?, 1)',
-  )
-    .bind(email, '', role)
-    .run();
-  const { rawToken } = await createSession(env.DB, email, NOW_MS);
-  return `${LOCAL_HTTP_SESSION_COOKIE_NAME}=${rawToken}`;
-}
-
-let adminCookie: string;
-
-const get = (path: string, cookie = adminCookie) =>
-  app.request(path, { headers: { Cookie: cookie } }, testEnv);
-
-async function list(filters: Record<string, string>) {
-  const res = await get(`/api/personal?${new URLSearchParams(filters).toString()}`);
-  expect(res.status).toBe(200);
-  return personalListResponseSchema.parse(await res.json());
-}
+import {
+  addPeople,
+  cookieFor,
+  get,
+  list,
+  OTHER_TAMBON,
+  PII_KEY,
+  seedPlaces,
+  TAMBON,
+} from './personal-test-data';
 
 /** The people a filter finds. The total always has to agree with them. */
 async function idsOf(filters: Record<string, string>) {
@@ -95,34 +29,7 @@ async function idsOf(filters: Record<string, string>) {
 const statusOf = async (filters: Record<string, string>) =>
   (await get(`/api/personal?${new URLSearchParams(filters).toString()}`)).status;
 
-beforeEach(async () => {
-  await env.DB.batch([
-    env.DB.prepare('DELETE FROM personal_records'),
-    env.DB.prepare('DELETE FROM villages'),
-    env.DB.prepare('DELETE FROM units'),
-    env.DB.prepare(
-      "UPDATE personal_sync_meta SET last_list_sync_at = '20/12/2569 08:00:00' WHERE id = 1",
-    ),
-    env.DB.prepare(
-      `INSERT INTO units (code, name, tambon, hospcode9, service_type, active) VALUES
-         ('00588', 'หน่วยหนึ่ง', '${TAMBON}', 'GA0000588', 'รพ.สต.', 1),
-         ('00589', 'หน่วยสอง', '${TAMBON}', 'GA0000589', 'รพ.สต.', 1),
-         ('00590', 'หน่วยที่ไม่มีรหัส', '${OTHER_TAMBON}', '', 'รพ.สต.', 1),
-         ('00591', 'หน่วยที่ปิดแล้ว', '${OTHER_TAMBON}', 'GA0000591', 'รพ.สต.', 0),
-         ('00500', 'สำนักงานสาธารณสุขอำเภอตัวอย่าง', '${TAMBON}', 'GA0000500', 'สำนักงานสาธารณสุขอำเภอ', 1)`,
-    ),
-    env.DB.prepare(
-      `INSERT INTO villages (code, subdistrict_code, tambon, village_no, name_th, unit_code, active) VALUES
-         ('54060201', '540602', '${TAMBON}', 1, 'บ้านหนึ่ง', '00588', 1),
-         ('54060202', '540602', '${TAMBON}', 2, 'บ้านสอง', '00589', 1),
-         ('54060203', '540602', '${TAMBON}', 3, 'บ้านสาม', '', 1),
-         ('54060204', '540602', '${TAMBON}', 4, 'บ้านสี่', '00500', 1),
-         ('54060501', '540605', '${OTHER_TAMBON}', 1, 'บ้านห้า', '00590', 1),
-         ('54060502', '540605', '${OTHER_TAMBON}', 2, 'บ้านหก', '00591', 1)`,
-    ),
-  ]);
-  adminCookie = await cookieFor(ROLES.ADMIN);
-});
+beforeEach(seedPlaces);
 
 describe('service unit of a person in the registry (ADR-0021)', () => {
   beforeEach(() =>
@@ -452,7 +359,16 @@ it('keeps every registry route closed to unit users', async () => {
   await addPeople({ '1': {} });
   for (const role of [ROLES.STAFF, ROLES.UNIT_ADMIN]) {
     const cookie = await cookieFor(role);
-    for (const path of ['', '/summary', '/analytics', '/1', '?livingAlone=1', '?ageBand=60']) {
+    for (const path of [
+      '',
+      '/summary',
+      '/analytics',
+      '/vulnerable',
+      '/population',
+      '/1',
+      '?livingAlone=1',
+      '?ageBand=60',
+    ]) {
       expect((await get(`/api/personal${path}`, cookie)).status, `${role} ${path}`).toBe(403);
     }
   }

@@ -17,6 +17,8 @@ import {
   queryPersonalSummary,
 } from '../repositories/personal';
 import { importVolunteerHmacKey, type PersonalListFilters } from '../repositories/personal-filters';
+import { queryPersonalPopulation } from '../repositories/personal-population';
+import { queryPersonalVulnerable } from '../repositories/personal-vulnerable';
 import { appendAudit } from '../services/audit';
 import type { WorkerAppEnv, WorkerAppOptions } from '../types';
 import {
@@ -129,6 +131,12 @@ export function createPersonalRoutes(options: WorkerAppOptions = {}) {
       const analytics = await queryPersonalAnalytics(c.env.DB);
       return c.json(analytics, 200);
     })
+    .get('/vulnerable', districtAuth, async (c) =>
+      c.json(await queryPersonalVulnerable(c.env.DB, getNowMs()), 200),
+    )
+    .get('/population', districtAuth, async (c) =>
+      c.json(await queryPersonalPopulation(c.env.DB, getNowMs()), 200),
+    )
     .get('/', districtAuth, async (c) => {
       const filters = parsePersonalListFilters((name) => c.req.query(name));
       if (!filters.ok) return badRequest(c, filters.message);
