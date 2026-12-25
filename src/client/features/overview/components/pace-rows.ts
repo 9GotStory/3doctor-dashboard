@@ -21,7 +21,13 @@ export function buildPaceRows(
   withItems: boolean,
 ): PaceRow[] {
   const job = (row: Omit<PaceRow, 'kind'>): PaceRow => ({ kind: 'job', ...row });
-  const items = (labels: readonly string[], done: readonly number[], total: number): PaceRow[] =>
+  const items = (
+    labels: readonly string[],
+    done: readonly number[],
+    total: number,
+    previousDone: readonly number[] = [],
+    previousTotal = 0,
+  ): PaceRow[] =>
     withItems && total > 0
       ? labels.map((name, i) => ({
           id: name,
@@ -29,6 +35,8 @@ export function buildPaceRows(
           name,
           percent: ((done[i] ?? 0) / total) * 100,
           note: `${formatCount(done[i] ?? 0)} จาก ${formatCount(total)} คน`,
+          previousPercent:
+            previousTotal > 0 ? ((previousDone[i] ?? 0) / previousTotal) * 100 : null,
         }))
       : [];
   const gap = (id: string): PaceRow[] =>
@@ -50,7 +58,13 @@ export function buildPaceRows(
       note: `อสม. ที่ยังไม่เริ่ม ${formatCount(totals.ncdsNotStarted)} คน`,
       previousPercent: previous?.ncdsAvgPercent,
     }),
-    ...items(NCDS_ITEM_LABELS, totals.ncdsDone, totals.ncdsTotal),
+    ...items(
+      NCDS_ITEM_LABELS,
+      totals.ncdsDone,
+      totals.ncdsTotal,
+      previous?.ncdsDone,
+      previous?.ncdsTotal,
+    ),
     ...gap('gap-carb'),
     job({
       id: 'carb',
@@ -59,7 +73,13 @@ export function buildPaceRows(
       note: `อสม. ที่ยังไม่เริ่ม ${formatCount(totals.carbNotStarted)} คน`,
       previousPercent: previous?.carbAvgPercent,
     }),
-    ...items(CARB_ITEM_LABELS, totals.carbDone, totals.carbTotal),
+    ...items(
+      CARB_ITEM_LABELS,
+      totals.carbDone,
+      totals.carbTotal,
+      previous?.carbDone,
+      previous?.carbTotal,
+    ),
   ];
 }
 

@@ -102,7 +102,7 @@ Used by the redesigned Overview tab and by each later page as its own issue repl
 - **Pace chart:** Recharts horizontal bars on a month axis from ต.ค. to ก.ย. with one vertical "today" line. Each bar ends with its percentage and one count. The chart has a text alternative that states the same figures.
 - **Meter with a "today" tick:** a 10px bar on `kram-track`, filled with `kram-fill`, with a 2px `today` tick that extends past the bar. The percentage stands beside it and one count stands under it.
 - **Question chip:** a rounded filter button whose label is a question or finding in plain Thai, followed by the number of units that match. `aria-pressed` marks the selected one.
-- **Expandable row:** the whole row is one button with `aria-expanded`; the detail opens in place on `kram-wash` and moves no focus.
+- **Expandable row:** the whole row is one button with `aria-expanded`; the detail opens in place on `kram-wash` and moves no focus. Its columns line up with the row: talking points and links, then one list of counts per job, with bars without a "today" tick.
 - **Missing data:** the words "ไม่มีข้อมูล" in place of the meter, never an empty bar.
 - **Text:** `IBM Plex Sans Thai Looped` for every role, weights 400, 500, 600 and 700, 14px minimum, tabular figures. It is loaded from the Google Fonts hosts that the CSP already allows.
 

@@ -254,6 +254,12 @@ describe('OverviewDashboard Phase 4B YoY & Trends (#34, ADR-0012)', () => {
     await waitFor(() => {
       expect(screen.getAllByText(/วงกลมแสดงผลงานเมื่อสิ้นปีงบประมาณ 2569/)).toHaveLength(2);
     });
+    // Items carry the marker too, not only the three jobs
+    expect(
+      screen.getByRole('img', {
+        name: /คัดกรองตนเอง ร้อยละ [\d.]+ \([^)]+\) สิ้นปี 2569 ทำได้ร้อยละ 100\.0/,
+      }),
+    ).toBeInTheDocument();
 
     // The aggregate Excel export carries last year's results and the filename says so
     await user.click(screen.getByRole('button', { name: /ส่งออก Excel/ }));
@@ -372,6 +378,13 @@ describe('Pace header and unit roster (#82, ADR-0016)', () => {
       availableYears: ['2570'],
       syncedYears: ['2570'],
     });
+    vi.spyOn(api, 'getDashboardUnitDetail').mockResolvedValue({
+      budgetYear: '2570',
+      unitCode: 'S',
+      waitVillages: [],
+      citizensScreened: null,
+      citizensInvited: null,
+    });
     vi.spyOn(api, 'getDashboardOverview').mockResolvedValue({
       budgetYear: '2570',
       updatedAt: '24/12/2569 08:04',
@@ -465,6 +478,46 @@ describe('Pace header and unit roster (#82, ADR-0016)', () => {
     await user.keyboard('{Enter}');
     expect(row).toHaveAttribute('aria-expanded', 'true');
     expect(row).toHaveFocus();
+  });
+
+  it('loads the counts behind a row only when it opens, and ranks villages up to eight', async () => {
+    const detail = vi.spyOn(api, 'getDashboardUnitDetail').mockResolvedValue({
+      budgetYear: '2570',
+      unitCode: 'S',
+      waitVillages: Array.from({ length: 10 }, (_, i) => ({
+        tambon: 'บ้านกลาง',
+        villageNo: i + 1,
+        villageName: '',
+        count: 20 - i,
+      })),
+      citizensScreened: 1234,
+      citizensInvited: 0,
+    });
+    const user = userEvent.setup();
+    renderOverview('2570');
+    const row = await screen.findByRole('button', { name: /^หน่วยช้า/ });
+    expect(detail).not.toHaveBeenCalled();
+    await user.click(row);
+
+    expect(await screen.findByText('หมู่ 8')).toBeInTheDocument();
+    expect(screen.queryByText('หมู่ 9')).not.toBeInTheDocument();
+    expect(screen.getByText('และอีก 2 หมู่บ้าน')).toBeInTheDocument();
+    expect(screen.getByText('1,234')).toBeInTheDocument();
+    expect(screen.getByText(/อันดับ 1 จาก 3 หน่วยบริการ.*หมู่ 1 จำนวน 20 คน/)).toBeInTheDocument();
+    expect(detail).toHaveBeenCalledWith({ budgetYear: '2570', unitCode: 'S', tambons: [] });
+  });
+
+  it('keeps the rest of an opened row when the village counts fail, and offers a retry', async () => {
+    const detail = vi
+      .spyOn(api, 'getDashboardUnitDetail')
+      .mockRejectedValue(new Error('เครือข่ายขัดข้อง'));
+    const user = userEvent.setup();
+    renderOverview('2570');
+    await user.click(await screen.findByRole('button', { name: /^หน่วยช้า/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('โหลดยอดรายหมู่บ้านไม่สำเร็จ');
+    expect(screen.getByText('4/20')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'ลองใหม่' }));
+    await waitFor(() => expect(detail).toHaveBeenCalledTimes(2));
   });
 
   it('exports the filtered units, and adds the unmapped row only to the full list', async () => {

@@ -26,16 +26,19 @@ export function ElderlyDashboard({
   units = EMPTY_UNITS,
   unitLabels = EMPTY_UNITS,
   budgetYear,
+  startView = 'overview',
 }: {
   tambons: string[];
   units?: string[];
   unitLabels?: string[];
   budgetYear?: string;
+  /** View shown first; the Overview roster links straight to the waiting list. */
+  startView?: 'overview' | 'wait';
 }) {
   const { data, isLoading, error, refetch } = useQuery(
     elderlyQueryOptions(tambons, budgetYear, units),
   );
-  const [activeTab, setActiveTab] = useState('overview');
+  const [activeTab, setActiveTab] = useState<string>(startView);
   const waitSearchRef = useRef<HTMLInputElement>(null);
 
   // Scope-keyed village filter resets automatically whenever global filters or fiscal year change

@@ -235,6 +235,7 @@ export function DashboardPage() {
   const [showRejectedNotice, setShowRejectedNotice] = useState(false);
   // Deactivated units keep an overview row while they have data, but are not selectable options.
   const [drilledUnits, setDrilledUnits] = useState(EMPTY_STRINGS);
+  const [elderlyStartView, setElderlyStartView] = useState<'overview' | 'wait'>('overview');
   const linkedView = useMemo(() => parseDashboardView(searchParams), [searchParams]);
 
   const fallbackCurrentYear = useMemo(() => getCurrentBudgetYear(), []);
@@ -349,6 +350,7 @@ export function DashboardPage() {
 
   function handleDrillDown(unitCode: string, targetTab: DrilldownModuleTab) {
     setDrilledUnits((codes) => (codes.includes(unitCode) ? codes : [...codes, unitCode]));
+    setElderlyStartView(targetTab === 'elderly' ? 'wait' : 'overview');
     updateView({ tambons: [], units: [unitCode], tab: targetTab }, 'push');
     if (tabsRef.current && typeof tabsRef.current.scrollIntoView === 'function') {
       const reduceMotion =
@@ -374,7 +376,10 @@ export function DashboardPage() {
         value={activeTab}
         // Automatic activation reacts to focus: it would push twice per click and undo Back.
         activationMode="manual"
-        onValueChange={(tab) => updateView({ tab: tab as DashboardTab }, 'push')}
+        onValueChange={(tab) => {
+          setElderlyStartView('overview');
+          updateView({ tab: tab as DashboardTab }, 'push');
+        }}
         className="gap-0"
       >
         <div className="bg-kram font-looped text-white">
@@ -504,6 +509,7 @@ export function DashboardPage() {
                       units={globalUnits}
                       unitLabels={selectedUnitLabels}
                       budgetYear={activeBudgetYear}
+                      startView={elderlyStartView}
                     />
                   </Suspense>
                 )}
