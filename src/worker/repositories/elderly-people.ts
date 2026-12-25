@@ -1,4 +1,12 @@
-import { ELDERLY_AGE_BANDS, getBirthYearFromAge, PERSONAL_ELDERLY_GROUP_MAP } from '@shared/index';
+import {
+  ELDERLY_AGE_BANDS,
+  getBirthYearFromAge,
+  getElderlyAge,
+  getElderlyGroup,
+  PERSONAL_ELDERLY_GROUP_MAP,
+  type ElderlyDimensionResult,
+  type ElderlyResultGroup,
+} from '@shared/index';
 import { latestSyncDateTime } from '../lib/thai-datetime';
 import {
   DISTRICT_OFFICE_SERVICE_TYPE,
@@ -36,10 +44,15 @@ export interface ListedPerson extends Identity {
   unitCode: string;
   /** Whether the row counts for the reader. The others of the tambon only serve matching. */
   inScope: boolean;
+  prefix: string;
   /** The screener, or the volunteer responsible while the person waits. */
   volunteer: string;
-  /** Always 0 while the person waits. */
+  /** In the order of `ELDERLY_DIMENSIONS`; empty while the person waits. */
+  results: readonly ElderlyDimensionResult[];
+  /** How many of `results` are at risk. */
   riskDimensions: number;
+  /** `null` while the person waits, and when their results are not known. */
+  resultGroup: ElderlyResultGroup | null;
   isSummarisedAtRisk: boolean;
   /** The waiting list states it. For screened people it comes from the registry. */
   villageNo: number | null;
@@ -62,7 +75,7 @@ export interface Village {
 }
 
 export interface MatchedPerson extends ListedPerson {
-  /** Their row of the fiscal year before; the one with most dimensions at risk if repeated. */
+  /** Their result of the fiscal year before; the one with most dimensions at risk if repeated. */
   lastYear: ListedPerson | null;
   /** `null` when nobody, or more than one person, fits. */
   registry: RegistryElder | null;
@@ -81,7 +94,7 @@ export interface ElderlyPeople {
   updatedAt: string;
   /** In scope, one entry per list row. */
   now: MatchedPerson[];
-  /** Screened in the fiscal year before, in scope; `null` when that year was never synced. */
+  /** With a result in the fiscal year before, in scope; `null` when it was never synced. */
   lastYear: WithListed<ListedPerson>[] | null;
   /** Aged 60 or over in the villages in scope; `null` without the registry. */
   registryElders: WithListed<RegistryElder>[] | null;
@@ -103,13 +116,40 @@ const SEX_BY_LABEL = new Map<string, Sex>([
   ['ชาย', 'male'],
 ]);
 
+/** By code; people without a unit come last, as in the other unit lists. */
+export const compareUnitCodes = (a: string, b: string) =>
+  Number(a === '') - Number(b === '') || a.localeCompare(b);
+
 export const villageKey = (tambon: string, villageNo: number) => `${tambon}|${villageNo}`;
 
 const SQL_BIRTH_YEAR = 'CAST(birth_year_be AS INTEGER)';
 const EARLIEST_BIRTH_YEAR = 2400;
-const SQL_RISK_DIMENSIONS = Array.from({ length: 9 }, (_, i) => `(dim${i + 1} = 'เสี่ยง')`).join(
-  ' + ',
-);
+/** The results of the nine dimensions as one letter each. */
+const SQL_RESULTS = Array.from(
+  { length: 9 },
+  (_, i) => `CASE dim${i + 1} WHEN 'เสี่ยง' THEN 'R' WHEN 'ปกติ' THEN 'N' ELSE '-' END`,
+).join(' || ');
+
+const readResults = (letters: string): ElderlyDimensionResult[] =>
+  Array.from(letters, (letter) => (letter === 'R' ? 'risk' : letter === 'N' ? 'normal' : null));
+
+export const isAtRisk = (person: ListedPerson) => person.riskDimensions > 0;
+
+/** The three priority groups (ADR-0020). Only someone who still waits can be in one. */
+export function getPriorities(person: MatchedPerson, budgetYear: string) {
+  const isWaiting = !person.isScreened;
+  const riskLastYear = isWaiting && person.lastYear !== null && isAtRisk(person.lastYear);
+  const aged80 = isWaiting && isAged80(person, budgetYear);
+  const homebound = isWaiting && isHomebound(person);
+  return { riskLastYear, aged80, homebound, isPriority: riskLastYear || aged80 || homebound };
+}
+
+export const isAged80 = ({ birthYear }: ListedPerson, budgetYear: string) =>
+  birthYear !== null && getElderlyAge(budgetYear, birthYear) >= 80;
+
+/** ติดบ้าน or ติดเตียง in the registry. */
+export const isHomebound = ({ registry }: MatchedPerson) =>
+  registry?.dependency === 'homebound' || registry?.dependency === 'bedridden';
 
 const withoutSpaces = (name: string) => name.replace(/\s+/g, '');
 
@@ -171,7 +211,8 @@ interface ScreenedSqlRow {
   name: string;
   birth_year: number | null;
   volunteer: string;
-  risk_dimensions: number;
+  prefix: string;
+  results: string;
   at_risk: number;
   in_scope: number;
 }
@@ -182,6 +223,7 @@ interface WaitingSqlRow {
   name: string;
   age: number | null;
   village_no: number | null;
+  prefix: string;
   volunteer: string;
   in_scope: number;
 }
@@ -283,8 +325,9 @@ export async function loadElderlyPeople(
       db
         .prepare(
           `SELECT budget_year, tambon, ${SQL_COUNTED_UNIT_CODE} AS unit_code, full_name AS name,
-                  CASE WHEN ${SQL_BIRTH_YEAR} >= ${EARLIEST_BIRTH_YEAR} THEN ${SQL_BIRTH_YEAR} END AS birth_year,
-                  screener AS volunteer, ${SQL_RISK_DIMENSIONS} AS risk_dimensions,
+                  CASE WHEN ${SQL_BIRTH_YEAR} BETWEEN ${EARLIEST_BIRTH_YEAR} AND CAST(budget_year AS INTEGER) - 1
+                    THEN ${SQL_BIRTH_YEAR} END AS birth_year,
+                  screener AS volunteer, prefix, ${SQL_RESULTS} AS results,
                   summary_result = 'เสี่ยง' AS at_risk, (1 = 1${whereUnit.sql}) AS in_scope
            FROM elderly_ok_records
            WHERE sync_run_id IN (?, ?)${whereTambon.sql}`,
@@ -296,6 +339,7 @@ export async function loadElderlyPeople(
                   coalesce(json_extract(record_json, '$."ชื่อ-นามสกุล"'), '') AS name,
                   CAST(json_extract(record_json, '$."อายุ (ปี)"') AS INTEGER) AS age,
                   ${SQL_WAIT_VILLAGE_NO_EXPR} AS village_no,
+                  coalesce(json_extract(record_json, '$."คำนำหน้า"'), '') AS prefix,
                   coalesce(json_extract(record_json, '$."อสม.รับผิดชอบ"'), '') AS volunteer,
                   (1 = 1${whereUnit.sql}) AS in_scope
            FROM elderly_wait_records
@@ -320,20 +364,26 @@ export async function loadElderlyPeople(
   const readScreened = (year: string): ListedPerson[] =>
     screenedRows
       .filter((r) => r.budget_year === year)
-      .map((r) => ({
-        isScreened: true,
-        tambon: r.tambon,
-        unitCode: r.unit_code,
-        inScope: r.in_scope === 1,
-        name: r.name,
-        birthYear: r.birth_year,
-        volunteer: r.volunteer,
-        riskDimensions: r.risk_dimensions,
-        isSummarisedAtRisk: r.at_risk === 1,
-        villageNo: null,
-      }));
+      .map((r) => {
+        const results = readResults(r.results);
+        return {
+          isScreened: true,
+          tambon: r.tambon,
+          unitCode: r.unit_code,
+          inScope: r.in_scope === 1,
+          prefix: r.prefix,
+          name: r.name,
+          birthYear: r.birth_year,
+          volunteer: r.volunteer,
+          results,
+          riskDimensions: results.filter((result) => result === 'risk').length,
+          resultGroup: getElderlyGroup(results),
+          isSummarisedAtRisk: r.at_risk === 1,
+          villageNo: null,
+        };
+      });
   const screened = readScreened(budgetYear);
-  const lastYear = readScreened(previousYear);
+  const lastYear = readScreened(previousYear).filter((p) => p.resultGroup !== null);
   const waiting = waitingRows.map((r): ListedPerson => {
     const villageNo = r.village_no ?? 0;
     return {
@@ -341,10 +391,13 @@ export async function loadElderlyPeople(
       tambon: r.tambon,
       unitCode: r.unit_code,
       inScope: r.in_scope === 1,
+      prefix: r.prefix,
       name: r.name,
       birthYear: r.age && r.age > 0 ? getBirthYearFromAge(budgetYear, r.age) : null,
       volunteer: r.volunteer,
+      results: [],
       riskDimensions: 0,
+      resultGroup: null,
       isSummarisedAtRisk: false,
       villageNo: villageNo >= 1 && villageNo <= 99 ? villageNo : null,
     };

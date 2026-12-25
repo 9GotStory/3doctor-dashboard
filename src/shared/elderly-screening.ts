@@ -16,12 +16,23 @@ export const ELDERLY_DIMENSIONS = [
   'สุขภาพช่องปาก',
 ] as const;
 
+/** `null`: the source holds neither of its two values. Never guessed from the other dimensions. */
+export type ElderlyDimensionResult = 'risk' | 'normal' | null;
+
 /** The screened people of the header, by the number of dimensions at risk. */
 export const ELDERLY_RESULT_GROUPS = ['normal', 'oneOrTwo', 'threeOrMore'] as const;
 export type ElderlyResultGroup = (typeof ELDERLY_RESULT_GROUPS)[number];
 
-export function getElderlyGroup(riskDimensions: number): ElderlyResultGroup {
-  if (riskDimensions === 0) return 'normal';
+/** The four groups of the header. */
+export const ELDERLY_GROUPS = ['waiting', ...ELDERLY_RESULT_GROUPS] as const;
+export type ElderlyGroup = (typeof ELDERLY_GROUPS)[number];
+
+/** `null` when no dimension is at risk but not every one is known to be normal. */
+export function getElderlyGroup(
+  results: readonly ElderlyDimensionResult[],
+): ElderlyResultGroup | null {
+  const riskDimensions = results.filter((result) => result === 'risk').length;
+  if (riskDimensions === 0) return results.includes(null) ? null : 'normal';
   return riskDimensions < 3 ? 'oneOrTwo' : 'threeOrMore';
 }
 
@@ -50,4 +61,26 @@ export type ScreenerState = (typeof SCREENER_STATES)[number];
 export function getScreenerState(screened: number, waiting: number): ScreenerState {
   if (waiting === 0) return 'finished';
   return screened > 0 ? 'partWay' : 'notStarted';
+}
+
+/** Volunteers who screened fewer people are not compared by the share they recorded as at risk. */
+export const MIN_COMPARED_PEOPLE = 5;
+
+/** The two ends of the shares that volunteers recorded: nobody at risk, and everyone. */
+export const UNIFORM_RESULTS = ['normal', 'risk'] as const;
+export type UniformResult = (typeof UNIFORM_RESULTS)[number];
+
+/** `people`: those whom the volunteer screened with a known result group. */
+export function getUniformResult(atRisk: number, people: number): UniformResult | null {
+  if (people < MIN_COMPARED_PEOPLE) return null;
+  if (atRisk === 0) return 'normal';
+  return atRisk === people ? 'risk' : null;
+}
+
+/** Bins of the share recorded as at risk: 0%, ten steps of 10 points in between, and 100%. */
+export const RISK_SHARE_BINS = 12;
+
+export function getRiskShareBin(atRisk: number, people: number): number {
+  if (atRisk === people) return RISK_SHARE_BINS - 1;
+  return Math.ceil((atRisk * 10) / people);
 }

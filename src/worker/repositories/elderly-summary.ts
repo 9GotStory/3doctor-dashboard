@@ -2,93 +2,38 @@ import {
   ELDERLY_AGE_BANDS,
   getElderlyAge,
   getElderlyAgeBand,
-  getElderlyGroup,
   getScreenerState,
-  maskName,
   type ElderlySummaryResponse,
   type ElderlySummaryUnit,
-  type ElderlyVolunteersResponse,
 } from '@shared/index';
 import {
   buildTambonWhereClause,
   buildUnitWhereClause,
-  computeScreenerHash,
-  normalizeScreenerName,
   queryDashboardTrends,
   resolveEffectiveTambonFilter,
   resolveEffectiveUnitFilter,
   SQL_COUNTED_UNIT_CODE,
 } from './dashboard';
 import {
+  compareUnitCodes,
+  getPriorities,
+  isAtRisk,
   loadElderlyPeople,
   villageKey,
   type ElderlyFilter,
   type ElderlyPeople,
-  type ListedPerson,
   type MatchedPerson,
   type Village,
 } from './elderly-people';
+import { add, collectVolunteers, emptyCoverage, type Coverage } from './elderly-volunteers';
 
 type Area = Omit<ElderlySummaryUnit, 'unitCode' | 'unitName' | 'villages' | 'withoutVillage'>;
 type VillageWork = ElderlySummaryUnit['withoutVillage'];
-type Coverage = Pick<VillageWork, 'screened' | 'waiting'>;
 type Quality = NonNullable<ElderlySummaryResponse['total']>['quality'];
 
 interface Final extends Coverage {
   budgetYear: string;
   unitCode: string;
-}
-
-interface Volunteer extends Coverage {
-  unitCode: string;
-  name: string;
-  priority: number;
-  villages: Map<string, { tambon: string; villageNo: number; people: number }>;
-}
-
-const emptyCoverage = (): Coverage => ({ screened: 0, waiting: 0 });
-
-function add(coverage: Coverage, person: ListedPerson): void {
-  if (person.isScreened) coverage.screened += 1;
-  else coverage.waiting += 1;
-}
-
-const isAtRisk = (person: ListedPerson) => person.riskDimensions > 0;
-
-/** The three priority groups (ADR-0020). Only someone who still waits can be in one. */
-function getPriorities(person: MatchedPerson, budgetYear: string) {
-  const { birthYear, isScreened, lastYear, registry } = person;
-  const dependency = registry?.dependency;
-  const riskLastYear = !isScreened && lastYear !== null && isAtRisk(lastYear);
-  const aged80 = !isScreened && birthYear !== null && getElderlyAge(budgetYear, birthYear) >= 80;
-  const homebound = !isScreened && (dependency === 'homebound' || dependency === 'bedridden');
-  return { riskLastYear, aged80, homebound, isPriority: riskLastYear || aged80 || homebound };
-}
-
-function collectVolunteers(people: readonly MatchedPerson[], budgetYear: string): Volunteer[] {
-  const volunteers = new Map<string, Volunteer>();
-  // People who wait come first, so a volunteer keeps the spelling that the work sheets use
-  for (const person of [...people].sort((a, b) => Number(a.isScreened) - Number(b.isScreened))) {
-    const key = person.volunteerKey;
-    if (key === null) continue;
-    const volunteer = volunteers.get(key) ?? {
-      ...emptyCoverage(),
-      unitCode: person.unitCode,
-      name: normalizeScreenerName(person.volunteer),
-      priority: 0,
-      villages: new Map(),
-    };
-    volunteers.set(key, volunteer);
-    add(volunteer, person);
-    if (getPriorities(person, budgetYear).isPriority) volunteer.priority += 1;
-    if (person.villageNo !== null) {
-      const { tambon, villageNo } = person;
-      const place = villageKey(tambon, villageNo);
-      const before = volunteer.villages.get(place)?.people ?? 0;
-      volunteer.villages.set(place, { tambon, villageNo, people: before + 1 });
-    }
-  }
-  return [...volunteers.values()];
 }
 
 function summarizeVolunteers(
@@ -131,7 +76,8 @@ function summarizeYearOnYear(
     const before = person.lastYear
       ? result[isAtRisk(person.lastYear) ? 'risk' : 'normal']
       : result.noResult;
-    before[!person.isScreened ? 'waiting' : isAtRisk(person) ? 'risk' : 'normal'] += 1;
+    if (!person.isScreened) before.waiting += 1;
+    else if (person.resultGroup) before[isAtRisk(person) ? 'risk' : 'normal'] += 1;
   }
   for (const person of lastYear) {
     if (!person.isListed) result[isAtRisk(person) ? 'risk' : 'normal'].notListed += 1;
@@ -185,7 +131,7 @@ function summarizeArea(
   let inAnyGroup = 0;
   for (const person of now) {
     add(work, person);
-    if (person.isScreened) groups[getElderlyGroup(person.riskDimensions)] += 1;
+    if (person.resultGroup) groups[person.resultGroup] += 1;
 
     const age = person.birthYear === null ? null : getElderlyAge(budgetYear, person.birthYear);
     const band = getElderlyAgeBand(age);
@@ -197,7 +143,7 @@ function summarizeArea(
     if (priority.aged80) aged80.people += 1;
     if (priority.riskLastYear) {
       riskLastYear.people += 1;
-      if ((person.lastYear?.riskDimensions ?? 0) >= 3) riskLastYear.threeOrMore += 1;
+      if (person.lastYear?.resultGroup === 'threeOrMore') riskLastYear.threeOrMore += 1;
       if (priority.aged80) aged80.riskLastYear += 1;
     }
   }
@@ -312,6 +258,7 @@ function summarizeQuality(now: readonly MatchedPerson[]): Quality {
     onBothLists: waiting.filter((p) => p.isOnBothLists).length,
     withoutUnit: screened.filter((p) => p.unitCode === '').length,
     riskWithoutDimension: screened.filter((p) => p.isSummarisedAtRisk && !isAtRisk(p)).length,
+    withoutDimensionResult: screened.filter((p) => p.results.includes(null)).length,
   };
 }
 
@@ -426,62 +373,13 @@ export async function queryElderlySummary(
       trend,
       quality: summarizeQuality(people.now),
     },
-    units: [...unitCodes]
-      // People without a unit come last, as in the other unit lists
-      .sort((a, b) => Number(a === '') - Number(b === '') || a.localeCompare(b))
-      .map((unitCode) => ({
-        unitCode,
-        unitName: people.unitNameOf(unitCode),
-        ...summarizeArea(people, budgetYear, (code) => code === unitCode, finals),
-        ...summarizeVillages(people, budgetYear, unitCode),
-      })),
+    units: [...unitCodes].sort(compareUnitCodes).map((unitCode) => ({
+      unitCode,
+      unitName: people.unitNameOf(unitCode),
+      ...summarizeArea(people, budgetYear, (code) => code === unitCode, finals),
+      ...summarizeVillages(people, budgetYear, unitCode),
+    })),
     registryStatus: people.registryStatus,
     registryUpdatedAt: people.registryUpdatedAt,
-  };
-}
-
-/** Volunteers with the people they have screened and still wait for, most urgent first (#102). */
-export async function queryElderlyVolunteers(
-  db: D1Database,
-  budgetYear: string,
-  scope: readonly string[],
-  options: ElderlyFilter & { screenerHmacKey: CryptoKey; maskNames: boolean },
-): Promise<ElderlyVolunteersResponse> {
-  const people = await loadElderlyPeople(db, budgetYear, scope, options);
-  if (!people) return { budgetYear, updatedAt: '-', volunteers: [], registryStatus: null };
-
-  const volunteers = collectVolunteers(people.now, budgetYear).sort(
-    (a, b) =>
-      b.priority - a.priority || b.waiting - a.waiting || a.name.localeCompare(b.name, 'th'),
-  );
-  return {
-    budgetYear,
-    updatedAt: people.updatedAt,
-    volunteers: await Promise.all(
-      volunteers.map(async ({ villages, name, ...volunteer }) => {
-        const [main] = [...villages.values()].sort(
-          (a, b) => b.people - a.people || a.villageNo - b.villageNo,
-        );
-        return {
-          ...volunteer,
-          screenerHash: await computeScreenerHash(
-            volunteer.unitCode,
-            name,
-            options.screenerHmacKey,
-          ),
-          name: options.maskNames ? maskName(name) : name,
-          unitName: people.unitNameOf(volunteer.unitCode),
-          village: main
-            ? {
-                tambon: main.tambon,
-                villageNo: main.villageNo,
-                villageName: people.villageNameOf(main.tambon, main.villageNo),
-              }
-            : null,
-          state: getScreenerState(volunteer.screened, volunteer.waiting),
-        };
-      }),
-    ),
-    registryStatus: people.registryStatus,
   };
 }

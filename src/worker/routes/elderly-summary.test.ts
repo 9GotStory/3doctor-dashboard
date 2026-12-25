@@ -9,6 +9,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../app';
 import { createSession, HTTPS_SESSION_COOKIE_NAME } from '../services/session';
 import type { WorkerBindings } from '../types';
+import { citizen, screened, syncedRun, waiting } from './elderly-test-data';
 
 const ORIGIN = 'https://dashboard.example.test';
 const NOW = Date.parse('2026-12-25T09:00:00+07:00');
@@ -18,83 +19,6 @@ const testEnv: WorkerBindings = { ...env, SYNC_RUNNER_TOKEN: 'synthetic-runner-t
 
 describe('elderly screening figures (#102, ADR-0020)', () => {
   const cookies: Record<string, string> = {};
-  let row = 0;
-
-  /** `risks`: how many dimensions are at risk. */
-  const screened = (
-    year: string,
-    unitCode: string,
-    tambon: string,
-    name: string,
-    birthYear: number | '',
-    risks: number,
-    screener = 'ครบหนึ่ง ตัวอย่าง',
-    summary = risks > 0 ? 'เสี่ยง' : 'ปกติ',
-  ) =>
-    env.DB.prepare(
-      `INSERT INTO elderly_ok_records (
-         budget_year, sync_run_id, row_index, tambon, unit_code, prefix, full_name, birth_year_be,
-         summary_result, screener, dim1, dim2, dim3, dim4, dim5, dim6, dim7, dim8, dim9
-       ) VALUES (?, ?, ?, ?, ?, 'นาย', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(
-      year,
-      `ELDERLY_OK-${year}`,
-      row++,
-      tambon,
-      unitCode,
-      name,
-      String(birthYear),
-      summary,
-      screener,
-      ...Array.from({ length: 9 }, (_, i) => (i < risks ? 'เสี่ยง' : 'ปกติ')),
-    );
-
-  const waiting = (
-    year: string,
-    unitCode: string,
-    tambon: string,
-    name: string,
-    age: number,
-    moo: string,
-    volunteer: string,
-  ) =>
-    env.DB.prepare(
-      'INSERT INTO elderly_wait_records (budget_year, sync_run_id, row_index, tambon, unit_code, record_json) VALUES (?, ?, ?, ?, ?, ?)',
-    ).bind(
-      year,
-      `ELDERLY_WAIT-${year}`,
-      row++,
-      tambon,
-      unitCode,
-      JSON.stringify({
-        คำนำหน้า: 'นาย',
-        'ชื่อ-นามสกุล': name,
-        'อายุ (ปี)': age,
-        หมู่ที่: moo,
-        'อสม.รับผิดชอบ': volunteer,
-      }),
-    );
-
-  let id = 0;
-  const citizen = (
-    name: string,
-    birthYear: number,
-    tambon: string,
-    moo: string,
-    sex: string,
-    group: string,
-  ) => {
-    const [first, last] = name.split(' ');
-    return env.DB.prepare(
-      `INSERT INTO personal_records (
-         personal_id, cid_masked, cid_encrypted, cid_hmac, prefix, first_name, last_name, sex,
-         birth_year_be, address, moo, tambon, telephone, doctor1_name, elderly_group,
-         diseases_json, is_active
-       ) VALUES (?, 'X-XXXX-XXXXX-XX-X', 'synthetic-cipher', 'synthetic-hmac', 'นาย', ?, ?, ?, ?,
-         '99/9 ห้ามแสดง', ?, ?, '0000000000', 'แพทย์ห้ามแสดง', ?, '["โรคห้ามแสดง"]', 1)`,
-    ).bind(`eld-${id++}`, first, last, sex, String(birthYear), moo, tambon, group);
-  };
-
   const snapshot = (date: string, unitCode: string, done: number, left: number, year = '2570') =>
     env.DB.prepare(
       'INSERT INTO unit_progress_snapshots (budget_year, snapshot_date, unit_code, elderly_screened, elderly_wait) VALUES (?, ?, ?, ?, ?)',
@@ -110,15 +34,6 @@ describe('elderly screening figures (#102, ADR-0020)', () => {
     const user = env.DB.prepare(
       'INSERT OR REPLACE INTO users (email, tambon, unit_code, role, active) VALUES (?, ?, ?, ?, 1)',
     );
-    const run = (year: string, module: string) => [
-      env.DB.prepare(
-        "INSERT INTO sync_runs (run_id, budget_year, module_key, status, content_hash, expected_rows, received_rows) VALUES (?, ?, ?, 'committed', ?, 1, 1)",
-      ).bind(`${module}-${year}`, year, module, 'd'.repeat(64)),
-      env.DB.prepare(
-        "INSERT INTO sync_meta (budget_year, module_key, active_run_id, updated_at, last_status) VALUES (?, ?, ?, '25/12/2569 08:04', 'ok')",
-      ).bind(year, module, `${module}-${year}`),
-    ];
-
     await env.DB.batch([
       ...[
         'sync_meta',
@@ -147,11 +62,11 @@ describe('elderly screening figures (#102, ADR-0020)', () => {
       user.bind('eld-staff@example.test', NUN, '90002', 'STAFF'),
       user.bind('eld-unscoped@example.test', '', '', 'STAFF'),
       ...['2568', '2569', '2570'].flatMap((year) => [
-        ...run(year, 'ELDERLY_OK'),
-        ...run(year, 'ELDERLY_WAIT'),
+        ...syncedRun(year, 'ELDERLY_OK'),
+        ...syncedRun(year, 'ELDERLY_WAIT'),
       ]),
       // Only the screened list of 2567 was synced, so that year has no share
-      ...run('2567', 'ELDERLY_OK'),
+      ...syncedRun('2567', 'ELDERLY_OK'),
       screened('2567', '90001', KLANG, 'เก่า ตัวอย่าง', 2490, 0),
 
       screened('2568', '90001', KLANG, 'เก่า ตัวอย่าง', 2490, 0),
@@ -396,6 +311,7 @@ describe('elderly screening figures (#102, ADR-0020)', () => {
       onBothLists: 1,
       withoutUnit: 1,
       riskWithoutDimension: 1,
+      withoutDimensionResult: 0,
     });
   });
 

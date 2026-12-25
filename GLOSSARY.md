@@ -70,6 +70,9 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
   - `GET /api/elderly` — lightweight SQL overview (`wait.records: []`, `screened.summary` with `normal`, `risk`, per-`tambons`, per-`units`, and 9-dimension `dimCounts`).
   - `GET /api/elderly/summary` — counts for the area, each service unit and each village: result groups, อสม. by state, comparison with the year before, age bands, priority groups, registry groups, trend and defects of the lists ([ADR-0020](docs/adr/0020-elderly-tab-definitions-and-person-level-registry-use.md)). Never a name.
   - `GET /api/elderly/volunteers` — one entry per อสม.: main village, people screened, waiting and in a priority group, and state.
+  - `GET /api/elderly/results` — counts for the area and each service unit: people at risk per dimension, number of dimensions at risk, detail per dimension (sex, age band, dimensions found together, change since the year before) and the shares that อสม. recorded as at risk. Never a name.
+  - `GET /api/elderly/screeners` — อสม. ที่บันทึกผลเหมือนกันทุกคน, 50 a page, by service unit and result.
+  - `GET /api/elderly/people` — the screened and the waiting list in one, 50 a page, with the results of the nine dimensions, last year's result and the dependency group; filters by group, village, dimension, priority group and search.
   - `GET /api/elderly/action-plan` — lazy pure-SQL village backlog and responsible-volunteer (`อสม.รับผิดชอบ`) breakdown with keyed HMAC-SHA-256 `screenerHash` tokens that keep names out of URLs.
   - `GET /api/elderly/wait` — lazy server-paginated (`50`/page) waiting list with village, `screenerHash`, search, and sort filters.
   - `GET /api/elderly/screened` — lazy server-paginated (`50`/page) screened list with `ปกติ`/`เสี่ยง` filter and Buddhist Era (`พ.ศ.`) birth year conversion (`formatBirthYear()`).
@@ -140,10 +143,10 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
 **คัดกรองผู้สูงอายุ ([ADR-0020](docs/adr/0020-elderly-tab-definitions-and-person-level-registry-use.md))**
 
 - **การคัดกรอง 9 ด้าน (`Dimension`)**
-  The nine results of one screening (`ELDERLY_DIMENSIONS` in `src/shared/elderly-screening.ts`), in the order of the source columns: 1 ความคิดความจำ, 2 การเคลื่อนไหวของร่างกาย, 3 การขาดสารอาหาร, 4 การมองเห็น, 5 การได้ยิน, 6 ภาวะซึมเศร้า, 7 การกลั้นปัสสาวะ, 8 การปฏิบัติกิจวัตรประจำวัน, 9 สุขภาพช่องปาก. Each is `ปกติ` or `เสี่ยง`. The source has numbers only, so the order still has to be checked against the official guide.
+  The nine results of one screening (`ELDERLY_DIMENSIONS` in `src/shared/elderly-screening.ts`), in the order of the source columns: 1 ความคิดความจำ, 2 การเคลื่อนไหวของร่างกาย, 3 การขาดสารอาหาร, 4 การมองเห็น, 5 การได้ยิน, 6 ภาวะซึมเศร้า, 7 การกลั้นปัสสาวะ, 8 การปฏิบัติกิจวัตรประจำวัน, 9 สุขภาพช่องปาก. Each is `ปกติ` or `เสี่ยง`; any other value is no result. The source has numbers only, so the order still has to be checked against the official guide.
 
 - **กลุ่มตามผลการคัดกรอง (`Result group`)**
-  Everyone on the lists is in exactly one: ยังรอคัดกรอง; คัดกรองแล้ว ผลปกติทุกด้าน; พบความเสี่ยง 1 ถึง 2 ด้าน; พบความเสี่ยงตั้งแต่ 3 ด้านขึ้นไป.
+  Everyone on the lists is in exactly one, except screened people whose results are not known: ยังรอคัดกรอง; คัดกรองแล้ว ผลปกติทุกด้าน; พบความเสี่ยง 1 ถึง 2 ด้าน; พบความเสี่ยงตั้งแต่ 3 ด้านขึ้นไป.
 
 - **ความคืบหน้าของ อสม. (`ScreenerState`)**
   Read from the people an อสม. has screened and is still responsible for: คัดกรองครบแล้ว (nobody left waiting), คัดกรองแล้วบางส่วน (both), ยังไม่ได้คัดกรองผู้ใด (nobody screened).
@@ -159,7 +162,7 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
   The Excel list of people still waiting in one village or with one อสม., which staff take out and hand to the อสม.
 
 - **อสม. ที่บันทึกผลเหมือนกันทุกคน (`Uniform results`)**
-  An อสม. who screened five people or more and recorded all of them as ปกติ, or all as เสี่ยง. The page shows them to choose records to review with the service unit.
+  An อสม. who screened five people or more with a known result and recorded all of them as ปกติ, or all as เสี่ยง. The page shows them to choose records to review with the service unit.
   - _Avoid_: `ผิดพลาด`, `ผิดปกติ`, `บันทึกเท็จ` — the same result for everyone can be true.
 
 **Copy rules for Thai text on the page**
