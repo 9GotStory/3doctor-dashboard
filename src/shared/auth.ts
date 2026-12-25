@@ -4,8 +4,8 @@
  * Four-tier RBAC hierarchy (ADR-0008):
  * - `SUPER_ADMIN` (4): สสอ.สอง system admin & operator (Dashboard unmasked + /personal + /sync)
  * - `ADMIN`       (3): สสอ.สอง district staff user (Dashboard unmasked + /personal, no /sync)
- * - `UNIT_ADMIN`  (2): รพ.สต. unit head (Tambon-scoped + PDPA masked Dashboard only)
- * - `STAFF`       (1): รพ.สต. / อสม. staff (Tambon-scoped + PDPA masked Dashboard only)
+ * - `UNIT_ADMIN`  (2): รพ.สต. unit head (Dashboard only, own service units, unmasked names there)
+ * - `STAFF`       (1): รพ.สต. staff (same scope and names as `UNIT_ADMIN`; อสม. hold no account)
  */
 
 export const ROLES = Object.freeze({
@@ -79,6 +79,15 @@ export function normalizeEmail(email: unknown): string {
  */
 export function isDistrictRole(user: RoleBearingUser | null | undefined): boolean {
   return hasRole(user, ROLES.ADMIN);
+}
+
+/**
+ * Returns true if names must be masked for this user on the report pages. Every known role reads
+ * the names inside its own scope (ADR-0019), so Service-Unit Scoping is what protects the rest.
+ * Fails closed (`true`) on null, missing, or unknown roles.
+ */
+export function masksReportNames(user: RoleBearingUser | null | undefined): boolean {
+  return !hasRole(user, ROLES.STAFF);
 }
 
 /**

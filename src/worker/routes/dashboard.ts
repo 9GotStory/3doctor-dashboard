@@ -1,4 +1,9 @@
-import { hasRole, MAX_TAMBON_FILTER_COUNT, MAX_UNIT_FILTER_COUNT, ROLES } from '@shared/index';
+import {
+  masksReportNames,
+  MAX_TAMBON_FILTER_COUNT,
+  MAX_UNIT_FILTER_COUNT,
+  ROLES,
+} from '@shared/index';
 import { Hono, type Context } from 'hono';
 import { getAuthUser, requireAuth } from '../middleware/auth';
 import { queryCarbSummary } from '../repositories/carb-summary';
@@ -14,8 +19,8 @@ import {
   queryElderlyOverview,
   queryElderlyScreenedPage,
   queryElderlyWaitPage,
-  queryGenericDataset,
   queryNcdsLastYear,
+  queryNcdsRecords,
   queryTambons,
   resolveTargetBudgetYear,
   type ElderlyResultFilter,
@@ -338,9 +343,8 @@ export function createDashboardRoutes(options: WorkerAppOptions = {}) {
       }
 
       const access = await resolveUserAccessScope(c.env.DB, user);
-      const maskNames = !hasRole(user, ROLES.ADMIN);
-      const result = await queryGenericDataset(c.env.DB, 'NCDS', budgetYear, access.tambonScope, {
-        maskNames,
+      const result = await queryNcdsRecords(c.env.DB, budgetYear, access.tambonScope, {
+        maskNames: masksReportNames(user),
         tambonFilter: parsedTambons.value,
         unitScope: access.unitScope,
         unitFilter: parsedUnits.value,
@@ -370,37 +374,6 @@ export function createDashboardRoutes(options: WorkerAppOptions = {}) {
 
       const access = await resolveUserAccessScope(c.env.DB, getAuthUser(c));
       const result = await queryNcdsLastYear(c.env.DB, budgetYear, access.tambonScope, {
-        tambonFilter: parsedTambons.value,
-        unitScope: access.unitScope,
-        unitFilter: parsedUnits.value,
-      });
-      return c.json(result, 200);
-    })
-    .get('/carb', staffAuth, async (c) => {
-      const user = getAuthUser(c);
-      const budgetYear = await resolveTargetBudgetYear(
-        c.env.DB,
-        c.req.query('budgetYear'),
-        getNowMs(),
-      );
-      if (!budgetYear) {
-        return badRequest(c, 'budgetYear must be a 4-digit Thai fiscal year in 2565..2650');
-      }
-
-      const parsedTambons = parseTambonQuery(c.req.queries('tambon'));
-      if (!parsedTambons.ok) {
-        return badRequest(c, parsedTambons.message);
-      }
-
-      const parsedUnits = parseUnitQuery(c.req.queries('unit'));
-      if (!parsedUnits.ok) {
-        return badRequest(c, parsedUnits.message);
-      }
-
-      const access = await resolveUserAccessScope(c.env.DB, user);
-      const maskNames = !hasRole(user, ROLES.ADMIN);
-      const result = await queryGenericDataset(c.env.DB, 'CARB', budgetYear, access.tambonScope, {
-        maskNames,
         tambonFilter: parsedTambons.value,
         unitScope: access.unitScope,
         unitFilter: parsedUnits.value,
@@ -457,9 +430,7 @@ export function createDashboardRoutes(options: WorkerAppOptions = {}) {
       }
 
       const access = await resolveUserAccessScope(c.env.DB, user);
-      const maskNames = !hasRole(user, ROLES.ADMIN);
       const result = await queryElderlyOverview(c.env.DB, budgetYear, access.tambonScope, {
-        maskNames,
         tambonFilter: parsedTambons.value,
         unitScope: access.unitScope,
         unitFilter: parsedUnits.value,
@@ -498,12 +469,11 @@ export function createDashboardRoutes(options: WorkerAppOptions = {}) {
       }
 
       const access = await resolveUserAccessScope(c.env.DB, user);
-      const maskNames = !hasRole(user, ROLES.ADMIN);
       const result = await queryElderlyScreenedPage(c.env.DB, budgetYear, access.tambonScope, {
         page: parsedPage.value,
         tambonFilter: parsedTambons.value,
         resultFilter: parsedResult.value,
-        maskNames,
+        maskNames: masksReportNames(user),
         unitScope: access.unitScope,
         unitFilter: parsedUnits.value,
       });
@@ -573,7 +543,6 @@ export function createDashboardRoutes(options: WorkerAppOptions = {}) {
       }
 
       const access = await resolveUserAccessScope(c.env.DB, user);
-      const maskNames = !hasRole(user, ROLES.ADMIN);
       const result = await queryElderlyWaitPage(c.env.DB, budgetYear, access.tambonScope, {
         page: parsedPage.value,
         tambonFilter: parsedTambons.value,
@@ -584,7 +553,7 @@ export function createDashboardRoutes(options: WorkerAppOptions = {}) {
         screenerHmacKey,
         search: rawSearch || undefined,
         sort: parsedSort.value,
-        maskNames,
+        maskNames: masksReportNames(user),
       });
       return c.json(result, 200);
     })
@@ -624,13 +593,12 @@ export function createDashboardRoutes(options: WorkerAppOptions = {}) {
       const screenerHmacKey = await importScreenerHmacKey(secret);
 
       const access = await resolveUserAccessScope(c.env.DB, user);
-      const maskNames = !hasRole(user, ROLES.ADMIN);
       const result = await queryElderlyActionPlan(c.env.DB, budgetYear, access.tambonScope, {
         tambonFilter: parsedTambons.value,
         unitScope: access.unitScope,
         unitFilter: parsedUnits.value,
         screenerHmacKey,
-        maskNames,
+        maskNames: masksReportNames(user),
       });
       return c.json(result, 200);
     });

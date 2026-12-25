@@ -91,7 +91,8 @@ export function normalizeVillageNo(raw: unknown): number | null {
  * - `SUPER_ADMIN` / `ADMIN` -> unrestricted district-wide (`tambonScope: []`, `unitScope: null`).
  * - `UNIT_ADMIN` / `STAFF` -> strictly fail-closed via `computeUserUnitScope(user)`.
  *   Active assigned units resolve both their village-covered tambons and home tambons,
- *   while inactive units are strictly excluded. Unset `unit_code` fails closed (`0` rows).
+ *   while inactive units and the district office are strictly excluded. Unset `unit_code` fails
+ *   closed (`0` rows).
  */
 export async function resolveUserAccessScope(
   db: D1Database,
@@ -114,10 +115,10 @@ export async function resolveUserAccessScope(
   const [unitsRes, villagesRes] = await db.batch([
     db
       .prepare(
-        `SELECT code, name, tambon
-         FROM units
-         WHERE active = 1 AND code IN (${placeholders})
-         ORDER BY name ASC`,
+        `SELECT u.code, u.name, u.tambon
+         FROM units u
+         WHERE u.active = 1 AND ${SQL_NOT_OFFICE} AND u.code IN (${placeholders})
+         ORDER BY u.name ASC`,
       )
       .bind(...assignedCodes),
     db

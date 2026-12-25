@@ -2,10 +2,8 @@ import { env } from 'cloudflare:workers';
 import {
   apiErrorEnvelopeSchema,
   budgetYearsResponseSchema,
-  carbResponseSchema,
   elderlyJsonResponseSchema,
   elderlyScreenedListResponseSchema,
-  maskName,
   ncdsResponseSchema,
   tambonsResponseSchema,
 } from '@shared/index';
@@ -23,7 +21,7 @@ function cookieHeader(rawToken: string): Record<string, string> {
   return { Cookie: `${HTTPS_SESSION_COOKIE_NAME}=${rawToken}` };
 }
 
-describe('Dashboard API routes (/api/budget-years, /tambons, /ncds, /carb, /elderly, /elderly/screened)', () => {
+describe('Dashboard API routes (/api/budget-years, /tambons, /ncds, /elderly, /elderly/screened)', () => {
   const testEnv: WorkerBindings = {
     ...env,
     SYNC_RUNNER_TOKEN: 'synthetic-runner-token-dashboard-test',
@@ -146,35 +144,6 @@ describe('Dashboard API routes (/api/budget-years, /tambons, /ncds, /carb, /elde
         }),
       ),
 
-      // 2569 & 2570 CARB
-      env.DB.prepare(
-        "INSERT INTO carb_records (budget_year, sync_run_id, row_index, tambon, unit_code, record_json) VALUES ('2569', 'r-carb-69', 0, 'บ้านกลาง', 'U-BK', ?)",
-      ).bind(
-        JSON.stringify({
-          คำนำหน้า: 'นาง',
-          'ชื่อ-นามสกุล': 'วิไลวรรณ คาร์บหกเก้า',
-          ตำบล: 'บ้านกลาง',
-        }),
-      ),
-      env.DB.prepare(
-        "INSERT INTO carb_records (budget_year, sync_run_id, row_index, tambon, unit_code, record_json) VALUES ('2569', 'r-carb-69', 1, 'ห้วยหม้าย', 'U-HM', ?)",
-      ).bind(
-        JSON.stringify({
-          คำนำหน้า: 'นาย',
-          'ชื่อ-นามสกุล': 'สมศักดิ์ ห้วยหม้าย',
-          ตำบล: 'ห้วยหม้าย',
-        }),
-      ),
-      env.DB.prepare(
-        "INSERT INTO carb_records (budget_year, sync_run_id, row_index, tambon, unit_code, record_json) VALUES ('2570', 'r-carb-70', 0, 'บ้านกลาง', 'U-BK', ?)",
-      ).bind(
-        JSON.stringify({
-          คำนำหน้า: 'นาง',
-          'ชื่อ-นามสกุล': 'วิไลวรรณ คาร์บเจ็ดศูนย์',
-          ตำบล: 'บ้านกลาง',
-        }),
-      ),
-
       // 2569 ELDERLY_WAIT
       env.DB.prepare(
         "INSERT INTO elderly_wait_records (budget_year, sync_run_id, row_index, tambon, unit_code, record_json) VALUES ('2569', 'r-wait-69', 0, 'บ้านกลาง', 'U-BK', ?)",
@@ -256,7 +225,7 @@ describe('Dashboard API routes (/api/budget-years, /tambons, /ncds, /carb, /elde
       '/api/budget-years',
       '/api/tambons',
       '/api/ncds',
-      '/api/carb',
+      '/api/carb/summary',
       '/api/elderly',
       '/api/elderly/screened',
     ];
@@ -354,7 +323,7 @@ describe('Dashboard API routes (/api/budget-years, /tambons, /ncds, /carb, /elde
     });
   });
 
-  it('GET /api/ncds & GET /api/carb enforce multi-year isolation, Tambon scoping, and zero PII leakage to non-SUPER_ADMIN', async () => {
+  it('GET /api/ncds enforces the fiscal year and Service-Unit Scoping, and gives unit users the names of their own units', async () => {
     const app = createApp({ now: () => FIXED_NOW_MS });
 
     // Invalid budgetYear -> 400
@@ -365,7 +334,7 @@ describe('Dashboard API routes (/api/budget-years, /tambons, /ncds, /carb, /elde
     );
     expect(badNcds.status).toBe(400);
 
-    // SUPER_ADMIN sees unmasked 2569 NCDS across all 3 tambons
+    // SUPER_ADMIN sees 2569 NCDS across all 3 tambons
     const superNcdsRes = await app.request(
       `${HTTPS_ORIGIN}/api/ncds?budgetYear=2569`,
       { headers: cookieHeader(adminCookie) },
@@ -376,7 +345,7 @@ describe('Dashboard API routes (/api/budget-years, /tambons, /ncds, /carb, /elde
     expect(superNcds.total).toBe(3);
     expect(superNcds.records[0]?.['ชื่อ-นามสกุล']).toBe('กานดา ใจดีมาก');
 
-    // UNIT_ADMIN sees only บ้านกลาง + บ้านหนุน with ZERO raw names anywhere in response text
+    // UNIT_ADMIN sees only บ้านกลาง + บ้านหนุน with full names, and nothing of ห้วยหม้าย
     const unitNcdsRes = await app.request(
       `${HTTPS_ORIGIN}/api/ncds?budgetYear=2569`,
       { headers: cookieHeader(unitAdminCookie) },
@@ -384,18 +353,15 @@ describe('Dashboard API routes (/api/budget-years, /tambons, /ncds, /carb, /elde
     );
     expect(unitNcdsRes.status).toBe(200);
     const unitRawText = await unitNcdsRes.text();
-    expect(unitRawText).not.toContain('กานดา ใจดีมาก');
-    expect(unitRawText).not.toContain('พยาบาล หนึ่ง');
-    expect(unitRawText).not.toContain('อาสาสมัคร กข');
-    expect(unitRawText).not.toContain('ประเสริฐ บ้านหนุน');
-    expect(unitRawText).not.toContain('สุดารัตน์ ห้วยหม้าย');
     expect(unitRawText).not.toContain('ห้วยหม้าย');
 
     const unitNcds = ncdsResponseSchema.parse(JSON.parse(unitRawText));
     expect(unitNcds.total).toBe(2);
     expect(unitNcds.records[0]?.['คำนำหน้า']).toBe('นาง');
-    expect(unitNcds.records[0]?.['ชื่อ-นามสกุล']).toBe(maskName('กานดา ใจดีมาก'));
-    expect(unitNcds.records[1]?.['ชื่อ']).toBe(maskName('ประเสริฐ'));
+    expect(unitNcds.records[0]?.['ชื่อ-นามสกุล']).toBe('กานดา ใจดีมาก');
+    expect(unitNcds.records[0]?.['ผู้คัดกรอง']).toBe('พยาบาล หนึ่ง');
+    expect(unitNcds.records[0]?.['อสม.รับผิดชอบ']).toBe('อาสาสมัคร กข');
+    expect(unitNcds.records[1]?.['ชื่อ']).toBe('ประเสริฐ');
 
     // Fail-closed STAFF with empty tambon gets 0 rows
     const noTambonRes = await app.request(
@@ -408,31 +374,9 @@ describe('Dashboard API routes (/api/budget-years, /tambons, /ncds, /carb, /elde
       total: 0,
       records: [],
     });
-
-    // Multi-year CARB isolation: 2569 vs 2570 (default year on 2026-10-15 is 2570)
-    const carbDefaultRes = await app.request(
-      `${HTTPS_ORIGIN}/api/carb`,
-      { headers: cookieHeader(staffCookie) },
-      testEnv,
-    );
-    const carbDefaultText = await carbDefaultRes.text();
-    expect(carbDefaultText).not.toContain('วิไลวรรณ คาร์บเจ็ดศูนย์');
-    const carbDefault = carbResponseSchema.parse(JSON.parse(carbDefaultText));
-    expect(carbDefault.budgetYear).toBe('2570');
-    expect(carbDefault.total).toBe(1);
-    expect(carbDefault.records[0]?.['ชื่อ-นามสกุล']).toBe(maskName('วิไลวรรณ คาร์บเจ็ดศูนย์'));
-
-    const carb2569Res = await app.request(
-      `${HTTPS_ORIGIN}/api/carb?budgetYear=2569`,
-      { headers: cookieHeader(adminCookie) },
-      testEnv,
-    );
-    const carb2569 = carbResponseSchema.parse(await carb2569Res.json());
-    expect(carb2569.budgetYear).toBe('2569');
-    expect(carb2569.total).toBe(2);
   });
 
-  it('GET /api/elderly aggregates SQL 9-dim summary, masks wait, preserves allTambons before UI filter, and blocks scope escape', async () => {
+  it('GET /api/elderly aggregates SQL 9-dim summary, returns no names, preserves allTambons before UI filter, and blocks scope escape', async () => {
     const app = createApp({ now: () => FIXED_NOW_MS });
 
     // UNIT_ADMIN (บ้านกลาง, บ้านหนุน) filters UI to บ้านกลาง -> allTambons keeps both, data narrows to บ้านกลาง
@@ -464,7 +408,7 @@ describe('Dashboard API routes (/api/budget-years, /tambons, /ncds, /carb, /elde
       expect.unreachable('Expected wait summary');
     }
 
-    // Lazy GET /api/elderly/wait returns the masked wait record
+    // Lazy GET /api/elderly/wait returns the wait record with the full name
     const waitRes = await app.request(
       `${HTTPS_ORIGIN}/api/elderly/wait?budgetYear=2569&tambon=${encodeURIComponent('บ้านกลาง')}`,
       { headers: cookieHeader(unitAdminCookie) },
@@ -476,7 +420,7 @@ describe('Dashboard API routes (/api/budget-years, /tambons, /ncds, /carb, /elde
       records: Array<Record<string, unknown>>;
     };
     expect(waitBody.total).toBe(1);
-    expect(waitBody.records[0]?.['ชื่อ-นามสกุล']).toBe(maskName('คุณตา รอบ้านกลาง'));
+    expect(waitBody.records[0]?.['ชื่อ-นามสกุล']).toBe('คุณตา รอบ้านกลาง');
 
     // Scope escape attempt: STAFF (บ้านกลาง) asks for ?tambon=ห้วยหม้าย -> 0 rows, never widens scope
     const escapeRes = await app.request(
@@ -542,7 +486,7 @@ describe('Dashboard API routes (/api/budget-years, /tambons, /ncds, /carb, /elde
     expect(tooManyRes.status).toBe(400);
   });
 
-  it('GET /api/elderly/screened validates params, paginates 50/page in SQL, and masks non-SUPER_ADMIN names', async () => {
+  it('GET /api/elderly/screened validates params, paginates 50/page in SQL, and keeps STAFF inside their own unit', async () => {
     const app = createApp({ now: () => FIXED_NOW_MS });
 
     // Invalid params -> 400
@@ -605,7 +549,7 @@ describe('Dashboard API routes (/api/budget-years, /tambons, /ncds, /carb, /elde
     );
     const normalUnit = elderlyScreenedListResponseSchema.parse(await normalUnitRes.json());
     expect(normalUnit.total).toBe(1);
-    expect(normalUnit.records[0]?.name).toBe(maskName('สมศรี บ้านกลางหนึ่ง'));
+    expect(normalUnit.records[0]?.name).toBe('สมศรี บ้านกลางหนึ่ง');
 
     const escapeScreenedRes = await app.request(
       `${HTTPS_ORIGIN}/api/elderly/screened?budgetYear=2569&tambon=${encodeURIComponent('ห้วยหม้าย')}`,
@@ -630,7 +574,7 @@ describe('Dashboard API routes (/api/budget-years, /tambons, /ncds, /carb, /elde
     expect(clamped.page).toBe(3);
     expect(clamped.records).toHaveLength(5);
 
-    // STAFF scoped to บ้านกลาง + resultFilter=เสี่ยง in 2569 -> 1 masked row, zero raw names in body
+    // STAFF scoped to บ้านกลาง + resultFilter=เสี่ยง in 2569 -> 1 row with full names, nothing of another unit
     const staffRes = await app.request(
       `${HTTPS_ORIGIN}/api/elderly/screened?budgetYear=2569&page=1&resultFilter=${encodeURIComponent('เสี่ยง')}`,
       { headers: cookieHeader(staffCookie) },
@@ -638,8 +582,6 @@ describe('Dashboard API routes (/api/budget-years, /tambons, /ncds, /carb, /elde
     );
     expect(staffRes.status).toBe(200);
     const staffRaw = await staffRes.text();
-    expect(staffRaw).not.toContain('สมหมาย บ้านกลางสอง');
-    expect(staffRaw).not.toContain('ผู้คัดกรอง บ้านกลาง');
     expect(staffRaw).not.toContain('บ้านหนุน');
 
     const staffBody = elderlyScreenedListResponseSchema.parse(JSON.parse(staffRaw));
@@ -651,10 +593,10 @@ describe('Dashboard API routes (/api/budget-years, /tambons, /ncds, /carb, /elde
       records: [
         {
           prefix: 'นาย',
-          name: maskName('สมหมาย บ้านกลางสอง'),
+          name: 'สมหมาย บ้านกลางสอง',
           birth: '2489',
           tambon: 'บ้านกลาง',
-          screener: maskName('ผู้คัดกรอง บ้านกลาง'),
+          screener: 'ผู้คัดกรอง บ้านกลาง',
           unitCode: 'U-BK',
           unitName: 'รพ.สต.บ้านกลาง',
         },
@@ -674,5 +616,59 @@ describe('Dashboard API routes (/api/budget-years, /tambons, /ncds, /carb, /elde
       page: 1,
       pages: 0,
     });
+  });
+
+  // One name per service unit on each endpoint that returns names (ADR-0019)
+  it.each([
+    {
+      path: '/api/ncds',
+      names: { 'U-BK': 'กานดา ใจดีมาก', 'U-BN': 'ประเสริฐ บ้านหนุน', 'U-HM': 'สุดารัตน์ ห้วยหม้าย' },
+    },
+    {
+      path: '/api/elderly/wait',
+      names: { 'U-BK': 'คุณตา รอบ้านกลาง', 'U-BN': 'คุณยาย รอบ้านหนุน', 'U-HM': 'คุณปู่ รอห้วยหม้าย' },
+    },
+    {
+      path: '/api/elderly/screened',
+      names: { 'U-BK': 'ผู้คัดกรอง บ้านกลาง', 'U-HM': 'ผู้คัดกรอง ห้วยหม้าย' },
+    },
+    {
+      path: '/api/elderly/action-plan',
+      names: { 'U-BK': 'อสม บ้านกลาง', 'U-BN': 'อสม บ้านหนุน' },
+    },
+  ])(
+    'GET $path gives each role full names inside its scope and none outside it',
+    async ({ path, names }) => {
+      const app = createApp({ now: () => FIXED_NOW_MS });
+      const readers = [
+        { cookie: adminCookie, units: ['U-BK', 'U-BN', 'U-HM'] },
+        { cookie: unitAdminCookie, units: ['U-BK', 'U-BN'] },
+        { cookie: staffCookie, units: ['U-BK'] },
+        { cookie: noTambonStaffCookie, units: [] },
+      ];
+      for (const { cookie, units } of readers) {
+        const res = await app.request(
+          `${HTTPS_ORIGIN}${path}?budgetYear=2569`,
+          { headers: cookieHeader(cookie) },
+          testEnv,
+        );
+        expect(res.status).toBe(200);
+        const text = await res.text();
+        const seen = Object.entries(names).filter(([, name]) => text.includes(name));
+        expect(seen.map(([unit]) => unit)).toEqual(
+          Object.keys(names).filter((unit) => units.includes(unit)),
+        );
+        expect(text).not.toContain('**');
+      }
+    },
+  );
+
+  it('no longer serves GET /api/carb, which listed every volunteer by name', async () => {
+    const res = await createApp({ now: () => FIXED_NOW_MS }).request(
+      `${HTTPS_ORIGIN}/api/carb?budgetYear=2569`,
+      { headers: cookieHeader(adminCookie) },
+      testEnv,
+    );
+    expect(res.status).toBe(404);
   });
 });

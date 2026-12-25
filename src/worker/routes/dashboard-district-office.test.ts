@@ -1,12 +1,12 @@
 import { env } from 'cloudflare:workers';
 import {
-  carbResponseSchema,
   dashboardOverviewResponseSchema,
   dashboardUnitsResponseSchema,
   elderlyActionPlanResponseSchema,
   elderlyJsonResponseSchema,
   elderlyScreenedListResponseSchema,
   elderlyWaitListResponseSchema,
+  ncdsResponseSchema,
 } from '@shared/index';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../app';
@@ -48,17 +48,22 @@ describe('District office is not a service-unit row (#79)', () => {
     return (await res.json()) as { runId: string };
   }
 
-  /** Commits one CARB volunteer per name in `affiliations`, the way the TH Sync Runner does. */
-  async function syncCarb(budgetYear: string, hash: string, affiliations: string[]) {
+  /** Commits one volunteer per name in `affiliations`, the way the TH Sync Runner does. */
+  async function syncVolunteers(
+    moduleKey: 'NCDS' | 'CARB',
+    budgetYear: string,
+    hash: string,
+    affiliations: string[],
+  ) {
     const { runId } = await runnerPost('/api/sync/stage', {
-      moduleKey: 'CARB',
+      moduleKey,
       budgetYear,
       contentHash: hash.repeat(64),
       expectedRows: affiliations.length,
     });
     await runnerPost('/api/sync/chunk', {
       runId,
-      moduleKey: 'CARB',
+      moduleKey,
       rows: affiliations.map((unit, rowIndex) => ({
         rowIndex,
         tambon: 'บ้านกลาง',
@@ -103,7 +108,9 @@ describe('District office is not a service-unit row (#79)', () => {
       ),
     ]);
     cookie = (await createSession(env.DB, 'office-super@example.test', FIXED_NOW_MS)).rawToken;
-    await syncCarb('2569', 'a', [OFFICE, OFFICE, HOSPITAL, 'รพ.สต.บ้านวังดิน']);
+    const affiliations = [OFFICE, OFFICE, HOSPITAL, 'รพ.สต.บ้านวังดิน'];
+    await syncVolunteers('NCDS', '2569', 'c', affiliations);
+    await syncVolunteers('CARB', '2569', 'a', affiliations);
   });
 
   it('leaves the office out of the unit filter options', async () => {
@@ -123,8 +130,8 @@ describe('District office is not a service-unit row (#79)', () => {
     expect(body.totals.unitCount).toBe(2);
   });
 
-  it('names the hospital, not the office, in the CARB records', async () => {
-    const body = carbResponseSchema.parse(await get('/api/carb?budgetYear=2569'));
+  it('names the hospital, not the office, in the NCDs records', async () => {
+    const body = ncdsResponseSchema.parse(await get('/api/ncds?budgetYear=2569'));
     expect(body.total).toBe(4);
     expect(body.records.map((r) => r['สังกัดหน่วยบริการ'])).not.toContain(OFFICE);
     expect(body.records.filter((r) => r['สังกัดหน่วยบริการ'] === HOSPITAL)).toHaveLength(3);
@@ -142,8 +149,11 @@ describe('District office is not a service-unit row (#79)', () => {
     expect(body.totals.carbTotal).toBe(4);
   });
 
-  it('shows the same rows as unmapped in the CARB records until the dataset is re-resolved', async () => {
-    const body = carbResponseSchema.parse(await get('/api/carb?budgetYear=2569'));
+  it('shows the same rows as unmapped in the NCDs records until the dataset is re-resolved', async () => {
+    await env.DB.prepare(
+      "UPDATE ncds_records SET unit_code = '00001' WHERE budget_year = '2569' AND row_index < 2",
+    ).run();
+    const body = ncdsResponseSchema.parse(await get('/api/ncds?budgetYear=2569'));
     const unmapped = body.records.filter((r) => r['สังกัดหน่วยบริการ'] === 'ยังไม่ระบุหน่วยบริการ');
     expect(unmapped).toHaveLength(2);
     expect(unmapped.every((r) => r.unit_code === undefined)).toBe(true);
@@ -166,8 +176,8 @@ describe('District office is not a service-unit row (#79)', () => {
 
   it('still counts the volunteers at the hospital when the office is inactive', async () => {
     await env.DB.prepare("UPDATE units SET active = 0 WHERE code = '00001'").run();
-    await syncCarb('2567', 'd', [OFFICE, HOSPITAL]);
-    const body = carbResponseSchema.parse(await get('/api/carb?budgetYear=2567'));
+    await syncVolunteers('NCDS', '2567', 'd', [OFFICE, HOSPITAL]);
+    const body = ncdsResponseSchema.parse(await get('/api/ncds?budgetYear=2567'));
     expect(body.records.map((r) => r['สังกัดหน่วยบริการ'])).toEqual([HOSPITAL, HOSPITAL]);
     await env.DB.prepare("UPDATE units SET active = 1 WHERE code = '00001'").run();
   });
@@ -203,6 +213,59 @@ describe('District office is not a service-unit row (#79)', () => {
     }
   });
 
+  it('gives no unit user the names in rows of the office, of no unit, or of an inactive unit', async () => {
+    const wait = (row: number, unitCode: string, name: string) =>
+      env.DB.prepare(
+        "INSERT INTO elderly_wait_records (budget_year, sync_run_id, row_index, tambon, unit_code, record_json) VALUES ('2569', 'office-wait', ?, 'บ้านกลาง', ?, ?)",
+      ).bind(row, unitCode, JSON.stringify({ 'ชื่อ-นามสกุล': name, ตำบล: 'บ้านกลาง' }));
+    const screened = (row: number, unitCode: string, name: string) =>
+      env.DB.prepare(
+        "INSERT INTO elderly_ok_records (budget_year, sync_run_id, row_index, tambon, unit_code, full_name, summary_result) VALUES ('2569', 'office-ok', ?, 'บ้านกลาง', ?, ?, 'ปกติ')",
+      ).bind(row, unitCode, name);
+    const volunteer = (row: number, unitCode: string, name: string) =>
+      env.DB.prepare(
+        "UPDATE ncds_records SET unit_code = ?, record_json = ? WHERE budget_year = '2569' AND row_index = ?",
+      ).bind(unitCode, JSON.stringify({ 'ชื่อ-นามสกุล': name, ตำบล: 'บ้านกลาง' }), row);
+    const rows = [
+      ['00001', 'ลับ สำนักงาน'],
+      ['', 'ลับ ไม่ระบุหน่วย'],
+      ['9999', 'ลับ หน่วยปิด'],
+    ] as const;
+    const user = (email: string, unitCode: string) =>
+      env.DB.prepare(
+        "INSERT OR REPLACE INTO users (email, tambon, unit_code, role, active) VALUES (?, 'บ้านกลาง', ?, 'STAFF', 1)",
+      ).bind(email, unitCode);
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO units (code, name, tambon, service_type, active) VALUES ('9999', 'หน่วยที่ปิดแล้ว', 'บ้านกลาง', '', 0)",
+      ),
+      ...rows.flatMap(([unitCode, name], i) => [
+        wait(10 + i, unitCode, name),
+        screened(10 + i, unitCode, name),
+        volunteer(i, unitCode, name),
+      ]),
+      user('office-only@example.test', '00001'),
+      user('office-mixed@example.test', '00001, 9999, 6415'),
+    ]);
+
+    const paths = ['ncds', 'elderly/wait', 'elderly/screened', 'elderly/action-plan'];
+    const superCookie = cookie;
+    expect(JSON.stringify(await get('/api/ncds?budgetYear=2569'))).toContain('ลับ สำนักงาน');
+    try {
+      for (const email of ['office-only@example.test', 'office-mixed@example.test']) {
+        cookie = (await createSession(env.DB, email, FIXED_NOW_MS)).rawToken;
+        for (const path of paths) {
+          for (const filter of ['', '&unit=00001', '&unit=9999']) {
+            const text = JSON.stringify(await get(`/api/${path}?budgetYear=2569${filter}`));
+            expect(text).not.toContain('ลับ');
+          }
+        }
+      }
+    } finally {
+      cookie = superCookie;
+    }
+  });
+
   it('does not hand rows back to the office when the office is edited in /admin', async () => {
     await env.DB.prepare(
       "UPDATE carb_records SET unit_code = '11170' WHERE budget_year = '2569' AND row_index < 2",
@@ -216,7 +279,7 @@ describe('District office is not a service-unit row (#79)', () => {
 
   it('leaves the rows unmapped when no single district hospital exists', async () => {
     await env.DB.prepare("UPDATE units SET active = 0 WHERE code = '11170'").run();
-    await syncCarb('2568', 'b', [OFFICE, 'รพ.สต.บ้านวังดิน']);
+    await syncVolunteers('CARB', '2568', 'b', [OFFICE, 'รพ.สต.บ้านวังดิน']);
     const body = dashboardOverviewResponseSchema.parse(
       await get('/api/dashboard/overview?budgetYear=2568'),
     );

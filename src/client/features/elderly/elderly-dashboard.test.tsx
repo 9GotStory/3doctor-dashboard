@@ -79,7 +79,7 @@ describe('ElderlyDashboard Phase 4A (#32, ADR-0011)', () => {
       screeners: [
         {
           screenerHash: 'a'.repeat(32),
-          screenerName: 'นางส*** วั****',
+          screenerName: 'นางสมศรี วังตัวอย่าง',
           unitCode: '6415',
           unitName: 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านวังดิน',
           tambons: ['บ้านกลาง'],
@@ -111,13 +111,13 @@ describe('ElderlyDashboard Phase 4A (#32, ADR-0011)', () => {
       records: [
         {
           คำนำหน้า: 'นาย',
-          'ชื่อ-นามสกุล': 'กิ*** วั********',
+          'ชื่อ-นามสกุล': 'กิตติ วังตัวอย่าง',
           'อายุ (ปี)': 72,
           ตำบล: 'บ้านกลาง',
           หมู่ที่: '9',
           ชื่อหมู่บ้าน: 'บ้านวังดิน',
           หน่วยบริการ: 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านวังดิน',
-          'อสม.รับผิดชอบ': 'นางส*** วั****',
+          'อสม.รับผิดชอบ': 'นางสมศรี วังตัวอย่าง',
         },
       ],
     });
@@ -143,9 +143,9 @@ describe('ElderlyDashboard Phase 4A (#32, ADR-0011)', () => {
     expect(await screen.findByText('สรุปผู้สูงอายุรอคัดกรองรายหมู่บ้าน')).toBeInTheDocument();
     expect(actionPlanSpy).toHaveBeenCalledTimes(1);
 
-    // Toggle to Screener view and verify masked volunteer name + coverage %
+    // Toggle to Screener view and verify volunteer name + coverage %
     await user.click(screen.getByRole('button', { name: /ราย อสม\.รับผิดชอบ/ }));
-    expect(screen.getAllByText('นางส*** วั****').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('นางสมศรี วังตัวอย่าง').length).toBeGreaterThan(0);
 
     // Toggle back to Village view and click ดูรายชื่อ -> jumps to รอคัดกรอง filtered to หมู่ 9
     await user.click(screen.getByRole('button', { name: /รายหมู่บ้าน/ }));
@@ -162,6 +162,6 @@ describe('ElderlyDashboard Phase 4A (#32, ADR-0011)', () => {
         }),
       );
     });
-    expect(await screen.findByText(/กิ\*\*\* วั\*\*\*\*\*\*\*\*/)).toBeInTheDocument();
+    expect(await screen.findByText(/กิตติ วังตัวอย่าง/)).toBeInTheDocument();
   }, 15_000);
 });

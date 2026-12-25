@@ -4,7 +4,6 @@ import {
   elderlyActionPlanResponseSchema,
   elderlyJsonResponseSchema,
   elderlyWaitListResponseSchema,
-  maskName,
 } from '@shared/index';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../app';
@@ -160,10 +159,10 @@ describe('Phase 4A Lazy Elderly Wait Pagination & Village/อสม. Action Plan
     });
   });
 
-  it('GET /api/elderly/action-plan aggregates villages & screeners with PDPA masking and opaque screenerHash', async () => {
+  it('GET /api/elderly/action-plan aggregates villages & screeners with full names of the own unit and opaque screenerHash', async () => {
     const app = createApp({ now: () => FIXED_NOW_MS });
 
-    // STAFF scoped strictly to unit 6415 (sees 2 villages, 2 masked screeners, zero raw names)
+    // STAFF scoped strictly to unit 6415 (sees 2 villages, 2 screeners by name, nobody of 6416)
     const staffRes = await app.request(
       `${HTTPS_ORIGIN}/api/elderly/action-plan?budgetYear=2570`,
       { headers: cookieHeader(staffCookie) },
@@ -171,7 +170,6 @@ describe('Phase 4A Lazy Elderly Wait Pagination & Village/อสม. Action Plan
     );
     expect(staffRes.status).toBe(200);
     const rawText = await staffRes.text();
-    expect(rawText).not.toContain('สมหญิง วังดิน');
     expect(rawText).not.toContain('สมชาย กลางเหนือ');
 
     const body = elderlyActionPlanResponseSchema.parse(JSON.parse(rawText));
@@ -189,7 +187,7 @@ describe('Phase 4A Lazy Elderly Wait Pagination & Village/อสม. Action Plan
       screenerCount: 1,
     });
     expect(body.screeners[0]).toMatchObject({
-      screenerName: maskName('นางสมหญิง วังดิน'),
+      screenerName: 'นางสมหญิง วังดิน',
       unitCode: '6415',
       waitCount: 2,
       screenedCount: 2,
@@ -197,7 +195,7 @@ describe('Phase 4A Lazy Elderly Wait Pagination & Village/อสม. Action Plan
     });
     expect(body.screeners[0]?.screenerHash).toMatch(/^[0-9a-f]{32}$/);
 
-    // Use opaque screenerHash on GET /api/elderly/wait to fetch strictly that volunteer's 2 masked rows
+    // Use opaque screenerHash on GET /api/elderly/wait to fetch strictly that volunteer's 2 rows
     const hash = body.screeners[0]!.screenerHash;
     const waitByHashRes = await app.request(
       `${HTTPS_ORIGIN}/api/elderly/wait?budgetYear=2570&screenerHash=${hash}`,
@@ -205,18 +203,14 @@ describe('Phase 4A Lazy Elderly Wait Pagination & Village/อสม. Action Plan
       testEnv,
     );
     expect(waitByHashRes.status).toBe(200);
-    const waitByHashRaw = await waitByHashRes.text();
-    expect(waitByHashRaw).not.toContain('กิตติ วังดินหนึ่ง');
-    expect(waitByHashRaw).not.toContain('สมหญิง วังดิน');
-
-    const waitByHash = elderlyWaitListResponseSchema.parse(JSON.parse(waitByHashRaw));
+    const waitByHash = elderlyWaitListResponseSchema.parse(await waitByHashRes.json());
     expect(waitByHash.total).toBe(2);
     expect(waitByHash.records[0]?.['ชื่อหมู่บ้าน']).toBe('บ้านวังดิน');
     expect(waitByHash.records[0]?.['หน่วยบริการ']).toBe('โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านวังดิน');
-    expect(waitByHash.records[0]?.['ชื่อ-นามสกุล']).toBe(maskName('กิตติ วังดินหนึ่ง'));
+    expect(waitByHash.records[0]?.['ชื่อ-นามสกุล']).toBe('กิตติ วังดินหนึ่ง');
   });
 
-  it('GET /api/elderly/wait supports village SQL filter, PDPA zero-oracle search, sort, fail-closed spoofing & 400 validation', async () => {
+  it('GET /api/elderly/wait supports village SQL filter, search inside the own unit, sort, fail-closed spoofing & 400 validation', async () => {
     const app = createApp({ now: () => FIXED_NOW_MS });
 
     // 1. Village SQL filter preserves full scoped villages[] dropdown options
@@ -230,23 +224,23 @@ describe('Phase 4A Lazy Elderly Wait Pagination & Village/อสม. Action Plan
     expect(villageBody.total).toBe(2);
     expect(villageBody.villages.map((v) => v.villageNo)).toEqual([9, 10]);
 
-    // 2. PDPA zero-oracle search: STAFF probing unmasked substring of citizen surname gets 0 rows,
-    //    while searching village name or short unit name ('รพ.สต.บ้านวังดิน') works
-    const oracleProbe = await app.request(
-      `${HTTPS_ORIGIN}/api/elderly/wait?budgetYear=2570&search=${encodeURIComponent('วังดินหนึ่ง')}`,
-      { headers: cookieHeader(staffCookie) },
-      testEnv,
-    );
-    expect(elderlyWaitListResponseSchema.parse(await oracleProbe.json()).total).toBe(0);
+    // 2. STAFF find a person of their own unit by name, never one of another unit, and the
+    //    short unit name ('รพ.สต.บ้านวังดิน') works too
+    const searchTotal = async (search: string, cookie: string) => {
+      const res = await app.request(
+        `${HTTPS_ORIGIN}/api/elderly/wait?budgetYear=2570&search=${encodeURIComponent(search)}`,
+        { headers: cookieHeader(cookie) },
+        testEnv,
+      );
+      return elderlyWaitListResponseSchema.parse(await res.json()).total;
+    };
+    expect(await searchTotal('วังดินหนึ่ง', staffCookie)).toBe(1);
+    expect(await searchTotal('อำไพ', superAdminCookie)).toBe(1);
+    expect(await searchTotal('อำไพ', staffCookie)).toBe(0);
 
-    const shortUnitSearch = await app.request(
-      `${HTTPS_ORIGIN}/api/elderly/wait?budgetYear=2570&search=${encodeURIComponent('รพ.สต.บ้านวังดิน')}`,
-      { headers: cookieHeader(staffCookie) },
-      testEnv,
-    );
-    expect(elderlyWaitListResponseSchema.parse(await shortUnitSearch.json()).total).toBe(3);
+    expect(await searchTotal('รพ.สต.บ้านวังดิน', staffCookie)).toBe(3);
 
-    // 3. SUPER_ADMIN can search full unmasked names and sort descending
+    // 3. SUPER_ADMIN sorts by name descending
     const superSort = await app.request(
       `${HTTPS_ORIGIN}/api/elderly/wait?budgetYear=2570&unit=6415&sort=name_desc`,
       { headers: cookieHeader(superAdminCookie) },

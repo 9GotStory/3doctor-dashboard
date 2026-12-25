@@ -16,7 +16,7 @@ Single Cloudflare Worker (React 19 Static Assets + Hono API) + Cloudflare D1 (**
 - **[PRODUCT.md](PRODUCT.md)** — As-Is Product Truth & Core Modules (v6.x)
 - **[DESIGN.md](DESIGN.md)** — As-Is Design System Snapshot (Open `DESIGN.md` Spec — Mandatory PO Design Approval Gate)
 - **[GLOSSARY.md](GLOSSARY.md)** — Canonical Domain Vocabulary & 17-Table D1 Entity Mapping
-- **[docs/adr/](docs/adr/)** — Architecture Decision Records (`0001`–`0018`)
+- **[docs/adr/](docs/adr/)** — Architecture Decision Records (`0001`–`0019`)
 - **[docs/agents/](docs/agents/)** — Issue Tracker (`issue-tracker.md`), Triage Labels (`triage-labels.md`), Domain Metadata (`domain.md`)
 - **[docs/archive/README.md](docs/archive/README.md)** — ดัชนีเอกสารประวัติศาสตร์ v4.x–v5.x และไฟล์ legacy HTML
 
@@ -45,7 +45,7 @@ Single Cloudflare Worker (React 19 Static Assets + Hono API) + Cloudflare D1 (**
 - **Four-Tier RBAC ([ADR-0008](docs/adr/0008-personal-registry-and-four-tier-rbac.md)):**
   - `SUPER_ADMIN` — ระดับอำเภอ (เห็นข้อมูลทุกหน่วยบริการ ไม่ปกปิดชื่อ + `/personal` + `/admin` + `/sync`)
   - `ADMIN` — เจ้าหน้าที่ สสอ.สอง (เห็นข้อมูลทุกหน่วยบริการ ไม่ปกปิดชื่อ + `/personal`; ไม่มีสิทธิ์ `/admin`, `/sync`)
-  - `UNIT_ADMIN` / `STAFF` — ระดับ รพ.สต. (จำกัดสิทธิ์ตามหน่วยบริการที่รับผิดชอบ **Service-Unit Scoping** [ADR-0009](docs/adr/0009-admin-portal-area-master-data-and-service-unit-scoping.md) + ปกปิดชื่อฝั่งเซิร์ฟเวอร์ `PDPA` + ไม่มีสิทธิ์ `/personal`, `/admin`, `/sync`)
+  - `UNIT_ADMIN` / `STAFF` — ระดับ รพ.สต. (จำกัดสิทธิ์ตามหน่วยบริการที่รับผิดชอบ **Service-Unit Scoping** [ADR-0009](docs/adr/0009-admin-portal-area-master-data-and-service-unit-scoping.md) + เห็นชื่อเต็มเฉพาะในหน่วยบริการของตนเอง [ADR-0019](docs/adr/0019-unit-users-read-names-of-their-own-unit.md) + ไม่มีสิทธิ์ `/personal`, `/admin`, `/sync`)
 - **PDPA Data Minimization & Encryption:**
   - `elderly_wait_records` ตัดคอลัมน์ `เลขบัตรประชาชน` ทิ้งตั้งแต่ parser และบังคับด้วย SQL `CHECK` constraint (Zero-Storage)
   - `personal_records` เข้ารหัสเลขบัตรประชาชนและเลขบัตร อสม. ด้วย **AES-256-GCM** (`PERSONAL_PII_KEY`) + `cid_masked` + `cid_hmac` blind index และบันทึก `VIEW_PERSONAL_DETAIL` ใน `audit_log` ทุกครั้งที่เปิดรายละเอียด
@@ -130,7 +130,7 @@ Timers รันจาก sync checkout แยกที่มีเฉพาะ 
 ├── docs/
 │   ├── USER_GUIDE.md, ADMIN_GUIDE.md, deployment.md, MANUAL_TEST_PLAN.md
 │   ├── agent-workflow.md
-│   ├── adr/                 ← Architecture Decision Records (`0001`–`0018`)
+│   ├── adr/                 ← Architecture Decision Records (`0001`–`0019`)
 │   ├── agents/              ← issue-tracker, triage-labels, domain metadata
 │   └── archive/             ← legacy-index.html + historical v4.x–v5.x plans
 └── README.md
@@ -180,6 +180,7 @@ gitleaks git . --redact=100
 - [ADR-0016](docs/adr/0016-pace-concept-and-visual-language.md) — Pace Against the Fiscal Year and the New Visual Language
 - [ADR-0017](docs/adr/0017-volunteer-care-counts-on-the-ncds-tab.md) — Aggregate Volunteer-Care Counts on the NCDs Tab
 - [ADR-0018](docs/adr/0018-carb-tab-figures.md) — Registry Counts, Population Base and Year-on-Year Matching on the นับคาร์บ Tab
+- [ADR-0019](docs/adr/0019-unit-users-read-names-of-their-own-unit.md) — Unit Users Read the Names of Their Own Service Unit
 
 ## 🏷️ Release Milestones
 

@@ -115,7 +115,7 @@ pnpm deploy:staging
 2. **OAuth PKCE & Four-Tier RBAC:**
    - Login as `SUPER_ADMIN` → verify `/` (Executive Overview + YoY + Trends + all modules), `/personal` (2 tabs), `/admin` (4 tabs), and `/sync`.
    - Login as `ADMIN` → verify district-wide unmasked `/` and `/personal`; confirm `/admin` and `/sync` return `403` / redirect to `/`.
-   - Login as `UNIT_ADMIN` / `STAFF` → verify Service-Unit Scoping (`users.unit_code`), `PDPA` header badge, server-masked names (`maskName`), and `/personal`, `/admin`, `/sync` redirect back to `/`. A Test Session (below) can replace the Google login for these two roles.
+   - Login as `UNIT_ADMIN` / `STAFF` → verify Service-Unit Scoping (`users.unit_code`), full names inside the assigned units only ([ADR-0019](adr/0019-unit-users-read-names-of-their-own-unit.md)), and `/personal`, `/admin`, `/sync` redirect back to `/`. A Test Session (below) can replace the Google login for these two roles.
 3. **SPA security headers (`public/_headers`):** `curl -fsSI https://<staging-worker-domain>/personal` must show `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin` and `Permissions-Policy`. While logged in, confirm that fonts, charts, toasts and Excel export work. One `script-src eval` console report from Zod's feature probe is expected and harmless.
 4. **Instant Revocation:** Set `active = 0` for a test user in Staging D1 → next API request must immediately return HTTP `401` and redirect to `/login` (without waiting for the 1-hour session TTL).
 5. **PDPA Data Minimization:** Confirm zero raw `เลขบัตรประชาชน` exist in D1:
@@ -148,6 +148,7 @@ playwright-cli goto https://<staging-worker-domain>/
 pnpm test-session revoke --env staging
 ```
 
+- Unit users see full names, and Staging holds imported records. Report counts and pass or fail only; take no screenshot, page snapshot or response body of a page that lists names ([ADR-0019](adr/0019-unit-users-read-names-of-their-own-unit.md)).
 - The browser-state file (`~/.config/3doctor-test-session/`, mode `0600`) is a credential until `revoke`. Do not print it, and do not run `playwright-cli cookie-list`, which shows the token.
 - The session's hour starts again with every request, so it does not end by itself while a page is in use.
 - Each `create` ends the earlier session of the same role. `revoke` ends all of them and deactivates the accounts.

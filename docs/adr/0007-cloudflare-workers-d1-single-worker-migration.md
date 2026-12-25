@@ -1,6 +1,6 @@
 # ADR-0007: Migrate Backend, Sync & Persistence from GAS/Google Sheets to Cloudflare Workers + D1
 
-- **Status:** Accepted
+- **Status:** Accepted. Name masking for unit roles superseded by [ADR-0019](0019-unit-users-read-names-of-their-own-unit.md)
 - **Date:** 2026-12-16
 - **Scope:** Full-Stack Architecture (`src/worker/`, `src/client/`, `src/shared/`, `migrations/`), Sync Pipeline, Security, Persistence, Operations
 

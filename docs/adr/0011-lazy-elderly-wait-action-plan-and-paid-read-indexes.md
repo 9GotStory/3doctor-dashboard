@@ -1,6 +1,6 @@
 # ADR-0011: Lazy Elderly Wait Pagination, Village/อสม. Action Plan & Paid D1 Read Indexes (Phase 4A)
 
-- **Status:** Accepted
+- **Status:** Accepted. Name masking for unit roles superseded by [ADR-0019](0019-unit-users-read-names-of-their-own-unit.md)
 - **Date:** 2026-12-23
 - **Related:** [ADR-0009](0009-admin-portal-area-master-data-and-service-unit-scoping.md), [ADR-0010](0010-dashboard-unit-analytics-and-executive-overview.md)
 

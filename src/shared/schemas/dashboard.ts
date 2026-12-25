@@ -25,15 +25,6 @@ export const tambonsResponseSchema = z.object({
   error: z.string().optional(),
 });
 
-export const carbResponseSchema = z.object({
-  budgetYear: budgetYearSchema.optional(),
-  updatedAt: z.string(),
-  lastStatus: z.string(),
-  total: z.number().int().nonnegative(),
-  records: z.array(genericRecordSchema),
-  error: z.string().optional(),
-});
-
 /**
  * Counts that describe the people one volunteer looks after, from the 3-doctor registry
  * (ADR-0017). Never a citizen, and never a registry row.
@@ -81,7 +72,13 @@ export const ncdsCareSchema = z.object({
   units: z.array(volunteerCareSummarySchema.extend({ unitCode: z.string() })),
 });
 
-export const ncdsResponseSchema = carbResponseSchema.extend({
+export const ncdsResponseSchema = z.object({
+  budgetYear: budgetYearSchema.optional(),
+  updatedAt: z.string(),
+  lastStatus: z.string(),
+  total: z.number().int().nonnegative(),
+  records: z.array(genericRecordSchema),
+  error: z.string().optional(),
   /** Only with `?care=1`; `null` unless `careStatus` is `ok`. */
   care: ncdsCareSchema.nullable().optional(),
   /** `empty`: the registry has nobody in the units on view. `failed`: it could not be read. */
@@ -512,7 +509,6 @@ export type VolunteerCareSummary = z.infer<typeof volunteerCareSummarySchema>;
 export type NcdsCare = z.infer<typeof ncdsCareSchema>;
 export type NcdsResponse = z.infer<typeof ncdsResponseSchema>;
 export type NcdsLastYearResponse = z.infer<typeof ncdsLastYearResponseSchema>;
-export type CarbResponse = z.infer<typeof carbResponseSchema>;
 export type CarbSummaryResponse = z.infer<typeof carbSummaryResponseSchema>;
 export type CarbSummaryUnit = CarbSummaryResponse['units'][number];
 export type ElderlyWaitResponse = z.infer<typeof elderlyWaitResponseSchema>;

@@ -1,12 +1,10 @@
 import { env } from 'cloudflare:workers';
 import {
   apiErrorEnvelopeSchema,
-  carbResponseSchema,
   dashboardOverviewResponseSchema,
   dashboardUnitsResponseSchema,
   elderlyJsonResponseSchema,
   elderlyScreenedListResponseSchema,
-  maskName,
   ncdsResponseSchema,
 } from '@shared/index';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -456,7 +454,7 @@ describe('Phase 3 Dashboard Unit Analytics & Executive Overview APIs (#30, ADR-0
     expect(unitBody.screened.summary?.units?.map((u) => u.unitCode)).toEqual(['6415']);
   });
 
-  it('GET /api/elderly/screened supports multi-tambon & multi-unit filtering, includes unitName, and masks names for STAFF', async () => {
+  it('GET /api/elderly/screened supports multi-tambon & multi-unit filtering, includes unitName, and gives STAFF the names of their own unit', async () => {
     const app = createApp({ now: () => FIXED_NOW_MS });
 
     // SUPER_ADMIN multi-unit filter (6415 + 6411) across 2 tambons
@@ -472,7 +470,7 @@ describe('Phase 3 Dashboard Unit Analytics & Executive Overview APIs (#30, ADR-0
     expect(superBody.records.find((r) => r.unitCode === '6415')?.unitName).toBe('รพ.สต.บ้านวังดิน');
     expect(superBody.records.find((r) => r.unitCode === '6415')?.name).toBe('ทดสอบ หนึ่ง');
 
-    // STAFF bound to 6415 receives masked names & unitName
+    // STAFF bound to 6415 receives full names & unitName of that unit
     const staffRes = await app.request(
       `${HTTPS_ORIGIN}/api/elderly/screened?budgetYear=2570`,
       { headers: cookieHeader(singleStaffCookie) },
@@ -482,8 +480,8 @@ describe('Phase 3 Dashboard Unit Analytics & Executive Overview APIs (#30, ADR-0
     const staffBody = elderlyScreenedListResponseSchema.parse(await staffRes.json());
     expect(staffBody.total).toBe(2);
     expect(staffBody.records.every((r) => r.unitCode === '6415')).toBe(true);
-    expect(staffBody.records[0]?.name).toBe(maskName('ทดสอบ หนึ่ง'));
-    expect(staffBody.records[0]?.screener).toBe(maskName('สมหญิง วังดิน'));
+    expect(staffBody.records[0]?.name).toBe('ทดสอบ หนึ่ง');
+    expect(staffBody.records[0]?.screener).toBe('สมหญิง วังดิน');
 
     // Multi-tambon filter on /api/elderly/screened
     const multiTambonRes = await app.request(
@@ -496,7 +494,7 @@ describe('Phase 3 Dashboard Unit Analytics & Executive Overview APIs (#30, ADR-0
     expect(multiTambonBody.total).toBe(3);
   });
 
-  it('validates /api/carb?unit=, ADMIN district parity, and 400 bounds on invalid budgetYear or >25 units', async () => {
+  it('validates ADMIN district parity and 400 bounds on invalid budgetYear or >25 units', async () => {
     const app = createApp({ now: () => FIXED_NOW_MS });
 
     // ADMIN (rank 3) has full district overview + trailing unmapped row parity with SUPER_ADMIN
@@ -509,26 +507,6 @@ describe('Phase 3 Dashboard Unit Analytics & Executive Overview APIs (#30, ADR-0
     const adminBody = dashboardOverviewResponseSchema.parse(await adminOverview.json());
     expect(adminBody.totals.unitCount).toBe(3);
     expect(adminBody.units.some((u) => u.isUnmapped)).toBe(true);
-
-    // /api/carb?unit=6415 returns 1 row for SUPER_ADMIN, and 0 rows when STAFF spoofs unit=6416
-    const carbOk = await app.request(
-      `${HTTPS_ORIGIN}/api/carb?budgetYear=2570&unit=6415`,
-      { headers: cookieHeader(superAdminCookie) },
-      testEnv,
-    );
-    expect(carbOk.status).toBe(200);
-    const carbOkBody = carbResponseSchema.parse(await carbOk.json());
-    expect(carbOkBody.total).toBe(1);
-    expect(carbOkBody.records[0]?.unit_code).toBe('6415');
-
-    const carbSpoof = await app.request(
-      `${HTTPS_ORIGIN}/api/carb?budgetYear=2570&unit=6416`,
-      { headers: cookieHeader(singleStaffCookie) },
-      testEnv,
-    );
-    expect(carbSpoof.status).toBe(200);
-    const carbSpoofBody = carbResponseSchema.parse(await carbSpoof.json());
-    expect(carbSpoofBody.total).toBe(0);
 
     // 400 BAD_REQUEST when unit filter exceeds MAX_UNIT_FILTER_COUNT (25)
     const tooManyUnits = Array.from({ length: 26 }, (_, i) => `U${i + 1}`).join(',');
