@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatUnitName } from '@/lib/unit';
-import type { CarbUnitPerformanceDatum } from '../utils';
+import type { CarbUnitPerformanceDatum } from '../unit-performance';
 
 function hexToRgb(hex: string): [number, number, number] {
   const normalized = hex.replace('#', '');

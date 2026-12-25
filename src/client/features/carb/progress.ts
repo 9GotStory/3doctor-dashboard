@@ -153,11 +153,17 @@ export const isCountUnstated = ({ citizensCounted, unstated }: CarbTotal): boole
 export const countStarted = ({ stages }: Pick<CarbTotal, 'stages'>): number =>
   stages.citizensOnly + stages.complete;
 
+/** อสม. who did each item, in the order of `CARB_STATUS_COLUMNS`. */
+export const countDone = (work: Pick<CarbTotal, 'stages'>): number[] => [
+  work.stages.selfOnly + work.stages.complete,
+  countStarted(work),
+];
+
 export function buildItemPace(total: CarbTotal): ItemPace[] {
-  const { volunteers, stages, lastYear } = total;
+  const { volunteers, lastYear } = total;
   return buildReportItemPace(
     CARB_ITEMS,
-    { total: volunteers, itemsDone: [stages.selfOnly + stages.complete, countStarted(total)] },
+    { total: volunteers, itemsDone: countDone(total) },
     lastYear && { total: lastYear.volunteers, itemsDone: lastYear.itemsDone },
   );
 }

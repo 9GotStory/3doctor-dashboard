@@ -3,9 +3,12 @@ import type { CarbSummaryResponse } from '@/types/api';
 import type { CarbTotal } from './progress';
 
 /** `{ 1: 2, 10: 3 }` = two อสม. counted for one citizen each and three for 10 each. */
-const makeHeadCounts = (counts: Record<number, number>) => ({
+export const makeHeadCounts = (
+  counts: Record<number, number>,
+  middleHalf: CarbTotal['citizens']['middleHalf'] = null,
+) => ({
   bins: Array.from({ length: TOP_CITIZENS_BIN + 1 }, (_, n) => counts[n] ?? 0),
-  middleHalf: null,
+  middleHalf,
 });
 
 const perStage = <T>(value: T) => ({
@@ -53,7 +56,7 @@ export function makeTotal(overrides: Partial<CarbTotal> = {}): CarbTotal {
       }),
       coverage: [0, 0, 0, 0, 0],
     },
-    citizens: makeHeadCounts({ 0: 85, 1: 3, 7: 12 }),
+    citizens: makeHeadCounts({ 0: 85, 1: 3, 7: 12 }, { from: 7, to: 7 }),
     citizensLastYear: null,
     ...overrides,
   };

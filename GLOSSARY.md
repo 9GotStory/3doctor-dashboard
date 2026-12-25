@@ -60,7 +60,7 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
   - _Avoid_: `NCD` (singular, when referring to the `NCDS` module), `chronic disease module`, assuming only 5 columns exist (self-screening + 5 roles = 6 tracked columns), or hardcoding `report_budget=2569`.
 
 - **นับคาร์บ (CARB)** *(ชวนนับคาร์บ — Carbohydrate Counting Module)*
-  Dashboard module (`CARB`, table `carb_records`, endpoint `GET /api/carb`, upstream export `export-carb-health` with dynamic `report_budget=<budgetYear>`) tracking carbohydrate-counting health promotion activities across **2 status columns** per อสม. (`CARB_STATUSES` in `src/client/features/carb/types.ts`):
+  Dashboard module (`CARB`, table `carb_records`, endpoint `GET /api/carb`, upstream export `export-carb-health` with dynamic `report_budget=<budgetYear>`) tracking carbohydrate-counting health promotion activities across **2 status columns** per อสม. (`CARB_STATUS_COLUMNS` in `src/shared/carb-stage.ts`):
   1. `สถานะนับคาร์บตนเอง` (`นับคาร์บตนเอง` — self carb counting)
   2. `สถานะนับคาร์บประชาชน` (`นับคาร์บประชาชน` — helping citizens count carbs)
   - _Avoid_: `nutrition`, `diet`, `keto`, `carb tracker`, omitting `report_budget` on export.

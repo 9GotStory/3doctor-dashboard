@@ -5,27 +5,18 @@ import {
   buildCitizensBins,
   CITIZENS_CHART_HEIGHT,
   describeCitizens,
-  formatBin,
   type CitizenCounts,
   type CitizensBin,
 } from '../citizens';
-import {
-  buildCoverageBands,
-  COVERAGE_ROW_HEIGHT,
-  describeCoverage,
-  type CareByRecord,
-  type CoverageBand,
-} from '../care';
+import { buildCoverageBands, describeCoverage, type CareByRecord } from '../care';
 import type { NcdsRecord } from '../types';
 import { CareNotice } from '@/features/report/care-notice';
+import { CoverageBars } from '@/features/report/coverage-bars';
+import { formatBin } from '@/features/report/head-count-bins';
 import { LazyChart } from '@/features/report/lazy-chart';
 
 const CitizensChart = lazy(() =>
   import('./citizens-chart').then((m) => ({ default: m.CitizensChart })),
-);
-
-const CoverageChart = lazy(() =>
-  import('./coverage-chart').then((m) => ({ default: m.CoverageChart })),
 );
 
 /** The chart in figures, for screen readers. */
@@ -56,24 +47,6 @@ function CitizensTable({ bins, budgetYear }: { bins: CitizensBin[]; budgetYear: 
   );
 }
 
-function CoverageTable({ bands }: { bands: readonly CoverageBand[] }) {
-  return (
-    <div className="sr-only">
-      <table>
-        <caption>จำนวน อสม. จำแนกตามร้อยละที่คัดกรองได้ของผู้ที่อยู่ในความดูแล</caption>
-        <tbody>
-          {bands.map((band) => (
-            <tr key={band.name}>
-              <th scope="row">{band.name}</th>
-              <td>{formatCount(band.volunteers)} คน</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
 function Coverage({
   records,
   careOf,
@@ -92,12 +65,7 @@ function Coverage({
   return (
     <>
       <p className="mb-3 mt-1 text-[15px]">{keepWords(describeCoverage(bands, isRunning))}</p>
-      <LazyChart height={bands.length * COVERAGE_ROW_HEIGHT}>
-        <div aria-hidden="true">
-          <CoverageChart bands={bands} />
-        </div>
-      </LazyChart>
-      <CoverageTable bands={bands} />
+      <CoverageBars bands={bands} caption="จำนวน อสม. จำแนกตามร้อยละที่คัดกรองได้ของผู้ที่อยู่ในความดูแล" />
       <p className="mt-2 text-sm text-kram-soft">
         นับเฉพาะผู้ที่มีอายุ 35 ปีขึ้นไปในความดูแล
         {leftOut > 0 && ` ไม่รวม อสม. ${formatCount(leftOut)} คนที่ข้อมูลไม่พอให้เทียบ`}

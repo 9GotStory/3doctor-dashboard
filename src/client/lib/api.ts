@@ -30,7 +30,6 @@ import type {
   AuthStartResponse,
   AuthUser,
   BudgetYearsResponse,
-  CarbResponse,
   CarbSummaryResponse,
   DashboardOverviewResponse,
   DashboardUnitDetailResponse,
@@ -342,8 +341,6 @@ export const api = {
       ...(params.tambons.length > 0 ? { tambon: params.tambons.join(',') } : {}),
       ...(params.units.length > 0 ? { unit: params.units.join(',') } : {}),
     }),
-  getCarbJson: (budgetYear?: string) =>
-    apiGet<CarbResponse>('/carb', budgetYear ? { budgetYear } : undefined),
   getCarbSummary: (params: { budgetYear?: string; tambons: string[]; units: string[] }) =>
     apiGet<CarbSummaryResponse>('/carb/summary', {
       ...(params.budgetYear ? { budgetYear: params.budgetYear } : {}),

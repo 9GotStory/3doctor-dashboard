@@ -1,6 +1,6 @@
 import { Bar, BarChart, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { formatCount, keepWords } from '@/features/overview/format';
-import { COVERAGE_ROW_HEIGHT, type CoverageBand } from '../care';
+import { COVERAGE_ROW_HEIGHT, type CoverageBand } from './coverage';
 
 const INK = '#161f3d';
 const FILL = '#2b3f86';
