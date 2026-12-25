@@ -45,8 +45,6 @@ export type {
   ElderlyActionPlanVillageRow,
   ElderlyScreenedListResponse,
   ElderlyScreenedRecord,
-  ElderlyScreenedResponse,
-  ElderlyScreenedSummary,
   ElderlyWaitListResponse,
   ElderlyWaitVillageOption,
   MetaInfo,

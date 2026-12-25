@@ -28,6 +28,8 @@ const BIN_STEPS: readonly StageStep[] = [
   { key: 'mixed', short: 'อสม. ที่บันทึกทั้งผลปกติและพบความเสี่ยง', color: MIXED_COLOR },
 ];
 
+const WHO = `ที่คัดกรองตั้งแต่ ${MIN_COMPARED_PEOPLE} คนขึ้นไป`;
+
 /** The histogram in figures, for screen readers. */
 function BinTable({ bins }: { bins: readonly ShareBin[] }) {
   return (
@@ -65,7 +67,7 @@ function SpreadView({ riskShares }: { riskShares: readonly number[] }) {
       <BinTable bins={bins} />
       <p className="mt-3 max-w-[90ch] text-sm text-kram-soft">
         {keepWords(
-          `นับเฉพาะ อสม. ที่คัดกรองตั้งแต่ ${MIN_COMPARED_PEOPLE} คนขึ้นไป ผู้ที่คัดกรองไม่ถึง 10 คนไม่มีทางอยู่ในช่วงร้อยละ 1 ถึง 10 และร้อยละ 91 ถึง 99 สองช่วงนี้จึงมักมีน้อยกว่าช่วงอื่น`,
+          `นับเฉพาะ อสม. ${WHO} และนับเฉพาะผู้สูงอายุที่ทราบผล อสม. ที่คัดกรองไม่ถึง 10 คนไม่มีทางอยู่ในช่วงร้อยละ 1 ถึง 10 และร้อยละ 91 ถึง 99 สองช่วงนี้จึงมักมีน้อยกว่าช่วงอื่น`,
         )}
       </p>
     </>
@@ -78,7 +80,7 @@ function UnitView({ units }: { units: readonly ResultsUnit[] }) {
   if (groups.length === 0) {
     return (
       <p className="py-2 text-[15px]">
-        {keepWords('ไม่มีหน่วยบริการใดที่มี อสม. บันทึกผลเหมือนกันให้ผู้สูงอายุทุกคน')}
+        {keepWords(`ไม่มีหน่วยบริการใดที่มี อสม. ${WHO}แล้วบันทึกผลเหมือนกันทุกคน`)}
       </p>
     );
   }
@@ -86,7 +88,7 @@ function UnitView({ units }: { units: readonly ResultsUnit[] }) {
     <>
       <p className="mb-3 max-w-[90ch] text-sm text-kram-soft">
         {keepWords(
-          `จำนวน อสม. ที่บันทึกผลเหมือนกันทุกคน เรียงจากหน่วยบริการที่มีมากที่สุด ตัวเลขท้ายแถบคือจำนวน อสม. ทั้งหมดของหน่วยบริการนั้นซึ่งคัดกรองแล้วอย่างน้อย 1 คน${others > 0 ? ` หน่วยบริการอีก ${formatCount(others)} แห่งไม่มี อสม. กลุ่มนี้` : ''}`,
+          `จำนวน อสม. ${WHO}แล้วบันทึกผลเหมือนกันทุกคน เรียงจากหน่วยบริการที่มีมากที่สุด ตัวเลขท้ายแถบคือจำนวน อสม. ของหน่วยบริการนั้น${WHO}${others > 0 ? ` หน่วยบริการอีก ${formatCount(others)} แห่งไม่มี อสม. กลุ่มนี้` : ''}`,
         )}
       </p>
       <StageLegend steps={UNIFORM_STEPS} />

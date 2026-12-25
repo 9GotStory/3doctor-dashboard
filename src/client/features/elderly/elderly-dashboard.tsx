@@ -136,7 +136,11 @@ export function ElderlyDashboard({
 
   return (
     <>
-      <ReloadingNotice active={isPlaceholderData} />
+      <ReloadingNotice
+        active={
+          isPlaceholderData || (section === 'results' && results !== undefined && isOldResults)
+        }
+      />
       <div className="font-looped tabular-nums text-kram-ink" aria-busy={isPlaceholderData}>
         <ElderlyHeader
           total={total}

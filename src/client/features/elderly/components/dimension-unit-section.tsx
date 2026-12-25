@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ELDERLY_DIMENSIONS } from '@shared/index';
 import {
-  describeShare,
   formatCount,
   formatShortPercent,
   keepWords,
@@ -40,12 +39,12 @@ function Cell({
   const label =
     known === 0
       ? `${unit.name} ด้าน${name} ${NO_DATA_LABEL}`
-      : `${unit.name} ด้าน${name} พบความเสี่ยง ${formatCount(risk)} คน จาก ${formatCount(known)} คน${percent === null ? '' : ` (${describeShare(percent)})`}`;
+      : `${unit.name} ด้าน${name} ${percent === null ? '' : `${figure} `}พบความเสี่ยง ${formatCount(risk)} คน จาก ${formatCount(known)} คน`;
   // Too few people for a colour to be compared with the other units
   // Rounded like the figure, so that equal figures have one colour
   const style =
     unit.isSmall || percent === null ? undefined : getHeatStyle(Math.round(percent), scale);
-  const look = `flex size-full min-h-11 flex-col items-center justify-center rounded px-1 py-1 text-[15px] font-medium ${style ? '' : 'border border-kram-rule bg-white'}`;
+  const look = `flex size-full min-h-12 flex-col items-center justify-center rounded px-1 py-1 text-[15px] font-medium ${style ? '' : 'border border-kram-rule bg-white'}`;
   const content = (
     <>
       {showsName && (
@@ -78,7 +77,8 @@ function Cell({
   );
 }
 
-const describePeople = ({ people }: UnitRisks) => `คัดกรองแล้ว ${formatCount(people)} คน`;
+const describePeople = ({ screened, people }: UnitRisks) =>
+  `คัดกรองแล้ว ${formatCount(screened)} คน${people < screened ? ` ทราบผล ${formatCount(people)} คน` : ''}`;
 
 function HeatTable({
   units,
@@ -121,7 +121,7 @@ function HeatTable({
               <span className="block text-sm text-kram-soft">{describePeople(unit)}</span>
             </th>
             {ELDERLY_DIMENSIONS.map((name, i) => (
-              <td key={name} className="h-11 p-0">
+              <td key={name} className="h-12 p-0">
                 <Cell unit={unit} index={i} scale={scale} onOpen={onOpen} />
               </td>
             ))}
@@ -216,13 +216,14 @@ export function DimensionUnitSection({
     [units],
   );
   if (units.length < 2) return null;
+  const isComparable = units.some((unit) => !unit.isSmall);
   const Heat = isWide ? HeatTable : HeatBlocks;
   const notes = [
     ...(units.some((unit) => unit.isSmall)
-      ? [`หน่วยบริการที่คัดกรองแล้วไม่ถึง ${MIN_UNIT} คนอยู่ท้ายสุดและไม่ลงสี เพราะยังน้อยเกินกว่าจะเทียบกับแห่งอื่น`]
+      ? [`หน่วยบริการที่ทราบผลไม่ถึง ${MIN_UNIT} คนอยู่ท้ายสุดและไม่ลงสี เพราะมีจำนวนน้อยเกินกว่าจะเทียบกับแห่งอื่น`]
       : []),
     ...(units.some((unit) => unit.cells.some((c) => c.known > 0 && c.percent === null))
-      ? [`หน่วยบริการที่คัดกรองแล้วไม่ถึง ${MIN_GROUP} คนแสดงเป็นจำนวนคน`]
+      ? [`ช่องที่ทราบผลไม่ถึง ${MIN_GROUP} คนแสดงเป็นจำนวนคน`]
       : []),
     ...(withoutUnit > 0
       ? [`ไม่รวมผู้ที่คัดกรองแล้วแต่ยังไม่ทราบหน่วยบริการ ${formatCount(withoutUnit)} คน`]
@@ -241,7 +242,7 @@ export function DimensionUnitSection({
               'ตัวเลขคือร้อยละของผู้ที่คัดกรองแล้วในหน่วยบริการนั้นซึ่งพบความเสี่ยงในแต่ละด้าน กดที่ช่องเพื่อเปิดรายชื่อ',
             )}
           </p>
-          <ScaleLegend scale={scale} />
+          {isComparable && <ScaleLegend scale={scale} />}
         </div>
         <Heat units={units} scale={scale} onOpen={onOpen} />
         {notes.length > 0 && (

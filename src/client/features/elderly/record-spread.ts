@@ -3,7 +3,7 @@ import { describeShare, formatCount } from '@/features/overview/format';
 import type { StageGroup, StageStep } from '@/features/report/stage-groups';
 import { formatUnitName } from '@/lib/unit';
 import type { ResultsTotal, ResultsUnit } from './results';
-import { SCREENED_COLOR } from './units';
+import { NORMAL_COLOR, SCREENED_COLOR } from './units';
 
 type Screeners = ResultsTotal['screeners'];
 
@@ -40,7 +40,7 @@ export const buildShareBins = (riskShares: readonly number[]): ShareBin[] =>
 /** How many อสม. recorded one result for everyone, and why that is only a reason to look again. */
 export function describeRecords({ compared, uniform: { normal, risk } }: Screeners): string {
   const who = `อสม. ที่คัดกรองตั้งแต่ ${MIN_COMPARED_PEOPLE} คนขึ้นไป`;
-  if (compared === 0) return `ยังไม่มี ${who} จึงยังดูการกระจายตัวไม่ได้`;
+  if (compared === 0) return `ไม่มี ${who} จึงดูการกระจายตัวไม่ได้`;
   const count = normal.volunteers + risk.volunteers;
   const all = `${who}มี ${formatCount(compared)} คน`;
   if (count === 0) return `${all} และไม่มีคนใดบันทึกผลเหมือนกันให้ผู้สูงอายุทุกคน`;
@@ -57,7 +57,7 @@ export const MIXED_COLOR = '#6c80c9';
 
 export const UNIFORM_STEPS: readonly StageStep[] = [
   { key: 'risk', short: 'บันทึกว่าทุกคนพบความเสี่ยง', color: SCREENED_COLOR },
-  { key: 'normal', short: 'บันทึกว่าทุกคนมีผลปกติ', color: '#5268b8' },
+  { key: 'normal', short: 'บันทึกว่าทุกคนมีผลปกติ', color: NORMAL_COLOR },
 ];
 
 /** The units with such อสม., those with most of them first. */
@@ -68,14 +68,14 @@ export function buildUniformGroups(units: readonly ResultsUnit[]): {
 } {
   const known = units.filter((unit) => unit.unitCode !== '');
   const groups = known
-    .map(({ unitCode, unitName, screeners: { all, uniform } }): StageGroup => {
+    .map(({ unitCode, unitName, screeners: { compared, uniform } }): StageGroup => {
       const stages = { risk: uniform.risk.volunteers, normal: uniform.normal.volunteers };
       return {
         code: unitCode,
         name: formatUnitName(unitName),
         total: stages.risk + stages.normal,
         stages,
-        note: `จาก ${formatCount(all)} คน`,
+        note: `จาก ${formatCount(compared)} คน`,
       };
     })
     .filter((group) => group.total > 0)

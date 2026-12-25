@@ -28,7 +28,7 @@ describe('how the results spread over the อสม. (#106)', () => {
       'อสม. ที่คัดกรองตั้งแต่ 5 คนขึ้นไปมี 10 คน และไม่มีคนใดบันทึกผลเหมือนกันให้ผู้สูงอายุทุกคน',
     );
     expect(describeRecords({ all: 3, compared: 0, uniform })).toBe(
-      'ยังไม่มี อสม. ที่คัดกรองตั้งแต่ 5 คนขึ้นไป จึงยังดูการกระจายตัวไม่ได้',
+      'ไม่มี อสม. ที่คัดกรองตั้งแต่ 5 คนขึ้นไป จึงดูการกระจายตัวไม่ได้',
     );
   });
 
@@ -45,11 +45,11 @@ describe('how the results spread over the อสม. (#106)', () => {
     expect(bins.filter((bin) => bin.isUniform).map((bin) => bin.name)).toEqual(['0', '100']);
   });
 
-  it('shows only the units that have some, beside all their อสม. who screened', () => {
+  it('shows only the units that have some, beside their อสม. who can be compared', () => {
     const { groups, others } = buildUniformGroups(makeResults().units);
     expect(groups.map((g) => [g.code, g.total, g.stages, g.note])).toEqual([
-      ['90003', 4, { risk: 1, normal: 3 }, 'จาก 12 คน'],
-      ['90001', 4, { risk: 1, normal: 3 }, 'จาก 12 คน'],
+      ['90003', 4, { risk: 1, normal: 3 }, 'จาก 10 คน'],
+      ['90001', 4, { risk: 1, normal: 3 }, 'จาก 10 คน'],
     ]);
     expect(others).toBe(1);
   });

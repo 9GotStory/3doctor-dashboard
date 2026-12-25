@@ -40,7 +40,7 @@ export function ResultsTab({
   }
   const { total } = data;
   if (!total || total.screened === 0) {
-    return <p className="py-8 text-center text-kram-soft">ยังไม่มีผลการคัดกรองในพื้นที่และปีที่เลือก</p>;
+    return <p className="py-8 text-center text-kram-soft">ไม่มีผลการคัดกรองในพื้นที่และปีที่เลือก</p>;
   }
   return (
     <div className="space-y-8" aria-busy={isPlaceholderData}>

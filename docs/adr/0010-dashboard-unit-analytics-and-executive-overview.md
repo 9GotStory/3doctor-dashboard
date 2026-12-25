@@ -49,6 +49,7 @@ However, the `/` Dashboard UI and dashboard query endpoints still reflected the 
    - Displays 4 KPI summary cards, a sortable/searchable sticky-column Executive Summary Matrix with clinical intensity heatmap cells (no pass/fail grades, consistent with `DESIGN.md`), mobile-responsive `MobileCardList` (`<768px`), click-to-drill-down from any unit row directly into `NCDs` / `CARB` / `Elderly` pre-filtered to that unit, and aggregate-only `.xlsx` export (`overview_<budgetYear>_YYYY-MM-DD.xlsx`, zero PII).
 3. **`คัดกรองผู้สูงอายุ` (`ElderlyDashboard`) Upgrades:**
    - Adds `ElderlyUnitPerformanceChart` (sorted low-to-high coverage %, includes `คัดกรองแล้ว`, `ปกติ`, `เสี่ยง (% เสี่ยง)`, `รอคัดกรอง`, `% ความก้าวหน้า`, trailing `ยังไม่ระบุหน่วยบริการ` row if non-zero, and aggregate-only `.xlsx` export `elderly_units_<budgetYear>_YYYY-MM-DD.xlsx`).
+     _Amended 2026-12-26 ([Issue #106](https://github.com/9GotStory/3doctor-dashboard/issues/106)):_ removed with its `.xlsx` export. The unit section of ความคืบหน้า and the dimensions per unit of ผลการคัดกรอง take its place.
    - Adds view toggle on the Overview bar chart (`ตามตำบล` / `ตามหน่วยบริการ`).
    - Upgrades `ElderlyWaitTable` with `หน่วยบริการ`, `หมู่บ้าน` (resolved from `villages`), and a `หมู่ที่/หมู่บ้าน` dropdown filter for unit-level follow-up.
    - Upgrades `ElderlyScreenedTable` with `หน่วยบริการ` column and full multi-tambon + multi-unit server-paginated filtering & Excel export.

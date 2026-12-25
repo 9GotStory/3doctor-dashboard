@@ -114,7 +114,7 @@ export function DimensionSection({
               {screened > people && (
                 <p className="mt-2 text-sm text-kram-soft">
                   {keepWords(
-                    `ไม่รวมผู้ที่คัดกรองแล้วแต่ยังไม่ทราบผลครบทุกด้าน ${formatCount(screened - people)} คน`,
+                    `ไม่รวมผู้ที่คัดกรองแล้วอีก ${formatCount(screened - people)} คน ซึ่งไม่พบความเสี่ยงในด้านที่ทราบผล แต่ยังทราบผลไม่ครบทุกด้าน`,
                   )}
                 </p>
               )}

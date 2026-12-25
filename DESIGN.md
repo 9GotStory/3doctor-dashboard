@@ -76,7 +76,7 @@ Extracted from `src/client/components/layout/header.tsx` and the former `carb-ta
 
 - **NCDs:** uses §2.5.
 - **CARB:** uses §2.5.
-- **Elderly:** uses §2.5, except ผลการคัดกรอง until #106: `#7c3aed` (9-dim risk bars), `#10b981` (normal / `ปกติ`), `#ef4444` (risk / `เสี่ยง`).
+- **Elderly:** uses §2.5.
 
 ### 2.5 Pace Visual Language (approved 2026-12-24, [ADR-0016](docs/adr/0016-pace-concept-and-visual-language.md))
 
@@ -148,7 +148,8 @@ The นับคาร์บ stages use four steps of the ramp below: `#A3B0E0`,
 | Which dimensions show a risk? | Bullet bars per dimension in `#1E2E5C` with a marker for last year's result, on an axis that ends at the next ten percent. A name opens the detail beside it |
 | In how many dimensions is each person at risk? | One segmented bar (HTML): none `#6C80C9`, one `#5268B8`, two `#3A4F9E`, three or more `#1E2E5C` |
 | Is a risk found more often with age? | Columns on one baseline, one per age band. A band under 10 people has no column |
-| Which unit finds which dimension more often? | Heatmap table (HTML) in the ramp of `UnitHeatmap`, scaled to the next ten percent, with the figure in every cell. A cell is a button that opens the list. Below `lg` it becomes one block per unit. Units with under 50 people screened come last, without colour |
+| Which unit finds which dimension more often? | Heatmap table (HTML) in the ramp of `UnitHeatmap`, scaled to the next ten percent, with the figure in every cell. A cell is a button that opens the list. Below `lg` it becomes one block per unit. Units with under 50 known results come last, without colour |
+| Which dimensions are found together? What became of last year's risk? | HTML bars beside their figures in `#1E2E5C`; one segmented bar (HTML): still at risk `#1E2E5C`, normal now `#5268B8` |
 | What share did each volunteer record as at risk? | Histogram in fixed bins, with the two ends (everyone normal, everyone at risk) in the stronger colour (`#1E2E5C`, the others `#6C80C9`) |
 | How many volunteers per unit recorded one result for everyone? | Stacked horizontal bars by head count: everyone at risk `#1E2E5C`, everyone normal `#5268B8`, with all volunteers of the unit who screened as a note |
 

@@ -17,7 +17,7 @@ import {
   type JointRisk,
   type ResultsTotal,
 } from '../results';
-import { SCREENED_COLOR } from '../units';
+import { NORMAL_COLOR, SCREENED_COLOR } from '../units';
 import { ListButton } from './list-button';
 
 const AgeRiskChart = lazy(() =>
@@ -36,7 +36,7 @@ function AgeTable({ ages, name }: { ages: readonly AgeRisk[]; name: string }) {
           <tr>
             <th scope="col">ช่วงอายุ</th>
             <th scope="col">พบความเสี่ยง (คน)</th>
-            <th scope="col">คัดกรองแล้ว (คน)</th>
+            <th scope="col">ทราบผลแล้ว (คน)</th>
             <th scope="col">สัดส่วน</th>
           </tr>
         </thead>
@@ -95,7 +95,7 @@ function SinceLastYear({
   budgetYear: string;
 }) {
   if (!changes) {
-    return <p className="mt-1 text-[15px] text-kram-soft">ยังไม่มีข้อมูลของปีก่อน จึงยังแสดงส่วนนี้ไม่ได้</p>;
+    return <p className="mt-1 text-[15px] text-kram-soft">ไม่มีข้อมูลของปีก่อน จึงแสดงส่วนนี้ไม่ได้</p>;
   }
   const { still, resolved, new: found } = changes;
   const before = still + resolved;
@@ -105,17 +105,17 @@ function SinceLastYear({
   if (before === 0) {
     return (
       <p className="mt-1 text-[15px]">
-        {keepWords(`ไม่มีผู้ที่พบความเสี่ยงด้านนี้เมื่อปีงบประมาณ ${lastYear} ในกลุ่มผู้ที่คัดกรองแล้ว ${change}`)}
+        {keepWords(`ไม่มีผู้ที่พบความเสี่ยงด้านนี้เมื่อปีงบประมาณ ${lastYear} ในกลุ่มผู้ที่ทราบผลทั้งสองปี ${change}`)}
       </p>
     );
   }
   return (
     <div className="mt-1">
       <SegmentedBar
-        title={`ผู้ที่พบความเสี่ยงด้านนี้ในปีงบประมาณ ${lastYear} และคัดกรองแล้วในปีงบประมาณ ${budgetYear} รวม ${formatCount(before)} คน`}
+        title={`ผู้ที่พบความเสี่ยงด้านนี้ในปีงบประมาณ ${lastYear} และทราบผลแล้วในปีงบประมาณ ${budgetYear} รวม ${formatCount(before)} คน`}
         segments={[
           { label: 'ยังพบความเสี่ยง', count: still, color: SCREENED_COLOR },
-          { label: 'ผลปกติแล้ว', count: resolved, color: '#5268b8' },
+          { label: 'ผลปกติแล้ว', count: resolved, color: NORMAL_COLOR },
         ]}
       />
       <p className="mt-2 text-[15px]">{keepWords(change)}</p>
@@ -150,6 +150,10 @@ export function DimensionDetail({
       countKnown(sex.female) -
       countKnown(sex.male)
     : 0;
+  const isSexCompared =
+    sex !== undefined &&
+    sex !== null &&
+    [sex.female, sex.male].every((counts) => countKnown(counts) >= MIN_GROUP);
   const isComparable = ages.some((age) => age.percent !== null);
   return (
     <>
@@ -162,7 +166,12 @@ export function DimensionDetail({
           {keepWords(`${explainRegistry(registryStatus)} จึงยังเทียบเพศหญิงกับเพศชายไม่ได้`)}
         </p>
       )}
-      {risk > 0 && withoutSex > 0 && (
+      {risk > 0 && sex && !isSexCompared && (
+        <p className="mt-1 text-sm text-kram-soft">
+          {keepWords(`ไม่เทียบเพศหญิงกับเพศชาย เพราะเพศใดเพศหนึ่งมีผู้ที่ทราบผลไม่ถึง ${MIN_GROUP} คน`)}
+        </p>
+      )}
+      {risk > 0 && isSexCompared && withoutSex > 0 && (
         <p className="mt-1 text-sm text-kram-soft">
           {keepWords(`การเทียบเพศหญิงกับเพศชายไม่รวมผู้ที่ยังไม่ทราบเพศ ${formatCount(withoutSex)} คน`)}
         </p>

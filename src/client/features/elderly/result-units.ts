@@ -10,13 +10,14 @@ import {
   type ResultsUnit,
 } from './results';
 
-/** Units with fewer screened people are shown, but never compared. */
+/** Units with fewer people whose results are known are shown, but never compared. */
 export const MIN_UNIT = 50;
 
 export interface UnitRisks {
   code: string;
   name: string;
-  /** Screened, with a known result. */
+  screened: number;
+  /** Of `screened`: with a known result. The shares are of these. */
   people: number;
   isSmall: boolean;
   /** At risk in one dimension at least; `null` when no result is known. */
@@ -39,6 +40,7 @@ export function buildUnitRisks(units: readonly ResultsUnit[]): {
         return {
           code: unit.unitCode,
           name: formatUnitName(unit.unitName),
+          screened: unit.screened,
           people,
           isSmall: people < MIN_UNIT,
           percent: people === 0 ? null : (countAtRisk(unit.riskCounts) / people) * 100,
@@ -59,18 +61,26 @@ export function buildUnitRisks(units: readonly ResultsUnit[]): {
   };
 }
 
+const KNOWN = `ที่ทราบผลการคัดกรองตั้งแต่ ${MIN_UNIT} คนขึ้นไป`;
+
+/** The unit with this share, or how many share it. */
+function nameHolders(units: readonly UnitRisks[], share: string): string {
+  const holders = units.filter((unit) => describeShare(unit.percent ?? 0) === share);
+  return holders.length === 1 ? (holders[0]?.name ?? '') : `${formatCount(holders.length)} แห่ง`;
+}
+
 /** The range of the units that are large enough to compare. */
 export function describeUnitRisks(units: readonly UnitRisks[]): string {
   const large = units.filter((unit) => !unit.isSmall);
   const [high, low] = [large[0], large.at(-1)];
   if (!high || !low || high === low) {
-    return `มีหน่วยบริการที่คัดกรองแล้วตั้งแต่ ${MIN_UNIT} คนขึ้นไปไม่ถึง 2 แห่ง จึงยังเทียบกันไม่ได้`;
+    return `มีหน่วยบริการ${KNOWN}ไม่ถึง 2 แห่ง จึงเทียบกันไม่ได้`;
   }
-  const lead = `ในหน่วยบริการ ${formatCount(large.length)} แห่งที่คัดกรองแล้วตั้งแต่ ${MIN_UNIT} คนขึ้นไป ผู้ที่พบความเสี่ยงอย่างน้อย 1 ด้าน`;
+  const lead = `ในหน่วยบริการ ${formatCount(large.length)} แห่ง${KNOWN} ผู้ที่พบความเสี่ยงอย่างน้อย 1 ด้าน`;
   const [from, to] = [describeShare(low.percent ?? 0), describeShare(high.percent ?? 0)];
   return from === to
     ? `${lead}มีสัดส่วนเท่ากัน คือ${from}`
-    : `${lead}มีสัดส่วนตั้งแต่${from} (${low.name}) ถึง${to} (${high.name})`;
+    : `${lead}มีสัดส่วนตั้งแต่${from} (${nameHolders(large, from)}) ถึง${to} (${nameHolders(large, to)})`;
 }
 
 /** A talking point for the card of a unit; `null` when no single dimension leads. */

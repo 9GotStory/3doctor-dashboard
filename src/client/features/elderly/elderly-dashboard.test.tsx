@@ -344,7 +344,7 @@ describe('the results (#106)', () => {
     const small = within(heat).getByRole('button', { name: /ตัวอย่างสาม ด้านความคิดความจำ/ });
     expect(small).toHaveTextContent('3 คน');
     const cell = within(heat).getByRole('button', {
-      name: 'รพ.สต.ตัวอย่างหนึ่ง ด้านการมองเห็น พบความเสี่ยง 15 คน จาก 60 คน (ร้อยละ 25.0) ดูรายชื่อ',
+      name: 'รพ.สต.ตัวอย่างหนึ่ง ด้านการมองเห็น 25% พบความเสี่ยง 15 คน จาก 60 คน ดูรายชื่อ',
     });
     cell.focus();
     await user.keyboard('{Enter}');
@@ -360,7 +360,7 @@ describe('the results (#106)', () => {
     const records = await region('ผลที่ อสม. แต่ละคนบันทึกกระจายตัวอย่างไร');
     expect(within(records).getByRole('table')).toHaveTextContent('ทุกคนมีผลปกติอสม. 3 คน');
     await user.click(within(records).getByRole('button', { name: 'รายหน่วยบริการ' }));
-    expect(within(records).getByRole('table')).toHaveTextContent('รพ.สต.ตัวอย่างหนึ่ง13');
+    expect(within(records).getByRole('table')).toHaveTextContent('รพ.สต.ตัวอย่างหนึ่ง13จาก 10 คน');
     expect(within(records).getByText(/หน่วยบริการอีก 1 แห่งไม่มี อสม\. กลุ่มนี้/)).toBeVisible();
     expect(within(records).queryByRole('button', { name: /ระบุตัว/ })).toBeNull();
   });
@@ -385,13 +385,26 @@ describe('the results (#106)', () => {
     expect(
       await screen.findByText('โหลดฐานข้อมูล อสม. ไม่สำเร็จ จึงยังเทียบเพศหญิงกับเพศชายไม่ได้'),
     ).toBeVisible();
-    expect(screen.getByText('ยังไม่มีข้อมูลของปีก่อน จึงยังแสดงส่วนนี้ไม่ได้')).toBeVisible();
+    expect(screen.getByText('ไม่มีข้อมูลของปีก่อน จึงแสดงส่วนนี้ไม่ได้')).toBeVisible();
+  });
+
+  it('says why it does not compare women with men when there are few of either', async () => {
+    const details = makeResultsTotal().details.map((detail) => ({
+      ...detail,
+      sex: { female: { risk: 2, normal: 3 }, male: { risk: 10, normal: 50 } },
+    }));
+    showResults({ total: makeResultsTotal({ details }) });
+    renderElderly(results);
+    expect(
+      await screen.findByText('ไม่เทียบเพศหญิงกับเพศชาย เพราะเพศใดเพศหนึ่งมีผู้ที่ทราบผลไม่ถึง 10 คน'),
+    ).toBeVisible();
+    expect(screen.queryByText(/ไม่รวมผู้ที่ยังไม่ทราบเพศ/)).toBeNull();
   });
 
   it('says so when nobody is screened yet', async () => {
     showResults({ total: makeResultsTotal({ screened: 0 }), units: [] });
     renderElderly(results);
-    expect(await screen.findByText('ยังไม่มีผลการคัดกรองในพื้นที่และปีที่เลือก')).toBeVisible();
+    expect(await screen.findByText('ไม่มีผลการคัดกรองในพื้นที่และปีที่เลือก')).toBeVisible();
   });
 
   it('adds the most common dimension to the card of a unit', async () => {

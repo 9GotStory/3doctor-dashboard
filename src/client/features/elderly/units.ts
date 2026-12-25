@@ -20,6 +20,8 @@ export type ElderlySummaryUnit = ElderlySummaryResponse['units'][number];
 /** One colour each on every chart of the tab (DESIGN.md). */
 export const SCREENED_COLOR = '#1e2e5c';
 export const WAITING_COLOR = '#8798d6';
+/** Screened, without a risk. */
+export const NORMAL_COLOR = '#5268b8';
 
 export interface ElderlyUnit extends Omit<ElderlySummaryUnit, 'unitCode' | 'unitName'> {
   code: string;
