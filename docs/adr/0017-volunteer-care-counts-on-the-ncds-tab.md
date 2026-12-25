@@ -19,7 +19,7 @@ ADR-0008 keeps the registry district-only and off the dashboard at `/`. The PO a
 
 1. **Counts only.** The NCDs tab may show counts taken from the registry, per อสม., village, service unit and district: people looked after, those aged 35–59 and 60 and over, people with a recorded chronic disease, homebound or bedridden elderly, and อสค. members. It may also show the อสม.'s main village. No citizen name, national ID, address or registry row leaves the Worker.
 2. **Matching.** An อสม. is matched by prefix and name with the spaces removed, inside one service unit. The unit of a citizen is the unit that owns their village, because `hospcode` is blank for some people. People who live in another unit's village are not counted.
-3. **Unmatched อสม. are never dropped.** An อสม. who is not found has no counts and no village, and is shown as "ยังระบุหมู่บ้านไม่ได้". Two อสม. of the same name in one unit cannot be told apart, so neither gets counts, whatever filter is on. Both cases stay in every total and in the list.
+3. **Unmatched อสม. are never dropped.** An อสม. who is not found has no counts and no village, and is shown as "ยังระบุหมู่บ้านไม่ได้". Two อสม. of the same name in one unit cannot be told apart, so neither gets counts, whatever filter is on. Both cases stay in every total. (The NCDs tab has no volunteer list since 2026-12-25, by PO decision.)
 4. **Main village.** It is the village of the unit where most of the อสม.'s people live.
 5. **Age follows the source system.** It is the calendar year in which the fiscal year starts, minus the birth year. For fiscal year 2570 that is 2569 minus the birth year.
 6. **Freshness.** The counts describe the registry as of its last refresh, whichever fiscal year is on view. The response carries that date.

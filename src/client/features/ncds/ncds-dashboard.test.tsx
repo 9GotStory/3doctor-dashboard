@@ -7,7 +7,7 @@ import 'recharts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '@/lib/api';
 import { NcdsDashboard } from './ncds-dashboard';
-import { makeCitizens, makeVolunteer } from './test-fixtures';
+import { makeCare, makeCitizens, makeVolunteer } from './test-fixtures';
 
 // jsdom has no layout, so Recharts would draw nothing in a container of width 0
 vi.mock('recharts', async (importOriginal) => ({
@@ -43,7 +43,7 @@ function renderNcds(props: Partial<Parameters<typeof NcdsDashboard>[0]> = {}) {
 
 const plain = (text: string | null) => (text ?? '').replaceAll('\u2060', '');
 
-describe('NcdsDashboard (#87, #88, #89)', () => {
+describe('NcdsDashboard (#87, #88, #89, #90)', () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: new Date('2026-12-24T05:00:00Z'), toFake: ['Date'] });
     vi.spyOn(api, 'getMe').mockResolvedValue({ authorized: false } as never);
@@ -241,5 +241,125 @@ describe('NcdsDashboard (#87, #88, #89)', () => {
     const table = await screen.findByRole('table', { name: /จำแนกตามขั้นของงาน/ });
     expect(table).not.toHaveTextContent('ยัง');
     expect(table).toHaveTextContent('ไม่ได้เริ่มงานรายการใดเลย');
+  });
+
+  describe('ฐานข้อมูล อสม. (#90, ADR-0017)', () => {
+    const NO_RELATED = { volunteers: 0, done: 0 };
+    const TOTALS = {
+      volunteers: 0,
+      unmatched: 0,
+      people: 0,
+      aged35To59: 0,
+      aged60Plus: 0,
+      chronicDisease: 0,
+      homebound: 0,
+      oskMembers: 0,
+      adviceForChronicDisease: NO_RELATED,
+      homeVisitForHomebound: NO_RELATED,
+      oskBuiltWithMembers: NO_RELATED,
+    };
+    const respond = (careStatus: 'ok' | 'empty' | 'failed') => ({
+      budgetYear: '2570',
+      updatedAt: '24/12/2569 08:04',
+      lastStatus: 'ok',
+      total: 3,
+      careStatus,
+      care:
+        careStatus === 'ok'
+          ? {
+              registryUpdatedAt: '24/12/2569 03:20:11',
+              totals: TOTALS,
+              units: [],
+              volunteers: [
+                makeCare({ chronicDisease: 2 }),
+                makeCare({
+                  chronicDisease: 1,
+                  village: { tambon: 'บ้านหนุน', villageNo: 2, villageName: 'บ้านหนุนใต้' },
+                }),
+                null,
+              ],
+            }
+          : null,
+      records: [
+        makeVolunteer('000000', { 'ชื่อ-นามสกุล': 'หนึ่ง ตัวอย่าง' }),
+        makeVolunteer('101000', { unit_code: '90002', สังกัดหน่วยบริการ: 'รพ.สต.ตัวอย่างสอง' }),
+        makeVolunteer('000000', { 'ชื่อ-นามสกุล': 'สาม ตัวอย่าง', คำนำหน้า: 'นาง' }),
+      ],
+    });
+
+    it('compares work with the people in care and keeps unmatched volunteers in the totals', async () => {
+      vi.mocked(api.getNcdsJson).mockResolvedValue(respond('ok'));
+      renderNcds();
+      const pace = await screen.findByRole('region', { name: /คืบหน้าทันกับเวลา/ });
+      expect(within(pace).getByText('อสม. 1 คน จาก 2 คน คิดเป็นร้อยละ 50.0')).toBeVisible();
+      expect(screen.getByRole('heading', { name: /อสม\. 2 คน จาก 3 คน/ })).toBeVisible();
+      expect(screen.getByText(/กับฐานข้อมูลนี้ได้ 2 คน จาก 3 คน ส่วนอีก 1 คนยังจับคู่ไม่ได้/)).toBeVisible();
+
+      const units = screen.getByRole('region', { name: 'ควรติดตามหน่วยบริการใดในเรื่องใด' });
+      const villages = within(units).getByRole('table', { name: /จำแนกตามหมู่บ้าน/ });
+      expect(
+        within(villages)
+          .getAllByRole('rowheader')
+          .map((cell) => cell.textContent),
+      ).toEqual(['หมู่ที่ 3 บ้านต้นผึ้ง', 'ยังระบุหมู่บ้านไม่ได้']);
+      expect(document.body).not.toHaveTextContent(/(หนึ่ง|สาม|สมชาย) ตัวอย่าง/);
+    });
+
+    it('follows the area on view', async () => {
+      vi.mocked(api.getNcdsJson).mockResolvedValue(respond('ok'));
+      renderNcds({ units: ['90002'] });
+      const pace = await screen.findByRole('region', { name: /คืบหน้าทันกับเวลา/ });
+      expect(within(pace).getByText('อสม. 1 คน จาก 1 คน คิดเป็นร้อยละ 100.0')).toBeVisible();
+      expect(screen.getByRole('table', { name: /จำแนกตามหมู่บ้าน/ })).toHaveTextContent(
+        'หมู่ที่ 2 บ้านหนุนใต้',
+      );
+    });
+
+    it('explains an empty registry in every panel and shows no zero', async () => {
+      vi.mocked(api.getNcdsJson).mockResolvedValue(respond('empty'));
+      renderNcds();
+      expect(await screen.findAllByText(/ยังไม่มีข้อมูลของพื้นที่นี้/)).toHaveLength(4);
+      expect(screen.queryByText(/ไม่มีผู้ที่มีอายุ 35 ปีขึ้นไปในความดูแล/)).not.toBeInTheDocument();
+      expect(screen.getByText(/ฐานข้อมูล อสม\. ในหน้านี้หมายถึง/)).not.toHaveTextContent('จับคู่');
+      // The split by sex needs no registry
+      expect(screen.getByRole('table', { name: /จำแนกตามเพศ/ })).toBeInTheDocument();
+    });
+
+    it('offers to load the registry again and moves the focus to its section', async () => {
+      vi.mocked(api.getNcdsJson)
+        .mockResolvedValueOnce(respond('failed'))
+        .mockResolvedValueOnce(respond('ok'));
+      const user = userEvent.setup();
+      renderNcds();
+      const pace = await screen.findByRole('region', { name: /คืบหน้าทันกับเวลา/ });
+      await user.click(within(pace).getByRole('button', { name: 'ลองใหม่' }));
+      expect(await within(pace).findByText('อสม. 1 คน จาก 2 คน คิดเป็นร้อยละ 50.0')).toBeVisible();
+      expect(screen.queryByText(/โหลดฐานข้อมูล อสม\. ไม่สำเร็จ/)).not.toBeInTheDocument();
+      await waitFor(() => expect(pace).toHaveFocus());
+    });
+
+    it('keeps the page when loading the registry again fails', async () => {
+      vi.mocked(api.getNcdsJson)
+        .mockResolvedValueOnce(respond('failed'))
+        .mockRejectedValue(new Error('ออฟไลน์'));
+      const user = userEvent.setup();
+      renderNcds();
+      const pace = await screen.findByRole('region', { name: /คืบหน้าทันกับเวลา/ });
+      const calls = vi.mocked(api.getNcdsJson).mock.calls.length;
+      await user.click(within(pace).getByRole('button', { name: 'ลองใหม่' }));
+      await waitFor(() =>
+        expect(vi.mocked(api.getNcdsJson).mock.calls.length).toBeGreaterThan(calls),
+      );
+      expect(await within(pace).findByRole('button', { name: 'ลองใหม่' })).toHaveFocus();
+      expect(screen.queryByText('ออฟไลน์')).not.toBeInTheDocument();
+    });
+
+    it('says so when nobody on view is in the registry', async () => {
+      const response = respond('ok');
+      response.care!.volunteers = [];
+      vi.mocked(api.getNcdsJson).mockResolvedValue(response);
+      renderNcds();
+      expect(await screen.findAllByText(/ยังจับคู่ อสม\. ของพื้นที่นี้/)).toHaveLength(4);
+    });
   });
 });

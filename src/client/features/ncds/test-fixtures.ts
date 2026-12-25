@@ -1,4 +1,4 @@
-import { NCDS_STATUS_COLUMNS, TOP_CITIZENS_BIN } from '@shared/index';
+import { NCDS_STATUS_COLUMNS, TOP_CITIZENS_BIN, type VolunteerCare } from '@shared/index';
 import type { CitizenCounts } from './citizens';
 import type { NcdsRecord } from './types';
 
@@ -25,5 +25,19 @@ export function makeCitizens(counts: Record<number, number>, unstated = 0): Citi
   return {
     bins: Array.from({ length: TOP_CITIZENS_BIN + 1 }, (_, n) => counts[n] ?? 0),
     unstated,
+  };
+}
+
+/** Counts of the people whom one อสม. looks after. */
+export function makeCare(overrides: Partial<VolunteerCare> = {}): VolunteerCare {
+  return {
+    village: { tambon: 'บ้านกลาง', villageNo: 3, villageName: 'บ้านต้นผึ้ง' },
+    people: 20,
+    aged35To59: 6,
+    aged60Plus: 4,
+    chronicDisease: 0,
+    homebound: 0,
+    oskMembers: 0,
+    ...overrides,
   };
 }

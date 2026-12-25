@@ -1,25 +1,22 @@
-import { lazy, useMemo, useRef, useState } from 'react';
-import { NCDS_STAGES } from '@shared/index';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useIsMobile } from '@/hooks/use-media-query';
 import { formatCount, joinThaiList, keepWords } from '@/features/overview/format';
-import { getStageText } from '../progress';
+import { compareWithCare, describeVillages, groupByVillage, type CareByRecord } from '../care';
 import {
   buildUnitPoints,
   describeUnits,
   sortByNotStarted,
   sortByProgress,
-  STAGE_COLORS,
-  UNIT_AXIS_HEIGHT,
   type UnitProgress,
 } from '../units';
-import { LazyChart } from './lazy-chart';
+import { CareComparisons } from './care-comparisons';
+import { CareNotice } from './care-notice';
+import { StageBars, StageLegend } from './stage-bars';
 import { UnitHeatmap } from './unit-heatmap';
-import type { UnitChartMode } from './unit-stage-chart';
+import type { StageBarsMode } from './stage-bars-chart';
 
-const UnitStageChart = lazy(() =>
-  import('./unit-stage-chart').then((m) => ({ default: m.UnitStageChart })),
-);
-
+/** The band under the unit card keeps the columns above it. */
+const COLUMNS = 'lg:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]';
 const FOCUS_RING =
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kram-fill';
 
@@ -55,37 +52,6 @@ function Switch<T extends string>({
   );
 }
 
-/** The stage chart in figures, for screen readers. */
-function StageTable({ units, isRunning }: { units: readonly UnitProgress[]; isRunning: boolean }) {
-  return (
-    <div className="sr-only">
-      <table>
-        <caption>จำนวน อสม. ในแต่ละขั้นของงาน จำแนกตามหน่วยบริการ (คน)</caption>
-        <thead>
-          <tr>
-            <th scope="col">หน่วยบริการ</th>
-            {NCDS_STAGES.map((stage) => (
-              <th key={stage} scope="col">
-                {getStageText(isRunning)[stage].short}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {units.map((unit) => (
-            <tr key={unit.code}>
-              <th scope="row">{unit.name}</th>
-              {NCDS_STAGES.map((stage) => (
-                <td key={stage}>{formatCount(unit.stages[stage])}</td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
 function StageMix({
   units,
   selected,
@@ -97,10 +63,9 @@ function StageMix({
   selected: string;
   onSelect: (code: string) => void;
 }) {
-  const [mode, setMode] = useState<UnitChartMode>('percent');
+  const [mode, setMode] = useState<StageBarsMode>('percent');
   // A long name takes two lines on a phone
   const rowHeight = useIsMobile() ? 40 : 32;
-  const height = units.length * rowHeight + UNIT_AXIS_HEIGHT;
   return (
     <>
       <div className="mb-3 flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
@@ -118,60 +83,28 @@ function StageMix({
           onChange={setMode}
         />
       </div>
-      <ul className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-kram-soft">
-        {NCDS_STAGES.map((stage, i) => (
-          <li key={stage} className="flex items-center gap-1.5">
-            <span
-              aria-hidden="true"
-              className="size-3 rounded-sm"
-              style={{ background: STAGE_COLORS[i] }}
-            />
-            {keepWords(getStageText(isRunning)[stage].short)}
-          </li>
-        ))}
-      </ul>
-      <div className="grid grid-cols-[128px_minmax(0,1fr)] sm:grid-cols-[178px_minmax(0,1fr)]">
-        <ul>
-          {units.map((unit) => (
-            <li key={unit.code} style={{ height: rowHeight }}>
-              <button
-                type="button"
-                aria-pressed={unit.code === selected}
-                onClick={() => onSelect(unit.code)}
-                className={`size-full rounded-l-md px-1.5 text-left text-sm leading-tight sm:text-[15px] ${
-                  unit.code === selected ? 'bg-kram-wash font-semibold' : 'hover:bg-kram-wash'
-                } focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-kram-fill`}
-              >
-                {unit.name}
-              </button>
-            </li>
-          ))}
-        </ul>
-        <div className="relative min-w-0">
-          <div
-            aria-hidden="true"
-            className="absolute inset-x-0 rounded-r-md bg-kram-wash"
-            style={{
-              height: rowHeight,
-              top: units.findIndex((unit) => unit.code === selected) * rowHeight,
-            }}
-          />
-          <div className="relative">
-            <LazyChart height={height}>
-              <div aria-hidden="true">
-                <UnitStageChart
-                  units={units}
-                  mode={mode}
-                  rowHeight={rowHeight}
-                  isRunning={isRunning}
-                  onSelect={onSelect}
-                />
-              </div>
-            </LazyChart>
-          </div>
-        </div>
-      </div>
-      <StageTable units={units} isRunning={isRunning} />
+      <StageLegend isRunning={isRunning} />
+      <StageBars
+        groups={units}
+        groupHeading="หน่วยบริการ"
+        mode={mode}
+        rowHeight={rowHeight}
+        isRunning={isRunning}
+        selected={selected}
+        onSelect={onSelect}
+        renderName={({ code, name }) => (
+          <button
+            type="button"
+            aria-pressed={code === selected}
+            onClick={() => onSelect(code)}
+            className={`size-full rounded-l-md px-1.5 text-left text-sm leading-tight sm:text-[15px] ${
+              code === selected ? 'bg-kram-wash font-semibold' : 'hover:bg-kram-wash'
+            } focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-kram-fill`}
+          >
+            {name}
+          </button>
+        )}
+      />
     </>
   );
 }
@@ -224,11 +157,72 @@ function UnitCard({
   );
 }
 
+/** What ฐานข้อมูล อสม. adds to a unit: its villages and the people in care. */
+function UnitCare({
+  unit,
+  careOf,
+  careNotice,
+  isRunning,
+  isOnlyUnit,
+}: {
+  unit: UnitProgress;
+  careOf: CareByRecord | null;
+  careNotice: ReactNode;
+  isRunning: boolean;
+  isOnlyUnit: boolean;
+}) {
+  const comparisons = useMemo(
+    () => careOf && compareWithCare(unit.records, careOf, isRunning),
+    [unit, careOf, isRunning],
+  );
+  const villages = useMemo(
+    () => (careOf ? groupByVillage(unit.records, careOf) : []),
+    [unit, careOf],
+  );
+  if (!careOf || !comparisons) {
+    return (
+      <div className="border-t border-kram-rule px-3 py-4 sm:px-5">
+        <h3 className="text-[17px] font-semibold">{unit.name} จำแนกตามหมู่บ้าน</h3>
+        {careOf ? <CareNotice problem="unmatched" /> : careNotice}
+      </div>
+    );
+  }
+  return (
+    <div className={`border-t border-kram-rule ${isOnlyUnit ? '' : `lg:grid ${COLUMNS}`}`}>
+      <div className="min-w-0 px-3 py-4 sm:px-5">
+        <h3 className="text-[17px] font-semibold">{unit.name} จำแนกตามหมู่บ้าน</h3>
+        <p className="mt-1 text-[15px]">{describeVillages(villages, isRunning)}</p>
+        <p className="mb-3 text-sm text-kram-soft">
+          นับ อสม. ในหมู่บ้านที่ผู้ที่อยู่ในความดูแลส่วนใหญ่อาศัยอยู่ แถบแสดงจำนวน อสม. ในแต่ละขั้น (คน)
+        </p>
+        <StageLegend isRunning={isRunning} />
+        <StageBars
+          groups={villages}
+          groupHeading="หมู่บ้าน"
+          mode="count"
+          rowHeight={40}
+          isRunning={isRunning}
+        />
+      </div>
+      {!isOnlyUnit && (
+        <div className="border-t border-kram-rule px-4 py-4 sm:px-6 lg:border-t-0">
+          <h3 className="text-[17px] font-semibold">{unit.name} เทียบกับผู้ที่อยู่ในความดูแล</h3>
+          <CareComparisons comparisons={comparisons} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function UnitSection({
   units,
   withoutUnit,
   isRunning,
+  careOf,
+  careNotice,
 }: {
+  careOf: CareByRecord | null;
+  careNotice: ReactNode;
   units: readonly UnitProgress[];
   withoutUnit: number;
   isRunning: boolean;
@@ -260,15 +254,25 @@ export function UnitSection({
   if (!unit) return note;
 
   const card = <UnitCard unit={unit} units={units} isRunning={isRunning} />;
+  const care = (isOnlyUnit: boolean) => (
+    <UnitCare
+      unit={unit}
+      careOf={careOf}
+      careNotice={careNotice}
+      isRunning={isRunning}
+      isOnlyUnit={isOnlyUnit}
+    />
+  );
 
   if (units.length === 1) {
     return (
-      <section aria-labelledby="ncds-units-heading">
+      <section aria-labelledby="ncds-units-heading" tabIndex={-1} className="outline-none">
         <h2 id="ncds-units-heading" className="text-xl font-semibold lg:text-2xl">
           {isRunning ? 'ควรติดตามหน่วยบริการนี้ในเรื่องใด' : 'ผลงานของหน่วยบริการนี้เป็นอย่างไร'}
         </h2>
-        <div className="mt-4 rounded-xl border border-kram-rule bg-white px-4 py-5 sm:px-6">
-          {card}
+        <div className="mt-4 rounded-xl border border-kram-rule bg-white">
+          <div className="px-4 py-5 sm:px-6">{card}</div>
+          {care(true)}
         </div>
         {note}
       </section>
@@ -276,7 +280,7 @@ export function UnitSection({
   }
 
   return (
-    <section aria-labelledby="ncds-units-heading">
+    <section aria-labelledby="ncds-units-heading" tabIndex={-1} className="outline-none">
       <h2 id="ncds-units-heading" className="text-xl font-semibold lg:text-2xl">
         {isRunning ? 'ควรติดตามหน่วยบริการใดในเรื่องใด' : 'ผลงานของแต่ละหน่วยบริการเป็นอย่างไร'}
       </h2>
@@ -293,32 +297,35 @@ export function UnitSection({
           onChange={setView}
         />
       </div>
-      <div className="mt-3 rounded-xl border border-kram-rule bg-white lg:grid lg:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]">
-        <div className="min-w-0 px-3 py-4 sm:px-5">
-          {view === 'stages' ? (
-            <StageMix
-              isRunning={isRunning}
-              units={byNotStarted}
-              selected={unit.code}
-              onSelect={select}
-            />
-          ) : (
-            <>
-              <p className="mb-3 max-w-[70ch] text-sm text-kram-soft">
-                ตัวเลขในแต่ละช่องคือร้อยละของ อสม. ในหน่วยบริการนั้นที่ทำรายการนั้นแล้ว สีเข้มหมายถึงร้อยละสูง
-                เรียงจากหน่วยบริการที่คืบหน้าน้อยที่สุด
-              </p>
-              <UnitHeatmap units={byProgress} selected={unit.code} onSelect={select} />
-            </>
-          )}
+      <div className="mt-3 rounded-xl border border-kram-rule bg-white">
+        <div className={`lg:grid ${COLUMNS}`}>
+          <div className="min-w-0 px-3 py-4 sm:px-5">
+            {view === 'stages' ? (
+              <StageMix
+                isRunning={isRunning}
+                units={byNotStarted}
+                selected={unit.code}
+                onSelect={select}
+              />
+            ) : (
+              <>
+                <p className="mb-3 max-w-[70ch] text-sm text-kram-soft">
+                  ตัวเลขในแต่ละช่องคือร้อยละของ อสม. ในหน่วยบริการนั้นที่ทำรายการนั้นแล้ว สีเข้มหมายถึงร้อยละสูง
+                  เรียงจากหน่วยบริการที่คืบหน้าน้อยที่สุด
+                </p>
+                <UnitHeatmap units={byProgress} selected={unit.code} onSelect={select} />
+              </>
+            )}
+          </div>
+          <article
+            ref={cardRef}
+            aria-label={`ข้อมูลของ ${unit.name}`}
+            className="scroll-my-4 self-start border-t border-kram-rule px-4 py-5 sm:px-6 lg:sticky lg:top-4 lg:border-t-0"
+          >
+            {card}
+          </article>
         </div>
-        <article
-          ref={cardRef}
-          aria-label={`ข้อมูลของ ${unit.name}`}
-          className="scroll-my-4 self-start border-t border-kram-rule px-4 py-5 sm:px-6 lg:sticky lg:top-4 lg:border-t-0"
-        >
-          {card}
-        </article>
+        {care(false)}
       </div>
       {note}
     </section>

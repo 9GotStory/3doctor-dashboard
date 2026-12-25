@@ -80,7 +80,7 @@ export type {
   TambonsResponse,
 } from '@shared/index';
 
-import type { AuthUser, ElderlyScreenedResponse, ModuleGroupKey } from '@shared/index';
+import type { AuthUser, ElderlyScreenedResponse, ModuleGroupKey, NcdsCare } from '@shared/index';
 
 export type User = AuthUser;
 
@@ -100,9 +100,12 @@ export interface NcdsResponse {
   total: number;
   records: NcdsRecord[];
   error?: string;
+  /** Counts from ฐานข้อมูล อสม.; `null` unless `careStatus` is `ok` (ADR-0017). */
+  care?: NcdsCare | null;
+  careStatus?: 'ok' | 'empty' | 'failed';
 }
 
-export type CarbResponse = NcdsResponse;
+export type CarbResponse = Omit<NcdsResponse, 'care' | 'careStatus'>;
 
 export interface ElderlyWaitResponse {
   updatedAt: string;
