@@ -10,7 +10,9 @@ import {
 } from '@/features/report/report-states';
 import { StageHeader } from '@/features/report/stage-header';
 import type { DashboardUnitOption } from '@/types/api';
+import { BottleneckSection } from './components/bottleneck-section';
 import { CarbClassicSection } from './components/carb-classic-section';
+import { FollowUpSection } from './components/follow-up-section';
 import { PaceSection } from './components/pace-section';
 import { buildHeadline, buildStageRows, describeLastYear } from './progress';
 import { carbSummaryQueryOptions } from './queries';
@@ -47,12 +49,14 @@ export function CarbDashboard({
 
   const { total } = data;
   const year = getFiscalYearProgress(data.budgetYear);
-  const careNotice =
+  const careNotice = (problem: 'empty' | 'unmatched') =>
     data.careStatus === 'failed' ? (
       <CareNotice problem="failed" isRetrying={isFetching} onRetry={refetch} />
     ) : (
-      <CareNotice problem="empty" />
+      <CareNotice problem={problem} />
     );
+  // The registry can know the area without knowing any of its volunteers
+  const careProblem = total?.care ? 'unmatched' : 'empty';
 
   return (
     <>
@@ -88,7 +92,13 @@ export function CarbDashboard({
               year={year}
               budgetYear={data.budgetYear}
               registryUpdatedAt={data.registryUpdatedAt}
-              careNotice={careNotice}
+              careNotice={careNotice('empty')}
+            />
+            <BottleneckSection total={total} year={year} careNotice={careNotice(careProblem)} />
+            <FollowUpSection
+              total={total}
+              isRunning={year.isRunning}
+              careNotice={careNotice(careProblem)}
             />
             <CarbClassicSection
               tambons={tambons}

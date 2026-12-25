@@ -1,3 +1,4 @@
+import type { CarbStage } from '@shared/index';
 import type { CarbSummaryResponse } from '@/types/api';
 import { formatCount } from '@/features/overview/format';
 import type { FiscalYearProgress } from '@/features/overview/pace';
@@ -49,7 +50,15 @@ const STAGE_TEXT = {
     short: 'ยังไม่ได้นับคาร์บของตนเอง',
   },
   complete: { name: 'ทำครบทั้ง 2 รายการแล้ว', short: 'ทำครบ 2 รายการแล้ว' },
-} as const;
+} as const satisfies Record<CarbStage, StageName>;
+
+/** In a year that has ended nothing is "not yet" done. */
+export function getStageText(stage: CarbStage, isRunning: boolean): StageName {
+  const { name, short } = STAGE_TEXT[stage];
+  return isRunning
+    ? { name, short }
+    : { name: name.replace('ยัง', ''), short: short.replace('ยัง', '') };
+}
 
 /**
  * The bars of the header. Those who have not started are split into old and new names when the
@@ -60,9 +69,6 @@ export function buildStageRows(
   isRunning: boolean,
 ): StageRow[] {
   const when = isRunning ? 'running' : 'ended';
-  // In a year that has ended nothing is "not yet" done
-  const textOf = ({ name, short }: StageName): StageName =>
-    isRunning ? { name, short } : { name: name.replace('ยัง', ''), short: short.replace('ยัง', '') };
   // Without a list of last year for this area, "new" would only mean "not found"
   const idle =
     yearOnYear && lastYear
@@ -74,12 +80,12 @@ export function buildStageRows(
           },
           { key: 'new', ...NEW_THIS_YEAR[when], count: yearOnYear.newNotStarted },
         ]
-      : [{ key: 'notStarted', ...textOf(STAGE_TEXT.notStarted), count: stages.notStarted }];
+      : [{ key: 'notStarted', ...getStageText('notStarted', isRunning), count: stages.notStarted }];
   return [
     ...idle,
     ...(['selfOnly', 'citizensOnly', 'complete'] as const).map((stage) => ({
       key: stage,
-      ...textOf(STAGE_TEXT[stage]),
+      ...getStageText(stage, isRunning),
       count: stages[stage],
     })),
   ];

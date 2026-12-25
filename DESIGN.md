@@ -118,11 +118,13 @@ Used by the redesigned Overview tab and by each later page as its own issue repl
 | How do the stages split per unit, village or sex? | Stacked horizontal bars in the stage ramp, by percent or head count |
 | How does one unit stand on one item? | Heatmap table (HTML), one hue, with the figure in every cell |
 
-**Charts on the นับคาร์บ tab** ([ADR-0018](docs/adr/0018-carb-tab-figures.md), header and pace section built in #94, the rest follows in #95–#97). It uses the charts above for the same questions, and these:
+**Charts on the นับคาร์บ tab** ([ADR-0018](docs/adr/0018-carb-tab-figures.md), header and pace section built in #94, bottleneck and follow-up sections in #95, the rest follows in #96–#97). It uses the charts above for the same questions, and these:
 
 | Question | Chart |
 | --- | --- |
 | Do few people start, or do they count few citizens? | One segmented bar per whole (HTML) on a shared scale, with a caption that carries the figures |
+| Which group is ready to be followed up? | One meter per group (HTML), as a share of all อสม., with the head count |
+| Do people with diabetes come first? | Two segmented bars in the four stage colours: people with diabetes and all people in care |
 | How much faster must the work go? | Paired bars: the daily rate so far and the daily rate needed to equal last year |
 | How many citizens did each volunteer count for? | One histogram per fiscal year on a shared horizontal axis, each with its own vertical scale |
 

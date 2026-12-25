@@ -162,7 +162,13 @@ const carbAreaSchema = carbWorkSchema.extend({
         }),
       ),
       /** Returning volunteers who count for citizens again, against their own last year. */
-      ownPace: z.object({ reached: count, half: count, under: count }),
+      ownPace: z.object({
+        reached: count,
+        half: count,
+        under: count,
+        citizensCounted: count,
+        citizensCountedLastYear: count,
+      }),
     })
     .nullable(),
   /** How the fiscal year before ended here; `null` when it has no volunteers in this area. */
@@ -195,6 +201,8 @@ const carbAreaSchema = carbWorkSchema.extend({
           diabetes: count,
           volunteersWithDiabetes: count,
           citizensCounted: count,
+          /** Head counts up to the people in care of each volunteer: one cannot make up for another. */
+          reached: count,
         }),
       ),
       /** Volunteers who count for citizens, by share of the people in care (`CARB_COVERAGE_BANDS`). */
