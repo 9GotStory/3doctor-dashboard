@@ -1,0 +1,161 @@
+import { env } from 'cloudflare:workers';
+import {
+  carbResponseSchema,
+  dashboardOverviewResponseSchema,
+  dashboardUnitsResponseSchema,
+} from '@shared/index';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { createApp } from '../app';
+import { refreshActiveUnitDatasetsForUnitChange } from '../services/unit-resolution';
+import { createSession, HTTPS_SESSION_COOKIE_NAME } from '../services/session';
+import type { WorkerBindings } from '../types';
+
+const HTTPS_ORIGIN = 'https://dashboard.example.test';
+const FIXED_NOW_MS = Date.parse('2026-10-15T09:00:00+07:00');
+const RUNNER_TOKEN = 'synthetic-runner-token-district-office';
+const OFFICE = 'สำนักงานสาธารณสุขอำเภอสอง';
+const HOSPITAL = 'โรงพยาบาลสอง';
+
+describe('District office is not a service-unit row (#79)', () => {
+  const testEnv: WorkerBindings = { ...env, SYNC_RUNNER_TOKEN: RUNNER_TOKEN };
+  let cookie = '';
+
+  async function get(path: string) {
+    const res = await createApp({ now: () => FIXED_NOW_MS }).request(
+      `${HTTPS_ORIGIN}${path}`,
+      { headers: { Cookie: `${HTTPS_SESSION_COOKIE_NAME}=${cookie}` } },
+      testEnv,
+    );
+    expect(res.status).toBe(200);
+    return res.json();
+  }
+
+  async function runnerPost(path: string, body: unknown) {
+    const res = await createApp({ now: () => FIXED_NOW_MS }).request(
+      `${HTTPS_ORIGIN}${path}`,
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${RUNNER_TOKEN}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+      testEnv,
+    );
+    expect(res.status).toBeLessThan(300);
+    return (await res.json()) as { runId: string };
+  }
+
+  /** Commits one CARB volunteer per name in `affiliations`, the way the TH Sync Runner does. */
+  async function syncCarb(budgetYear: string, hash: string, affiliations: string[]) {
+    const { runId } = await runnerPost('/api/sync/stage', {
+      moduleKey: 'CARB',
+      budgetYear,
+      contentHash: hash.repeat(64),
+      expectedRows: affiliations.length,
+    });
+    await runnerPost('/api/sync/chunk', {
+      runId,
+      moduleKey: 'CARB',
+      rows: affiliations.map((unit, rowIndex) => ({
+        rowIndex,
+        tambon: 'บ้านกลาง',
+        record: {
+          'ชื่อ-นามสกุล': `อสม ทดสอบ ${rowIndex}`,
+          ตำบล: 'บ้านกลาง',
+          สังกัดหน่วยบริการ: unit,
+          สถานะนับคาร์บตนเอง: 'ดำเนินการสำเร็จ',
+          สถานะนับคาร์บประชาชน: 'รอดำเนินการ',
+        },
+      })),
+    });
+    await runnerPost('/api/sync/commit', { runId });
+  }
+
+  beforeAll(async () => {
+    const unitSql =
+      'INSERT INTO units (code, name, tambon, hospcode9, service_type, active) VALUES (?, ?, ?, ?, ?, 1)';
+    await env.DB.batch([
+      ...[
+        'unit_progress_snapshots',
+        'sync_meta',
+        'ncds_records',
+        'carb_records',
+        'elderly_wait_records',
+        'elderly_ok_records',
+        'sync_runs',
+        'villages',
+        'units',
+      ].map((table) => env.DB.prepare(`DELETE FROM ${table}`)),
+      env.DB.prepare(unitSql).bind('00001', OFFICE, 'บ้านกลาง', '', 'สำนักงานสาธารณสุขอำเภอ'),
+      env.DB.prepare(unitSql).bind('11170', HOSPITAL, 'บ้านกลาง', 'GA0011170', 'โรงพยาบาลชุมชน'),
+      env.DB.prepare(unitSql).bind(
+        '6415',
+        'รพ.สต.บ้านวังดิน',
+        'บ้านกลาง',
+        'GA0006415',
+        'ศูนย์บริการสาธารณสุข อปท.',
+      ),
+      env.DB.prepare(
+        "INSERT OR REPLACE INTO users (email, tambon, unit_code, role, active) VALUES ('office-super@example.test', '', '', 'SUPER_ADMIN', 1)",
+      ),
+    ]);
+    cookie = (await createSession(env.DB, 'office-super@example.test', FIXED_NOW_MS)).rawToken;
+    await syncCarb('2569', 'a', [OFFICE, OFFICE, HOSPITAL, 'รพ.สต.บ้านวังดิน']);
+  });
+
+  it('leaves the office out of the unit filter options', async () => {
+    const body = dashboardUnitsResponseSchema.parse(
+      await get('/api/dashboard/units?budgetYear=2569'),
+    );
+    expect(body.units.map((u) => u.code).sort()).toEqual(['11170', '6415']);
+  });
+
+  it('counts volunteers recorded under the office at the district hospital when synced', async () => {
+    const body = dashboardOverviewResponseSchema.parse(
+      await get('/api/dashboard/overview?budgetYear=2569'),
+    );
+    expect(body.units.map((u) => u.unitCode).sort()).toEqual(['11170', '6415']);
+    expect(body.units.find((u) => u.unitCode === '11170')?.carbTotal).toBe(3);
+    expect(body.totals.carbTotal).toBe(4);
+    expect(body.totals.unitCount).toBe(2);
+  });
+
+  it('names the hospital, not the office, in the CARB records', async () => {
+    const body = carbResponseSchema.parse(await get('/api/carb?budgetYear=2569'));
+    expect(body.total).toBe(4);
+    expect(body.records.map((r) => r['สังกัดหน่วยบริการ'])).not.toContain(OFFICE);
+    expect(body.records.filter((r) => r['สังกัดหน่วยบริการ'] === HOSPITAL)).toHaveLength(3);
+  });
+
+  it('keeps rows stored before this rule in the district total as unmapped, never as an office row', async () => {
+    await env.DB.prepare(
+      "UPDATE carb_records SET unit_code = '00001' WHERE budget_year = '2569' AND row_index < 2",
+    ).run();
+    const body = dashboardOverviewResponseSchema.parse(
+      await get('/api/dashboard/overview?budgetYear=2569'),
+    );
+    expect(body.units.map((u) => u.unitCode)).not.toContain('00001');
+    expect(body.units.find((u) => u.isUnmapped)?.carbTotal).toBe(2);
+    expect(body.totals.carbTotal).toBe(4);
+  });
+
+  it('does not hand rows back to the office when the office is edited in /admin', async () => {
+    await env.DB.prepare(
+      "UPDATE carb_records SET unit_code = '11170' WHERE budget_year = '2569' AND row_index < 2",
+    ).run();
+    await refreshActiveUnitDatasetsForUnitChange(env.DB, '00001', OFFICE, true);
+    const row = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM carb_records WHERE unit_code = '00001'",
+    ).first<{ n: number }>();
+    expect(row?.n).toBe(0);
+  });
+
+  it('leaves the rows unmapped when no single district hospital exists', async () => {
+    await env.DB.prepare("UPDATE units SET active = 0 WHERE code = '11170'").run();
+    await syncCarb('2568', 'b', [OFFICE, 'รพ.สต.บ้านวังดิน']);
+    const body = dashboardOverviewResponseSchema.parse(
+      await get('/api/dashboard/overview?budgetYear=2568'),
+    );
+    expect(body.units.find((u) => u.isUnmapped)?.carbTotal).toBe(1);
+    expect(body.totals.carbTotal).toBe(2);
+  });
+});

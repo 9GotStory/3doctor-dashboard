@@ -22,6 +22,46 @@ export interface ResolvedUserAccessScope {
   unitNames: string[];
 }
 
+/** `units.service_type` of สสอ.สอง, which monitors the work and is never a service-unit row (ADR-0016). */
+export const DISTRICT_OFFICE_SERVICE_TYPE = 'สำนักงานสาธารณสุขอำเภอ';
+const DISTRICT_HOSPITAL_SERVICE_TYPE = 'โรงพยาบาลชุมชน';
+
+export interface NamedUnitRow {
+  code: string;
+  name: string;
+  service_type: string;
+}
+
+/**
+ * Finds the unit that takes over อสม. whose source record names the district office (#79).
+ * `hospital` is `null` unless exactly one active district hospital exists (fail-closed).
+ */
+export function resolveDistrictOffice(activeUnits: readonly NamedUnitRow[]): {
+  officeNames: Set<string>;
+  hospital: NamedUnitRow | null;
+} {
+  const hospitals = activeUnits.filter((u) => u.service_type === DISTRICT_HOSPITAL_SERVICE_TYPE);
+  return {
+    officeNames: new Set(
+      activeUnits
+        .filter((u) => u.service_type === DISTRICT_OFFICE_SERVICE_TYPE)
+        .map((u) => u.name.trim()),
+    ),
+    hospital: hospitals.length === 1 ? (hospitals[0] ?? null) : null,
+  };
+}
+
+/** Maps the unit name written in a source record to the `unit_code` that counts it. */
+function buildCodeByUnitName(activeUnits: readonly NamedUnitRow[]): Map<string, string> {
+  const { officeNames, hospital } = resolveDistrictOffice(activeUnits);
+  const codeByName = new Map<string, string>();
+  for (const u of activeUnits) {
+    const name = u.name.trim();
+    if (name) codeByName.set(name, officeNames.has(name) ? (hospital?.code ?? '') : u.code);
+  }
+  return codeByName;
+}
+
 /**
  * Normalizes a raw Excel/JSON `หมู่ที่` value (e.g. `'04`, `04`, `4`, ` 12 `) into an integer `1..99`,
  * or returns `null` when missing/invalid.
@@ -206,13 +246,9 @@ export async function buildUnitResolverForChunk(
 ): Promise<ChunkUnitResolvers> {
   if (moduleKey === 'NCDS' || moduleKey === 'CARB') {
     const units = await db
-      .prepare('SELECT code, name FROM units WHERE active = 1')
-      .all<{ code: string; name: string }>();
-    const codeByName = new Map<string, string>();
-    for (const u of units.results) {
-      const name = u.name.trim();
-      if (name) codeByName.set(name, u.code);
-    }
+      .prepare('SELECT code, name, service_type FROM units WHERE active = 1')
+      .all<NamedUnitRow>();
+    const codeByName = buildCodeByUnitName(units.results);
 
     return {
       resolveGeneric: (row) => {
@@ -267,7 +303,7 @@ export async function buildUnitResolverForChunk(
          LIMIT 1`,
       )
       .bind(budgetYear),
-    db.prepare('SELECT code, name FROM units WHERE active = 1'),
+    db.prepare('SELECT code, name, service_type FROM units WHERE active = 1'),
     db.prepare(
       `SELECT v.tambon, MIN(v.unit_code) AS unit_code, COUNT(DISTINCT v.unit_code) AS unit_cnt
        FROM villages v
@@ -286,10 +322,7 @@ export async function buildUnitResolverForChunk(
     ),
   ]);
 
-  const codeByUnitName = new Map<string, string>();
-  for (const u of (unitsRes?.results ?? []) as Array<{ code: string; name: string }>) {
-    if (u.name?.trim()) codeByUnitName.set(u.name.trim(), u.code);
-  }
+  const codeByUnitName = buildCodeByUnitName((unitsRes?.results ?? []) as NamedUnitRow[]);
 
   const soleUnitByTambon = new Map<string, string>();
   for (const row of (soleTambonRes?.results ?? []) as Array<{
@@ -502,6 +535,7 @@ export async function refreshActiveElderlyWaitUnitCodesForTambons(
 /**
  * Reconciles active `ncds_records` and `carb_records` `unit_code` when a unit is created,
  * renamed, or toggled active/inactive in `/admin` (skips unchanged rows via `AND unit_code !=`).
+ * The district office never takes rows: they belong to the district hospital (#79).
  */
 export async function refreshActiveUnitDatasetsForUnitChange(
   db: D1Database,
@@ -524,9 +558,10 @@ export async function refreshActiveUnitDatasetsForUnitChange(
              SET unit_code = ?
              WHERE sync_run_id IN (SELECT active_run_id FROM sync_meta WHERE module_key = ? AND active_run_id IS NOT NULL)
                AND trim(coalesce(json_extract(record_json, '$."สังกัดหน่วยบริการ"'), '')) = ?
-               AND unit_code != ?`,
+               AND unit_code != ?
+               AND NOT EXISTS (SELECT 1 FROM units WHERE code = ? AND service_type = ?)`,
           )
-          .bind(unitCode, moduleKey, trimmedName, unitCode),
+          .bind(unitCode, moduleKey, trimmedName, unitCode, unitCode, DISTRICT_OFFICE_SERVICE_TYPE),
       );
     } else if (!active) {
       stmts.push(
