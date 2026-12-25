@@ -2,6 +2,8 @@ import { cloneElement, type ReactElement } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+// Completes the mock below before any test: on CI, lazy charts once got it without its exports
+import 'recharts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '@/lib/api';
 import { NcdsDashboard } from './ncds-dashboard';
