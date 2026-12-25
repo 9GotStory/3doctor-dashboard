@@ -431,7 +431,6 @@ export function createDashboardRoutes(options: WorkerAppOptions = {}) {
 
       const access = await resolveUserAccessScope(c.env.DB, user);
       const result = await queryElderlyOverview(c.env.DB, budgetYear, access.tambonScope, {
-        maskNames: masksReportNames(user),
         tambonFilter: parsedTambons.value,
         unitScope: access.unitScope,
         unitFilter: parsedUnits.value,

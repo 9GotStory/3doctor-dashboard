@@ -1616,7 +1616,6 @@ export async function queryElderlyOverview(
   budgetYear: string,
   scope: readonly string[],
   options: {
-    maskNames?: boolean;
     tambonFilter?: readonly string[];
     unitScope?: readonly string[] | null;
     unitFilter?: readonly string[];

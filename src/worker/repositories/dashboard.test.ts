@@ -12,7 +12,9 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import {
   ELDERLY_DIM_KEYS,
   ELDERLY_SCREENED_PAGE_SIZE,
+  importScreenerHmacKey,
   queryBudgetYears,
+  queryElderlyActionPlan,
   queryElderlyOverview,
   queryElderlyScreenedPage,
   queryElderlyWaitPage,
@@ -171,35 +173,6 @@ describe('Dashboard D1 repository (multi-year, scoping, SQL aggregation, PDPA)',
         }),
       ),
 
-      // Active 2569 & 2570 CARB rows
-      env.DB.prepare(
-        "INSERT INTO carb_records (budget_year, sync_run_id, row_index, tambon, record_json) VALUES ('2569', 'run-carb-2569-active', 0, 'บ้านกลาง', ?)",
-      ).bind(
-        JSON.stringify({
-          คำนำหน้า: 'นาง',
-          'ชื่อ-นามสกุล': 'คาร์บ สองหกเก้า',
-          ตำบล: 'บ้านกลาง',
-        }),
-      ),
-      env.DB.prepare(
-        "INSERT INTO carb_records (budget_year, sync_run_id, row_index, tambon, record_json) VALUES ('2569', 'run-carb-2569-active', 1, 'บ้านหนุน', ?)",
-      ).bind(
-        JSON.stringify({
-          คำนำหน้า: 'นาย',
-          'ชื่อ-นามสกุล': 'คาร์บ บ้านหนุน',
-          ตำบล: 'บ้านหนุน',
-        }),
-      ),
-      env.DB.prepare(
-        "INSERT INTO carb_records (budget_year, sync_run_id, row_index, tambon, record_json) VALUES ('2570', 'run-carb-2570-active', 0, 'บ้านกลาง', ?)",
-      ).bind(
-        JSON.stringify({
-          คำนำหน้า: 'นาง',
-          'ชื่อ-นามสกุล': 'คาร์บ สองเจ็ดศูนย์',
-          ตำบล: 'บ้านกลาง',
-        }),
-      ),
-
       // Active 2569 ELDERLY_WAIT rows
       env.DB.prepare(
         "INSERT INTO elderly_wait_records (budget_year, sync_run_id, row_index, tambon, record_json) VALUES ('2569', 'run-wait-2569-active', 0, 'บ้านกลาง', ?)",
@@ -335,10 +308,10 @@ describe('Dashboard D1 repository (multi-year, scoping, SQL aggregation, PDPA)',
     expect(unsyncedNcds.records).toEqual([]);
   });
 
-  it('queryElderlyOverview computes SQL 9-dim aggregation, per-tambon GROUP BY, allTambons before UI filter, and masks wait records', async () => {
+  it('queryElderlyOverview computes SQL 9-dim aggregation, per-tambon GROUP BY, and allTambons before UI filter', async () => {
     // 1. SUPER_ADMIN unfiltered 2569 -> all 4 screened rows, exact 9-dimension counts
     const adminOverview = elderlyJsonResponseSchema.parse(
-      await queryElderlyOverview(env.DB, '2569', [], { maskNames: false }),
+      await queryElderlyOverview(env.DB, '2569', [], {}),
     );
     expect(adminOverview.budgetYear).toBe('2569');
     expect(adminOverview.allTambons).toEqual(['บ้านกลาง', 'บ้านหนุน', 'ห้วยหม้าย']);
@@ -384,7 +357,6 @@ describe('Dashboard D1 repository (multi-year, scoping, SQL aggregation, PDPA)',
     // 2. Multi-tambon UI filter narrows BOTH wait & screened, while allTambons stays scope-only!
     const filtered = elderlyJsonResponseSchema.parse(
       await queryElderlyOverview(env.DB, '2569', ['บ้านกลาง', 'บ้านหนุน'], {
-        maskNames: true,
         tambonFilter: ['บ้านกลาง'],
       }),
     );
@@ -412,9 +384,28 @@ describe('Dashboard D1 repository (multi-year, scoping, SQL aggregation, PDPA)',
     expect(waitPage.records[0]?.['อสม.รับผิดชอบ']).toBe(maskName('อาสา บ้านกลาง'));
     expect(waitPage.records[0]).not.toHaveProperty('เลขบัตรประชาชน');
 
+    // 2c. A reader of masked names cannot probe the hidden characters through `search`
+    const searchTotal = async (maskNames: boolean) =>
+      (
+        await queryElderlyWaitPage(env.DB, '2569', [], {
+          page: 1,
+          maskNames,
+          search: 'รอคัดกรอง หนึ่ง',
+        })
+      ).total;
+    expect(await searchTotal(true)).toBe(0);
+    expect(await searchTotal(false)).toBe(1);
+
+    // 2d. The action plan masks the volunteer
+    const plan = await queryElderlyActionPlan(env.DB, '2569', ['บ้านกลาง'], {
+      maskNames: true,
+      screenerHmacKey: await importScreenerHmacKey('synthetic-screener-secret'),
+    });
+    expect(plan.screeners.map((s) => s.screenerName)).toEqual([maskName('อาสา บ้านกลาง')]);
+
     // 3. Fail-closed __NO_TAMBON__ returns 0 wait, 0 screened, empty allTambons
     const denied = elderlyJsonResponseSchema.parse(
-      await queryElderlyOverview(env.DB, '2569', [NO_TAMBON_SENTINEL], { maskNames: true }),
+      await queryElderlyOverview(env.DB, '2569', [NO_TAMBON_SENTINEL], {}),
     );
     expect(denied.allTambons).toEqual([]);
     expect(denied.screened.total).toBe(0);
@@ -496,7 +487,7 @@ describe('Dashboard D1 repository (multi-year, scoping, SQL aggregation, PDPA)',
   it('handles partial syncs, unsynced years, and defense-in-depth stripping of เลขบัตรประชาชน', async () => {
     // 2570 has ELDERLY_OK synced but ELDERLY_WAIT unsynced -> wait empty, screened populated
     const partial2570 = elderlyJsonResponseSchema.parse(
-      await queryElderlyOverview(env.DB, '2570', [], { maskNames: false }),
+      await queryElderlyOverview(env.DB, '2570', [], {}),
     );
     expect(partial2570.screened.total).toBe(105);
     expect(partial2570.allTambons).toEqual(['บ้านกลาง', 'บ้านหนุน']);
@@ -509,7 +500,7 @@ describe('Dashboard D1 repository (multi-year, scoping, SQL aggregation, PDPA)',
 
     // Completely unsynced year (2568) -> summary: null, allTambons: [], screened page empty
     const unsyncedOverview = elderlyJsonResponseSchema.parse(
-      await queryElderlyOverview(env.DB, '2568', [], { maskNames: false }),
+      await queryElderlyOverview(env.DB, '2568', [], {}),
     );
     expect(unsyncedOverview.screened.summary).toBeNull();
     expect(unsyncedOverview.screened.total).toBe(0);

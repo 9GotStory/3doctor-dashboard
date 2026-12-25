@@ -301,9 +301,8 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
       },
       { timeout: 5000 },
     );
-    // ADMIN sees ข้อมูลประชากร link on Dashboard, does NOT see PDPA badge or Sync Console
+    // ADMIN sees ข้อมูลประชากร link on Dashboard, does NOT see Sync Console
     expect(await screen.findByRole('link', { name: /ข้อมูลประชากร/ })).toBeInTheDocument();
-    expect(screen.queryByText(/^PDPA$/)).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Sync Console/ })).not.toBeInTheDocument();
   });
 

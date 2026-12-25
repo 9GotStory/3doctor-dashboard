@@ -213,6 +213,59 @@ describe('District office is not a service-unit row (#79)', () => {
     }
   });
 
+  it('gives no unit user the names in rows of the office, of no unit, or of an inactive unit', async () => {
+    const wait = (row: number, unitCode: string, name: string) =>
+      env.DB.prepare(
+        "INSERT INTO elderly_wait_records (budget_year, sync_run_id, row_index, tambon, unit_code, record_json) VALUES ('2569', 'office-wait', ?, 'บ้านกลาง', ?, ?)",
+      ).bind(row, unitCode, JSON.stringify({ 'ชื่อ-นามสกุล': name, ตำบล: 'บ้านกลาง' }));
+    const screened = (row: number, unitCode: string, name: string) =>
+      env.DB.prepare(
+        "INSERT INTO elderly_ok_records (budget_year, sync_run_id, row_index, tambon, unit_code, full_name, summary_result) VALUES ('2569', 'office-ok', ?, 'บ้านกลาง', ?, ?, 'ปกติ')",
+      ).bind(row, unitCode, name);
+    const volunteer = (row: number, unitCode: string, name: string) =>
+      env.DB.prepare(
+        "UPDATE ncds_records SET unit_code = ?, record_json = ? WHERE budget_year = '2569' AND row_index = ?",
+      ).bind(unitCode, JSON.stringify({ 'ชื่อ-นามสกุล': name, ตำบล: 'บ้านกลาง' }), row);
+    const rows = [
+      ['00001', 'ลับ สำนักงาน'],
+      ['', 'ลับ ไม่ระบุหน่วย'],
+      ['9999', 'ลับ หน่วยปิด'],
+    ] as const;
+    const user = (email: string, unitCode: string) =>
+      env.DB.prepare(
+        "INSERT OR REPLACE INTO users (email, tambon, unit_code, role, active) VALUES (?, 'บ้านกลาง', ?, 'STAFF', 1)",
+      ).bind(email, unitCode);
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO units (code, name, tambon, service_type, active) VALUES ('9999', 'หน่วยที่ปิดแล้ว', 'บ้านกลาง', '', 0)",
+      ),
+      ...rows.flatMap(([unitCode, name], i) => [
+        wait(10 + i, unitCode, name),
+        screened(10 + i, unitCode, name),
+        volunteer(i, unitCode, name),
+      ]),
+      user('office-only@example.test', '00001'),
+      user('office-mixed@example.test', '00001, 9999, 6415'),
+    ]);
+
+    const paths = ['ncds', 'elderly/wait', 'elderly/screened', 'elderly/action-plan'];
+    const superCookie = cookie;
+    expect(JSON.stringify(await get('/api/ncds?budgetYear=2569'))).toContain('ลับ สำนักงาน');
+    try {
+      for (const email of ['office-only@example.test', 'office-mixed@example.test']) {
+        cookie = (await createSession(env.DB, email, FIXED_NOW_MS)).rawToken;
+        for (const path of paths) {
+          for (const filter of ['', '&unit=00001', '&unit=9999']) {
+            const text = JSON.stringify(await get(`/api/${path}?budgetYear=2569${filter}`));
+            expect(text).not.toContain('ลับ');
+          }
+        }
+      }
+    } finally {
+      cookie = superCookie;
+    }
+  });
+
   it('does not hand rows back to the office when the office is edited in /admin', async () => {
     await env.DB.prepare(
       "UPDATE carb_records SET unit_code = '11170' WHERE budget_year = '2569' AND row_index < 2",

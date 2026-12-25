@@ -144,35 +144,6 @@ describe('Dashboard API routes (/api/budget-years, /tambons, /ncds, /elderly, /e
         }),
       ),
 
-      // 2569 & 2570 CARB
-      env.DB.prepare(
-        "INSERT INTO carb_records (budget_year, sync_run_id, row_index, tambon, unit_code, record_json) VALUES ('2569', 'r-carb-69', 0, 'บ้านกลาง', 'U-BK', ?)",
-      ).bind(
-        JSON.stringify({
-          คำนำหน้า: 'นาง',
-          'ชื่อ-นามสกุล': 'วิไลวรรณ คาร์บหกเก้า',
-          ตำบล: 'บ้านกลาง',
-        }),
-      ),
-      env.DB.prepare(
-        "INSERT INTO carb_records (budget_year, sync_run_id, row_index, tambon, unit_code, record_json) VALUES ('2569', 'r-carb-69', 1, 'ห้วยหม้าย', 'U-HM', ?)",
-      ).bind(
-        JSON.stringify({
-          คำนำหน้า: 'นาย',
-          'ชื่อ-นามสกุล': 'สมศักดิ์ ห้วยหม้าย',
-          ตำบล: 'ห้วยหม้าย',
-        }),
-      ),
-      env.DB.prepare(
-        "INSERT INTO carb_records (budget_year, sync_run_id, row_index, tambon, unit_code, record_json) VALUES ('2570', 'r-carb-70', 0, 'บ้านกลาง', 'U-BK', ?)",
-      ).bind(
-        JSON.stringify({
-          คำนำหน้า: 'นาง',
-          'ชื่อ-นามสกุล': 'วิไลวรรณ คาร์บเจ็ดศูนย์',
-          ตำบล: 'บ้านกลาง',
-        }),
-      ),
-
       // 2569 ELDERLY_WAIT
       env.DB.prepare(
         "INSERT INTO elderly_wait_records (budget_year, sync_run_id, row_index, tambon, unit_code, record_json) VALUES ('2569', 'r-wait-69', 0, 'บ้านกลาง', 'U-BK', ?)",
