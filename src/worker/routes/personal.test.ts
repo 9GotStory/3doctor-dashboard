@@ -450,12 +450,11 @@ describe('Personal Registry sync & read-only routes + 4-tier RBAC (ADR-0008)', (
     const summary = personalSummaryResponseSchema.parse(await summaryRes.json());
     expect(summary.syncMeta.activeCount).toBe(2);
     expect(summary.syncMeta.detailSyncedCount).toBe(2);
-    expect(summary.hospcodes).toEqual(
-      expect.arrayContaining([
-        { hospcode: 'GA0000588', unitName: 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านกลาง', count: 1 },
-        { hospcode: 'GA9999999', unitName: '', count: 1 },
-      ]),
-    );
+    expect(summary.hospcodes).toEqual([
+      { hospcode: 'GA0000588', unitName: 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านกลาง', count: 1 },
+    ]);
+    // No unit has the code GA9999999, and its village is not in the master data
+    expect(summary.unassignedHospcodeCount).toBe(1);
 
     // 4. List endpoint: exact 13-digit CID search via HMAC, ZERO plaintext CID in list JSON
     const searchRes = await app.request(

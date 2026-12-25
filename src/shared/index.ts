@@ -16,6 +16,7 @@ export * from './ncds-stage';
 export * from './pdpa';
 export * from './personal-crypto';
 export * from './personal-parser';
+export * from './personal-registry';
 export * from './schemas';
 export type {
   ElderlyOkDatasetRow,

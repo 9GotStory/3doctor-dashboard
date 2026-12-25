@@ -158,9 +158,9 @@ export function PersonalDetailModal({
     ? [data.prefix, data.firstName, data.lastName].filter(Boolean).join(' ')
     : '';
   const unitDisplay = data
-    ? data.unitName
-      ? `${formatUnitName(data.unitName)} (${data.hospcode})`
-      : data.hospcode || 'ยังไม่ระบุสังกัด'
+    ? data.unitKey
+      ? `${formatUnitName(data.unitName)} (${data.unitKey})`
+      : 'ยังระบุหน่วยบริการไม่ได้'
     : '';
 
   return (
