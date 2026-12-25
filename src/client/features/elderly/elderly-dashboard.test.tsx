@@ -401,6 +401,19 @@ describe('the results (#106)', () => {
     expect(screen.queryByText(/ไม่รวมผู้ที่ยังไม่ทราบเพศ/)).toBeNull();
   });
 
+  it('gives no percentage for a few people at risk last year', async () => {
+    const details = makeResultsTotal().details.map((detail) => ({
+      ...detail,
+      sinceLastYear: { still: 1, resolved: 4, new: 0 },
+    }));
+    showResults({ total: makeResultsTotal({ details }) });
+    renderElderly(results);
+    expect(
+      await screen.findByText(/มี 5 คน แบ่งเป็นผู้ที่ยังพบความเสี่ยง 1 คน และผู้ที่มีผลปกติแล้ว 4 คน ไม่มีผู้ที่มีผลปกติ/),
+    ).toBeVisible();
+    expect(screen.queryByText(/ร้อยละ 80\.0/)).toBeNull();
+  });
+
   it('says so when nobody is screened yet', async () => {
     showResults({ total: makeResultsTotal({ screened: 0 }), units: [] });
     renderElderly(results);

@@ -109,10 +109,20 @@ function SinceLastYear({
       </p>
     );
   }
+  const who = `ผู้ที่พบความเสี่ยงด้านนี้ในปีงบประมาณ ${lastYear} และทราบผลแล้วในปีงบประมาณ ${budgetYear}`;
+  if (before < MIN_GROUP) {
+    return (
+      <p className="mt-1 text-[15px]">
+        {keepWords(
+          `${who} มี ${formatCount(before)} คน แบ่งเป็นผู้ที่ยังพบความเสี่ยง ${formatCount(still)} คน และผู้ที่มีผลปกติแล้ว ${formatCount(resolved)} คน ${change}`,
+        )}
+      </p>
+    );
+  }
   return (
     <div className="mt-1">
       <SegmentedBar
-        title={`ผู้ที่พบความเสี่ยงด้านนี้ในปีงบประมาณ ${lastYear} และทราบผลแล้วในปีงบประมาณ ${budgetYear} รวม ${formatCount(before)} คน`}
+        title={`${who} รวม ${formatCount(before)} คน`}
         segments={[
           { label: 'ยังพบความเสี่ยง', count: still, color: SCREENED_COLOR },
           { label: 'ผลปกติแล้ว', count: resolved, color: NORMAL_COLOR },
