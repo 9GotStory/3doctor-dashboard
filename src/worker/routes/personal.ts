@@ -6,6 +6,7 @@ import {
   PERSONAL_DOCTOR_GAP_FILTERS,
   PERSONAL_ELDERLY_GROUPS,
   ROLES,
+  VOLUNTEER_LOAD_KEYS,
 } from '@shared/index';
 import { Hono } from 'hono';
 import { getAuthUser, requireAuth } from '../middleware/auth';
@@ -17,6 +18,10 @@ import {
   queryPersonalSummary,
 } from '../repositories/personal';
 import { importVolunteerHmacKey, type PersonalListFilters } from '../repositories/personal-filters';
+import { queryPersonalCompleteness } from '../repositories/personal-completeness';
+import { queryPersonalDoctors, queryPersonalVolunteers } from '../repositories/personal-doctors';
+import { queryPersonalPopulation } from '../repositories/personal-population';
+import { queryPersonalVulnerable } from '../repositories/personal-vulnerable';
 import { appendAudit } from '../services/audit';
 import type { WorkerAppEnv, WorkerAppOptions } from '../types';
 import {
@@ -128,6 +133,34 @@ export function createPersonalRoutes(options: WorkerAppOptions = {}) {
     .get('/analytics', districtAuth, async (c) => {
       const analytics = await queryPersonalAnalytics(c.env.DB);
       return c.json(analytics, 200);
+    })
+    .get('/vulnerable', districtAuth, async (c) =>
+      c.json(await queryPersonalVulnerable(c.env.DB, getNowMs()), 200),
+    )
+    .get('/population', districtAuth, async (c) =>
+      c.json(await queryPersonalPopulation(c.env.DB, getNowMs()), 200),
+    )
+    .get('/doctors', districtAuth, async (c) =>
+      c.json(await queryPersonalDoctors(c.env.DB, getNowMs()), 200),
+    )
+    .get('/completeness', districtAuth, async (c) =>
+      c.json(await queryPersonalCompleteness(c.env.DB, getNowMs()), 200),
+    )
+    .get('/volunteers', districtAuth, async (c) => {
+      const page = parsePageQuery(c.req.query('page'));
+      if (!page.ok) return badRequest(c, page.message);
+      const load = parseChoiceQuery(c.req.query('load'), 'load', VOLUNTEER_LOAD_KEYS);
+      if (!load.ok) return badRequest(c, load.message);
+      const secret = resolveSigningSecret(c.env);
+      if (!secret) return missingSigningSecret(c);
+
+      const result = await queryPersonalVolunteers(
+        c.env.DB,
+        getNowMs(),
+        { page: page.value, hospcode: c.req.query('hospcode')?.trim(), load: load.value },
+        await importVolunteerHmacKey(secret),
+      );
+      return c.json(result, 200);
     })
     .get('/', districtAuth, async (c) => {
       const filters = parsePersonalListFilters((name) => c.req.query(name));

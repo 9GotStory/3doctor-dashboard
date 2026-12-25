@@ -41,6 +41,9 @@ export const PERSONAL_DISEASE_FIELDS = Object.freeze([
   { name: 'dise_no', label: 'ไม่ทราบ / ไม่ระบุ' },
 ] as const);
 
+/** Without the tick box for "not known", which records no disease. */
+export const CLINICAL_DISEASE_FIELDS = PERSONAL_DISEASE_FIELDS.filter((d) => d.name !== 'dise_no');
+
 export const PERSONAL_DISEASE_LABELS = Object.freeze(
   PERSONAL_DISEASE_FIELDS.map((d) => d.label),
 ) as readonly string[];

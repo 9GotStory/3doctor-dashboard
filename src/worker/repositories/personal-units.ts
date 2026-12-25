@@ -13,6 +13,11 @@ const VILLAGES_WITH_UNIT_SQL = `
   INNER JOIN units u ON u.code = v.unit_code AND u.active = 1 AND ${SQL_NOT_OFFICE}
   WHERE v.active = 1`;
 
+const VILLAGES_SQL = `
+  SELECT tambon, village_no, unit_code, name_th
+  FROM villages
+  WHERE active = 1`;
+
 const UNITS_SQL = `
   SELECT u.code, u.name, u.hospcode9
   FROM units u
@@ -26,10 +31,25 @@ export interface RegistryUnit {
   name: string;
 }
 
-interface RegistryPlace {
+export interface RegistryVillage {
+  tambon: string;
+  village_no: number;
+  name_th: string;
+  /** `null` when no working unit looks after it. */
+  unit: RegistryUnit | null;
+}
+
+export interface RegistryPlace {
   tambon: string;
   village_no: number;
   hospcode: string;
+}
+
+interface VillageRow {
+  tambon: string;
+  village_no: number;
+  unit_code: string;
+  name_th: string;
 }
 
 /**
@@ -37,38 +57,47 @@ interface RegistryPlace {
  * code of the registry only where the village has none.
  */
 export class RegistryUnits {
-  private readonly byVillage = new Map<string, RegistryUnit>();
+  private readonly byVillage = new Map<string, RegistryVillage>();
   private readonly byHospcode = new Map<string, RegistryUnit>();
   private readonly byCode = new Map<string, RegistryUnit>();
 
   private constructor(
     units: { code: string; name: string; hospcode9: string }[],
-    villages: { tambon: string; village_no: number; unit_code: string }[],
+    villages: VillageRow[],
   ) {
     for (const { code, name, hospcode9 } of units) {
       const unit = { key: hospcode9 || code, code, hospcode9, name };
       this.byCode.set(code, unit);
       if (hospcode9) this.byHospcode.set(hospcode9, unit);
     }
-    for (const { tambon, village_no, unit_code } of villages) {
-      const unit = this.byCode.get(unit_code);
-      if (unit) this.byVillage.set(`${tambon}|${village_no}`, unit);
+    for (const { tambon, village_no, unit_code, name_th } of villages) {
+      const unit = this.byCode.get(unit_code) ?? null;
+      if (unit || !this.villageOf(tambon, village_no)) {
+        this.byVillage.set(`${tambon}|${village_no}`, { tambon, village_no, name_th, unit });
+      }
     }
   }
 
   static async load(db: D1Database): Promise<RegistryUnits> {
-    const [units, villages] = await db.batch([
-      db.prepare(UNITS_SQL),
-      db.prepare(VILLAGES_WITH_UNIT_SQL),
-    ]);
+    const [units, villages] = await db.batch([db.prepare(UNITS_SQL), db.prepare(VILLAGES_SQL)]);
     return new RegistryUnits(
       (units?.results ?? []) as { code: string; name: string; hospcode9: string }[],
-      (villages?.results ?? []) as { tambon: string; village_no: number; unit_code: string }[],
+      (villages?.results ?? []) as VillageRow[],
     );
   }
 
   resolve({ tambon, village_no, hospcode }: RegistryPlace): RegistryUnit | null {
-    return this.byVillage.get(`${tambon}|${village_no}`) ?? this.byHospcode.get(hospcode) ?? null;
+    return this.villageOf(tambon, village_no)?.unit ?? this.byHospcode.get(hospcode) ?? null;
+  }
+
+  /** Every working unit, also one without anybody in the registry. */
+  get all(): RegistryUnit[] {
+    return [...this.byCode.values()];
+  }
+
+  /** Every active village, also one without a unit or without anybody in the registry. */
+  get villages(): RegistryVillage[] {
+    return [...this.byVillage.values()];
   }
 
   /** The unit as the API describes it on a person. */
@@ -81,6 +110,26 @@ export class RegistryUnits {
     };
   }
 
+  /** The unit that a `hospcode` filter means, by its 9-digit code or its own code. */
+  find(filter: string): RegistryUnit | null {
+    return this.byHospcode.get(filter.toUpperCase()) ?? this.byCode.get(filter) ?? null;
+  }
+
+  /** The village of a person, if `villages` has it. */
+  villageOf(tambon: string, villageNo: number): RegistryVillage | null {
+    return this.byVillage.get(`${tambon}|${villageNo}`) ?? null;
+  }
+
+  /** The registry row has the unit code of another unit than its village. */
+  codeDiffersFromVillage({ tambon, village_no, hospcode }: RegistryPlace): boolean {
+    const villageUnit = this.villageOf(tambon, village_no)?.unit;
+    if (!villageUnit || hospcode === '') return false;
+    // A unit without a 9-digit code can only be told from the units that have one
+    return villageUnit.hospcode9
+      ? villageUnit.hospcode9 !== hospcode
+      : this.byHospcode.has(hospcode);
+  }
+
   /** The people of a unit in SQL, by the same rule as `resolve`. */
   where(filter: string): { sql: string; params: string[] } {
     const withoutVillageUnit = `${SQL_VILLAGE} NOT IN (SELECT tambon, village_no FROM (${VILLAGES_WITH_UNIT_SQL}))`;
@@ -90,10 +139,9 @@ export class RegistryUnits {
         params: [],
       };
     }
-    const key = filter.toUpperCase();
-    const unit = this.byHospcode.get(key) ?? this.byCode.get(filter);
+    const unit = this.find(filter);
     // A code of the registry that no unit has: an old link to it still finds the people who carry it
-    if (!unit) return { sql: 'pr.hospcode = ?', params: [key] };
+    if (!unit) return { sql: 'pr.hospcode = ?', params: [filter.toUpperCase()] };
 
     const inVillages = `${SQL_VILLAGE} IN (SELECT tambon, village_no FROM (${VILLAGES_WITH_UNIT_SQL}) WHERE unit_code = ?)`;
     return unit.hospcode9

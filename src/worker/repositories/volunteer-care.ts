@@ -1,4 +1,5 @@
 import {
+  CLINICAL_DISEASE_FIELDS,
   PERSONAL_DISEASE_FIELDS,
   type NcdsCare,
   type VolunteerCare,
@@ -38,9 +39,7 @@ interface VillageSqlRow {
   name_th: string;
 }
 
-const CHRONIC_DISEASE_LABELS = PERSONAL_DISEASE_FIELDS.filter((d) => d.name !== 'dise_no').map(
-  (d) => JSON.stringify(d.label),
-);
+const CHRONIC_DISEASE_LABELS = CLINICAL_DISEASE_FIELDS.map((d) => JSON.stringify(d.label));
 
 const DIABETES_LABEL = JSON.stringify(
   PERSONAL_DISEASE_FIELDS.find((d) => d.name === 'dise7')?.label ?? '',

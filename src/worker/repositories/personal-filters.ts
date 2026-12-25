@@ -49,10 +49,12 @@ const SQL_HOMEBOUND_OR_BEDRIDDEN = "pr.elderly_group IN ('กลุ่มติ�
 const SQL_WITHOUT_GROUP = "pr.elderly_group NOT IN ('กลุ่มติดสังคม', 'กลุ่มติดบ้าน', 'กลุ่มติดเตียง')";
 
 /** Ten digits that start with 0. Hyphens and spaces between them do not count. */
-const SQL_USABLE_PHONE = `replace(replace(pr.telephone, '-', ''), ' ', '') GLOB '0${'[0-9]'.repeat(9)}'`;
+export const SQL_USABLE_PHONE = `replace(replace(pr.telephone, '-', ''), ' ', '') GLOB '0${'[0-9]'.repeat(9)}'`;
+
+export const SQL_OSK_MEMBER = "pr.osk_status = 'เป็นสมาชิก'";
 
 const SQL_HOUSEHOLD = `pr.tambon, ${SQL_VILLAGE_NO}, trim(pr.address)`;
-const SQL_HAS_HOUSEHOLD = `pr.is_active = 1 AND ${SQL_VILLAGE_NO} > 0 AND trim(pr.address) NOT IN ('', ${PLACEHOLDER_HOUSE_NUMBERS.map((n) => `'${n}'`).join(', ')})`;
+export const SQL_HAS_HOUSEHOLD = `pr.is_active = 1 AND ${SQL_VILLAGE_NO} > 0 AND trim(pr.address) NOT IN ('', ${PLACEHOLDER_HOUSE_NUMBERS.map((n) => `'${n}'`).join(', ')})`;
 
 /**
  * People whose household as a whole meets `having`. Active people make it up, also those whose
@@ -70,7 +72,7 @@ const inHouseholds = (having: string): Condition => ({
 
 const LIVING_ALONE = inHouseholds('COUNT(*) = 1');
 const HOME_WITHOUT_OSK = inHouseholds(
-  `SUM(${SQL_HOMEBOUND_OR_BEDRIDDEN}) > 0 AND SUM(pr.osk_status = 'เป็นสมาชิก') = 0`,
+  `SUM(${SQL_HOMEBOUND_OR_BEDRIDDEN}) > 0 AND SUM(${SQL_OSK_MEMBER}) = 0`,
 );
 
 /** People for whom a doctor is not recorded. */
@@ -125,7 +127,7 @@ function inElderlyGroup(group: string, ageYear: number): Condition {
 export const importVolunteerHmacKey = (secret: string) =>
   importOpaqueKeySecret('registry-volunteer-key-v1', secret);
 
-const compactName = (name: string) => name.replace(/\s+/g, '');
+export const compactName = (name: string) => name.replace(/\s+/g, '');
 
 /** Stands for one อสม. in a link: a doctor-1 name within a tambon, whatever its spacing. */
 export function computeVolunteerKey(tambon: string, doctor1Name: string, hmacKey: CryptoKey) {
