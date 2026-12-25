@@ -12,6 +12,7 @@
  */
 
 import type { ElderlyGroup } from '@shared/index';
+import type { ElderlyTrait } from '@/lib/dashboard-view';
 import type {
   AdminAreasResponse,
   AdminAuditLogsResponse,
@@ -363,12 +364,14 @@ export const api = {
     apiGet<ElderlySummaryResponse>('/elderly/summary', toAreaQuery(area)),
   getElderlyPeople: ({
     group,
+    only,
     page,
     ...area
-  }: AreaParams & { group: ElderlyGroup; page: number }) =>
+  }: AreaParams & { group: ElderlyGroup; only: readonly ElderlyTrait[]; page: number }) =>
     apiGet<ElderlyPeopleResponse>('/elderly/people', {
       ...toAreaQuery(area),
       group,
+      ...Object.fromEntries(only.map((trait) => [trait, '1'])),
       page: String(page),
     }),
   getElderlyJson: (tambons?: string[], budgetYear?: string, units?: string[]) =>

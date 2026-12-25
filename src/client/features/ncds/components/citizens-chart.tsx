@@ -67,7 +67,7 @@ export function CitizensChart({
           dataKey="citizens"
           interval={0}
           ticks={wide ? undefined : EVERY_FIFTH_BIN}
-          tickFormatter={formatBinTick}
+          tickFormatter={(n: number) => formatBinTick(n)}
           tick={{ fontSize: 14, fill: SOFT }}
           axisLine={{ stroke: '#bfc8db' }}
           tickLine={false}

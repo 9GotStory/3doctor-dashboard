@@ -132,7 +132,7 @@ The นับคาร์บ stages use four steps of the ramp below: `#A3B0E0`,
 
 **Stage ramp**, from not started to all six done: `#A3B0E0`, `#8798D6`, `#6C80C9`, `#5268B8`, `#3A4F9E`, `#1E2E5C`. It is one hue that gets darker at every step, and its lightest step has 2.1:1 contrast on white, so the segments keep a 1px white gap, a legend and a tooltip. Darker means further along, not better or worse.
 
-**Charts on the คัดกรองผู้สูงอายุ tab** ([ADR-0020](docs/adr/0020-elderly-tab-definitions-and-person-level-registry-use.md), the rows up to the units, the split of a whole and the villages are built (#104), the others follow in #105–#107):
+**Charts on the คัดกรองผู้สูงอายุ tab** ([ADR-0020](docs/adr/0020-elderly-tab-definitions-and-person-level-registry-use.md), the last two rows follow in #106):
 
 | Question | Chart |
 | --- | --- |
@@ -140,12 +140,15 @@ The นับคาร์บ stages use four steps of the ramp below: `#A3B0E0`,
 | Is screening keeping pace? | Cumulative line: solid with a point for each day that was measured, dashed for the average rate so far, dotted for an even pace to the end of the year, the "today" line, and hollow markers for the final results of the two years before |
 | How far has each unit come? | Bullet bars per unit in `#1E2E5C`: share screened, the "today" line, a marker for last year's result and, from `xl`, the number of people waiting |
 | How does a whole split in two or three? | 100% stacked horizontal bar per group, with head counts in the legend and tooltip |
-| Which groups are screened less than others? | Small multiples of horizontal bars on one scale, each with a line for the district share |
+| What became of last year's groups? | 100% stacked horizontal bar per result of last year: at risk `#1E2E5C`, normal `#5268B8`, waiting `#8798D6`, on neither list `#DDE3F0` |
+| Which people should come first? | One row per priority group: a thin bar in `#8798D6` on a track that stands for everybody waiting, and a button with the count that opens the list |
+| How many people wait for each volunteer? | Histogram with one column per head count and an open last column (15 or more) |
+| Which groups are screened less than others? | Small multiples of horizontal bars on one scale, each with an ink line for the share of everybody on view. A group under 10 people shows its count and no bar |
 | Which villages hold the backlog? | Ranked horizontal bars, the first fifteen with a button for all. Never a treemap |
 | Which unit finds which dimension more often? | Heatmap table (HTML) in a single-hue ramp, with the figure in every cell. A cell is a button that opens the list |
 | What share did each volunteer record as at risk? | Histogram in fixed bins, with the two ends (everyone normal, everyone at risk) in the stronger colour |
 
-One colour means waiting (`#8798D6`) and one means screened (`#1E2E5C`), everywhere on the tab. A split of the screened people uses steps of the stage ramp between them, and `#DDE3F0` marks people who are on neither list this year. Volunteers use `#1E2E5C` (finished), `#6C80C9` (part-way) and `#C9D3F0` (not started).
+One colour means waiting (`#8798D6`) and one means screened (`#1E2E5C`), everywhere on the tab. A split of the screened people uses steps of the stage ramp between them, and `#DDE3F0` marks people who are on neither list this year. Volunteers use `#1E2E5C` (finished), `#6C80C9` (part-way) and `#C9D3F0` (not started); so do the people waiting where they are split by the state of their volunteer, because that bar stands under the volunteers' own.
 
 ---
 
@@ -202,7 +205,7 @@ Configured in `components.json`: **shadcn/ui `new-york`** (`rsc: false`, `baseCo
 - **Recharts 3 Charts:** Wrapped in `<ResponsiveContainer width="100%" height={...}>` with mobile/desktop height adaptation via `useIsMobile()`:
   - `PaceChart` (§2.5; lazy, custom bar shape, `accessibilityLayer` off because the wrapper has `role="img"`)
   - `OverviewTrendChart` (lazy collapsible 3-line chart on Overview showing daily NCDs, CARB, and Elderly coverage across `30 วัน` / `90 วัน` / `ทั้งปี` from `unit_progress_snapshots`)
-  - `StageChart` (stages on the indigo header of the NCDs and นับคาร์บ tabs) and `ItemPaceChart` (their items against today and the end of last fiscal year), both in `src/client/features/report/`, `StageBarsChart` (stages per service unit, village or sex; in the unit view the names beside it are buttons; shared by the NCDs, นับคาร์บ and คัดกรองผู้สูงอายุ tabs), `UnitTrackChart` (a share per service unit with the "today" line and last year's result: people counted against the population on นับคาร์บ, people screened on คัดกรองผู้สูงอายุ), `CoverageLineChart` (คัดกรองผู้สูงอายุ, share screened by day) and `CitizensChart` (histogram of volunteers by citizens screened, last fiscal year as a stepped line), `LoadChart` (share started per band of people in care) and `CoverageChart` (volunteers by share of the people in care whom they screened)
+  - `StageChart` (stages on the indigo header of the NCDs and นับคาร์บ tabs) and `ItemPaceChart` (their items against today and the end of last fiscal year), both in `src/client/features/report/`, `StageBarsChart` (stages per service unit, village or sex; in the unit view the names beside it are buttons; shared by the NCDs, นับคาร์บ and คัดกรองผู้สูงอายุ tabs), `UnitTrackChart` (a share per service unit with the "today" line and last year's result: people counted against the population on นับคาร์บ, people screened on คัดกรองผู้สูงอายุ), `CoverageLineChart` (คัดกรองผู้สูงอายุ, share screened by day), `BacklogChart` (the same tab, volunteers by people waiting), `GroupCoverageChart` (the same tab, share screened per group of people) and `CitizensChart` (histogram of volunteers by citizens screened, last fiscal year as a stepped line), `LoadChart` (share started per band of people in care) and `CoverageChart` (volunteers by share of the people in care whom they screened)
   - `ElderlyResultChart` (donut `PieChart`, `220px` / `250px`), `ElderlyTambonChart` (toggleable per-tambon / per-unit stacked `BarChart`, `240px` / `300px`), `ElderlyDimChart` (vertical-layout 9-dim risk `BarChart`, `420px` / `350px`, `%` / `จำนวน` toggle)
   - `PersonalAnalyticsTab` (lazy 7-chronic-disease horizontal `BarChart` with clickable bars & mobile `tickFormatter` truncation on `/personal`)
 - **`UnitHeatmap` (NCDs, §2.5):** HTML table of unit × item with the share in every cell. One indigo hue from `#EEF1FA` to `#8798D6` below 50% with `kram-ink` text, and from `#5268B8` to `kram` from 50% with white text, so the figure keeps 4.5:1 contrast. The unit name in each row is the button, `min-h-10`; cells take no focus because the table headers already name each figure. Item names stand upright on phones.

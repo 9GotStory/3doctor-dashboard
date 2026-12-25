@@ -37,6 +37,8 @@ describe('dashboard View Link (ADR-0014)', () => {
     'tab=elderly&units=00588&section=results&focus=00588',
     'tab=elderly&section=list&group=threeOrMore',
     'tab=elderly&section=list&sheets=volunteers',
+    'tab=elderly&section=list&sheets=volunteers&state=notStarted',
+    'tab=elderly&section=list&group=waiting&only=riskLastYear,aged80',
   ])('round-trips %j unchanged', (search) => {
     expect(open(search)).toEqual({ search, hasRejectedFilters: false });
   });
@@ -132,6 +134,21 @@ describe('dashboard View Link (ADR-0014)', () => {
     );
     expect(open('tab=elderly&section=people&group=risk&sheets=x')).toEqual({
       search: 'tab=elderly',
+      hasRejectedFilters: false,
+    });
+  });
+
+  it('keeps the filters of a list only on that list (#105)', () => {
+    const list = 'tab=elderly&section=list';
+    expect(open(`${list}&only=homebound`).search).toBe(`${list}&only=homebound`);
+    expect(open(`${list}&group=screened&only=homebound`).search).toBe(`${list}&group=screened`);
+    expect(open(`${list}&sheets=volunteers&only=homebound`).search).toBe(
+      `${list}&sheets=volunteers`,
+    );
+    expect(open(`${list}&sheets=villages&state=notStarted`).search).toBe(`${list}&sheets=villages`);
+    // Unknown values are ignored, and so is a state that no อสม. on the sheets can have
+    expect(open(`${list}&only=x,aged80&state=finished`)).toEqual({
+      search: `${list}&only=aged80`,
       hasRejectedFilters: false,
     });
   });

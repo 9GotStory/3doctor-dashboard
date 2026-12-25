@@ -1,6 +1,7 @@
 import { queryOptions, keepPreviousData } from '@tanstack/react-query';
 import type { ElderlyGroup } from '@shared/index';
 import { api } from '@/lib/api';
+import type { ElderlyTrait } from '@/lib/dashboard-view';
 
 const STALE_TIME = 5 * 60 * 1000;
 
@@ -29,12 +30,14 @@ export const elderlyPeopleQueryOptions = ({
   tambons,
   units,
   group,
+  only,
   page,
 }: {
   budgetYear: string;
   tambons: string[];
   units: string[];
   group: ElderlyGroup;
+  only: readonly ElderlyTrait[];
   page: number;
 }) =>
   queryOptions({
@@ -45,9 +48,10 @@ export const elderlyPeopleQueryOptions = ({
       [...tambons].sort(),
       [...units].sort(),
       group,
+      only,
       page,
     ] as const,
-    queryFn: () => api.getElderlyPeople({ budgetYear, tambons, units, group, page }),
+    queryFn: () => api.getElderlyPeople({ budgetYear, tambons, units, group, only, page }),
     staleTime: STALE_TIME,
     placeholderData: keepPreviousData,
   });

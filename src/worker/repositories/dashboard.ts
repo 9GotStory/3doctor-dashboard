@@ -1,4 +1,5 @@
 import {
+  UNNAMED_SCREENER_LABEL,
   buildDashboardBudgetYears,
   CARB_STATUS_COLUMNS,
   countByCitizensScreened,
@@ -2543,7 +2544,7 @@ export async function queryElderlyActionPlan(
       ? options.maskNames
         ? maskName(s.rawName)
         : s.rawName
-      : 'ไม่ระบุ อสม.รับผิดชอบ';
+      : UNNAMED_SCREENER_LABEL;
 
     screeners.push({
       screenerHash,

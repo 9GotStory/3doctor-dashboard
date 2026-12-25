@@ -57,6 +57,8 @@ export function keepWords(text: string): string {
     .replaceAll('อย่างไรก็ตาม', 'อย่าง\u2060ไร\u2060ก็\u2060ตาม')
     .replaceAll('วันละ', 'วัน\u2060ละ')
     .replaceAll('สัปดาห์ละ', 'สัปดาห์\u2060ละ')
+    .replaceAll('ความเสี่ยง', 'ความ\u2060เสี่ยง')
+    .replaceAll('รับผิดชอบ', 'รับ\u2060ผิด\u2060ชอบ')
     .replaceAll('ปีก่อน', 'ปี\u2060ก่อน')
     .replaceAll('3 หมอ', '3\u00a0หมอ')
     .replaceAll(/ละ (?=\d)/g, 'ละ\u00a0')

@@ -12,6 +12,7 @@ import {
   UNKNOWN_VILLAGE_NAME,
 } from '@/features/report/villages';
 import { formatUnitName } from '@/lib/unit';
+import { sumVolunteers } from './backlog';
 import { countPeople, getCoverage, type Coverage, getGroupName } from './progress';
 
 export type ElderlySummaryUnit = ElderlySummaryResponse['units'][number];
@@ -105,8 +106,7 @@ export const getVolunteerSteps = (
   },
 ];
 
-export const countVolunteers = ({ volunteers }: ElderlyUnit) =>
-  SCREENER_STATES.reduce((sum, state) => sum + volunteers[state].volunteers, 0);
+const countVolunteers = ({ volunteers }: ElderlyUnit) => sumVolunteers(volunteers);
 
 /** The unit with the largest share of อสม. who have not started comes first. */
 export function groupVolunteers(units: readonly ElderlyUnit[]): StageGroup[] {

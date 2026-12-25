@@ -8,17 +8,15 @@ import {
   NO_DATA_LABEL,
 } from '@/features/overview/format';
 import type { FiscalYearProgress } from '@/features/overview/pace';
-import { SegmentedBar } from '@/features/report/segmented-bar';
 import { StageBars, StageLegend } from '@/features/report/stage-bars';
 import { ChoiceButtons, UnitStageMix } from '@/features/report/unit-picking';
 import { UnitTracks } from '@/features/report/unit-tracks';
 import { useUnitPick, type UnitPick } from '@/features/report/use-unit-pick';
 import { useIsMobile } from '@/hooks/use-media-query';
-import { countPeople, getCoverage, getGroupName } from '../progress';
+import { countPeople, getCoverage, getGroupName, nameWaitingPeople } from '../progress';
 import {
   buildUnitPoints,
   buildUnitTracks,
-  countVolunteers,
   describeUnits,
   getFacts,
   getVillageSteps,
@@ -165,7 +163,7 @@ function VillageRanking({
   const first = villages
     .slice(0, FIRST_VILLAGES)
     .reduce((sum, village) => sum + (village.stages.waiting ?? 0), 0);
-  const waits = isRunning ? 'ผู้รอคัดกรอง' : 'ผู้ที่ไม่ได้รับการคัดกรอง';
+  const waits = nameWaitingPeople(isRunning);
   const unitOf = (code: string) => groups.find((group) => group.code === code)?.unit;
   return (
     <>
@@ -387,18 +385,6 @@ export function UnitSection({
         </h2>
         <div className="mt-4 rounded-xl border border-kram-rule bg-white">
           <div className="px-4 py-5 sm:px-6">{card}</div>
-          {countVolunteers(unit) > 0 && (
-            <div className="border-t border-kram-rule px-4 py-5 sm:px-6">
-              <SegmentedBar
-                title={`อสม. ${formatCount(countVolunteers(unit))} คน จำแนกตามความคืบหน้าของการคัดกรอง`}
-                segments={getVolunteerSteps(isRunning).map((step) => ({
-                  label: step.short,
-                  count: unit.volunteers[step.key].volunteers,
-                  color: step.color,
-                }))}
-              />
-            </div>
-          )}
           {villages}
         </div>
         {notes}
