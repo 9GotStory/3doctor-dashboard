@@ -59,7 +59,7 @@ export function ElderlyDashboard({
   view: ElderlyView;
   /** `push` for a step that Back should undo. */
   onViewChange: (
-    change: Partial<ElderlyView & Pick<DashboardView, 'units'>>,
+    change: Partial<ElderlyView & Pick<DashboardView, 'tambons' | 'units'>>,
     history: 'push' | 'replace',
   ) => void;
   onPickUnit: (unitCode: string) => void;
@@ -163,7 +163,8 @@ export function ElderlyDashboard({
             } else openList({ group });
           }}
         />
-        {total && (
+        {/* The filters of a list stay when nobody matches them: they are the way back */}
+        {(total || section === 'list') && (
           <Tabs
             value={section}
             // Automatic activation reacts to focus: it would push twice per click and undo Back
@@ -194,45 +195,47 @@ export function ElderlyDashboard({
                 </TabsTrigger>
               ))}
             </TabsList>
-            <TabsContent value="progress" className="space-y-8 pt-6">
-              <PaceSection
-                total={total}
-                year={year}
-                budgetYear={data.budgetYear}
-                unitShares={built.units.map(getCoverage)}
-              />
-              <UnitSection
-                units={built}
-                summaryUnits={data.units}
-                waiting={total.waiting}
-                registryStatus={data.registryStatus}
-                year={year}
-                budgetYear={data.budgetYear}
-                topDimensions={topDimensions}
-                view={backlogView}
-                onViewChange={setBacklogView}
-                pick={{ picked: view.focus, onPick: onPickUnit }}
-                onOpenList={(unitCode) => openList({ group: 'waiting', units: [unitCode] })}
-              />
-              <BacklogSection
-                total={total}
-                isRunning={year.isRunning}
-                onOpenVolunteers={() => openList({ sheets: 'volunteers', state: 'notStarted' })}
-              />
-              <PrioritySection
-                total={total}
-                registryStatus={data.registryStatus}
-                isRunning={year.isRunning}
-                budgetYear={data.budgetYear}
-                onOpenList={(trait) => openList({ group: 'waiting', only: [trait] })}
-              />
-              <GroupSection
-                total={total}
-                registryStatus={data.registryStatus}
-                onRetry={refetch}
-                isRetrying={isFetching}
-              />
-            </TabsContent>
+            {total && (
+              <TabsContent value="progress" className="space-y-8 pt-6">
+                <PaceSection
+                  total={total}
+                  year={year}
+                  budgetYear={data.budgetYear}
+                  unitShares={built.units.map(getCoverage)}
+                />
+                <UnitSection
+                  units={built}
+                  summaryUnits={data.units}
+                  waiting={total.waiting}
+                  registryStatus={data.registryStatus}
+                  year={year}
+                  budgetYear={data.budgetYear}
+                  topDimensions={topDimensions}
+                  view={backlogView}
+                  onViewChange={setBacklogView}
+                  pick={{ picked: view.focus, onPick: onPickUnit }}
+                  onOpenList={(unitCode) => openList({ group: 'waiting', units: [unitCode] })}
+                />
+                <BacklogSection
+                  total={total}
+                  isRunning={year.isRunning}
+                  onOpenVolunteers={() => openList({ sheets: 'volunteers', state: 'notStarted' })}
+                />
+                <PrioritySection
+                  total={total}
+                  registryStatus={data.registryStatus}
+                  isRunning={year.isRunning}
+                  budgetYear={data.budgetYear}
+                  onOpenList={(trait) => openList({ group: 'waiting', only: [trait] })}
+                />
+                <GroupSection
+                  total={total}
+                  registryStatus={data.registryStatus}
+                  onRetry={refetch}
+                  isRetrying={isFetching}
+                />
+              </TabsContent>
+            )}
             <TabsContent value="results" className="pt-6">
               <ResultsTab
                 tambons={tambons}
@@ -255,14 +258,13 @@ export function ElderlyDashboard({
                 key={visit}
                 view={view}
                 summary={data}
-                total={total}
                 isStale={isPlaceholderData}
                 tambons={tambons}
                 units={units}
                 unitOptions={unitOptions}
                 budgetYear={budgetYear}
                 isRunning={year.isRunning}
-                onChange={onViewChange}
+                onChange={(change) => onViewChange(change, 'replace')}
                 onOpenVillage={(unitCode, village) =>
                   openList({ group: 'waiting', units: [unitCode], village })
                 }

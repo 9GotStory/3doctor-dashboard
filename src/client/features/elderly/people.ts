@@ -82,13 +82,17 @@ export function buildPeopleRows(
   { records, hasLastYear }: Pick<ElderlyPeopleExportResponse, 'records' | 'hasLastYear'>,
   isRunning: boolean,
 ): Array<Record<string, Cell>> {
+  const nameResult = ({ group, results }: ExportedPerson) =>
+    group
+      ? getGroupName(group, isRunning)
+      : `คัดกรองแล้ว แต่${NO_RESULT}${results?.some((result) => result !== null) ? 'บางด้าน' : 'ทุกด้าน'}`;
   const rows = records.map((person): Record<string, Cell> => {
-    const { group, results } = person;
+    const { results } = person;
     return {
       ...toSourceCells(person),
       กลุ่มศักยภาพ: describeDependency(person),
       ผลของปีก่อน: describeLastYear(person, hasLastYear),
-      ผลการคัดกรองปีนี้: group === null ? 'คัดกรองแล้ว แต่ไม่ทราบผลบางด้าน' : getGroupName(group, isRunning),
+      ผลการคัดกรองปีนี้: nameResult(person),
       ...(results &&
         Object.fromEntries(
           DIMENSION_COLUMNS.map((column, i) => {

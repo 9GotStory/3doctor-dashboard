@@ -317,6 +317,7 @@ describe('elderly screening results and lists (#103, ADR-0020)', () => {
       ['&unit=90001&village=บ้านกลาง|9', ['ข1', 'ข2', 'ร1']],
       ['&search=บ้านวังดิน', ['ข1', 'ข2', 'ร1']],
       ['&search=สี่คน&group=waiting', ['ร1', 'ร2']],
+      ['&search=ต.บ้านกลาง&group=waiting', ['ร1', 'ร2']],
       ['&search=ร1  ตัวอย่าง', ['ร1']],
     ])('filters by %s', async (query, names) => {
       const body = await people('super', query);

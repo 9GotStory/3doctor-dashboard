@@ -93,6 +93,7 @@ const isFound = (entry: Entry, search: string) =>
     entry.unitName,
     formatShortUnitForSearch(entry.unitName),
     entry.villageName,
+    `ต.${entry.tambon}`,
   ].some((text) => forSearch(text).includes(search));
 
 /**

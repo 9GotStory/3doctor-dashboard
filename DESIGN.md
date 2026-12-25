@@ -220,8 +220,7 @@ Configured in `components.json`: **shadcn/ui `new-york`** (`rsc: false`, `baseCo
 
 Primary mobile breakpoint: **`useIsMobile()` → `(max-width: 767px)`** (`src/client/hooks/use-media-query.ts`, lazy `matchMedia` initialization to avoid first-render layout flash).
 
-- **Wide Tables → Card List (`MobileCardList`, `md:hidden`):** Used by the `/personal` and `/admin` tables and the elderly action plan. Below `768px`, rows swap to stacked `bg-card border rounded-xl p-3` cards, plus a centered touch-friendly pagination footer.
-- **Narrow Tables → Sticky Name Column + Horizontal Scroll:** Used by `ElderlyWaitTable` and `ElderlyScreenedTable` (`min-w-[640px]`, sticky first data column `ชื่อ-นามสกุล` — col 2 after `#` — using `sticky left-0 z-10 bg-card group-hover:bg-muted/50`).
+- **Wide Tables → Card List (`MobileCardList`, `md:hidden`):** Used by the `/personal` and `/admin` tables. Below `768px`, rows swap to stacked `bg-card border rounded-xl p-3` cards, plus a centered touch-friendly pagination footer.
 - **Filter Bar Mobile Grid:** `grid grid-cols-2 sm:flex gap-2 sm:gap-3` with full-width search input (`col-span-2 sm:flex-1`) and full-width controls below.
 - **Touch Targets & iOS Zoom Prevention:**
   - Native `<select>` controls — including Dashboard `เลือกปีงบประมาณ`, Sync Console `เลือกปีงบประมาณสำหรับ Sync`, and table status/result filters — use **`h-10 sm:h-9`** (`40px` mobile touch target) and **`text-base sm:text-sm`** (`16px` mobile font size preventing iOS Safari focus zoom).
@@ -240,5 +239,5 @@ Primary mobile breakpoint: **`useIsMobile()` → `(max-width: 767px)`** (`src/cl
   - `Terminal` uses `role="log"` with line-count `aria-label` and intentionally omits `aria-live` to avoid screen-reader spam (top-level status is announced via Sonner toasts).
   - Comparison charts expose `role="img"` and textual `aria-label` summaries; heatmap cells expose keyboard focus (`tabIndex={0}`) and full Thai `aria-label` counts.
 - **Reduced Motion:**
-  - Loading spinners apply `animate-spin motion-reduce:animate-none` (`header.tsx`, `sync-console-page.tsx`, `elderly-wait-table.tsx`, the Excel export buttons).
+  - Loading spinners apply `animate-spin motion-reduce:animate-none` (`header.tsx`, `sync-console-page.tsx`, the Excel export buttons).
   - `useAnimatedLogs` (`src/client/hooks/use-animated-logs.ts`) checks `window.matchMedia('(prefers-reduced-motion: reduce)').matches` and reveals all terminal log entries immediately without staggered timers when reduced motion is preferred.

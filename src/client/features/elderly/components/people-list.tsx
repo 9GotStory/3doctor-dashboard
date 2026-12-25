@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { ELDERLY_DIMENSIONS, ELDERLY_LIST_GROUPS } from '@shared/index';
-import type { DashboardUnitOption, ElderlyPeopleResponse } from '@/types/api';
+import type { ElderlyPeopleResponse } from '@/types/api';
 import { formatCount, keepWords } from '@/features/overview/format';
 import { ReportError } from '@/features/report/report-states';
 import {
@@ -49,10 +49,11 @@ import {
   UnitChoice,
   VillageName,
   type Column,
+  type ListArea,
+  type ListChange,
 } from './list-parts';
 
 type PeopleFilters = Pick<ElderlyView, 'group' | 'only' | 'dimension' | 'village'>;
-export type ListChange = Partial<ElderlyView> & { units?: string[] };
 
 const SORTS: ReadonlyArray<readonly [ElderlySort, string]> = [
   ['', 'ผู้ที่ควรติดตามก่อน'],
@@ -141,7 +142,7 @@ function explainEmpty(
   if (only.includes('homebound') && registryStatus !== 'ok') {
     return `${explainRegistry(registryStatus)} จึงยังแสดงรายชื่อนี้ไม่ได้ โปรดเลิกเลือก${TRAIT_NAMES.homebound}`;
   }
-  return 'ไม่พบผู้สูงอายุที่ตรงกับเงื่อนไข โปรดเลือกกลุ่ม หน่วยบริการ หรือเงื่อนไขอื่น หรือตรวจสอบคำค้นหา';
+  return 'ไม่พบผู้สูงอายุที่ตรงกับเงื่อนไข โปรดเลิกกรองบางข้อที่ป้ายเหนือรายชื่อ หรือตรวจสอบคำค้นหา';
 }
 
 /** What the reader types, a moment after the last key. */
@@ -156,24 +157,14 @@ function useSettled(text: string): string {
 
 /** One list of everyone on both lists of the year, with every filter of the page. */
 export function PeopleList({
-  view: { group: chosenGroup, only, dimension, village: chosenVillage },
-  tambons,
-  units,
-  unitOptions,
+  view: { group: chosenGroup, only, dimension, village },
   summaryUnits,
-  budgetYear,
-  isRunning,
-  onChange,
-}: {
+  ...area
+}: ListArea & {
   view: PeopleFilters;
-  tambons: string[];
-  units: string[];
-  unitOptions: readonly DashboardUnitOption[];
   summaryUnits: readonly ElderlySummaryUnit[];
-  budgetYear: string;
-  isRunning: boolean;
-  onChange: (change: ListChange, history: 'push' | 'replace') => void;
 }) {
+  const { tambons, units, unitOptions, budgetYear, isRunning, onChange } = area;
   const group = chosenGroup ?? 'waiting';
   const [typed, setTyped] = useState('');
   const settled = useSettled(typed).trim();
@@ -191,9 +182,6 @@ export function PeopleList({
         : undefined;
   const unit = summaryUnits.find((u) => u.unitCode === unitCode);
   const villages = unit?.villages.filter((v) => countPeople(v) > 0) ?? [];
-  // After a change of unit the figures arrive later, and a village of the old unit means nothing
-  const village =
-    unit && !villages.some((v) => getVillageCode(v) === chosenVillage) ? null : chosenVillage;
   const inManyTambons = areInManyTambons(villages);
   const nameVillage = (code: string) => {
     const known = villages.find((v) => getVillageCode(v) === code);
@@ -223,6 +211,10 @@ export function PeopleList({
     ...(group === 'all'
       ? []
       : [{ name: getGroupName(group, isRunning), without: { group: 'all' as const } }]),
+    ...tambons.map((tambon) => ({
+      name: `ตำบล${tambon}`,
+      without: { tambons: tambons.filter((other) => other !== tambon) },
+    })),
     ...(units.length > 0 && unitOptions.length > 1
       ? [
           {
@@ -253,7 +245,7 @@ export function PeopleList({
   function removeFilter(change: ListChange) {
     // The pressed button leaves the page with its filter
     groupRef.current?.focus();
-    onChange(change, 'replace');
+    onChange(change);
   }
 
   return (
@@ -271,7 +263,7 @@ export function PeopleList({
             selectRef={groupRef}
             onChange={(value) => {
               const next = value as ElderlyGroupChoice;
-              onChange({ group: next, ...(!canBeAtRisk(next) && { dimension: null }) }, 'replace');
+              onChange({ group: next, ...(!canBeAtRisk(next) && { dimension: null }) });
             }}
           >
             {(['all', ...ELDERLY_LIST_GROUPS] as const).map((key) => (
@@ -280,19 +272,18 @@ export function PeopleList({
               </option>
             ))}
           </Choice>
-          <UnitChoice
-            options={unitOptions}
-            units={units}
-            onChange={(next) => onChange({ units: next, village: null }, 'replace')}
-          />
+          <UnitChoice {...area} />
           <Choice
             label="หมู่บ้าน"
             value={village ?? ''}
             disabled={!unitCode}
-            onChange={(value) => onChange({ village: value || null }, 'replace')}
+            onChange={(value) => onChange({ village: value || null })}
           >
             <option value="">{unitCode ? 'ทุกหมู่บ้าน' : 'โปรดเลือกหน่วยบริการก่อน'}</option>
-            {village && !unit && <option value={village}>{nameVillage(village)}</option>}
+            {/* Of a link, or of another year: nobody of it is on the lists */}
+            {village && !villages.some((v) => getVillageCode(v) === village) && (
+              <option value={village}>{nameVillage(village)}</option>
+            )}
             {villages.map((v) => (
               <option key={getVillageCode(v)} value={getVillageCode(v)}>
                 {formatVillageName(v, inManyTambons)}
@@ -311,7 +302,6 @@ export function PeopleList({
                       ...(!canBeAtRisk(group) && { group: 'screened' }),
                     }
                   : { dimension: null },
-                'replace',
               )
             }
           >
@@ -338,14 +328,11 @@ export function PeopleList({
                 type="checkbox"
                 checked={only.includes(trait)}
                 onChange={(e) =>
-                  onChange(
-                    {
-                      only: ELDERLY_TRAITS.filter((t) =>
-                        t === trait ? e.target.checked : only.includes(t),
-                      ),
-                    },
-                    'replace',
-                  )
+                  onChange({
+                    only: ELDERLY_TRAITS.filter((t) =>
+                      t === trait ? e.target.checked : only.includes(t),
+                    ),
+                  })
                 }
                 className="size-4.5 accent-kram-fill focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kram-fill"
               />
@@ -375,7 +362,14 @@ export function PeopleList({
             type="button"
             onClick={() => {
               setTyped('');
-              removeFilter({ group: 'all', units: [], village: null, dimension: null, only: [] });
+              removeFilter({
+                group: 'all',
+                tambons: [],
+                units: [],
+                village: null,
+                dimension: null,
+                only: [],
+              });
             }}
             className="min-h-10 px-2 text-[15px] underline underline-offset-4 hover:text-kram-fill focus-visible:outline-2 focus-visible:outline-kram-fill"
           >

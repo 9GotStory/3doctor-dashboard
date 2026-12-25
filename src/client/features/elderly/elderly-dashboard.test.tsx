@@ -60,19 +60,24 @@ function Harness({
   start,
   year,
   unitOptions,
+  tambons: startTambons,
 }: {
   start: Partial<ElderlyView>;
   year: string;
   unitOptions: DashboardUnitOption[];
+  tambons: string[];
 }) {
-  const [{ units, ...view }, setView] = useState<ElderlyView & { units: string[] }>({
+  const [{ units, tambons, ...view }, setView] = useState<
+    ElderlyView & { units: string[]; tambons: string[] }
+  >({
     ...NO_ELDERLY_VIEW,
     units: [],
+    tambons: startTambons,
     ...start,
   });
   return (
     <ElderlyDashboard
-      tambons={[]}
+      tambons={tambons}
       units={units}
       unitOptions={unitOptions}
       budgetYear={year}
@@ -89,12 +94,15 @@ function Harness({
 function renderElderly(
   start: Partial<ElderlyView> = {},
   year = '2570',
-  { unitOptions = [] }: { unitOptions?: DashboardUnitOption[] } = {},
+  {
+    unitOptions = [],
+    tambons = [],
+  }: { unitOptions?: DashboardUnitOption[]; tambons?: string[] } = {},
 ) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={qc}>
-      <Harness start={start} year={year} unitOptions={unitOptions} />
+      <Harness start={start} year={year} unitOptions={unitOptions} tambons={tambons} />
     </QueryClientProvider>,
   );
 }
@@ -881,7 +889,7 @@ describe('รายชื่อและใบงาน (#107)', () => {
     renderElderly({ ...list, sheets: 'volunteers' });
 
     expect(await screen.findByText(/^พบ อสม\./)).toHaveTextContent(
-      'พบ อสม. 2 คน เรียงจากผู้ที่มีผู้สูงอายุซึ่งควรคัดกรองก่อนมากที่สุด และมีผู้รอคัดกรองที่ไม่มี อสม. ผู้รับผิดชอบ 4 คน อยู่ท้ายรายการ',
+      'พบ อสม. 2 คน เรียงจากผู้ที่มีผู้สูงอายุซึ่งควรได้รับการคัดกรองก่อนมากที่สุด และมีผู้รอคัดกรองที่ไม่มีชื่อ อสม. ผู้รับผิดชอบหรือยังระบุหน่วยบริการไม่ได้ 4 คน อยู่ท้ายรายการ',
     );
     expect(screen.getByText('นางครบ').closest('tr')).toHaveTextContent('ไม่มีงานค้าง');
     await user.click(screen.getByRole('button', { name: /^ใบงาน Excel ของ ไม่มีชื่อ อสม\. ผู้รับผิดชอบ/ }));
@@ -932,6 +940,59 @@ describe('รายชื่อและใบงาน (#107)', () => {
       'push',
     );
     await waitFor(() => expect(lastQuery()).toMatchObject({ village: 'บ้านกลาง|7' }));
+  });
+
+  it('starts at the first page again, also when a filter is removed', async () => {
+    people.mockImplementation(({ page }) => Promise.resolve(makePeople({ page, pages: 3 })));
+    const user = userEvent.setup();
+    renderElderly(list);
+    await user.click(await screen.findByRole('button', { name: 'หน้าถัดไป' }));
+    await screen.findByText('หน้าที่ 2 จาก 3 หน้า');
+    const aged = screen.getByRole('checkbox', { name: 'มีอายุ 80 ปีขึ้นไป' });
+    await user.click(aged);
+    await waitFor(() => expect(lastQuery()).toMatchObject({ only: ['aged80'], page: 1 }));
+    await user.click(aged);
+    expect(await screen.findByText('หน้าที่ 1 จาก 3 หน้า')).toBeVisible();
+  });
+
+  it('offers the units of the chosen tambon, and keeps the filters when nobody is left', async () => {
+    const summary = vi
+      .spyOn(api, 'getElderlySummary')
+      .mockImplementation(({ units }) =>
+        Promise.resolve(
+          makeSummary(units?.length ? { total: null, units: [] } : { units: TWO_UNITS }),
+        ),
+      );
+    const user = userEvent.setup();
+    renderElderly(list, '2570', {
+      tambons: ['บ้านกลาง'],
+      unitOptions: [
+        ...UNITS,
+        makeOption({
+          code: '90003',
+          name: 'รพ.สต.ไกล',
+          tambon: 'เตาปูน',
+          coveredTambons: ['เตาปูน'],
+        }),
+      ],
+    });
+    const unit = await choose('หน่วยบริการ');
+    expect(within(unit).queryByRole('option', { name: 'รพ.สต.ไกล' })).toBeNull();
+
+    people.mockResolvedValue(makePeople({ records: [], total: 0, pages: 0 }));
+    await user.selectOptions(unit, 'รพ.สต.ตัวอย่างสอง');
+    expect(await screen.findByText(/^ไม่พบผู้สูงอายุที่ตรงกับเงื่อนไข/)).toBeVisible();
+    await waitFor(() => expect(summary).toHaveBeenCalledTimes(2));
+    await user.click(screen.getByRole('button', { name: 'ล้างตัวกรองทั้งหมด' }));
+    await waitFor(() => expect(lastQuery()).toMatchObject({ units: [], tambons: [] }));
+    expect(screen.queryByRole('button', { name: 'เลิกกรอง ตำบลบ้านกลาง' })).toBeNull();
+  });
+
+  it('shows a village without anyone as a filter, not as the whole unit', async () => {
+    renderElderly({ ...list, village: 'บ้านกลาง|9' }, '2570', { unitOptions: UNITS.slice(0, 1) });
+    expect(await screen.findByRole('button', { name: 'เลิกกรอง หมู่ที่ 9' })).toBeVisible();
+    expect(await choose('หมู่บ้าน')).toHaveDisplayValue('หมู่ที่ 9');
+    expect(lastQuery()).toMatchObject({ village: 'บ้านกลาง|9' });
   });
 
   it('puts each row on a card where a table has no room', async () => {

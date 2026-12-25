@@ -1,11 +1,11 @@
-import type { DashboardUnitOption, ElderlySummaryResponse } from '@/types/api';
+import type { ElderlySummaryResponse } from '@/types/api';
 import { keepWords } from '@/features/overview/format';
 import { ChoiceButtons } from '@/features/report/unit-picking';
 import type { ElderlySheets, ElderlyView } from '@/lib/dashboard-view';
 import { buildNotes } from '../notes';
-import type { ElderlyTotal } from '../progress';
 import { DataNotes } from './data-notes';
-import { PeopleList, type ListChange } from './people-list';
+import type { ListArea } from './list-parts';
+import { PeopleList } from './people-list';
 import { VillageList } from './village-list';
 import { VolunteerList } from './volunteer-list';
 
@@ -19,30 +19,16 @@ const VIEWS: ReadonlyArray<readonly [ElderlySheets | 'people', string]> = [
 export function ListsTab({
   view,
   summary,
-  total,
   isStale,
-  tambons,
-  units,
-  unitOptions,
-  budgetYear,
-  isRunning,
-  onChange,
   onOpenVillage,
-}: {
+  ...area
+}: ListArea & {
   view: ElderlyView;
   summary: ElderlySummaryResponse;
-  total: ElderlyTotal;
   /** `summary` still belongs to the area chosen before. */
   isStale: boolean;
-  tambons: string[];
-  units: string[];
-  unitOptions: readonly DashboardUnitOption[];
-  budgetYear: string;
-  isRunning: boolean;
-  onChange: (change: ListChange, history: 'push' | 'replace') => void;
   onOpenVillage: (unitCode: string, village: string) => void;
 }) {
-  const area = { tambons, units, unitOptions, budgetYear, isRunning, onChange };
   return (
     <section aria-labelledby="elderly-lists-heading" className="space-y-4">
       <div>
@@ -58,17 +44,14 @@ export function ListsTab({
         options={VIEWS}
         value={view.sheets ?? 'people'}
         onChange={(value) =>
-          onChange(
-            {
-              group: null,
-              only: [],
-              dimension: null,
-              village: null,
-              sheets: value === 'people' ? null : value,
-              state: null,
-            },
-            'replace',
-          )
+          area.onChange({
+            group: null,
+            only: [],
+            dimension: null,
+            village: null,
+            sheets: value === 'people' ? null : value,
+            state: null,
+          })
         }
       />
       {view.sheets === 'volunteers' ? (
@@ -84,7 +67,7 @@ export function ListsTab({
       ) : (
         <PeopleList view={view} summaryUnits={summary.units} {...area} />
       )}
-      <DataNotes notes={buildNotes(total, summary)} />
+      {summary.total && <DataNotes notes={buildNotes(summary.total, summary)} />}
     </section>
   );
 }

@@ -21,7 +21,7 @@ import {
   type DashboardTab,
   type DashboardView,
 } from '@/lib/dashboard-view';
-import { formatUnitName } from '@/lib/unit';
+import { formatUnitName, narrowUnits } from '@/lib/unit';
 import {
   buildDashboardBudgetYears,
   getCurrentBudgetYear,
@@ -115,18 +115,10 @@ function GlobalFilterBar({
       ? user.unitNames.map((name) => formatUnitName(name))
       : [];
 
-  // Cascading unit dropdown options: narrow by selected tambons while preserving already-selected units
-  const visibleUnitOptions = useMemo(() => {
-    if (selectedTambons.length === 0) return unitOptions;
-    const tambonSet = new Set(selectedTambons);
-    const selectedSet = new Set(selectedUnits);
-    return unitOptions.filter(
-      (u) =>
-        selectedSet.has(u.code) ||
-        tambonSet.has(u.tambon) ||
-        u.coveredTambons.some((t) => tambonSet.has(t)),
-    );
-  }, [unitOptions, selectedTambons, selectedUnits]);
+  const visibleUnitOptions = useMemo(
+    () => narrowUnits(unitOptions, selectedTambons, selectedUnits),
+    [unitOptions, selectedTambons, selectedUnits],
+  );
 
   const hasActiveFilters = selectedTambons.length > 0 || selectedUnits.length > 0;
 

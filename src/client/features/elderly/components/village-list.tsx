@@ -1,7 +1,12 @@
 import { useMemo, useState } from 'react';
-import type { DashboardUnitOption, ElderlySummaryResponse } from '@/types/api';
+import type { ElderlySummaryResponse } from '@/types/api';
 import { formatCount, keepWords } from '@/features/overview/format';
-import { formatVillageName, UNKNOWN_VILLAGE_NAME, type Village } from '@/features/report/villages';
+import {
+  formatVillageName,
+  getVillageCode,
+  UNKNOWN_VILLAGE_NAME,
+  type Village,
+} from '@/features/report/villages';
 import { formatUnitName } from '@/lib/unit';
 import { countPeople, getGroupName } from '../progress';
 import type { ElderlySummaryUnit } from '../units';
@@ -9,6 +14,7 @@ import { useDownload } from '../use-download';
 import { takePage, usePage } from '../use-page';
 import { downloadVillageSheet } from '../work-sheets';
 import {
+  BUTTON,
   DownloadButton,
   DownloadError,
   FILTER_FRAME,
@@ -16,14 +22,14 @@ import {
   LIST_FRAME,
   ListTable,
   Pager,
+  PriorityNote,
   RowTitle,
   SearchBox,
   UnitChoice,
   VillageName,
   type Column,
+  type ListArea,
 } from './list-parts';
-import type { ListChange } from './people-list';
-import { PriorityNote } from './volunteer-list';
 
 type Work = ElderlySummaryUnit['withoutVillage'];
 
@@ -63,34 +69,23 @@ function buildRows(units: readonly ElderlySummaryUnit[]): Row[] {
 
 /** One row per village with the work sheet of the people who wait there. */
 export function VillageList({
-  tambons,
-  units,
-  unitOptions,
   summaryUnits,
   registryStatus,
-  budgetYear,
-  isRunning,
   isStale,
-  onChange,
   onOpenVillage,
-}: {
-  tambons: string[];
-  units: string[];
-  unitOptions: readonly DashboardUnitOption[];
+  ...area
+}: ListArea & {
   summaryUnits: readonly ElderlySummaryUnit[];
   registryStatus: ElderlySummaryResponse['registryStatus'];
-  budgetYear: string;
-  isRunning: boolean;
   /** The figures still belong to the area chosen before. */
   isStale: boolean;
-  onChange: (change: ListChange, history: 'push' | 'replace') => void;
   onOpenVillage: (unitCode: string, village: string) => void;
 }) {
+  const { tambons, units, budgetYear, isRunning } = area;
   const [typed, setTyped] = useState('');
   const search = typed.trim().toLowerCase();
-  const area = { budgetYear, tambons, units };
   const download = useDownload();
-  const [page, setPage] = usePage(JSON.stringify([search, area]));
+  const [page, setPage] = usePage(JSON.stringify([search, budgetYear, tambons, units]));
   const rows = useMemo(() => buildRows(summaryUnits), [summaryUnits]);
   const found = rows.filter((row) =>
     [row.name, row.unitName].some((text) => text.toLowerCase().includes(search)),
@@ -114,7 +109,7 @@ export function VillageList({
       cell: (row) => formatCount(row.waiting),
     },
     {
-      name: 'ในจำนวนนี้ ควรคัดกรองก่อน (คน)',
+      name: 'ในจำนวนนี้ ควรได้รับการคัดกรองก่อน (คน)',
       isNumber: true,
       cell: (row) => formatCount(row.priority),
     },
@@ -137,15 +132,16 @@ export function VillageList({
       name: 'รายชื่อและใบงาน',
       isPlain: true,
       cell: ({ key, name, place, unitCode, unitName, waiting }) => {
-        if (waiting === 0) return <span className="text-kram-soft">ไม่มีงานค้าง</span>;
+        if (waiting === 0)
+          return <span className="text-kram-soft">{isRunning ? 'ไม่มีงานค้าง' : 'คัดกรองครบแล้ว'}</span>;
         if (!place) return <span className="text-kram-soft">ไม่มีใบงาน</span>;
         return (
           <span className="flex flex-wrap gap-2">
             {unitCode && (
               <button
                 type="button"
-                onClick={() => onOpenVillage(unitCode, `${place.tambon}|${place.villageNo}`)}
-                className="min-h-10 rounded-lg border border-kram-control bg-white px-4 text-[15px] hover:border-kram-fill focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kram-fill"
+                onClick={() => onOpenVillage(unitCode, getVillageCode(place))}
+                className={BUTTON}
               >
                 ดูรายชื่อ <span className="sr-only">ของ {name}</span>
               </button>
@@ -171,20 +167,22 @@ export function VillageList({
       <div className={FILTER_FRAME}>
         <div className={FILTER_GRID}>
           <SearchBox placeholder="หมู่บ้าน ตำบล หรือหน่วยบริการ" value={typed} onChange={setTyped} />
-          <UnitChoice
-            options={unitOptions}
-            units={units}
-            onChange={(next) => onChange({ units: next }, 'replace')}
-          />
+          <UnitChoice {...area} />
         </div>
       </div>
       <p aria-live="polite" className="text-[17px]">
-        พบหมู่บ้าน <b className="font-semibold">{formatCount(villages)}</b> แห่ง
-        {villages > 1 &&
-          keepWords(` เรียงจากแห่งที่มีผู้${isRunning ? 'รอคัดกรอง' : 'ไม่ได้รับการคัดกรอง'}มากที่สุด`)}
+        {isStale ? (
+          'กำลังโหลดรายชื่อหมู่บ้าน…'
+        ) : (
+          <>
+            พบหมู่บ้าน <b className="font-semibold">{formatCount(villages)}</b> แห่ง
+            {villages > 1 &&
+              keepWords(` เรียงจากแห่งที่มีผู้${isRunning ? 'รอคัดกรอง' : 'ไม่ได้รับการคัดกรอง'}มากที่สุด`)}
+          </>
+        )}
       </p>
       <DownloadError message={download.error} />
-      <div className={LIST_FRAME}>
+      <div aria-busy={isStale} className={`${LIST_FRAME} ${isStale ? 'opacity-50' : ''}`}>
         <PriorityNote status={registryStatus} />
         {found.length === 0 ? (
           <p className="px-4 py-10 text-center text-kram-soft">

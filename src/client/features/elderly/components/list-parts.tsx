@@ -1,15 +1,17 @@
 import type { ReactNode, Ref } from 'react';
 import { Download, Loader2 } from 'lucide-react';
 import { useMediaQuery } from '@/hooks/use-media-query';
-import type { DashboardUnitOption } from '@/types/api';
+import type { DashboardUnitOption, ElderlySummaryResponse } from '@/types/api';
 import { formatCount, keepWords } from '@/features/overview/format';
 import type { Village } from '@/features/report/villages';
-import { formatUnitName } from '@/lib/unit';
+import type { DashboardView, ElderlyView } from '@/lib/dashboard-view';
+import { formatUnitName, narrowUnits } from '@/lib/unit';
+import { explainRegistry } from '../priority';
 
 const FOCUS =
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kram-fill';
 const FIELD = `min-h-10 w-full min-w-0 rounded-lg border border-kram-control bg-white px-3 text-base disabled:bg-kram-wash disabled:text-kram-soft ${FOCUS}`;
-const BUTTON = `inline-flex min-h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-kram-control bg-white px-4 text-[15px] hover:border-kram-fill aria-disabled:cursor-default aria-disabled:border-kram-control aria-disabled:opacity-50 ${FOCUS}`;
+export const BUTTON = `inline-flex min-h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-kram-control bg-white px-4 text-[15px] hover:border-kram-fill aria-disabled:cursor-default aria-disabled:border-kram-control aria-disabled:opacity-50 ${FOCUS}`;
 
 /** Stays in the tab order while it cannot be used: a disabled button would drop the focus. */
 function ActionButton({
@@ -68,25 +70,31 @@ export function Choice({
 
 const MANY = 'many';
 
+export type ListChange = Partial<ElderlyView & Pick<DashboardView, 'tambons' | 'units'>>;
+
+/** What every list of the tab is about, and the way to change it. */
+export interface ListArea {
+  tambons: string[];
+  units: string[];
+  /** Every unit the reader can see. */
+  unitOptions: readonly DashboardUnitOption[];
+  budgetYear: string;
+  isRunning: boolean;
+  onChange: (change: ListChange) => void;
+}
+
 /** The service unit of the whole page. Left out for a reader who has one only. */
-export function UnitChoice({
-  options,
-  units,
-  onChange,
-}: {
-  options: readonly DashboardUnitOption[];
-  units: readonly string[];
-  onChange: (units: string[]) => void;
-}) {
-  if (options.length < 2) return null;
-  const sorted = options.toSorted((a, b) =>
+export function UnitChoice({ tambons, units, unitOptions, onChange }: ListArea) {
+  if (unitOptions.length < 2) return null;
+  const sorted = narrowUnits(unitOptions, tambons, units).toSorted((a, b) =>
     formatUnitName(a.name).localeCompare(formatUnitName(b.name), 'th'),
   );
   return (
     <Choice
       label="หน่วยบริการ"
       value={units.length > 1 ? MANY : (units[0] ?? '')}
-      onChange={(code) => onChange(code ? [code] : [])}
+      // A village belongs to its unit
+      onChange={(code) => onChange({ units: code ? [code] : [], village: null })}
     >
       <option value="">ทุกหน่วยบริการ</option>
       {units.length > 1 && (
@@ -306,3 +314,13 @@ export function RowTitle({ name, note }: { name: ReactNode; note?: string }) {
 export const LIST_FRAME = 'overflow-hidden rounded-xl border border-kram-rule bg-white';
 export const FILTER_FRAME = 'rounded-xl border border-kram-rule bg-white px-3 py-4 sm:px-5';
 export const FILTER_GRID = 'grid gap-3 sm:grid-cols-2 lg:grid-cols-3';
+
+/** Without the registry nobody is known to be ติดบ้าน or ติดเตียง. */
+export function PriorityNote({ status }: { status: ElderlySummaryResponse['registryStatus'] }) {
+  if (status === 'ok') return null;
+  return (
+    <p className="border-b border-kram-rule px-4 py-2.5 text-sm text-kram-soft">
+      {keepWords(`${explainRegistry(status)} จำนวนที่ควรได้รับการคัดกรองก่อนจึงยังไม่รวมผู้ที่ติดบ้านหรือติดเตียง`)}
+    </p>
+  );
+}

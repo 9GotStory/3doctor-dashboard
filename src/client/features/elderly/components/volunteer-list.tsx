@@ -1,16 +1,11 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { SCREENER_STATES, type ScreenerState } from '@shared/index';
-import type {
-  DashboardUnitOption,
-  ElderlySummaryResponse,
-  ElderlyVolunteersResponse,
-} from '@/types/api';
+import type { ElderlyVolunteersResponse } from '@/types/api';
 import { formatCount, keepWords } from '@/features/overview/format';
 import { ReportError } from '@/features/report/report-states';
 import { formatVillageName, UNKNOWN_VILLAGE_NAME, type Village } from '@/features/report/villages';
 import { formatUnitName } from '@/lib/unit';
-import { explainRegistry } from '../priority';
 import { getGroupName, nameWaitingPeople } from '../progress';
 import { elderlyVolunteersQueryOptions } from '../queries';
 import { getVolunteerSteps } from '../units';
@@ -26,13 +21,14 @@ import {
   LIST_FRAME,
   ListTable,
   Pager,
+  PriorityNote,
   RowTitle,
   SearchBox,
   UnitChoice,
   VillageName,
   type Column,
+  type ListArea,
 } from './list-parts';
-import type { ListChange } from './people-list';
 
 interface Row {
   hash: string;
@@ -75,42 +71,16 @@ function buildRows({ volunteers, withoutVolunteer }: ElderlyVolunteersResponse):
 const isFound = (row: Row, search: string) =>
   [row.name, row.unitName, row.place].some((text) => text.toLowerCase().includes(search));
 
-/** Without the registry nobody is known to be ติดบ้าน or ติดเตียง. */
-export function PriorityNote({ status }: { status: ElderlySummaryResponse['registryStatus'] }) {
-  if (status === 'ok') return null;
-  return (
-    <p className="border-b border-kram-rule px-4 py-2.5 text-sm text-kram-soft">
-      {explainRegistry(status)} จำนวนที่ควรคัดกรองก่อนจึงยังไม่รวมผู้ที่ติดบ้านหรือติดเตียง
-    </p>
-  );
-}
-
 /** One row per อสม. with the work sheet of the people who wait for them. */
-export function VolunteerList({
-  state,
-  tambons,
-  units,
-  unitOptions,
-  budgetYear,
-  isRunning,
-  onChange,
-}: {
-  state: ScreenerState | null;
-  tambons: string[];
-  units: string[];
-  unitOptions: readonly DashboardUnitOption[];
-  budgetYear: string;
-  isRunning: boolean;
-  onChange: (change: ListChange, history: 'push' | 'replace') => void;
-}) {
+export function VolunteerList({ state, ...area }: ListArea & { state: ScreenerState | null }) {
+  const { tambons, units, budgetYear, isRunning, onChange } = area;
   const [typed, setTyped] = useState('');
   const search = typed.trim().toLowerCase();
-  const area = { budgetYear, tambons, units };
   const { data, error, isPlaceholderData, refetch } = useQuery(
     elderlyVolunteersQueryOptions(budgetYear, tambons, units),
   );
   const download = useDownload();
-  const [page, setPage] = usePage(JSON.stringify([state, search, area]));
+  const [page, setPage] = usePage(JSON.stringify([state, search, budgetYear, tambons, units]));
   const rows = useMemo(() => (data ? buildRows(data) : []), [data]);
   const found = rows.filter(
     (row) => (state === null || row.state === state) && (search === '' || isFound(row, search)),
@@ -132,7 +102,7 @@ export function VolunteerList({
       cell: (row) => formatCount(row.waiting),
     },
     {
-      name: 'ในจำนวนนี้ ควรคัดกรองก่อน (คน)',
+      name: 'ในจำนวนนี้ ควรได้รับการคัดกรองก่อน (คน)',
       isNumber: true,
       cell: (row) => formatCount(row.priority),
     },
@@ -163,7 +133,7 @@ export function VolunteerList({
             ใบงาน Excel
           </DownloadButton>
         ) : (
-          <span className="text-kram-soft">ไม่มีงานค้าง</span>
+          <span className="text-kram-soft">{isRunning ? 'ไม่มีงานค้าง' : 'คัดกรองครบแล้ว'}</span>
         ),
     },
   ];
@@ -173,16 +143,12 @@ export function VolunteerList({
       <div className={FILTER_FRAME}>
         <div className={FILTER_GRID}>
           <SearchBox placeholder="ชื่อ อสม. หมู่บ้าน หรือหน่วยบริการ" value={typed} onChange={setTyped} />
-          <UnitChoice
-            options={unitOptions}
-            units={units}
-            onChange={(next) => onChange({ units: next }, 'replace')}
-          />
+          <UnitChoice {...area} />
           <Choice
             label="สถานะของ อสม."
             value={state ?? ''}
             onChange={(value) =>
-              onChange({ state: SCREENER_STATES.find((key) => key === value) ?? null }, 'replace')
+              onChange({ state: SCREENER_STATES.find((key) => key === value) ?? null })
             }
           >
             <option value="">ทุกสถานะ</option>
@@ -202,10 +168,10 @@ export function VolunteerList({
             ) : (
               <>
                 พบ อสม. <b className="font-semibold">{formatCount(volunteers)}</b> คน
-                {volunteers > 1 && ' เรียงจากผู้ที่มีผู้สูงอายุซึ่งควรคัดกรองก่อนมากที่สุด'}
+                {volunteers > 1 && keepWords(' เรียงจากผู้ที่มีผู้สูงอายุซึ่งควรได้รับการคัดกรองก่อนมากที่สุด')}
                 {unnamed > 0 &&
                   keepWords(
-                    ` และมี${nameWaitingPeople(isRunning)}ที่ไม่มี อสม. ผู้รับผิดชอบ ${formatCount(unnamed)} คน อยู่ท้ายรายการ`,
+                    ` และมี${nameWaitingPeople(isRunning)}ที่ไม่มีชื่อ อสม. ผู้รับผิดชอบหรือยังระบุหน่วยบริการไม่ได้ ${formatCount(unnamed)} คน อยู่ท้ายรายการ`,
                   )}
               </>
             )}

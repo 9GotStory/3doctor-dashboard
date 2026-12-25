@@ -93,6 +93,18 @@ describe('the Excel file of the list (#107)', () => {
     expect(rows[0]).toMatchObject({ หมู่ที่: '1', ตำบล: 'บ้านกลาง' });
   });
 
+  it('tells a person without any known result from one with some', () => {
+    const none = Array.from({ length: 9 }, () => null);
+    const rows = build(
+      { ...screened, group: null, results: none },
+      { ...screened, group: null, results: ['normal', ...none.slice(1)] },
+    );
+    expect(rows.map((row) => row['ผลการคัดกรองปีนี้'])).toEqual([
+      'คัดกรองแล้ว แต่ไม่ทราบผลทุกด้าน',
+      'คัดกรองแล้ว แต่ไม่ทราบผลบางด้าน',
+    ]);
+  });
+
   it('gives both kinds of rows the same columns', () => {
     const [first, second] = build(waiting, screened);
     expect(Object.keys(second ?? {})).toEqual(Object.keys(first ?? {}));
