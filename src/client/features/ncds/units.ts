@@ -1,20 +1,20 @@
-import { readCitizensScreened } from '@shared/index';
+import { NCDS_STAGES, readCitizensScreened } from '@shared/index';
 import { formatCount, joinThaiList } from '@/features/overview/format';
 import { NCDS_ITEM_LABELS } from '@/features/overview/roster';
 import { formatUnitName } from '@/lib/unit';
-import { summarizeProgress, type NcdsProgress, type StageGroup } from './progress';
+import type { StageStep } from '@/features/report/stage-groups';
+import { getStageText, summarizeProgress, type NcdsProgress, type StageGroup } from './progress';
 import type { NcdsRecord } from './types';
 
 /** Fill of each stage in stacked bars, in the order of `NCDS_STAGES` (DESIGN.md 2.5). */
-export const STAGE_COLORS = [
-  '#a3b0e0',
-  '#8798d6',
-  '#6c80c9',
-  '#5268b8',
-  '#3a4f9e',
-  '#1e2e5c',
-] as const;
-export const STAGE_AXIS_HEIGHT = 30;
+const STAGE_COLORS = ['#a3b0e0', '#8798d6', '#6c80c9', '#5268b8', '#3a4f9e', '#1e2e5c'];
+
+export const getStageSteps = (isRunning: boolean): StageStep[] =>
+  NCDS_STAGES.map((stage, i) => ({
+    key: stage,
+    short: getStageText(isRunning)[stage].short,
+    color: STAGE_COLORS[i] ?? '',
+  }));
 
 export interface UnitProgress extends NcdsProgress, StageGroup {
   records: readonly NcdsRecord[];

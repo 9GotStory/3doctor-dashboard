@@ -497,6 +497,7 @@ export function DashboardPage() {
                   <CarbDashboard
                     tambons={globalTambons}
                     units={globalUnits}
+                    unitOptions={unitOptions}
                     budgetYear={activeBudgetYear}
                   />
                 </Suspense>

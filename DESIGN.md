@@ -76,7 +76,7 @@ Extracted from `src/client/components/layout/header.tsx` and the former `carb-ta
 ### 2.4 Module & Chart Palette
 
 - **NCDs:** uses §2.5.
-- **CARB (`#ea580c` primary orange, unit heatmap only, until #97):** 2 status colors — `#ea580c` (นับคาร์บตนเอง), `#f59e0b` (นับคาร์บประชาชน).
+- **CARB:** uses §2.5.
 - **Elderly (`text-violet-600` / `#7c3aed`):** KPI & charts — `#7c3aed` (screened / 9-dim risk bars), `#ea580c` (wait), `#10b981` (normal / `ปกติ`), `#ef4444` (risk / `เสี่ยง`).
 
 ### 2.5 Pace Visual Language (approved 2026-12-24, [ADR-0016](docs/adr/0016-pace-concept-and-visual-language.md))
@@ -118,7 +118,7 @@ Used by the redesigned Overview tab and by each later page as its own issue repl
 | How do the stages split per unit, village or sex? | Stacked horizontal bars in the stage ramp, by percent or head count |
 | How does one unit stand on one item? | Heatmap table (HTML), one hue, with the figure in every cell |
 
-**Charts on the นับคาร์บ tab** ([ADR-0018](docs/adr/0018-carb-tab-figures.md), header and pace section built in #94, bottleneck and follow-up sections in #95, distribution section in #96, the rest follows in #97). It uses the charts above for the same questions, and these:
+**Charts on the นับคาร์บ tab** ([ADR-0018](docs/adr/0018-carb-tab-figures.md), built in #94–#97). It uses the charts above for the same questions, and these:
 
 | Question | Chart |
 | --- | --- |
@@ -127,6 +127,7 @@ Used by the redesigned Overview tab and by each later page as its own issue repl
 | Do people with diabetes come first? | Two segmented bars in the four stage colours: people with diabetes and all people in care |
 | How much faster must the work go? | Paired bars: the daily rate so far and the daily rate needed to equal last year |
 | How many citizens did each volunteer count for? | One histogram per fiscal year on a shared horizontal axis, each with its own vertical scale |
+| How far does each unit reach into its population? | Bullet bars per unit: people counted as a share of the population, the "today" line and a marker for last year's result. Bars stop at 100%; the figure beside them does not |
 
 Its four stages use four steps of the ramp below: `#A3B0E0`, `#6C80C9`, `#3A4F9E`, `#1E2E5C`. Red, yellow and green thresholds are not used.
 
@@ -187,13 +188,13 @@ Configured in `components.json`: **shadcn/ui `new-york`** (`rsc: false`, `baseCo
 - **Recharts 3 Charts:** Wrapped in `<ResponsiveContainer width="100%" height={...}>` with mobile/desktop height adaptation via `useIsMobile()`:
   - `PaceChart` (§2.5; lazy, custom bar shape, `accessibilityLayer` off because the wrapper has `role="img"`)
   - `OverviewTrendChart` (lazy collapsible 3-line chart on Overview showing daily NCDs, CARB, and Elderly coverage across `30 วัน` / `90 วัน` / `ทั้งปี` from `unit_progress_snapshots`)
-  - `StageChart` (stages on the indigo header of the NCDs and นับคาร์บ tabs) and `ItemPaceChart` (their items against today and the end of last fiscal year), both in `src/client/features/report/`, `StageBarsChart` (stages per service unit, village or sex; in the unit view the names beside it are buttons) and `CitizensChart` (histogram of volunteers by citizens screened, last fiscal year as a stepped line), `LoadChart` (share started per band of people in care) and `CoverageChart` (volunteers by share of the people in care whom they screened)
+  - `StageChart` (stages on the indigo header of the NCDs and นับคาร์บ tabs) and `ItemPaceChart` (their items against today and the end of last fiscal year), both in `src/client/features/report/`, `StageBarsChart` (stages per service unit, village or sex; in the unit view the names beside it are buttons; shared by the NCDs and นับคาร์บ tabs), `ReachChart` (นับคาร์บ, people counted per unit against its population) and `CitizensChart` (histogram of volunteers by citizens screened, last fiscal year as a stepped line), `LoadChart` (share started per band of people in care) and `CoverageChart` (volunteers by share of the people in care whom they screened)
   - `ElderlyResultChart` (donut `PieChart`, `220px` / `250px`), `ElderlyTambonChart` (toggleable per-tambon / per-unit stacked `BarChart`, `240px` / `300px`), `ElderlyDimChart` (vertical-layout 9-dim risk `BarChart`, `420px` / `350px`, `%` / `จำนวน` toggle)
   - `PersonalAnalyticsTab` (lazy 7-chronic-disease horizontal `BarChart` with clickable bars & mobile `tickFormatter` truncation on `/personal`)
 - **`UnitHeatmap` (NCDs, §2.5):** HTML table of unit × item with the share in every cell. One indigo hue from `#EEF1FA` to `#8798D6` below 50% with `kram-ink` text, and from `#5268B8` to `kram` from 50% with white text, so the figure keeps 4.5:1 contrast. The unit name in each row is the button, `min-h-10`; cells take no focus because the table headers already name each figure. Item names stand upright on phones.
-- **Executive Heatmaps (`CarbUnitPerformanceChart`, `ElderlyUnitPerformanceChart`):**
+- **Executive Heatmap (`ElderlyUnitPerformanceChart`):**
   - Matrix of service units (`formatUnitName(unit)` + volunteer/target counts, plus trailing `ยังไม่ระบุหน่วยบริการ` row for district roles when unmapped rows exist) vs status/module columns, with one-click drill-down and aggregate-only Zero-PII `.xlsx` export where applicable.
-  - Continuous opacity ramp: `opacity = 0.1 + (normalized / 100) * 0.78` over teal (`rgba(13, 148, 136, opacity)`) or per-status RGB (`#ea580c` / `#f59e0b`) for CARB.
+  - Continuous opacity ramp: `opacity = 0.1 + (normalized / 100) * 0.78` over teal (`rgba(13, 148, 136, opacity)`).
   - Automatic text contrast switch: `#ffffff` when `percent >= 60`, `#0f172a` below `60%`.
   - Sticky left service-unit column (`sticky left-0 z-10/z-20 border-r`), `min-h-12` heatmap cells, `tabular-nums`, legend bar, and keyboard-focusable cells (`tabIndex={0}`, `focus-visible:ring-2 focus-visible:ring-ring`, detailed Thai `aria-label` + `title` tooltip).
 

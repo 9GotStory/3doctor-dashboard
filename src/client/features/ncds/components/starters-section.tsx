@@ -11,7 +11,8 @@ import {
 } from '../care';
 import type { NcdsRecord } from '../types';
 import { LazyChart } from '@/features/report/lazy-chart';
-import { StageBars, StageLegend } from './stage-bars';
+import { StageBars, StageLegend } from '@/features/report/stage-bars';
+import { getStageSteps } from '../units';
 
 const LoadChart = lazy(() => import('./load-chart').then((m) => ({ default: m.LoadChart })));
 
@@ -90,13 +91,13 @@ export function StartersSection({
           <p className="mb-3 mt-1 text-[15px]">{describeSexes(groups, isRunning)}</p>
           {groups.length > 0 && (
             <>
-              <StageLegend isRunning={isRunning} />
+              <StageLegend steps={getStageSteps(isRunning)} />
               <StageBars
                 groups={groups.map((g) => ({ ...g, name: `${g.name} ${formatCount(g.total)} คน` }))}
                 groupHeading="เพศ"
                 mode="percent"
                 rowHeight={48}
-                isRunning={isRunning}
+                steps={getStageSteps(isRunning)}
               />
             </>
           )}

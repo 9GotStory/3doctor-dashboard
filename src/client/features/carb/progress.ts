@@ -146,7 +146,10 @@ export const describeLastYear = (
   );
 
 /** Citizens were counted, but no status says how many: the sum is missing, not 0. */
-export const isCountUnstated = ({ citizensCounted, unstated }: CarbTotal): boolean =>
+export const isCountUnstated = ({
+  citizensCounted,
+  unstated,
+}: Pick<CarbTotal, 'citizensCounted' | 'unstated'>): boolean =>
   citizensCounted === 0 && unstated > 0;
 
 /** อสม. who count for citizens. */

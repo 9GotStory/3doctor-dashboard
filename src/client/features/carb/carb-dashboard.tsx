@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import type { DashboardUnitOption } from '@/types/api';
 import { keepWords } from '@/features/overview/format';
 import { getFiscalYearProgress } from '@/features/overview/pace';
 import { CareNotice } from '@/features/report/care-notice';
@@ -10,23 +11,25 @@ import {
 } from '@/features/report/report-states';
 import { StageHeader } from '@/features/report/stage-header';
 import { BottleneckSection } from './components/bottleneck-section';
-import { CarbUnitPerformanceChart } from './components/carb-unit-performance-chart';
 import { DistributionSection } from './components/distribution-section';
 import { FollowUpSection } from './components/follow-up-section';
 import { PaceSection } from './components/pace-section';
+import { UnitSection } from './components/unit-section';
 import { buildHeadline, buildStageRows, describeLastYear } from './progress';
 import { carbSummaryQueryOptions } from './queries';
-import { computeUnitPerformance } from './unit-performance';
 
 const EMPTY_STRING_ARRAY: string[] = [];
+const EMPTY_UNIT_OPTIONS: DashboardUnitOption[] = [];
 
 export function CarbDashboard({
   tambons,
   units = EMPTY_STRING_ARRAY,
+  unitOptions = EMPTY_UNIT_OPTIONS,
   budgetYear,
 }: {
   tambons: string[];
   units?: string[];
+  unitOptions?: DashboardUnitOption[];
   budgetYear?: string;
 }) {
   const { data, isLoading, isFetching, isPlaceholderData, error, refetch } = useQuery({
@@ -56,8 +59,6 @@ export function CarbDashboard({
     );
   // The registry can know the area without knowing any of its volunteers
   const careProblem = total?.care ? 'unmatched' : 'empty';
-
-  const unitPerformance = computeUnitPerformance(data.units);
 
   return (
     <>
@@ -107,7 +108,13 @@ export function CarbDashboard({
               isRunning={year.isRunning}
               careNotice={careNotice('empty')}
             />
-            {unitPerformance.length >= 2 && <CarbUnitPerformanceChart data={unitPerformance} />}
+            <UnitSection
+              summaryUnits={data.units}
+              unitOptions={unitOptions}
+              year={year}
+              budgetYear={data.budgetYear}
+              careNotice={careNotice('empty')}
+            />
           </div>
         )}
       </div>
