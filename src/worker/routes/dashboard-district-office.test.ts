@@ -3,6 +3,10 @@ import {
   carbResponseSchema,
   dashboardOverviewResponseSchema,
   dashboardUnitsResponseSchema,
+  elderlyActionPlanResponseSchema,
+  elderlyJsonResponseSchema,
+  elderlyScreenedListResponseSchema,
+  elderlyWaitListResponseSchema,
 } from '@shared/index';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../app';
@@ -136,6 +140,67 @@ describe('District office is not a service-unit row (#79)', () => {
     expect(body.units.map((u) => u.unitCode)).not.toContain('00001');
     expect(body.units.find((u) => u.isUnmapped)?.carbTotal).toBe(2);
     expect(body.totals.carbTotal).toBe(4);
+  });
+
+  it('shows the same rows as unmapped in the CARB records until the dataset is re-resolved', async () => {
+    const body = carbResponseSchema.parse(await get('/api/carb?budgetYear=2569'));
+    const unmapped = body.records.filter((r) => r['สังกัดหน่วยบริการ'] === 'ยังไม่ระบุหน่วยบริการ');
+    expect(unmapped).toHaveLength(2);
+    expect(unmapped.every((r) => r.unit_code === undefined)).toBe(true);
+  });
+
+  it('gives the rows back to the hospital when the hospital is switched off and on again', async () => {
+    const rowsOf = async (code: string) =>
+      (
+        await env.DB.prepare('SELECT COUNT(*) AS n FROM carb_records WHERE unit_code = ?')
+          .bind(code)
+          .first<{ n: number }>()
+      )?.n;
+    await env.DB.prepare("UPDATE units SET active = 0 WHERE code = '11170'").run();
+    await refreshActiveUnitDatasetsForUnitChange(env.DB, '11170', HOSPITAL, false);
+    expect(await rowsOf('11170')).toBe(0);
+    await env.DB.prepare("UPDATE units SET active = 1 WHERE code = '11170'").run();
+    await refreshActiveUnitDatasetsForUnitChange(env.DB, '11170', HOSPITAL, true);
+    expect(await rowsOf('11170')).toBe(3);
+  });
+
+  it('still counts the volunteers at the hospital when the office is inactive', async () => {
+    await env.DB.prepare("UPDATE units SET active = 0 WHERE code = '00001'").run();
+    await syncCarb('2567', 'd', [OFFICE, HOSPITAL]);
+    const body = carbResponseSchema.parse(await get('/api/carb?budgetYear=2567'));
+    expect(body.records.map((r) => r['สังกัดหน่วยบริการ'])).toEqual([HOSPITAL, HOSPITAL]);
+    await env.DB.prepare("UPDATE units SET active = 1 WHERE code = '00001'").run();
+  });
+
+  it('never lists the office on the elderly tab, even for rows stored with its code', async () => {
+    const run = (id: string, moduleKey: string) => [
+      env.DB.prepare(
+        "INSERT INTO sync_runs (run_id, budget_year, module_key, status, content_hash, expected_rows, received_rows) VALUES (?, '2569', ?, 'committed', ?, 1, 1)",
+      ).bind(id, moduleKey, 'e'.repeat(64)),
+      env.DB.prepare(
+        "INSERT INTO sync_meta (budget_year, module_key, active_run_id, updated_at, last_status) VALUES ('2569', ?, ?, '30/09/2569 08:04', 'ok')",
+      ).bind(moduleKey, id),
+    ];
+    await env.DB.batch([
+      ...run('office-wait', 'ELDERLY_WAIT'),
+      ...run('office-ok', 'ELDERLY_OK'),
+      env.DB.prepare(
+        "INSERT INTO elderly_wait_records (budget_year, sync_run_id, row_index, tambon, unit_code, record_json) VALUES ('2569', 'office-wait', 0, 'บ้านกลาง', '00001', ?)",
+      ).bind(JSON.stringify({ 'ชื่อ-นามสกุล': 'ผู้สูงอายุ ทดสอบ', ตำบล: 'บ้านกลาง', หมู่ที่: '1' })),
+      env.DB.prepare(
+        "INSERT INTO elderly_ok_records (budget_year, sync_run_id, row_index, tambon, unit_code, full_name, summary_result) VALUES ('2569', 'office-ok', 0, 'บ้านกลาง', '00001', 'ผู้สูงอายุ ทดสอบ', 'ปกติ')",
+      ),
+    ]);
+    const bodies = [
+      elderlyJsonResponseSchema.parse(await get('/api/elderly?budgetYear=2569')),
+      elderlyWaitListResponseSchema.parse(await get('/api/elderly/wait?budgetYear=2569')),
+      elderlyScreenedListResponseSchema.parse(await get('/api/elderly/screened?budgetYear=2569')),
+      elderlyActionPlanResponseSchema.parse(await get('/api/elderly/action-plan?budgetYear=2569')),
+    ];
+    for (const body of bodies) {
+      expect(JSON.stringify(body)).not.toContain(OFFICE);
+      expect(JSON.stringify(body)).not.toContain('00001');
+    }
   });
 
   it('does not hand rows back to the office when the office is edited in /admin', async () => {
