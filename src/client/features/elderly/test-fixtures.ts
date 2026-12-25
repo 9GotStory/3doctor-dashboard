@@ -19,6 +19,34 @@ export const makeVillage = (overrides: Partial<Village> = {}): Village => ({
   ...overrides,
 });
 
+type YearOnYear = NonNullable<ElderlyTotal['yearOnYear']>;
+
+/** Of the people at risk last year 40% wait, of the others 30%. */
+export const makeYearOnYear = (overrides: Partial<YearOnYear> = {}): YearOnYear => ({
+  risk: { risk: 90, normal: 30, waiting: 80, notListed: 0 },
+  normal: { risk: 30, normal: 90, waiting: 60, notListed: 20 },
+  noResult: { risk: 10, normal: 30, waiting: 20 },
+  ...overrides,
+});
+
+/** ติดบ้าน is behind, the sexes are equal. */
+export const makeRegistry = (): NonNullable<ElderlyTotal['registry']> => ({
+  dependency: {
+    social: { screened: 49, waiting: 21 },
+    homebound: { screened: 3, waiting: 7 },
+    bedridden: { screened: 3, waiting: 2 },
+    unspecified: { screened: 3, waiting: 7 },
+  },
+  sex: {
+    female: { screened: 30, waiting: 20 },
+    male: { screened: 27, waiting: 18 },
+    unspecified: none,
+  },
+  unmatched: { screened: 3, waiting: 2 },
+  aged60: 0,
+  notListed: 0,
+});
+
 /** Synthetic: 100 people, 60 screened, 40 waiting; 10 อสม., 5 not started. */
 function makeArea(): Omit<ElderlyTotal, 'trend' | 'quality'> {
   return {

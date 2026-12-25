@@ -1,12 +1,16 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ELDERLY_DIMENSIONS, type ElderlyResultGroup } from '@shared/index';
+import { ELDERLY_DIMENSIONS, type ElderlyGroup } from '@shared/index';
 import type { ElderlyPeopleResponse } from '@/types/api';
 import { formatCount, joinThaiList, keepWords } from '@/features/overview/format';
 import { ReportError } from '@/features/report/report-states';
+import type { ElderlyTrait } from '@/lib/dashboard-view';
 import { formatUnitName } from '@/lib/unit';
+import { TRAIT_NAMES } from '../priority';
 import { getGroupName } from '../progress';
 import { elderlyPeopleQueryOptions } from '../queries';
+
+const NO_TRAITS: readonly ElderlyTrait[] = [];
 
 type Person = ElderlyPeopleResponse['records'][number];
 
@@ -20,21 +24,52 @@ const describePlace = ({ villageNo, villageName, tambon }: Person) =>
     ? `ต.${tambon} (ยังระบุหมู่บ้านไม่ได้)`
     : `หมู่ที่ ${villageNo} ${villageName} ต.${tambon}`;
 
-/** The screened people of one result group. #107 gives it the other filters and the export. */
+const DEPENDENCY_NAMES = { social: 'ติดสังคม', homebound: 'ติดบ้าน', bedridden: 'ติดเตียง' };
+
+/** Why someone may have to come first. */
+function describeNeeds({ lastYearRisks, dependency }: Person): string {
+  const before =
+    lastYearRisks === null
+      ? 'ไม่มีผลของปีก่อน'
+      : lastYearRisks === 0
+        ? 'ปีก่อนไม่พบความเสี่ยง'
+        : `ปีก่อนพบความเสี่ยง ${lastYearRisks} ด้าน`;
+  return dependency ? `${before} กลุ่ม${DEPENDENCY_NAMES[dependency]}` : before;
+}
+
+/** Nobody is found, or nobody can be, because the source of a filter is missing. */
+function explainEmpty(
+  only: readonly ElderlyTrait[],
+  { hasLastYear, registryStatus }: ElderlyPeopleResponse,
+): string {
+  if (only.includes('riskLastYear') && !hasLastYear) {
+    return 'ยังไม่มีข้อมูลของปีก่อน จึงยังแสดงรายชื่อนี้ไม่ได้';
+  }
+  if (only.includes('homebound') && registryStatus !== 'ok') {
+    return 'ยังไม่มีข้อมูลจากฐานข้อมูล อสม. จึงยังแสดงรายชื่อนี้ไม่ได้';
+  }
+  return 'ไม่มีผู้สูงอายุในกลุ่มนี้ของพื้นที่ที่เลือก';
+}
+
+/** The people of one group. #107 gives it the other filters and the export. */
 export function PeopleList({
   group,
+  only = NO_TRAITS,
+  isRunning,
   tambons,
   units,
   budgetYear,
 }: {
-  group: ElderlyResultGroup;
+  group: ElderlyGroup;
+  only?: readonly ElderlyTrait[];
+  isRunning: boolean;
   tambons: string[];
   units: string[];
   budgetYear: string;
 }) {
   const [page, setPage] = useState(1);
   const { data, error, isPlaceholderData, refetch } = useQuery(
-    elderlyPeopleQueryOptions({ group, tambons, units, budgetYear, page }),
+    elderlyPeopleQueryOptions({ group, only, tambons, units, budgetYear, page }),
   );
 
   if (!data) {
@@ -51,10 +86,13 @@ export function PeopleList({
   return (
     <div aria-busy={isPlaceholderData}>
       <p aria-live="polite" className="text-[15px]">
-        {keepWords(getGroupName(group, true))} {formatCount(data.total)} คน
+        {keepWords(
+          [getGroupName(group, isRunning), ...only.map((trait) => TRAIT_NAMES[trait])].join(' และ'),
+        )}{' '}
+        {formatCount(data.total)} คน
       </p>
       {data.records.length === 0 ? (
-        <p className="py-8 text-center text-kram-soft">ไม่มีผู้สูงอายุในกลุ่มนี้ของพื้นที่ที่เลือก</p>
+        <p className="py-8 text-center text-kram-soft">{explainEmpty(only, data)}</p>
       ) : (
         <ul className="mt-3 divide-y divide-kram-rule border-y border-kram-rule">
           {data.records.map((person, i) => (
@@ -79,9 +117,13 @@ export function PeopleList({
                 </span>
               </p>
               <p>
-                {keepWords(describeRisks(person))}
+                {keepWords(
+                  person.group === 'waiting' ? describeNeeds(person) : describeRisks(person),
+                )}
                 {person.volunteer && (
-                  <span className="block text-sm text-kram-soft">ผู้คัดกรอง {person.volunteer}</span>
+                  <span className="block text-sm text-kram-soft">
+                    {person.group === 'waiting' ? 'อสม. ผู้รับผิดชอบ' : 'ผู้คัดกรอง'} {person.volunteer}
+                  </span>
                 )}
               </p>
             </li>

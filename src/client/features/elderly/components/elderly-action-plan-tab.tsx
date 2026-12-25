@@ -19,7 +19,8 @@ import { Skeleton } from '@/components/ui/card-skeleton';
 import { api } from '@/lib/api';
 import { downloadExcel, formatLocalDate } from '@/lib/excel';
 import { getAccessibleHeatmapCellStyle } from '@/lib/heatmap';
-import type { ElderlySheets } from '@/lib/dashboard-view';
+import type { ElderlySheets, SheetState } from '@/lib/dashboard-view';
+import { getScreenerState } from '@shared/index';
 import { formatUnitName } from '@/lib/unit';
 import type { ElderlyActionPlanScreenerRow, ElderlyActionPlanVillageRow } from '@/types/api';
 import { elderlyActionPlanQueryOptions } from '../queries';
@@ -33,6 +34,8 @@ const ACTION_PLAN_PAGE_SIZE = 50;
 interface Props {
   active: boolean;
   view: ElderlySheets;
+  /** On the sheets by volunteer; `null` = everybody. */
+  state: SheetState | null;
   tambons: string[];
   units?: string[];
   budgetYear?: string;
@@ -42,6 +45,7 @@ interface Props {
 export function ElderlyActionPlanTab({
   active,
   view,
+  state,
   tambons,
   units = EMPTY_STRINGS,
   budgetYear,
@@ -50,7 +54,7 @@ export function ElderlyActionPlanTab({
   const [search, setSearch] = useState('');
   const [exportingKey, setExportingKey] = useState<string | null>(null);
 
-  const pageScopeKey = `${view}|${search}|${budgetYear ?? ''}|${tambons.join(',')}|${units.join(',')}`;
+  const pageScopeKey = `${view}|${state ?? ''}|${search}|${budgetYear ?? ''}|${tambons.join(',')}|${units.join(',')}`;
   const [pageState, setPageState] = useState<{ key: string; page: number }>({
     key: pageScopeKey,
     page: 1,
@@ -82,8 +86,11 @@ export function ElderlyActionPlanTab({
 
   const filteredScreeners = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return screeners;
-    return screeners.filter(
+    const inState = state
+      ? screeners.filter((s) => getScreenerState(s.screenedCount, s.waitCount) === state)
+      : screeners;
+    if (!q) return inState;
+    return inState.filter(
       (s) =>
         s.screenerName.toLowerCase().includes(q) ||
         s.unitName.toLowerCase().includes(q) ||
@@ -91,7 +98,7 @@ export function ElderlyActionPlanTab({
         s.tambons.some((t) => t.toLowerCase().includes(q)) ||
         s.villages.some((v) => v.toLowerCase().includes(q)),
     );
-  }, [screeners, search]);
+  }, [screeners, state, search]);
 
   const activeListLength = view === 'villages' ? filteredVillages.length : filteredScreeners.length;
   const totalPages = Math.max(1, Math.ceil(activeListLength / ACTION_PLAN_PAGE_SIZE));
@@ -519,7 +526,9 @@ export function ElderlyActionPlanTab({
               <p>
                 {hasSearch
                   ? 'ไม่พบ อสม. ที่ตรงกับคำค้นหา'
-                  : 'ไม่พบ อสม.รับผิดชอบที่มีผู้สูงอายุรอคัดกรองในขอบเขตที่เลือก'}
+                  : state
+                    ? 'ไม่พบ อสม. ในสถานะที่เลือก'
+                    : 'ไม่พบ อสม.รับผิดชอบที่มีผู้สูงอายุรอคัดกรองในขอบเขตที่เลือก'}
               </p>
               {hasSearch && (
                 <Button variant="outline" size="sm" onClick={() => setSearch('')}>
