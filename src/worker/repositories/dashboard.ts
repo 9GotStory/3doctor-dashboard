@@ -33,6 +33,7 @@ import {
 import { latestSyncDateTime } from '../lib/thai-datetime';
 import {
   DISTRICT_OFFICE_SERVICE_TYPE,
+  NAMED_UNITS_SQL,
   normalizeVillageNo,
   resolveDistrictOffice,
   type NamedUnitRow,
@@ -1293,13 +1294,13 @@ export async function queryGenericDataset(
   const [rowsRes, unitsRes] = await db.batch([
     db
       .prepare(
-        `SELECT unit_code, record_json
+        `SELECT ${SQL_COUNTED_UNIT_CODE} AS unit_code, record_json
          FROM ${tableName}
          WHERE budget_year = ? AND sync_run_id = ?${whereTambon.sql}${whereUnit.sql}
          ORDER BY row_index ASC`,
       )
       .bind(budgetYear, meta.active_run_id, ...whereTambon.params, ...whereUnit.params),
-    db.prepare('SELECT code, name, service_type FROM units WHERE active = 1'),
+    db.prepare(NAMED_UNITS_SQL),
   ]);
 
   // The stored record keeps the affiliation as the source wrote it; readers see who counts it
@@ -1310,7 +1311,8 @@ export async function queryGenericDataset(
   const records = ((rowsRes?.results ?? []) as RecordJsonRow[]).map((row) => {
     const sanitized = parseAndSanitizeRecord(row.record_json, options.maskNames);
     if (officeNames.has(String(sanitized[UNIT_NAME_COLUMN] ?? '').trim())) {
-      sanitized[UNIT_NAME_COLUMN] = hospital?.name ?? UNMAPPED_UNIT_LABEL;
+      sanitized[UNIT_NAME_COLUMN] =
+        hospital && row.unit_code === hospital.code ? hospital.name : UNMAPPED_UNIT_LABEL;
     }
     if (row.unit_code) {
       sanitized.unit_code = row.unit_code;
@@ -1411,10 +1413,10 @@ export async function queryElderlyOverview(
     batchStmts.push(
       db
         .prepare(
-          `SELECT unit_code, COUNT(*) AS total
+          `SELECT ${SQL_COUNTED_UNIT_CODE} AS unit_code, COUNT(*) AS total
            FROM elderly_wait_records
            WHERE budget_year = ? AND sync_run_id = ?${effectiveWhere.sql}${unitWhere.sql}
-           GROUP BY unit_code`,
+           GROUP BY 1`,
         )
         .bind(budgetYear, waitMeta.active_run_id, ...effectiveWhere.params, ...unitWhere.params),
     );
@@ -1486,13 +1488,13 @@ export async function queryElderlyOverview(
       db
         .prepare(
           `SELECT
-             unit_code,
+             ${SQL_COUNTED_UNIT_CODE} AS unit_code,
              COUNT(*) AS total,
              COALESCE(SUM(CASE WHEN summary_result = 'ปกติ' THEN 1 ELSE 0 END), 0) AS normal,
              COALESCE(SUM(CASE WHEN summary_result = 'เสี่ยง' THEN 1 ELSE 0 END), 0) AS risk
            FROM elderly_ok_records
            WHERE budget_year = ? AND sync_run_id = ?${effectiveWhere.sql}${unitWhere.sql}
-           GROUP BY unit_code`,
+           GROUP BY 1`,
         )
         .bind(budgetYear, okMeta.active_run_id, ...effectiveWhere.params, ...unitWhere.params),
     );
@@ -1863,7 +1865,7 @@ export async function queryElderlyWaitPage(
       db
         .prepare(
           `SELECT
-             unit_code,
+             ${SQL_COUNTED_UNIT_CODE} AS unit_code,
              tambon,
              record_json,
              trim(coalesce(json_extract(record_json, '$."อสม.รับผิดชอบ"'), '')) AS raw_screener
@@ -1935,7 +1937,7 @@ export async function queryElderlyWaitPage(
 
     const pageRows = await db
       .prepare(
-        `SELECT unit_code, tambon, record_json
+        `SELECT ${SQL_COUNTED_UNIT_CODE} AS unit_code, tambon, record_json
          FROM elderly_wait_records
          WHERE budget_year = ? AND sync_run_id = ?${whereTambon.sql}${whereUnit.sql}${villageClause}
          ORDER BY ${orderBySql}
@@ -2098,14 +2100,14 @@ export async function queryElderlyActionPlan(
       db
         .prepare(
           `SELECT
-             unit_code,
+             ${SQL_COUNTED_UNIT_CODE} AS unit_code,
              tambon,
              ${SQL_WAIT_VILLAGE_NO_EXPR} AS village_no,
              trim(coalesce(json_extract(record_json, '$."อสม.รับผิดชอบ"'), '')) AS screener,
              COUNT(*) AS wait_cnt
            FROM elderly_wait_records
            WHERE budget_year = ? AND sync_run_id = ?${whereTambon.sql}${whereUnit.sql}
-           GROUP BY unit_code, tambon, village_no, screener`,
+           GROUP BY 1, 2, 3, 4`,
         )
         .bind(budgetYear, waitMeta.active_run_id, ...whereTambon.params, ...whereUnit.params),
     );
@@ -2116,10 +2118,10 @@ export async function queryElderlyActionPlan(
     stmts.push(
       db
         .prepare(
-          `SELECT unit_code, trim(screener) AS screener, COUNT(*) AS screened_cnt
+          `SELECT ${SQL_COUNTED_UNIT_CODE} AS unit_code, trim(screener) AS screener, COUNT(*) AS screened_cnt
            FROM elderly_ok_records
            WHERE budget_year = ? AND sync_run_id = ?${whereTambon.sql}${whereUnit.sql}
-           GROUP BY unit_code, trim(screener)`,
+           GROUP BY 1, 2`,
         )
         .bind(budgetYear, okMeta.active_run_id, ...whereTambon.params, ...whereUnit.params),
     );
@@ -2416,7 +2418,7 @@ export async function queryElderlyScreenedPage(
 
   const rows = await db
     .prepare(
-      `SELECT prefix, full_name, birth_year_be, tambon, screener, unit_code
+      `SELECT prefix, full_name, birth_year_be, tambon, screener, ${SQL_COUNTED_UNIT_CODE} AS unit_code
        FROM elderly_ok_records
        WHERE budget_year = ? AND sync_run_id = ?${whereTambon.sql}${whereUnit.sql}${resultClause}
        ORDER BY row_index ASC
