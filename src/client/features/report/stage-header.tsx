@@ -3,6 +3,7 @@ import { useMediaQuery } from '@/hooks/use-media-query';
 import { formatCount, formatDataDateTime, keepWords } from '@/features/overview/format';
 import type { FiscalYearProgress } from '@/features/overview/pace';
 import { LazyChart } from './lazy-chart';
+import { REPORT_CONTENT } from './report-states';
 import { stageChartHeight, type StageRow } from './stage-rows';
 
 // Recharts is most of a report tab's JavaScript; the headline must not wait for it
@@ -71,7 +72,7 @@ export function StageHeader({
 
   return (
     <section aria-label={label} className="bg-kram text-white">
-      <div className="mx-auto max-w-[1240px] px-3.5 pb-7 pt-5 sm:px-6 lg:pt-8">
+      <div className={`${REPORT_CONTENT} pb-7 pt-5 lg:pt-8`}>
         <h2 className="text-[22px] font-semibold leading-normal lg:text-[30px]">
           <span className="mb-0.5 block text-base font-medium text-kram-pale lg:text-xl">
             {keepWords(

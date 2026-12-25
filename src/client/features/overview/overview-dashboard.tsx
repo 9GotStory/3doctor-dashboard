@@ -4,7 +4,7 @@ import { Download, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { budgetYearsQueryOptions } from '@/features/sync/queries';
 import { downloadExcel, formatLocalDate } from '@/lib/excel';
-import { ReloadingNotice, ReportError } from '@/features/report/report-states';
+import { ReloadingNotice, REPORT_CONTENT, ReportError } from '@/features/report/report-states';
 import type { DashboardOverviewUnitRow } from '@/types/api';
 import { OverviewTrendChart } from './components/overview-trend-chart';
 import { PaceHeader } from './components/pace-header';
@@ -16,20 +16,18 @@ import { dashboardOverviewQueryOptions } from './queries';
 
 export type { DrilldownModuleTab };
 
-const CONTENT = 'mx-auto max-w-[1240px] px-3.5 sm:px-6';
-
 function OverviewSkeleton() {
   return (
     <div role="status">
       <span className="sr-only">กำลังโหลดภาพรวม…</span>
       <div className="bg-kram">
-        <div className={`${CONTENT} space-y-4 pb-7 pt-8 motion-safe:animate-pulse`}>
+        <div className={`${REPORT_CONTENT} space-y-4 pb-7 pt-8 motion-safe:animate-pulse`}>
           <div className="h-7 w-2/5 rounded-lg bg-kram-line" />
           <div className="h-10 w-4/5 rounded-lg bg-kram-line" />
           <div className="h-[330px] rounded-xl bg-kram-line/50" />
         </div>
       </div>
-      <div className={`${CONTENT} pt-8`}>
+      <div className={`${REPORT_CONTENT} pt-8`}>
         <div className="h-96 rounded-xl border border-kram-rule bg-white" />
       </div>
     </div>
@@ -112,95 +110,97 @@ export function OverviewDashboard({
   const unmappedRows = data.units.filter((row) => row.isUnmapped);
 
   return (
-    <div className="font-looped tabular-nums text-kram-ink" aria-busy={isPlaceholderData}>
+    <>
       <ReloadingNotice active={isPlaceholderData} />
-      <PaceHeader
-        data={data}
-        progress={progress}
-        previous={previous?.totals}
-        previousYear={activeCompareYear}
-        controls={
-          compareYearOptions.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2 text-[15px]">
-              <select
-                name="compareBudgetYear"
-                aria-label="เทียบกับปีงบประมาณ"
-                value={activeCompareYear}
-                onChange={(e) => onCompareYearChange(e.target.value || null)}
-                className="min-h-10 rounded-lg border border-kram-edge bg-kram-line px-3 text-base text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white lg:text-[15px]"
-              >
-                <option value="">ไม่เทียบกับปีก่อน</option>
-                {compareYearOptions.map((y) => (
-                  <option key={y} value={y}>
-                    เทียบกับสิ้นปี {y}
-                  </option>
-                ))}
-              </select>
-              {activeCompareYear && compareQuery.isFetching && (
-                <span role="status" className="text-sm text-kram-pale">
-                  กำลังโหลดข้อมูลปี {activeCompareYear}…
-                </span>
-              )}
-              {activeCompareYear && (compareQuery.isError || compareQuery.data?.error) && (
-                <span role="alert" className="text-sm">
-                  โหลดข้อมูลปี {activeCompareYear} ไม่สำเร็จ{' '}
-                  <button
-                    type="button"
-                    onClick={() => void compareQuery.refetch()}
-                    className="underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-white"
-                  >
-                    ลองใหม่
-                  </button>
-                </span>
-              )}
-            </div>
-          )
-        }
-      />
-
-      <div className={`${CONTENT} space-y-8 pb-16 pt-7`}>
-        <UnitRoster
-          units={data.units}
-          previousByCode={previousByCode}
-          previousYear={previousYear}
+      <div className="font-looped tabular-nums text-kram-ink" aria-busy={isPlaceholderData}>
+        <PaceHeader
+          data={data}
           progress={progress}
-          renderDetail={(row, rows) => (
-            <UnitDetail
-              row={row}
-              rows={rows}
-              previous={previousByCode.get(row.unitCode)}
-              previousYear={previousYear}
-              budgetYear={data.budgetYear}
-              tambons={tambons}
-              ready={!isPlaceholderData}
-              onDrillDown={onDrillDown}
-            />
-          )}
-          actions={(shown) => (
-            <button
-              type="button"
-              // The unmapped row keeps the sheet's sums equal to the totals on the page
-              onClick={() =>
-                void handleExport(
-                  shown.length === data.units.length - unmappedRows.length
-                    ? [...shown, ...unmappedRows]
-                    : shown,
-                )
-              }
-              disabled={exporting || isPlaceholderData || shown.length === 0}
-              className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-kram-control bg-white px-3.5 text-[15px] font-semibold text-kram-fill hover:border-kram-fill focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kram-fill disabled:opacity-60"
-            >
-              {exporting ? (
-                <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden="true" />
-              ) : (
-                <Download className="size-4" aria-hidden="true" />
-              )}
-              {exporting ? 'กำลังส่งออก…' : 'ส่งออก Excel'}
-            </button>
-          )}
+          previous={previous?.totals}
+          previousYear={activeCompareYear}
+          controls={
+            compareYearOptions.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 text-[15px]">
+                <select
+                  name="compareBudgetYear"
+                  aria-label="เทียบกับปีงบประมาณ"
+                  value={activeCompareYear}
+                  onChange={(e) => onCompareYearChange(e.target.value || null)}
+                  className="min-h-10 rounded-lg border border-kram-edge bg-kram-line px-3 text-base text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white lg:text-[15px]"
+                >
+                  <option value="">ไม่เทียบกับปีก่อน</option>
+                  {compareYearOptions.map((y) => (
+                    <option key={y} value={y}>
+                      เทียบกับสิ้นปี {y}
+                    </option>
+                  ))}
+                </select>
+                {activeCompareYear && compareQuery.isFetching && (
+                  <span role="status" className="text-sm text-kram-pale">
+                    กำลังโหลดข้อมูลปี {activeCompareYear}…
+                  </span>
+                )}
+                {activeCompareYear && (compareQuery.isError || compareQuery.data?.error) && (
+                  <span role="alert" className="text-sm">
+                    โหลดข้อมูลปี {activeCompareYear} ไม่สำเร็จ{' '}
+                    <button
+                      type="button"
+                      onClick={() => void compareQuery.refetch()}
+                      className="underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-white"
+                    >
+                      ลองใหม่
+                    </button>
+                  </span>
+                )}
+              </div>
+            )
+          }
         />
-        <OverviewTrendChart budgetYear={budgetYear} tambons={tambons} units={units} />
+
+        <div className={`${REPORT_CONTENT} space-y-8 pb-16 pt-7`}>
+          <UnitRoster
+            units={data.units}
+            previousByCode={previousByCode}
+            previousYear={previousYear}
+            progress={progress}
+            renderDetail={(row, rows) => (
+              <UnitDetail
+                row={row}
+                rows={rows}
+                previous={previousByCode.get(row.unitCode)}
+                previousYear={previousYear}
+                budgetYear={data.budgetYear}
+                tambons={tambons}
+                ready={!isPlaceholderData}
+                onDrillDown={onDrillDown}
+              />
+            )}
+            actions={(shown) => (
+              <button
+                type="button"
+                // The unmapped row keeps the sheet's sums equal to the totals on the page
+                onClick={() =>
+                  void handleExport(
+                    shown.length === data.units.length - unmappedRows.length
+                      ? [...shown, ...unmappedRows]
+                      : shown,
+                  )
+                }
+                disabled={exporting || isPlaceholderData || shown.length === 0}
+                className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-kram-control bg-white px-3.5 text-[15px] font-semibold text-kram-fill hover:border-kram-fill focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kram-fill disabled:opacity-60"
+              >
+                {exporting ? (
+                  <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden="true" />
+                ) : (
+                  <Download className="size-4" aria-hidden="true" />
+                )}
+                {exporting ? 'กำลังส่งออก…' : 'ส่งออก Excel'}
+              </button>
+            )}
+          />
+          <OverviewTrendChart budgetYear={budgetYear} tambons={tambons} units={units} />
+        </div>
       </div>
-    </div>
+    </>
   );
 }

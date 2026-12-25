@@ -8,7 +8,7 @@ const BAR = '#f4f6fc';
 const LABEL_WIDTH = 430;
 const THICKNESS = 16;
 /** Below this bar width the full stage name no longer fits above the bar. */
-const NARROW_BAR = 330;
+const NARROW_BAR = 380;
 
 interface StageDatum extends StageRow {
   percent: number;
@@ -70,11 +70,16 @@ function StageBar({
       >
         {formatCount(row.count)} คน
       </text>
-      {wide && (
-        <text x={right + 102} y={middle} dy={5} fontSize={15} fill={PALE}>
-          {row.percent.toFixed(1)}%
-        </text>
-      )}
+      <text
+        x={wide ? right + 102 : right + 66}
+        y={wide ? middle : y + 19}
+        dy={wide ? 5 : 0}
+        textAnchor={wide ? 'start' : 'end'}
+        fontSize={wide ? 15 : 14}
+        fill={PALE}
+      >
+        {row.percent.toFixed(1)}%
+      </text>
     </g>
   );
 }

@@ -117,7 +117,7 @@ export function NcdsDashboard({
   );
   const citizens = useMemo(() => countByCitizensScreened(scoped), [scoped]);
 
-  if (isLoading) return <ReportSkeleton label=" 5 บทบาท NCDs" />;
+  if (isLoading) return <ReportSkeleton label="5 บทบาท NCDs" />;
 
   // A failed retry keeps the figures already on the page
   if (!data || data.error) {

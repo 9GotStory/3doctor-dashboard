@@ -55,46 +55,50 @@ export function CarbDashboard({
     );
 
   return (
-    <div className="font-looped tabular-nums text-kram-ink" aria-busy={isPlaceholderData}>
+    <>
       <ReloadingNotice active={isPlaceholderData} />
-      <StageHeader
-        label="ขั้นของงานนับคาร์บ"
-        lead="งานนับคาร์บมี 2 รายการ ได้แก่ การนับคาร์บของตนเองและการนับคาร์บให้ประชาชน"
-        headline={buildHeadline(total, data.budgetYear, year.isRunning)}
-        rows={total ? buildStageRows(total, year.isRunning) : []}
-        total={total?.volunteers ?? 0}
-        unitCount={data.units.filter((u) => u.unitCode !== '' && u.volunteers > 0).length}
-        year={year}
-        budgetYear={data.budgetYear}
-        updatedAt={data.updatedAt}
-        lastYearNote={
-          total?.lastYear ? (
-            <p>{keepWords(describeLastYear(total.lastYear, data.budgetYear, year.isRunning))}</p>
-          ) : (
-            <p className="text-kram-pale">
-              ไม่มีข้อมูลของปีงบประมาณ {Number(data.budgetYear) - 1} ให้เทียบ
-            </p>
-          )
-        }
-      />
+      <div className="font-looped tabular-nums text-kram-ink" aria-busy={isPlaceholderData}>
+        <StageHeader
+          label="ขั้นของงานนับคาร์บ"
+          lead="งานนับคาร์บมี 2 รายการ ได้แก่ การนับคาร์บของตนเองและการนับคาร์บให้ประชาชน"
+          headline={buildHeadline(total, data.budgetYear, year.isRunning)}
+          rows={total ? buildStageRows(total, year.isRunning) : []}
+          total={total?.volunteers ?? 0}
+          unitCount={data.units.filter((u) => u.unitCode !== '' && u.volunteers > 0).length}
+          year={year}
+          budgetYear={data.budgetYear}
+          updatedAt={data.updatedAt}
+          lastYearNote={
+            total?.lastYear ? (
+              <p>{keepWords(describeLastYear(total.lastYear, data.budgetYear, year.isRunning))}</p>
+            ) : (
+              <p className="text-kram-pale">
+                {keepWords(
+                  `ไม่มีข้อมูลของปีงบประมาณ ${Number(data.budgetYear) - 1} ${total?.yearOnYear ? 'ในพื้นที่ที่เลือก' : ''}ให้เทียบ`,
+                )}
+              </p>
+            )
+          }
+        />
 
-      {total && (
-        <div className={`${REPORT_CONTENT} space-y-8 pb-16 pt-7`}>
-          <PaceSection
-            total={total}
-            year={year}
-            budgetYear={data.budgetYear}
-            registryUpdatedAt={data.registryUpdatedAt}
-            careNotice={careNotice}
-          />
-          <CarbClassicSection
-            tambons={tambons}
-            units={units}
-            unitOptions={unitOptions}
-            budgetYear={budgetYear}
-          />
-        </div>
-      )}
-    </div>
+        {total && (
+          <div className={`${REPORT_CONTENT} space-y-8 pb-16 pt-7`}>
+            <PaceSection
+              total={total}
+              year={year}
+              budgetYear={data.budgetYear}
+              registryUpdatedAt={data.registryUpdatedAt}
+              careNotice={careNotice}
+            />
+            <CarbClassicSection
+              tambons={tambons}
+              units={units}
+              unitOptions={unitOptions}
+              budgetYear={budgetYear}
+            />
+          </div>
+        )}
+      </div>
+    </>
   );
 }

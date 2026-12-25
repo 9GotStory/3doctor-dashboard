@@ -1,10 +1,13 @@
+import { padStart } from '@/features/overview/format';
+
 /** Width of a report tab's content. */
 export const REPORT_CONTENT = 'mx-auto max-w-[1240px] px-3.5 sm:px-6';
 
+/** `label` follows `กำลังโหลด`. */
 export function ReportSkeleton({ label }: { label: string }) {
   return (
     <div role="status">
-      <span className="sr-only">กำลังโหลด{label}…</span>
+      <span className="sr-only">กำลังโหลด{padStart(label)}…</span>
       <div className="bg-kram">
         <div className={`${REPORT_CONTENT} space-y-4 pb-7 pt-8 motion-safe:animate-pulse`}>
           <div className="h-7 w-2/5 rounded-lg bg-kram-line" />
@@ -39,14 +42,17 @@ export function ReportError({ message, onRetry }: { message: string; onRetry: ()
   );
 }
 
-/** Says that the figures on the page still belong to the area or year chosen before. */
+/**
+ * Says that the figures on the page still belong to the area or year chosen before. Keep it outside
+ * the `aria-busy` element: screen readers may hold back what is inside.
+ */
 export function ReloadingNotice({ active }: { active: boolean }) {
   return (
     <p
       role="status"
       className={
         active
-          ? 'fixed bottom-4 left-1/2 z-30 -translate-x-1/2 rounded-full bg-kram-ink px-4 py-2 text-[15px] text-white shadow-lg'
+          ? 'fixed bottom-4 left-1/2 z-30 font-looped -translate-x-1/2 rounded-full bg-kram-ink px-4 py-2 text-[15px] text-white shadow-lg'
           : 'sr-only'
       }
     >

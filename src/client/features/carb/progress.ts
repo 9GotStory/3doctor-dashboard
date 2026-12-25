@@ -56,23 +56,25 @@ const STAGE_TEXT = {
  * fiscal year before is known, because the two need a different follow-up.
  */
 export function buildStageRows(
-  { stages, yearOnYear }: Pick<CarbTotal, 'stages' | 'yearOnYear'>,
+  { stages, yearOnYear, lastYear }: Pick<CarbTotal, 'stages' | 'yearOnYear' | 'lastYear'>,
   isRunning: boolean,
 ): StageRow[] {
   const when = isRunning ? 'running' : 'ended';
   // In a year that has ended nothing is "not yet" done
   const textOf = ({ name, short }: StageName): StageName =>
     isRunning ? { name, short } : { name: name.replace('ยัง', ''), short: short.replace('ยัง', '') };
-  const idle = yearOnYear
-    ? [
-        {
-          key: 'listedBefore',
-          ...LISTED_BEFORE[when],
-          count: stages.notStarted - yearOnYear.newNotStarted,
-        },
-        { key: 'new', ...NEW_THIS_YEAR[when], count: yearOnYear.newNotStarted },
-      ]
-    : [{ key: 'notStarted', ...textOf(STAGE_TEXT.notStarted), count: stages.notStarted }];
+  // Without a list of last year for this area, "new" would only mean "not found"
+  const idle =
+    yearOnYear && lastYear
+      ? [
+          {
+            key: 'listedBefore',
+            ...LISTED_BEFORE[when],
+            count: stages.notStarted - yearOnYear.newNotStarted,
+          },
+          { key: 'new', ...NEW_THIS_YEAR[when], count: yearOnYear.newNotStarted },
+        ]
+      : [{ key: 'notStarted', ...textOf(STAGE_TEXT.notStarted), count: stages.notStarted }];
   return [
     ...idle,
     ...(['selfOnly', 'citizensOnly', 'complete'] as const).map((stage) => ({
@@ -90,7 +92,8 @@ export function buildHeadline(
   isRunning: boolean,
 ): string[] {
   if (!total) return ['ยังไม่มีข้อมูลของ อสม. ในพื้นที่และปีงบประมาณที่เลือก'];
-  const { volunteers, stages, citizensCounted, unstated, lastYear } = total;
+  const { volunteers, stages, citizensCounted, lastYear } = total;
+  const isMissing = isCountUnstated(total);
   const all = volunteers === 1 ? 'อสม. 1 คน' : `อสม. ทั้ง ${formatCount(volunteers)} คน`;
   const of = (count: number) => `อสม. ${formatCount(count)} คน จาก ${formatCount(volunteers)} คน `;
   const yet = isRunning ? 'ยัง' : '';
@@ -112,7 +115,7 @@ export function buildHeadline(
     if (citizensCounted > 0) {
       return `ประชาชนได้รับการนับคาร์บ${isRunning ? 'แล้ว' : ''} ${formatCount(citizensCounted)} คน `;
     }
-    return unstated > 0 ? 'ไม่มีตัวเลขประชาชนที่ได้รับการนับคาร์บ ' : `${yet}ไม่มีประชาชนได้รับการนับคาร์บ `;
+    return isMissing ? 'ไม่มีตัวเลขประชาชนที่ได้รับการนับคาร์บ ' : `${yet}ไม่มีประชาชนได้รับการนับคาร์บ `;
   }
 
   const before =
@@ -136,6 +139,10 @@ export const describeLastYear = (
     { itemCount: CARB_ITEMS.length, start: 'เริ่มนับคาร์บ' },
   );
 
+/** Citizens were counted, but no status says how many: the sum is missing, not 0. */
+export const isCountUnstated = ({ citizensCounted, unstated }: CarbTotal): boolean =>
+  citizensCounted === 0 && unstated > 0;
+
 const countDone = ({ stages }: Pick<CarbTotal, 'stages'>) => [
   stages.selfOnly + stages.complete,
   stages.citizensOnly + stages.complete,
@@ -144,18 +151,18 @@ const countDone = ({ stages }: Pick<CarbTotal, 'stages'>) => [
 export function buildItemPace(total: CarbTotal): ItemPace[] {
   const { volunteers, lastYear } = total;
   return buildReportItemPace(
-    CARB_ITEMS.map((item) => item.name),
+    CARB_ITEMS,
     { total: volunteers, itemsDone: countDone(total) },
     lastYear && { total: lastYear.volunteers, itemsDone: lastYear.itemsDone },
-  ).map((item, i) => ({ ...item, short: CARB_ITEMS[i]?.short }));
+  );
 }
 
 export function describeItemPace(items: readonly ItemPace[], year: FiscalYearProgress): string {
   const { isRunning, elapsedPercent } = year;
-  const shares = items
-    .map((i) => `${i.name}${isRunning ? 'แล้ว' : 'ได้'}ร้อยละ ${i.percent.toFixed(1)}`)
-    .join(' และ');
-  if (!isRunning) return `อสม. ${shares}`;
+  if (!isRunning) {
+    return `อสม. ${items.map((i) => `ร้อยละ ${i.percent.toFixed(1)} ${i.name}`).join(' และ')}`;
+  }
+  const shares = items.map((i) => `${i.name}แล้วร้อยละ ${i.percent.toFixed(1)}`).join(' และ');
 
   const ahead = items.filter((i) => i.percent >= elapsedPercent);
   const behind = items.filter((i) => i.percent < elapsedPercent);
@@ -171,7 +178,8 @@ export function describeItemPace(items: readonly ItemPace[], year: FiscalYearPro
 /** Work per day so far, and per remaining day to end the year level with the year before. */
 export interface DailyRate {
   done: number;
-  lastYear: number;
+  /** Result of the whole year before. */
+  goal: number;
   soFar: number;
   /** 0 = already level with the year before. */
   needed: number;
@@ -180,16 +188,16 @@ export interface DailyRate {
 /** `null` when there is nothing to reach, or no day left to reach it in. */
 export function computeDailyRate(
   done: number,
-  lastYear: number,
+  goal: number,
   { isRunning, elapsedDays, totalDays }: FiscalYearProgress,
 ): DailyRate | null {
   const remainingDays = totalDays - elapsedDays;
-  if (!isRunning || remainingDays <= 0 || lastYear <= 0) return null;
+  if (!isRunning || remainingDays <= 0 || goal <= 0) return null;
   return {
     done,
-    lastYear,
+    goal,
     soFar: elapsedDays > 0 ? done / elapsedDays : 0,
-    needed: Math.max(lastYear - done, 0) / remainingDays,
+    needed: Math.max(goal - done, 0) / remainingDays,
   };
 }
 
@@ -200,33 +208,52 @@ export interface CarbRates {
 }
 
 export function computeCarbRates(total: CarbTotal, year: FiscalYearProgress): CarbRates {
-  const { lastYear } = total;
+  const { lastYear, volunteers } = total;
+  const startedLastYear = lastYear?.itemsDone[1] ?? 0;
   return {
-    citizens: computeDailyRate(total.citizensCounted, lastYear?.citizensCounted ?? 0, year),
-    volunteers: computeDailyRate(countDone(total)[1] ?? 0, lastYear?.itemsDone[1] ?? 0, year),
+    citizens: isCountUnstated(total)
+      ? null
+      : computeDailyRate(total.citizensCounted, lastYear?.citizensCounted ?? 0, year),
+    // A list shorter than last year's result can never reach it
+    volunteers:
+      startedLastYear > volunteers
+        ? null
+        : computeDailyRate(countDone(total)[1] ?? 0, startedLastYear, year),
   };
 }
 
-/** `วันละ 5.3 คน`; a small rate never reads as 0. `about` = a word before the figure. */
-export function formatDailyRate(rate: number, about: '' | 'ประมาณ' = ''): string {
-  if (rate > 0 && rate < 0.1) return 'วันละไม่ถึง 0.1 คน';
-  const figure = rate >= 9.95 ? formatCount(Math.round(rate)) : rate === 0 ? '0' : rate.toFixed(1);
-  return `วันละ${about} ${figure} คน`;
+/**
+ * Words the two rates of a pair in one period: per day, or per week when both are below one a day,
+ * as in most single service units.
+ */
+export function formatRates({ soFar, needed }: DailyRate): {
+  soFar: string;
+  /** Without the period, for `สัปดาห์ละประมาณ 1.4 คน`. */
+  needed: string;
+  period: 'วันละ' | 'สัปดาห์ละ';
+} {
+  const isDaily = Math.max(soFar, needed) >= 1;
+  const figure = (rate: number) => {
+    const value = isDaily ? rate : rate * 7;
+    if (value > 0 && value < 0.1) return 'ไม่ถึง 0.1 คน';
+    if (value === 0) return '0 คน';
+    return `${value >= 9.95 ? formatCount(Math.round(value)) : value.toFixed(1)} คน`;
+  };
+  return { soFar: figure(soFar), needed: figure(needed), period: isDaily ? 'วันละ' : 'สัปดาห์ละ' };
 }
 
 export function describeCitizensRate(rate: DailyRate, previousYear: string): string {
-  const { soFar } = rate;
   if (rate.needed === 0) {
     return `ประชาชนได้รับการนับคาร์บไม่น้อยกว่าผลงานตลอดปีงบประมาณ ${previousYear} แล้ว`;
   }
-  const needed = formatDailyRate(rate.needed, 'ประมาณ');
-  const goal = `หากต้องการให้ผลงานสิ้นปีเท่ากับปีงบประมาณ ${previousYear}`;
-  if (rate.needed <= soFar) {
-    return `ที่ผ่านมานับคาร์บให้ประชาชนได้เฉลี่ย${formatDailyRate(soFar)} ${goal} ต้องนับให้ได้${needed} จึงยังทันหากรักษาจังหวะเดิมไว้`;
-  }
-  return soFar === 0
-    ? `${goal} ต้องนับคาร์บให้ประชาชน${needed}`
-    : `${goal} ต้องนับคาร์บให้ประชาชนเพิ่มเป็น${needed} จากที่ผ่านมาเฉลี่ย${formatDailyRate(soFar)}`;
+  const { soFar, needed, period } = formatRates(rate);
+  const goal = `หากต้องการให้ผลงานสิ้นปีเท่ากับปีงบประมาณ ${previousYear} ต้องนับคาร์บให้ประชาชน`;
+  if (rate.soFar === 0) return `${goal}${period}ประมาณ ${needed}`;
+  if (soFar === needed) return `${goal}${period}ประมาณ ${needed} ซึ่งใกล้เคียงกับที่ผ่านมา`;
+  const before = `จากที่ผ่านมาเฉลี่ย${period} ${soFar}`;
+  return rate.needed < rate.soFar
+    ? `${goal}${period}ประมาณ ${needed} ซึ่งน้อยกว่าที่ผ่านมาที่นับได้เฉลี่ย${period} ${soFar}`
+    : `${goal}เพิ่มเป็น${period}ประมาณ ${needed} ${before}`;
 }
 
 /** What the status "ดำเนินการสำเร็จ" does not say about citizens counted. */
@@ -234,12 +261,12 @@ export function describeCitizensStatus(total: CarbTotal, isRunning: boolean): st
   const single = total.citizens.bins[1] ?? 0;
   const year = isRunning ? 'ปีนี้' : 'ปีนั้น';
   return [
-    'สถานะ “ดำเนินการสำเร็จ” ของการนับคาร์บให้ประชาชนเกิดขึ้นตั้งแต่นับได้ 1 คน',
+    'ระบบ 3 หมอบันทึกสถานะ “ดำเนินการสำเร็จ” ตั้งแต่ อสม. นับคาร์บให้ประชาชนได้ 1 คน',
     ...(single > 0 ? [`${year}มี อสม. ${formatCount(single)} คนที่มีสถานะสำเร็จโดยนับได้เพียง 1 คน`] : []),
     'หน้านี้จึงแสดงจำนวนประชาชนที่ได้รับการนับคาร์บควบคู่กับสัดส่วน อสม.',
     ...(total.unstated > 0
       ? [
-          `ส่วน อสม. อีก ${formatCount(total.unstated)} คนมีสถานะสำเร็จโดยไม่ได้ระบุจำนวนประชาชน จึงไม่มีตัวเลขของกลุ่มนี้ในยอดรวม`,
+          `ส่วน อสม. ${formatCount(total.unstated)} คนมีสถานะสำเร็จโดยไม่ได้ระบุจำนวนประชาชน จึงไม่มีตัวเลขของกลุ่มนี้ในยอดรวม`,
         ]
       : []),
   ].join(' ');

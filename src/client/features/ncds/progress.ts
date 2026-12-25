@@ -133,7 +133,11 @@ export const describeLastYear = (last: LastYear, budgetYear: string, isRunning: 
   describeLastYearEnd(last, budgetYear, isRunning, { itemCount: 6, start: 'เริ่มงาน' });
 
 export const buildItemPace = (progress: NcdsProgress, last: LastYear | null): ItemPace[] =>
-  buildReportItemPace(NCDS_ITEM_LABELS, progress, last);
+  buildReportItemPace(
+    NCDS_ITEM_LABELS.map((name) => ({ name })),
+    progress,
+    last,
+  );
 
 export const buildStageRows = ({ stages }: NcdsProgress, isRunning: boolean): StageRow[] =>
   NCDS_STAGES.map((stage) => ({

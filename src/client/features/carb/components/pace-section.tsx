@@ -8,6 +8,7 @@ import {
   describeCitizensRate,
   describeCitizensStatus,
   describeItemPace,
+  isCountUnstated,
   type CarbTotal,
 } from '../progress';
 import { PopulationMeter } from './population-meter';
@@ -62,10 +63,14 @@ export function PaceSection({
             budgetYear={budgetYear}
           />
           <h3 className="mt-6 text-[17px] font-semibold">เทียบกับประชากรในพื้นที่รับผิดชอบ</h3>
-          {population > 0 ? (
+          {isCountUnstated(total) ? (
+            <p className="py-2 text-[15px] text-kram-soft">
+              ยังไม่มีตัวเลขประชาชนที่ได้รับการนับคาร์บ จึงยังเทียบกับประชากรไม่ได้
+            </p>
+          ) : population > 0 ? (
             <PopulationMeter
               counted={total.citizensCounted}
-              countedLastYear={total.lastYear?.citizensCounted ?? null}
+              countedLastYear={total.lastYear?.citizensCounted || null}
               population={population}
               previousYear={previousYear}
               registryUpdatedAt={registryUpdatedAt}

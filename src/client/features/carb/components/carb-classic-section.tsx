@@ -14,18 +14,17 @@ import { CarbTable } from './carb-table';
 import { CarbExcelExport } from './carb-excel-export';
 
 const EMPTY_RECORDS: CarbRecord[] = [];
-const EMPTY_STRING_ARRAY: string[] = [];
 const EMPTY_UNIT_OPTIONS: DashboardUnitOption[] = [];
 
 /** The previous unit chart and list, until #96 and #97 replace them. */
 export function CarbClassicSection({
   tambons,
-  units = EMPTY_STRING_ARRAY,
+  units,
   unitOptions = EMPTY_UNIT_OPTIONS,
   budgetYear,
 }: {
   tambons: string[];
-  units?: string[];
+  units: string[];
   unitOptions?: DashboardUnitOption[];
   budgetYear?: string;
 }) {

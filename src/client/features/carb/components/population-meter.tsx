@@ -10,7 +10,7 @@ export function PopulationMeter({
   isRunning,
 }: {
   counted: number;
-  /** `null` = the year before has no data. */
+  /** `null` = the year before states no number. */
   countedLastYear: number | null;
   /** Above 0. */
   population: number;

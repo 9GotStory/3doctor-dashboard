@@ -10,7 +10,7 @@ import {
   describeCitizensStatus,
   describeItemPace,
   describeLastYear,
-  formatDailyRate,
+  formatRates,
   type CarbTotal,
 } from './progress';
 import { makeTotal } from './test-fixtures';
@@ -38,6 +38,10 @@ describe('buildStageRows (#94)', () => {
     const rows = buildStageRows(makeTotal({ yearOnYear: null }), true);
     expect(rows.map((r) => r.count)).toEqual([80, 5, 5, 10]);
     expect(rows[0]?.name).toBe('ยังไม่ได้เริ่มนับคาร์บ');
+  });
+
+  it("does the same for an area that was not on last year's list", () => {
+    expect(buildStageRows(makeTotal({ lastYear: null }), true)).toHaveLength(4);
   });
 
   it('says neither "yet" nor "this year" about a year that has ended', () => {
@@ -150,17 +154,15 @@ describe('item pace (#94)', () => {
   });
 
   it('gives a past year its result, not a pace', () => {
-    expect(pace(95, 90, past)).toBe(
-      'อสม. นับคาร์บของตนเองได้ร้อยละ 95.0 และนับคาร์บให้ประชาชนได้ร้อยละ 90.0',
-    );
+    expect(pace(95, 90, past)).toBe('อสม. ร้อยละ 95.0 นับคาร์บของตนเอง และร้อยละ 90.0 นับคาร์บให้ประชาชน');
   });
 });
 
 describe('daily rate (#94)', () => {
   it('divides the rest of last year by the days left', () => {
     const { citizens, volunteers } = computeCarbRates(makeTotal(), running);
-    expect(citizens).toEqual({ done: 90, lastYear: 1000, soFar: 90 / 85, needed: 910 / 280 });
-    expect(volunteers).toEqual({ done: 15, lastYear: 72, soFar: 15 / 85, needed: 57 / 280 });
+    expect(citizens).toEqual({ done: 90, goal: 1000, soFar: 90 / 85, needed: 910 / 280 });
+    expect(volunteers).toEqual({ done: 15, goal: 72, soFar: 15 / 85, needed: 57 / 280 });
   });
 
   it('needs nothing more once last year is reached', () => {
@@ -178,33 +180,37 @@ describe('daily rate (#94)', () => {
     expect(computeDailyRate(10, 100, lastDay)).toBeNull();
   });
 
+  it('leaves out a pair that says nothing', () => {
+    // Only 60 on the list now: 72 is out of reach
+    const shorter = makeTotal({
+      volunteers: 60,
+      stages: { notStarted: 0, selfOnly: 0, citizensOnly: 0, complete: 60 },
+    });
+    expect(computeCarbRates(shorter, running).volunteers).toBeNull();
+    // Done without a head count: the number is missing, not 0
+    const unstated = makeTotal({ citizensCounted: 0, unstated: 15 });
+    expect(computeCarbRates(unstated, running).citizens).toBeNull();
+  });
+
+  const goal = 'หากต้องการให้ผลงานสิ้นปีเท่ากับปีงบประมาณ 2569 ต้องนับคาร์บให้ประชาชน';
   it.each([
-    [
-      90,
-      'หากต้องการให้ผลงานสิ้นปีเท่ากับปีงบประมาณ 2569 ต้องนับคาร์บให้ประชาชนเพิ่มเป็นวันละประมาณ 3.3 คน จากที่ผ่านมาเฉลี่ยวันละ 1.1 คน',
-    ],
-    [0, 'หากต้องการให้ผลงานสิ้นปีเท่ากับปีงบประมาณ 2569 ต้องนับคาร์บให้ประชาชนวันละประมาณ 3.6 คน'],
-    [
-      850,
-      'ที่ผ่านมานับคาร์บให้ประชาชนได้เฉลี่ยวันละ 10 คน หากต้องการให้ผลงานสิ้นปีเท่ากับปีงบประมาณ 2569 ต้องนับให้ได้วันละประมาณ 0.5 คน จึงยังทันหากรักษาจังหวะเดิมไว้',
-    ],
-    [1000, 'ประชาชนได้รับการนับคาร์บไม่น้อยกว่าผลงานตลอดปีงบประมาณ 2569 แล้ว'],
-  ])('words the rate for %i citizens counted', (done, expected) => {
-    const rate = computeDailyRate(done, 1000, running);
+    [90, 1000, `${goal}เพิ่มเป็นวันละประมาณ 3.3 คน จากที่ผ่านมาเฉลี่ยวันละ 1.1 คน`],
+    [0, 1000, `${goal}วันละประมาณ 3.6 คน`],
+    [850, 1000, `${goal}วันละประมาณ 0.5 คน ซึ่งน้อยกว่าที่ผ่านมาที่นับได้เฉลี่ยวันละ 10 คน`],
+    [95, 410, `${goal}วันละประมาณ 1.1 คน ซึ่งใกล้เคียงกับที่ผ่านมา`],
+    [5, 100, `${goal}เพิ่มเป็นสัปดาห์ละประมาณ 2.4 คน จากที่ผ่านมาเฉลี่ยสัปดาห์ละ 0.4 คน`],
+    [1000, 1000, 'ประชาชนได้รับการนับคาร์บไม่น้อยกว่าผลงานตลอดปีงบประมาณ 2569 แล้ว'],
+  ])('words the rate for %i citizens counted against %i', (done, last, expected) => {
+    const rate = computeDailyRate(done, last, running);
     expect(rate && describeCitizensRate(rate, '2569')).toBe(expected);
   });
 
-  it('never rounds a small rate to zero', () => {
-    expect([0, 0.04, 0.26, 9.94, 9.96, 1234.5].map((rate) => formatDailyRate(rate))).toEqual([
-      'วันละ 0 คน',
-      'วันละไม่ถึง 0.1 คน',
-      'วันละ 0.3 คน',
-      'วันละ 9.9 คน',
-      'วันละ 10 คน',
-      'วันละ 1,235 คน',
-    ]);
-    expect(formatDailyRate(0.04, 'ประมาณ')).toBe('วันละไม่ถึง 0.1 คน');
-    expect(formatDailyRate(3, 'ประมาณ')).toBe('วันละประมาณ 3.0 คน');
+  it('puts both rates in one period and never rounds a small one to zero', () => {
+    const words = (soFar: number, needed: number) =>
+      Object.values(formatRates({ done: 0, goal: 0, soFar, needed })).join(' | ');
+    expect(words(0, 1234.5)).toBe('0 คน | 1,235 คน | วันละ');
+    expect(words(0.04, 9.94)).toBe('ไม่ถึง 0.1 คน | 9.9 คน | วันละ');
+    expect(words(0.04, 0.2)).toBe('0.3 คน | 1.4 คน | สัปดาห์ละ');
   });
 });
 
@@ -215,7 +221,7 @@ describe('describeCitizensStatus (#94)', () => {
     );
     expect(describeCitizensStatus(makeTotal(), true)).not.toContain('ไม่ได้ระบุ');
     expect(describeCitizensStatus(makeTotal({ unstated: 2 }), true)).toContain(
-      'อสม. อีก 2 คนมีสถานะสำเร็จโดยไม่ได้ระบุจำนวนประชาชน',
+      'อสม. 2 คนมีสถานะสำเร็จโดยไม่ได้ระบุจำนวนประชาชน',
     );
   });
 });

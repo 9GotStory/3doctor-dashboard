@@ -101,7 +101,7 @@ describe('CarbDashboard (#94)', () => {
     const pace = await findPace();
     expect(screen.getByText('ไม่มีข้อมูลของปีงบประมาณ 2569 ให้เทียบ')).toBeVisible();
     expect(pace).not.toHaveTextContent('2569 นับได้');
-    expect(within(pace).queryByRole('heading', { name: /ต้องทำวันละเท่าใด/ })).toBeNull();
+    expect(within(pace).queryByRole('heading', { name: /ต้องเร่งเท่าใด/ })).toBeNull();
   });
 
   it('shows no rate and no "today" for a year that has ended', async () => {
@@ -109,6 +109,29 @@ describe('CarbDashboard (#94)', () => {
     renderCarb({ budgetYear: '2569' });
     const pace = await screen.findByRole('region', { name: /เมื่อสิ้นปีงบประมาณ 2569/ });
     expect(pace).not.toHaveTextContent(/วันละ|วันนี้|ปีนี้|คืบหน้า/);
+  });
+
+  it('does not show a missing head count as zero', async () => {
+    vi.mocked(api.getCarbSummary).mockResolvedValue(
+      makeSummary({ total: makeTotal({ citizensCounted: 0, unstated: 15 }) }),
+    );
+    renderCarb();
+    const pace = await findPace();
+    expect(within(pace).getByText(/จึงยังเทียบกับประชากรไม่ได้/)).toBeVisible();
+    expect(pace).not.toHaveTextContent(/\b0 คน|ร้อยละ 0\.0/);
+  });
+
+  it('shows a share above 100% as it is, and says why it can be', async () => {
+    const total = makeTotal();
+    vi.mocked(api.getCarbSummary).mockResolvedValue(
+      makeSummary({
+        total: makeTotal({ care: total.care && { ...total.care, population: 60 } }),
+      }),
+    );
+    renderCarb();
+    const pace = await findPace();
+    expect(within(pace).getByText('ร้อยละ 150.0')).toBeVisible();
+    expect(within(pace).getByText(/สัดส่วนจึงเกินร้อยละ 100 ได้/)).toBeVisible();
   });
 
   it('explains a registry without people instead of showing zero', async () => {

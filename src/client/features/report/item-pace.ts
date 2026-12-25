@@ -13,14 +13,14 @@ export interface ItemPace {
 export const itemPaceChartHeight = (rows: number) => rows * 40 + 56;
 
 export function buildItemPace(
-  names: readonly string[],
+  items: ReadonlyArray<Pick<ItemPace, 'name' | 'short'>>,
   now: { total: number; itemsDone: readonly number[] },
   last: { total: number; itemsDone: readonly number[] } | null,
 ): ItemPace[] {
-  return names.map((name, i) => {
+  return items.map((item, i) => {
     const done = now.itemsDone[i] ?? 0;
     return {
-      name,
+      ...item,
       done,
       percent: now.total > 0 ? (done / now.total) * 100 : 0,
       previousPercent: last ? ((last.itemsDone[i] ?? 0) / last.total) * 100 : null,

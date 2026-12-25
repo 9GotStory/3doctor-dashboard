@@ -1,4 +1,5 @@
 import { lazy } from 'react';
+import { keepWords } from '@/features/overview/format';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import type { FiscalYearProgress } from '@/features/overview/pace';
 import { itemPaceChartHeight, type ItemPace } from './item-pace';
@@ -45,7 +46,7 @@ export function ItemPacePanel({
         {year.isRunning && (
           <li className="flex items-center gap-2">
             <span aria-hidden="true" className="h-4 w-[3px] rounded-full bg-[#d97706]" />
-            วันนี้ ปีงบประมาณผ่านไปแล้วร้อยละ{' '}
+            {keepWords('วันนี้ ปีงบประมาณผ่านไปแล้วร้อยละ')}{' '}
             {year.elapsedPercent < 1
               ? year.elapsedPercent.toFixed(1)
               : Math.round(year.elapsedPercent)}
@@ -57,7 +58,7 @@ export function ItemPacePanel({
               aria-hidden="true"
               className="size-3.5 rounded-full border-2 border-kram-ink bg-white"
             />
-            ผลงานเมื่อสิ้นปีงบประมาณ {previousYear}
+            {keepWords(`ผลงานเมื่อสิ้นปีงบประมาณ ${previousYear}`)}
           </li>
         )}
       </ul>
