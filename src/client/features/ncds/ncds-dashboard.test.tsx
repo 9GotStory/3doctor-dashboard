@@ -2,6 +2,8 @@ import { cloneElement, type ReactElement } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+// Completes the mock below before any test: on CI, lazy charts once got it without its exports
+import 'recharts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '@/lib/api';
 import { NcdsDashboard } from './ncds-dashboard';
@@ -40,7 +42,7 @@ function renderNcds(props: Partial<Parameters<typeof NcdsDashboard>[0]> = {}) {
 
 const plain = (text: string | null) => (text ?? '').replaceAll('\u2060', '');
 
-describe('NcdsDashboard header and pace section (#87)', () => {
+describe('NcdsDashboard (#87, #88)', () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: new Date('2026-12-24T05:00:00Z'), toFake: ['Date'] });
     vi.spyOn(api, 'getMe').mockResolvedValue({ authorized: false } as never);
@@ -153,5 +155,97 @@ describe('NcdsDashboard header and pace section (#87)', () => {
     expect(await screen.findByRole('heading', { name: /ยังไม่มีข้อมูลของ อสม\./ })).toBeVisible();
     expect(screen.queryByRole('group', { name: /จำแนกตามขั้น/ })).not.toBeInTheDocument();
     expect(api.getNcdsLastYear).not.toHaveBeenCalled();
+  });
+
+  it('selects a unit in both views and opens its volunteers in the list (#88)', async () => {
+    const scroll = vi.fn();
+    HTMLElement.prototype.scrollIntoView = scroll;
+    const user = userEvent.setup();
+    renderNcds();
+    const section = await screen.findByRole('region', { name: 'ควรติดตามหน่วยบริการใดในเรื่องใด' });
+
+    // The unit where most have not started is open first
+    expect(within(section).getByRole('button', { name: 'รพ.สต.ตัวอย่างสอง' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(within(section).getByText('ยังไม่มี อสม. คนใดเริ่มงาน')).toBeVisible();
+
+    await user.click(within(section).getByRole('button', { name: 'รพ.สต.ตัวอย่างหนึ่ง' }));
+    expect(within(section).getByRole('heading', { name: 'รพ.สต.ตัวอย่างหนึ่ง' })).toBeVisible();
+
+    await user.click(within(section).getByRole('button', { name: 'แยกตาม 6 รายการ' }));
+    const table = within(section).getByRole('table');
+    expect(within(table).getByRole('button', { name: 'รพ.สต.ตัวอย่างหนึ่ง' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    const row = within(table).getByRole('row', { name: /ตัวอย่างหนึ่ง/ });
+    expect(
+      within(row)
+        .getAllByRole('cell')
+        .map((c) => c.textContent),
+    ).toEqual(['33', '67', '0', '0', '0', '0']);
+
+    await user.click(within(section).getByRole('button', { name: 'ดูรายชื่อ อสม. ของหน่วยบริการนี้' }));
+    expect(screen.getByRole('combobox', { name: 'หน่วยบริการ' })).toHaveValue('90001');
+    expect(screen.getByRole('heading', { name: 'รายชื่อ อสม.' })).toHaveFocus();
+    expect(screen.getByText('3 รายการ')).toBeVisible();
+    expect(screen.queryByText(/สี่ ตัวอย่าง/)).not.toBeInTheDocument();
+    Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+  });
+
+  it('shows only the card when one unit is in view, and names volunteers without a unit (#88)', async () => {
+    vi.mocked(api.getNcdsJson).mockResolvedValue({
+      budgetYear: '2570',
+      updatedAt: '24/12/2569 08:04',
+      lastStatus: 'ok',
+      total: 2,
+      records: [makeVolunteer('110000'), makeVolunteer('000000', { unit_code: undefined })],
+    });
+    renderNcds();
+    const section = await screen.findByRole('region', { name: 'ควรติดตามหน่วยบริการนี้ในเรื่องใด' });
+    expect(within(section).getByText('อสม. ทุกคนเริ่มงานแล้ว')).toBeVisible();
+    expect(within(section).getByText(/มี อสม\. 1 คนที่ยังระบุหน่วยบริการไม่ได้/)).toBeVisible();
+    expect(within(section).queryByRole('group', { name: 'มุมมอง' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'หน่วยบริการ' })).not.toBeInTheDocument();
+
+    // Once the card has filtered the list, the filter is there to undo it
+    HTMLElement.prototype.scrollIntoView = vi.fn();
+    const user = userEvent.setup();
+    await user.click(within(section).getByRole('button', { name: 'ดูรายชื่อ อสม. ของหน่วยบริการนี้' }));
+    expect(screen.getByText('1 รายการ')).toBeVisible();
+    await user.selectOptions(screen.getByRole('combobox', { name: 'หน่วยบริการ' }), '');
+    expect(screen.getByText('2 รายการ')).toBeVisible();
+    Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+  });
+
+  it('keeps the note when no volunteer in view has a unit (#88)', async () => {
+    vi.mocked(api.getNcdsJson).mockResolvedValue({
+      budgetYear: '2570',
+      updatedAt: '24/12/2569 08:04',
+      lastStatus: 'ok',
+      total: 1,
+      records: [makeVolunteer('000000', { unit_code: undefined })],
+    });
+    renderNcds();
+    expect(await screen.findByText(/มี อสม\. 1 คนที่ยังระบุหน่วยบริการไม่ได้/)).toBeVisible();
+  });
+
+  it('does not carry the unit filter of the list over to another area (#88)', async () => {
+    const user = userEvent.setup();
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const page = (tambons: string[]) => (
+      <QueryClientProvider client={qc}>
+        <NcdsDashboard tambons={tambons} budgetYear="2570" />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(page([]));
+    const unitFilter = () => screen.getByRole('combobox', { name: 'หน่วยบริการ' });
+    await screen.findByRole('heading', { name: 'รายชื่อ อสม.' });
+    await user.selectOptions(unitFilter(), '90001');
+    rerender(page(['บ้านหนุน']));
+    rerender(page([]));
+    expect(unitFilter()).toHaveValue('');
   });
 });

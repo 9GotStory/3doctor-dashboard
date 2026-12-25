@@ -12,38 +12,26 @@ export const NCDS_STATUSES = [
   {
     key: NCDS_STATUS_COLUMNS[0],
     short: 'คัดกรองตนเอง',
-    description: 'อสม. คัดกรองความเสี่ยง NCDs ของตนเองตามแบบประเมินที่กำหนด',
-    color: '#0d9488',
   },
   {
     key: NCDS_STATUS_COLUMNS[1],
     short: 'คัดกรองปชช.',
-    description: 'อสม. คัดกรองประชาชนกลุ่มเป้าหมายอายุ 35 ปีขึ้นไปในพื้นที่รับผิดชอบ',
-    color: '#0284c7',
   },
   {
     key: NCDS_STATUS_COLUMNS[2],
     short: 'ให้คำแนะนำ',
-    description: 'อสม. ให้คำแนะนำประชาชนในการปรับเปลี่ยนพฤติกรรมสุขภาพ 3อ 2ส',
-    color: '#7c3aed',
   },
   {
     key: NCDS_STATUS_COLUMNS[3],
     short: 'สร้าง อสค.',
-    description: 'อสม. จัดตั้งและพัฒนาอาสาสมัครประจำครอบครัว (อสค.) ในชุมชน',
-    color: '#db2777',
   },
   {
     key: NCDS_STATUS_COLUMNS[4],
     short: 'เยี่ยมบ้าน',
-    description: 'อสม. ติดตามเยี่ยมบ้านผู้ป่วย/กลุ่มเสี่ยงร่วมกับเจ้าหน้าที่สาธารณสุข',
-    color: '#ea580c',
   },
   {
     key: NCDS_STATUS_COLUMNS[5],
     short: 'รณรงค์ NCDs',
-    description: 'อสม. เข้าร่วมกิจกรรมรณรงค์แก้ไขปัญหาโรคไม่ติดต่อเรื้อรังในชุมชน',
-    color: '#65a30d',
   },
 ] as const;
 
@@ -67,6 +55,7 @@ export interface NcdsRecord {
 export interface NcdsFilters {
   search: string;
   tambon: string;
+  unitCode: string | null;
   stage: NcdsStage | null;
 }
 

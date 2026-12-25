@@ -1,4 +1,4 @@
-import { isStatusDone } from '@shared/index';
+import { isStatusDone, readStatusHeadCount } from '@shared/index';
 import { ChevronUp, ChevronDown, ChevronsUpDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import {
@@ -44,13 +44,12 @@ function StatusChip({ value }: { value: unknown }) {
   const text = String(value);
 
   if (isStatusDone(value)) {
-    // Extract count from "(N คน)" pattern — e.g. "ดำเนินการสำเร็จ (3 คน)"
-    const countMatch = text.match(/\((\d+)\s*คน\)/);
-    if (countMatch) {
+    const headCount = readStatusHeadCount(value);
+    if (headCount !== null) {
       return (
         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-xs font-medium whitespace-nowrap">
           <span className="font-bold">✓</span>
-          {countMatch[1]} คน
+          {headCount.toLocaleString('th-TH')} คน
         </span>
       );
     }

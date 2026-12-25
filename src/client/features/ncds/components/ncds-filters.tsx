@@ -2,10 +2,15 @@ import { Search } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { NCDS_STAGES, type NcdsStage } from '@shared/index';
 import { STAGE_TEXT } from '../progress';
+import type { UnitProgress } from '../units';
 
 interface Props {
   search: string;
   onSearchChange: (v: string) => void;
+  /** Offered when there is more than one to choose from, or one is chosen. */
+  units: readonly UnitProgress[];
+  unitCode: string | null;
+  onUnitChange: (code: string | null) => void;
   stage: NcdsStage | null;
   onStageChange: (stage: NcdsStage | null) => void;
   resultCount: number;
@@ -13,12 +18,15 @@ interface Props {
 }
 
 /**
- * NcdsFilters — view-level filters (search + stage).
+ * NcdsFilters — view-level filters (search + service unit + stage).
  * Tambon filter is global (lives in DashboardPage) — not rendered here.
  */
 export function NcdsFilters({
   search,
   onSearchChange,
+  units,
+  unitCode,
+  onUnitChange,
   stage,
   onStageChange,
   resultCount,
@@ -36,6 +44,21 @@ export function NcdsFilters({
           className="pl-9"
         />
       </div>
+      {(units.length > 1 || unitCode) && (
+        <select
+          aria-label="หน่วยบริการ"
+          value={unitCode ?? ''}
+          onChange={(e) => onUnitChange(e.target.value || null)}
+          className="h-10 sm:h-9 w-full sm:w-auto rounded-md border border-input bg-background px-3 text-base sm:text-sm shadow-xs"
+        >
+          <option value="">ทุกหน่วยบริการ</option>
+          {units.map((unit) => (
+            <option key={unit.code} value={unit.code}>
+              {unit.name}
+            </option>
+          ))}
+        </select>
+      )}
       <select
         aria-label="ขั้นของงาน"
         value={stage ?? ''}

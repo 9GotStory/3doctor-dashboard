@@ -5,10 +5,21 @@ import {
   isStatusDone,
   NCDS_STATUS_COLUMNS,
   readNcdsItems,
+  readStatusHeadCount,
 } from './ncds-stage';
 
 const items = (pattern: string) => [...pattern].map((c) => c === '1');
 const ALL_PATTERNS = Array.from({ length: 64 }, (_, n) => n.toString(2).padStart(6, '0'));
+
+describe('readStatusHeadCount', () => {
+  it.each([
+    ['ดำเนินการสำเร็จ (3 คน)', 3],
+    ['ดำเนินการสำเร็จ (1,005 คน)', 1005],
+    ['ดำเนินการสำเร็จ (0 คน)', 0],
+    ['ดำเนินการสำเร็จ', null],
+    [undefined, null],
+  ])('reads %j as %j', (value, expected) => expect(readStatusHeadCount(value)).toBe(expected));
+});
 
 describe('isStatusDone', () => {
   it.each(['ดำเนินการสำเร็จ', 'ดำเนินการสำเร็จ (3 คน)', '  ดำเนินการสำเร็จ  ', 'ผ่าน', 'done', 'true', 1])(
