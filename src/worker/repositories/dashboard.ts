@@ -1939,7 +1939,7 @@ export async function computeScreenerHash(
 export const SQL_WAIT_VILLAGE_NO_EXPR =
   "CAST(ltrim(replace(coalesce(json_extract(record_json, '$.\"หมู่ที่\"'), ''), '''', ''), '0') AS INTEGER)";
 
-function formatShortUnitForSearch(name: string): string {
+export function formatShortUnitForSearch(name: string): string {
   return name
     .replace(/โรงพยาบาลส่งเสริมสุขภาพตำบล/g, 'รพ.สต.')
     .replace(/โรงพยาบาล/g, 'รพ.')
@@ -1947,25 +1947,26 @@ function formatShortUnitForSearch(name: string): string {
     .toLowerCase();
 }
 
-function enrichWaitRecord(
-  row: WaitRecordJsonRow,
+/** A row of the waiting list as its lists, work sheets and Excel files show it. */
+export function enrichWaitRecord(
+  row: Pick<WaitRecordJsonRow, 'unit_code' | 'tambon' | 'record_json'>,
   maskNames: boolean,
-  unitByCode: Map<string, UnitLookupRow>,
-  villageNameByKey: Map<string, string>,
+  unitNameOf: (unitCode: string) => string | undefined,
+  villageNameOf: (tambon: string, villageNo: number) => string | undefined,
 ): GenericRecord {
   const sanitized = parseAndSanitizeRecord(row.record_json, maskNames);
   const uCode = row.unit_code ?? '';
   if (uCode) {
     sanitized.unit_code = uCode;
-    const unitMeta = unitByCode.get(uCode);
-    if (unitMeta) {
-      sanitized['หน่วยบริการ'] = unitMeta.name;
+    const unitName = unitNameOf(uCode);
+    if (unitName) {
+      sanitized['หน่วยบริการ'] = unitName;
     }
   }
   const vNo = normalizeVillageNo(sanitized['หมู่ที่']);
   const tambonName = String(sanitized['ตำบล'] ?? row.tambon ?? '').trim();
   if (vNo !== null && tambonName) {
-    const villageName = villageNameByKey.get(`${tambonName}|${vNo}`);
+    const villageName = villageNameOf(tambonName, vNo);
     if (villageName) {
       sanitized['ชื่อหมู่บ้าน'] = villageName;
     }
@@ -2129,6 +2130,13 @@ export async function queryElderlyWaitPage(
   const villageRows = (batchRes[1]?.results ?? []) as VillageLookupRow[];
   const villageCountRows = (batchRes[2]?.results ?? []) as WaitVillageCountSqlRow[];
   const { unitByCode, villageNameByKey } = buildUnitDirectory(unitRows, villageRows);
+  const enrich = (row: WaitRecordJsonRow) =>
+    enrichWaitRecord(
+      row,
+      options.maskNames,
+      (code) => unitByCode.get(code)?.name,
+      (tambon, villageNo) => villageNameByKey.get(`${tambon}|${villageNo}`),
+    );
 
   const validVillageRows = villageCountRows.filter((r) => {
     const vNo = Number(r.village_no);
@@ -2193,9 +2201,7 @@ export async function queryElderlyWaitPage(
       .bind(...filteredParams, ELDERLY_WAIT_PAGE_SIZE, offset)
       .all<WaitRecordJsonRow>();
 
-    const records = pageRows.results.map((row) =>
-      enrichWaitRecord(row, options.maskNames, unitByCode, villageNameByKey),
-    );
+    const records = pageRows.results.map(enrich);
 
     return {
       budgetYear,
@@ -2228,7 +2234,7 @@ export async function queryElderlyWaitPage(
       if (h !== screenerHash) continue;
     }
 
-    const sanitized = enrichWaitRecord(row, options.maskNames, unitByCode, villageNameByKey);
+    const sanitized = enrich(row);
 
     if (searchQuery) {
       const unitShort = sanitized['หน่วยบริการ']

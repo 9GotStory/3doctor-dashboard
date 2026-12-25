@@ -40,6 +40,9 @@ describe('dashboard View Link (ADR-0014)', () => {
     'tab=elderly&section=list&sheets=volunteers&state=notStarted',
     'tab=elderly&section=list&group=waiting&only=riskLastYear,aged80',
     'tab=elderly&units=00588&section=list&group=screened&dimension=4',
+    'tab=elderly&section=list&group=all&only=aged80,noLastYear&dimension=9',
+    'tab=elderly&units=00588&section=list&group=waiting&village=บ้านกลาง|9',
+    'tab=elderly&section=list&sheets=volunteers&state=finished',
   ])('round-trips %j unchanged', (search) => {
     expect(open(search)).toEqual({ search, hasRejectedFilters: false });
   });
@@ -139,22 +142,44 @@ describe('dashboard View Link (ADR-0014)', () => {
     });
   });
 
-  it('keeps the filters of a list only on that list (#105)', () => {
+  it('keeps the filters of the list of people only there (#105, #107)', () => {
     const list = 'tab=elderly&section=list';
     expect(open(`${list}&only=homebound`).search).toBe(`${list}&only=homebound`);
-    expect(open(`${list}&group=screened&only=homebound`).search).toBe(`${list}&group=screened`);
     expect(open(`${list}&sheets=volunteers&only=homebound`).search).toBe(
       `${list}&sheets=volunteers`,
     );
     expect(open(`${list}&sheets=villages&state=notStarted`).search).toBe(`${list}&sheets=villages`);
-    // Unknown values are ignored, and so is a state that no อสม. on the sheets can have
+    // Unknown values are ignored, and so is a state away from the list of อสม.
     expect(open(`${list}&only=x,aged80&state=finished`)).toEqual({
       search: `${list}&only=aged80`,
       hasRejectedFilters: false,
     });
   });
 
-  it('keeps a dimension only on the list of everyone screened (#106)', () => {
+  it('keeps a village only with its one service unit (#107)', () => {
+    const village = 'village=บ้านกลาง|9';
+    const list = 'tab=elderly&section=list';
+    expect(open(`${list}&${village}`).search).toBe(list);
+    expect(open(`tab=elderly&units=00588,00589&section=list&${village}`).search).toBe(
+      'tab=elderly&units=00588,00589&section=list',
+    );
+    expect(open(`${list}&${village}`, { unitCodes: ['00588'] }).search).toBe(`${list}&${village}`);
+    expect(open(`tab=elderly&units=00588&section=list&sheets=villages&${village}`).search).toBe(
+      'tab=elderly&units=00588&section=list&sheets=villages',
+    );
+    for (const value of ['บ้านกลาง', 'บ้านกลาง|0', 'บ้านกลาง|100', '|9', 'สมชาย ใจดี']) {
+      expect(open(`tab=elderly&units=00588&section=list&village=${value}`)).toEqual({
+        search: 'tab=elderly&units=00588&section=list',
+        hasRejectedFilters: false,
+      });
+    }
+    expect(open('tab=elderly&units=00588&section=list&village=ตำบลอื่น|9')).toEqual({
+      search: 'tab=elderly&units=00588&section=list',
+      hasRejectedFilters: true,
+    });
+  });
+
+  it('keeps a dimension only on a list where someone can be at risk in it (#106)', () => {
     const list = 'tab=elderly&section=list';
     expect(open(`${list}&dimension=4`).search).toBe(list);
     expect(open(`${list}&group=normal&dimension=4`).search).toBe(`${list}&group=normal`);

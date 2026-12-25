@@ -62,6 +62,7 @@ export function keepWords(text: string): string {
     .replaceAll('ปีก่อน', 'ปี\u2060ก่อน')
     .replaceAll('ประจำวัน', 'ประจำ\u2060วัน')
     .replaceAll('ความจำ', 'ความ\u2060จำ')
+    .replaceAll('ผู้ใด', 'ผู้\u2060ใด')
     .replaceAll('สารอาหาร', 'สาร\u2060อาหาร')
     .replaceAll('3 หมอ', '3\u00a0หมอ')
     .replaceAll(/ละ (?=\d)/g, 'ละ\u00a0')

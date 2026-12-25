@@ -1,220 +1,73 @@
-import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
-import { X } from 'lucide-react';
-import { ELDERLY_DIMENSIONS, ELDERLY_GROUPS } from '@shared/index';
+import type { ElderlySummaryResponse } from '@/types/api';
+import { keepWords } from '@/features/overview/format';
 import { ChoiceButtons } from '@/features/report/unit-picking';
-import type {
-  ElderlyListGroup,
-  ElderlySheets,
-  ElderlyView,
-  SheetState,
-} from '@/lib/dashboard-view';
-import { TRAIT_NAMES } from '../priority';
-import { getGroupName } from '../progress';
-import { getVolunteerSteps } from '../units';
-import { ElderlyActionPlanTab } from './elderly-action-plan-tab';
-import { ElderlyScreenedTable } from './elderly-screened-table';
-import { ElderlyWaitTable } from './elderly-wait-table';
+import type { ElderlySheets, ElderlyView } from '@/lib/dashboard-view';
+import { buildNotes } from '../notes';
+import { DataNotes } from './data-notes';
+import type { ListArea } from './list-parts';
 import { PeopleList } from './people-list';
+import { VillageList } from './village-list';
+import { VolunteerList } from './volunteer-list';
 
-const LIST_GROUPS: readonly ElderlyListGroup[] = [
-  'waiting',
-  'screened',
-  ...ELDERLY_GROUPS.slice(1),
+const VIEWS: ReadonlyArray<readonly [ElderlySheets | 'people', string]> = [
+  ['people', 'รายชื่อผู้สูงอายุ'],
+  ['volunteers', 'ราย อสม.'],
+  ['villages', 'รายหมู่บ้าน'],
 ];
 
-type ListView = Pick<ElderlyView, 'group' | 'only' | 'dimension' | 'sheets' | 'state'>;
-
-function Choice({
-  label,
-  value,
-  onChange,
-  selectRef,
-  children,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  selectRef?: Ref<HTMLSelectElement>;
-  children: ReactNode;
-}) {
-  return (
-    <label className="flex w-full items-center gap-2 text-[15px] sm:w-auto">
-      <span className="flex-none">{label}</span>
-      <select
-        ref={selectRef}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="min-h-10 min-w-0 flex-1 rounded-lg border border-kram-control bg-white px-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kram-fill"
-      >
-        {children}
-      </select>
-    </label>
-  );
-}
-
-/** รายชื่อและใบงาน: the lists and work sheets of the old page, until #107 replaces them. */
+/** รายชื่อและใบงาน: who to follow up, by person, by อสม. and by village. */
 export function ListsTab({
-  view: { group: chosenGroup, only, dimension, sheets, state },
-  tambons,
-  units,
-  budgetYear,
-  isRunning,
-  onChange,
-}: {
-  view: ListView;
-  tambons: string[];
-  units: string[];
-  budgetYear: string;
-  isRunning: boolean;
-  onChange: (view: Partial<ListView>, history: 'push' | 'replace') => void;
+  view,
+  summary,
+  isStale,
+  onOpenVillage,
+  ...area
+}: ListArea & {
+  view: ElderlyView;
+  summary: ElderlySummaryResponse;
+  /** `summary` still belongs to the area chosen before. */
+  isStale: boolean;
+  onOpenVillage: (unitCode: string, village: string) => void;
 }) {
-  const group = chosenGroup ?? 'waiting';
-  /** Each one with the view that is left when it is removed. */
-  const filters: Array<{ name: string; without: Partial<ListView> }> = [
-    ...only.map((trait) => ({
-      name: TRAIT_NAMES[trait],
-      without: { only: only.filter((other) => other !== trait) },
-    })),
-    ...(dimension === null
-      ? []
-      : [
-          {
-            name: `พบความเสี่ยงด้าน${ELDERLY_DIMENSIONS[dimension - 1] ?? ''}`,
-            without: { dimension: null },
-          },
-        ]),
-  ];
-  const area = { tambons, units, budgetYear };
-  const scopeKey = JSON.stringify(area);
-  // A village belongs to the area and year it was chosen in
-  const [pickedVillage, setPickedVillage] = useState({ scopeKey, village: '' });
-  const village = pickedVillage.scopeKey === scopeKey ? pickedVillage.village : '';
-  const searchRef = useRef<HTMLInputElement>(null);
-  const groupRef = useRef<HTMLSelectElement>(null);
-  // The pressed button leaves the page together with the sheet
-  const shouldFocusSearch = useRef(false);
-  useEffect(() => {
-    if (!shouldFocusSearch.current || sheets) return;
-    shouldFocusSearch.current = false;
-    searchRef.current?.focus();
-  }, [sheets]);
-
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-        <ChoiceButtons<ElderlySheets | 'people'>
-          label="มุมมอง"
-          options={[
-            ['people', 'รายชื่อผู้สูงอายุ'],
-            ['villages', 'ใบงานรายหมู่บ้าน'],
-            ['volunteers', 'ใบงานราย อสม.'],
-          ]}
-          value={sheets ?? 'people'}
-          onChange={(value) =>
-            onChange(
-              {
-                group: null,
-                only: [],
-                dimension: null,
-                sheets: value === 'people' ? null : value,
-                state: null,
-              },
-              'replace',
-            )
-          }
-        />
-        {!sheets && (
-          <Choice
-            label="กลุ่ม"
-            value={group}
-            selectRef={groupRef}
-            onChange={(value) =>
-              onChange(
-                { group: value as ElderlyListGroup, only: [], dimension: null, sheets: null },
-                'replace',
-              )
-            }
-          >
-            {LIST_GROUPS.map((key) => (
-              <option key={key} value={key}>
-                {getGroupName(key, isRunning)}
-              </option>
-            ))}
-          </Choice>
-        )}
-        {sheets === 'volunteers' && (
-          <Choice
-            label="สถานะของ อสม."
-            value={state ?? ''}
-            onChange={(value) =>
-              onChange({ state: (value || null) as SheetState | null }, 'replace')
-            }
-          >
-            <option value="">ทุกสถานะ</option>
-            {getVolunteerSteps(isRunning)
-              // Every อสม. on the sheets has people waiting
-              .filter((step) => step.key !== 'finished')
-              .map((step) => (
-                <option key={step.key} value={step.key}>
-                  {step.short}
-                </option>
-              ))}
-          </Choice>
-        )}
+    <section aria-labelledby="elderly-lists-heading" className="space-y-4">
+      <div>
+        <h2 id="elderly-lists-heading" className="text-xl font-semibold lg:text-2xl">
+          รายชื่อและใบงานสำหรับติดตามงาน
+        </h2>
+        <p className="mt-1 max-w-[90ch]">
+          {keepWords('ดูเป็นรายบุคคล ราย อสม. หรือรายหมู่บ้าน และดาวน์โหลดเป็นไฟล์ Excel ไปใช้ในพื้นที่ได้')}
+        </p>
       </div>
-      {filters.length > 0 && (
-        <ul aria-label="ตัวกรองที่ใช้อยู่" className="flex flex-wrap gap-2">
-          {filters.map(({ name, without }) => (
-            <li key={name}>
-              <button
-                type="button"
-                onClick={() => {
-                  // This button leaves the page with its filter
-                  groupRef.current?.focus();
-                  onChange(without, 'replace');
-                }}
-                className="flex min-h-10 items-center gap-2 rounded-lg bg-kram-wash px-3 text-[15px] hover:bg-kram-track focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kram-fill"
-              >
-                <span className="sr-only">เลิกกรอง</span> {name}
-                <X aria-hidden="true" className="size-4" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {sheets ? (
-        <ElderlyActionPlanTab
-          active
-          view={sheets}
-          state={state}
+      <ChoiceButtons
+        label="มุมมอง"
+        options={VIEWS}
+        value={view.sheets ?? 'people'}
+        onChange={(value) =>
+          area.onChange({
+            group: null,
+            only: [],
+            dimension: null,
+            village: null,
+            sheets: value === 'people' ? null : value,
+            state: null,
+          })
+        }
+      />
+      {view.sheets === 'volunteers' ? (
+        <VolunteerList state={view.state} {...area} />
+      ) : view.sheets === 'villages' ? (
+        <VillageList
+          summaryUnits={summary.units}
+          registryStatus={summary.registryStatus}
+          isStale={isStale}
+          onOpenVillage={onOpenVillage}
           {...area}
-          onInspectVillage={(key) => {
-            setPickedVillage({ scopeKey, village: key });
-            shouldFocusSearch.current = true;
-            onChange({ group: 'waiting', sheets: null }, 'push');
-          }}
         />
-      ) : group === 'waiting' && only.length === 0 ? (
-        <ElderlyWaitTable
-          active
-          {...area}
-          villageFilter={village}
-          onVillageFilterChange={(key) => setPickedVillage({ scopeKey, village: key })}
-          searchInputRef={searchRef}
-        />
-      ) : group === 'screened' && dimension === null ? (
-        <ElderlyScreenedTable active {...area} />
       ) : (
-        // Another group, filter or area starts at its first page
-        <PeopleList
-          key={`${group}|${only.join()}|${dimension}|${scopeKey}`}
-          group={group}
-          only={only}
-          dimension={dimension}
-          isRunning={isRunning}
-          {...area}
-        />
+        <PeopleList view={view} summaryUnits={summary.units} {...area} />
       )}
-    </div>
+      {summary.total && <DataNotes notes={buildNotes(summary.total, summary)} />}
+    </section>
   );
 }

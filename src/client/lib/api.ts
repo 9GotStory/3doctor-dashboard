@@ -11,8 +11,7 @@
  *     TanStack Query caches and navigates to `/login` cleanly via React Router.
  */
 
-import type { ElderlyGroup } from '@shared/index';
-import type { ElderlyTrait } from '@/lib/dashboard-view';
+import type { ElderlyGroupChoice, ElderlyTrait } from '@/lib/dashboard-view';
 import type {
   AdminAreasResponse,
   AdminAuditLogsResponse,
@@ -40,8 +39,8 @@ import type {
   ElderlySummaryResponse,
   ElderlyPeopleResponse,
   ElderlyResultsResponse,
-  ElderlyActionPlanResponse,
-  ElderlyScreenedListResponse,
+  ElderlyPeopleExportResponse,
+  ElderlyVolunteersResponse,
   ElderlyWaitListResponse,
   NcdsLastYearResponse,
   NcdsResponse,
@@ -297,7 +296,10 @@ async function getMe(options?: { silent?: boolean }): Promise<User> {
   return data as User;
 }
 
-interface AreaParams {
+/** Empty: whoever should be screened first, then those with most dimensions at risk. */
+export type ElderlySort = '' | 'name_asc' | 'name_desc' | 'tambon_asc' | 'tambon_desc';
+
+export interface AreaParams {
   budgetYear?: string;
   tambons: string[];
   units: string[];
@@ -308,6 +310,36 @@ const toAreaQuery = ({ budgetYear, tambons, units }: AreaParams) => ({
   budgetYear,
   tambon: tambons.join(','),
   unit: units.join(','),
+});
+
+/** What the list of people is narrowed to and sorted by (ADR-0020). */
+export interface ElderlyListQuery extends AreaParams {
+  group: ElderlyGroupChoice;
+  only: readonly ElderlyTrait[];
+  /** At risk in this one of the nine, from 1. */
+  dimension: number | null;
+  /** `ตำบล|หมู่ที่` */
+  village: string | null;
+  search: string;
+  sort: ElderlySort;
+}
+
+const toListQuery = ({
+  group,
+  only,
+  dimension,
+  village,
+  search,
+  sort,
+  ...area
+}: ElderlyListQuery) => ({
+  ...toAreaQuery(area),
+  group: group === 'all' ? '' : group,
+  dimension: dimension === null ? '' : String(dimension),
+  village: village ?? '',
+  ...Object.fromEntries(only.map((trait) => [trait, '1'])),
+  search,
+  sort,
 });
 
 /**
@@ -364,68 +396,28 @@ export const api = {
     apiGet<ElderlySummaryResponse>('/elderly/summary', toAreaQuery(area)),
   getElderlyResults: (area: AreaParams) =>
     apiGet<ElderlyResultsResponse>('/elderly/results', toAreaQuery(area)),
-  getElderlyPeople: ({
-    group,
-    only,
-    dimension,
+  getElderlyPeople: (list: ElderlyListQuery & { page: number }) =>
+    apiGet<ElderlyPeopleResponse>('/elderly/people', {
+      ...toListQuery(list),
+      page: String(list.page),
+    }),
+  /** Everybody on the list at once, with the columns of the source lists. */
+  getElderlyPeopleExport: (list: ElderlyListQuery) =>
+    apiGet<ElderlyPeopleExportResponse>('/elderly/people/export', toListQuery(list)),
+  getElderlyVolunteers: (area: AreaParams) =>
+    apiGet<ElderlyVolunteersResponse>('/elderly/volunteers', toAreaQuery(area)),
+  /** The rows of a work sheet: one village, or one volunteer. */
+  getElderlyWait: ({
+    village,
+    screenerHash,
     page,
     ...area
-  }: AreaParams & {
-    /** `null` = every group. */
-    group: ElderlyGroup | null;
-    only: readonly ElderlyTrait[];
-    /** At risk in this one of the nine, from 1. */
-    dimension: number | null;
-    page: number;
-  }) =>
-    apiGet<ElderlyPeopleResponse>('/elderly/people', {
-      ...toAreaQuery(area),
-      ...(group && { group }),
-      ...(dimension && { dimension: String(dimension) }),
-      ...Object.fromEntries(only.map((trait) => [trait, '1'])),
-      page: String(page),
-    }),
-  getElderlyScreened: (
-    page = 1,
-    tambon: string | string[] = '',
-    resultFilter = '',
-    budgetYear?: string,
-    units?: string[],
-  ) => {
-    const tambonParam = Array.isArray(tambon) ? tambon.join(',') : tambon;
-    return apiGet<ElderlyScreenedListResponse>('/elderly/screened', {
-      page: String(page),
-      ...(tambonParam ? { tambon: tambonParam } : {}),
-      ...(units && units.length > 0 ? { unit: units.join(',') } : {}),
-      ...(resultFilter ? { resultFilter } : {}),
-      ...(budgetYear ? { budgetYear } : {}),
-    });
-  },
-  getElderlyWait: (params?: {
-    page?: number;
-    tambons?: string[];
-    units?: string[];
-    village?: string;
-    screenerHash?: string;
-    search?: string;
-    sort?: string;
-    budgetYear?: string;
-  }) =>
+  }: AreaParams & { village?: string; screenerHash?: string; page: number }) =>
     apiGet<ElderlyWaitListResponse>('/elderly/wait', {
-      page: String(params?.page ?? 1),
-      ...(params?.tambons && params.tambons.length > 0 ? { tambon: params.tambons.join(',') } : {}),
-      ...(params?.units && params.units.length > 0 ? { unit: params.units.join(',') } : {}),
-      ...(params?.village ? { village: params.village } : {}),
-      ...(params?.screenerHash ? { screenerHash: params.screenerHash } : {}),
-      ...(params?.search ? { search: params.search } : {}),
-      ...(params?.sort ? { sort: params.sort } : {}),
-      ...(params?.budgetYear ? { budgetYear: params.budgetYear } : {}),
-    }),
-  getElderlyActionPlan: (params?: { tambons?: string[]; units?: string[]; budgetYear?: string }) =>
-    apiGet<ElderlyActionPlanResponse>('/elderly/action-plan', {
-      ...(params?.tambons && params.tambons.length > 0 ? { tambon: params.tambons.join(',') } : {}),
-      ...(params?.units && params.units.length > 0 ? { unit: params.units.join(',') } : {}),
-      ...(params?.budgetYear ? { budgetYear: params.budgetYear } : {}),
+      ...toAreaQuery(area),
+      village,
+      screenerHash,
+      page: String(page),
     }),
 
   // Sync console metadata

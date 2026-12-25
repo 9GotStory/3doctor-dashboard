@@ -419,6 +419,27 @@ describe('elderly screening figures (#102, ADR-0020)', () => {
     expect(rows[0]?.screenerHash).toBe(named[0]?.screenerHash);
   });
 
+  it('keeps the people waiting without a named volunteer, with a token for their sheet', async () => {
+    const { withoutVolunteer } = await volunteers('super');
+    expect(withoutVolunteer).toEqual([
+      {
+        screenerHash: expect.stringMatching(/^[0-9a-f]{32}$/),
+        name: '',
+        unitCode: '90001',
+        unitName: expect.any(String),
+        waiting: 1,
+        priority: 0,
+      },
+    ]);
+    const res = await request(
+      'wait',
+      'super',
+      `budgetYear=2570&unit=90001&screenerHash=${withoutVolunteer[0]?.screenerHash}`,
+    );
+    expect(await res.json()).toMatchObject({ total: 1 });
+    expect((await volunteers('staff')).withoutVolunteer).toEqual([]);
+  });
+
   it('keeps volunteers of other units away from unit users', async () => {
     const own = await volunteers('staff');
     expect(own.volunteers.map((v) => v.name).sort()).toEqual(

@@ -27,6 +27,10 @@ export type ElderlyResultGroup = (typeof ELDERLY_RESULT_GROUPS)[number];
 export const ELDERLY_GROUPS = ['waiting', ...ELDERLY_RESULT_GROUPS] as const;
 export type ElderlyGroup = (typeof ELDERLY_GROUPS)[number];
 
+/** What a list of people can be narrowed to. `screened`: with any result, or none that is known. */
+export const ELDERLY_LIST_GROUPS = [...ELDERLY_GROUPS, 'screened'] as const;
+export type ElderlyListGroup = (typeof ELDERLY_LIST_GROUPS)[number];
+
 /** `null` when no dimension is at risk but not every one is known to be normal. */
 export function getElderlyGroup(
   results: readonly ElderlyDimensionResult[],

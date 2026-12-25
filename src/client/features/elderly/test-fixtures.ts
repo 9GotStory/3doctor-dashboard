@@ -1,4 +1,12 @@
-import type { ElderlyResultsResponse, ElderlySummaryResponse } from '@/types/api';
+import type {
+  DashboardUnitOption,
+  ElderlyPeopleResponse,
+  ElderlyResultsResponse,
+  ElderlySummaryResponse,
+  ElderlyVolunteersResponse,
+  ElderlyWaitListResponse,
+} from '@/types/api';
+import type { Person } from './people';
 import type { ElderlyTotal } from './progress';
 import type { ResultsTotal, ResultsUnit } from './results';
 import type { ElderlySummaryUnit } from './units';
@@ -208,5 +216,100 @@ export const makeResults = (
     }),
   ],
   registryStatus: 'ok',
+  ...overrides,
+});
+
+export const makeOption = (overrides: Partial<DashboardUnitOption> = {}): DashboardUnitOption => ({
+  code: '90001',
+  name: 'รพ.สต.ตัวอย่างหนึ่ง',
+  tambon: 'บ้านกลาง',
+  coveredTambons: ['บ้านกลาง'],
+  villageCount: 2,
+  ...overrides,
+});
+
+/** Aged 84, at risk last year, still waiting. */
+export const makePerson = (overrides: Partial<Person> = {}): Person => ({
+  prefix: 'นาย',
+  name: 'สมมติ ตัวอย่าง',
+  age: 84,
+  unitCode: '90001',
+  unitName: 'รพ.สต.ตัวอย่างหนึ่ง',
+  tambon: 'บ้านกลาง',
+  villageNo: 1,
+  villageName: 'บ้านตัวอย่าง',
+  volunteer: 'นางทดลอง ตัวอย่าง',
+  group: 'waiting',
+  lastYearRisks: 4,
+  dependency: 'homebound',
+  results: null,
+  ...overrides,
+});
+
+export const makePeople = (
+  overrides: Partial<ElderlyPeopleResponse> = {},
+): ElderlyPeopleResponse => ({
+  budgetYear: '2570',
+  updatedAt: '',
+  records: [makePerson()],
+  total: 9,
+  page: 1,
+  pages: 1,
+  hasLastYear: true,
+  registryStatus: 'ok',
+  ...overrides,
+});
+
+type Volunteer = ElderlyVolunteersResponse['volunteers'][number];
+type SheetWithoutVolunteer = ElderlyVolunteersResponse['withoutVolunteer'][number];
+
+/** Has not screened any of three people. */
+export const makeVolunteer = (overrides: Partial<Volunteer> = {}): Volunteer => ({
+  screenerHash: 'a'.repeat(32),
+  name: 'นายสมมติ ตัวอย่าง',
+  unitCode: '90001',
+  unitName: 'รพ.สต.ตัวอย่างหนึ่ง',
+  village: { tambon: 'บ้านกลาง', villageNo: 1, villageName: 'บ้านตัวอย่าง' },
+  screened: 0,
+  waiting: 3,
+  priority: 1,
+  state: 'notStarted',
+  ...overrides,
+});
+
+export const makeSheetWithoutVolunteer = (
+  overrides: Partial<SheetWithoutVolunteer> = {},
+): SheetWithoutVolunteer => ({
+  screenerHash: 'c'.repeat(32),
+  name: '',
+  unitCode: '90001',
+  unitName: 'รพ.สต.ตัวอย่างหนึ่ง',
+  waiting: 2,
+  priority: 0,
+  ...overrides,
+});
+
+export const makeVolunteers = (
+  overrides: Partial<ElderlyVolunteersResponse> = {},
+): ElderlyVolunteersResponse => ({
+  budgetYear: '2570',
+  updatedAt: '',
+  volunteers: [makeVolunteer()],
+  withoutVolunteer: [],
+  registryStatus: 'ok',
+  ...overrides,
+});
+
+export const makeWait = (
+  overrides: Partial<ElderlyWaitListResponse> = {},
+): ElderlyWaitListResponse => ({
+  budgetYear: '2570',
+  updatedAt: '',
+  lastStatus: 'ok',
+  records: [{ คำนำหน้า: 'นาย', 'ชื่อ-นามสกุล': 'สมมติ ตัวอย่าง', บ้านเลขที่: '1' }],
+  total: 1,
+  page: 1,
+  pages: 1,
+  villages: [],
   ...overrides,
 });

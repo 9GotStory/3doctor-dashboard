@@ -33,16 +33,14 @@ const SECTION_TRIGGER =
   'scroll-mt-4 h-auto min-h-11 flex-none rounded-none border-0 border-b-2 border-transparent px-2 py-2 text-[15px] font-medium text-kram-soft hover:text-kram-ink data-[state=active]:border-kram-fill data-[state=active]:bg-transparent data-[state=active]:font-semibold data-[state=active]:text-kram-ink data-[state=active]:shadow-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-kram-fill focus-visible:outline-none sm:px-4 sm:text-[17px]';
 
 /** A section opens without what was chosen on the list before. */
-const NO_LIST_VIEW: Pick<ElderlyView, 'group' | 'only' | 'dimension' | 'sheets' | 'state'> = {
+const NO_LIST_VIEW: Omit<ElderlyView, 'section' | 'focus'> = {
   group: null,
   only: [],
   dimension: null,
+  village: null,
   sheets: null,
   state: null,
 };
-
-// The part that keeps the previous design until its own issue replaces it
-const CLASSIC_PANEL = 'rounded-xl border border-kram-rule bg-white p-4 sm:p-5';
 
 export function ElderlyDashboard({
   tambons,
@@ -61,7 +59,7 @@ export function ElderlyDashboard({
   view: ElderlyView;
   /** `push` for a step that Back should undo. */
   onViewChange: (
-    change: Partial<ElderlyView & Pick<DashboardView, 'units'>>,
+    change: Partial<ElderlyView & Pick<DashboardView, 'tambons' | 'units'>>,
     history: 'push' | 'replace',
   ) => void;
   onPickUnit: (unitCode: string) => void;
@@ -104,6 +102,8 @@ export function ElderlyDashboard({
   // A list opened from a chart stands below it, or on another tab
   const listTabRef = useRef<HTMLButtonElement>(null);
   const shouldReveal = useRef(false);
+  // A list opened from a figure must hold as many people, so it starts without a search of before
+  const [visit, setVisit] = useState(0);
   function revealList() {
     shouldReveal.current = false;
     listTabRef.current?.focus({ preventScroll: true });
@@ -115,6 +115,7 @@ export function ElderlyDashboard({
   }, [view]);
   function openList(change: Parameters<typeof onViewChange>[0]) {
     shouldReveal.current = true;
+    setVisit(visit + 1);
     onViewChange({ section: 'list', ...NO_LIST_VIEW, ...change }, 'push');
   }
 
@@ -131,8 +132,13 @@ export function ElderlyDashboard({
 
   const total = data.total && countPeople(data.total) > 0 ? data.total : null;
   const section = view.section ?? 'progress';
-  const listGroup =
-    section === 'list' && !view.sheets && view.only.length === 0 ? (view.group ?? 'waiting') : null;
+  const isWholeGroup =
+    section === 'list' &&
+    !view.sheets &&
+    view.only.length === 0 &&
+    view.dimension === null &&
+    view.village === null;
+  const listGroup = isWholeGroup ? (view.group ?? 'waiting') : null;
 
   return (
     <>
@@ -151,11 +157,14 @@ export function ElderlyDashboard({
           selected={listGroup}
           onSelectGroup={(group) => {
             // Already open: a second history entry would make Back seem broken
-            if (group === listGroup) revealList();
-            else openList({ group });
+            if (group === listGroup) {
+              setVisit(visit + 1);
+              revealList();
+            } else openList({ group });
           }}
         />
-        {total && (
+        {/* The filters of a list stay when nobody matches them: they are the way back */}
+        {(total || section === 'list') && (
           <Tabs
             value={section}
             // Automatic activation reacts to focus: it would push twice per click and undo Back
@@ -186,45 +195,47 @@ export function ElderlyDashboard({
                 </TabsTrigger>
               ))}
             </TabsList>
-            <TabsContent value="progress" className="space-y-8 pt-6">
-              <PaceSection
-                total={total}
-                year={year}
-                budgetYear={data.budgetYear}
-                unitShares={built.units.map(getCoverage)}
-              />
-              <UnitSection
-                units={built}
-                summaryUnits={data.units}
-                waiting={total.waiting}
-                registryStatus={data.registryStatus}
-                year={year}
-                budgetYear={data.budgetYear}
-                topDimensions={topDimensions}
-                view={backlogView}
-                onViewChange={setBacklogView}
-                pick={{ picked: view.focus, onPick: onPickUnit }}
-                onOpenList={(unitCode) => openList({ group: 'waiting', units: [unitCode] })}
-              />
-              <BacklogSection
-                total={total}
-                isRunning={year.isRunning}
-                onOpenVolunteers={() => openList({ sheets: 'volunteers', state: 'notStarted' })}
-              />
-              <PrioritySection
-                total={total}
-                registryStatus={data.registryStatus}
-                isRunning={year.isRunning}
-                budgetYear={data.budgetYear}
-                onOpenList={(trait) => openList({ group: 'waiting', only: [trait] })}
-              />
-              <GroupSection
-                total={total}
-                registryStatus={data.registryStatus}
-                onRetry={refetch}
-                isRetrying={isFetching}
-              />
-            </TabsContent>
+            {total && (
+              <TabsContent value="progress" className="space-y-8 pt-6">
+                <PaceSection
+                  total={total}
+                  year={year}
+                  budgetYear={data.budgetYear}
+                  unitShares={built.units.map(getCoverage)}
+                />
+                <UnitSection
+                  units={built}
+                  summaryUnits={data.units}
+                  waiting={total.waiting}
+                  registryStatus={data.registryStatus}
+                  year={year}
+                  budgetYear={data.budgetYear}
+                  topDimensions={topDimensions}
+                  view={backlogView}
+                  onViewChange={setBacklogView}
+                  pick={{ picked: view.focus, onPick: onPickUnit }}
+                  onOpenList={(unitCode) => openList({ group: 'waiting', units: [unitCode] })}
+                />
+                <BacklogSection
+                  total={total}
+                  isRunning={year.isRunning}
+                  onOpenVolunteers={() => openList({ sheets: 'volunteers', state: 'notStarted' })}
+                />
+                <PrioritySection
+                  total={total}
+                  registryStatus={data.registryStatus}
+                  isRunning={year.isRunning}
+                  budgetYear={data.budgetYear}
+                  onOpenList={(trait) => openList({ group: 'waiting', only: [trait] })}
+                />
+                <GroupSection
+                  total={total}
+                  registryStatus={data.registryStatus}
+                  onRetry={refetch}
+                  isRetrying={isFetching}
+                />
+              </TabsContent>
+            )}
             <TabsContent value="results" className="pt-6">
               <ResultsTab
                 tambons={tambons}
@@ -243,16 +254,21 @@ export function ElderlyDashboard({
               />
             </TabsContent>
             <TabsContent value="list" className="pt-6">
-              <div className={CLASSIC_PANEL}>
-                <ListsTab
-                  view={view}
-                  tambons={tambons}
-                  units={units}
-                  budgetYear={budgetYear}
-                  isRunning={year.isRunning}
-                  onChange={onViewChange}
-                />
-              </div>
+              <ListsTab
+                key={visit}
+                view={view}
+                summary={data}
+                isStale={isPlaceholderData}
+                tambons={tambons}
+                units={units}
+                unitOptions={unitOptions}
+                budgetYear={budgetYear}
+                isRunning={year.isRunning}
+                onChange={(change) => onViewChange(change, 'replace')}
+                onOpenVillage={(unitCode, village) =>
+                  openList({ group: 'waiting', units: [unitCode], village })
+                }
+              />
             </TabsContent>
           </Tabs>
         )}

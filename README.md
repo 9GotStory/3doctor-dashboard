@@ -32,7 +32,7 @@ Single Cloudflare Worker (React 19 Static Assets + Hono API) + Cloudflare D1 (**
 
 | Route | สิทธิ์ที่เข้าถึงได้ | ความสามารถหลัก |
 | --- | --- | --- |
-| `/` | ทุก Role ที่ `active = 1` | Dashboard หลายปีงบประมาณ: **ภาพรวมหน่วยบริการ** (+ YoY & แนวโน้มรายวัน), **5 บทบาท NCDs**, **นับคาร์บ**, **คัดกรองผู้สูงอายุ** (ภาพรวม + ใบงานรายหมู่บ้าน/อสม. + รอคัดกรอง + คัดกรองแล้ว) |
+| `/` | ทุก Role ที่ `active = 1` | Dashboard หลายปีงบประมาณ: **ภาพรวมหน่วยบริการ** (+ YoY & แนวโน้มรายวัน), **5 บทบาท NCDs**, **นับคาร์บ**, **คัดกรองผู้สูงอายุ** (ความคืบหน้า + ผลการคัดกรอง + รายชื่อและใบงาน) |
 | `/personal` | `SUPER_ADMIN`, `ADMIN` | **ทะเบียนประชากร 3หมอ** (Read-Only): แท็บ `ทะเบียนรายชื่อ` (กรองตามสังกัดหน่วยบริการ/ตำบล/ช่องว่าง 3 หมอ + Detail Modal ถอดรหัส CID พร้อม audit log) และแท็บ `วิเคราะห์กลุ่มเปราะบาง & 3 หมอ` (+ ส่งออก Excel แบบ Zero-PII) |
 | `/admin` | `SUPER_ADMIN` เท่านั้น | **Admin Portal** 4 แท็บ: จัดการผู้ใช้งาน (`users`), หน่วยบริการ 18 แห่ง (`units`), พื้นที่อำเภอสอง 8 ตำบล / 85 หมู่บ้าน (`areas` + Bulk Assign) และบันทึกการใช้งาน (`audit_log`) |
 | `/sync` | `SUPER_ADMIN` เท่านั้น | **Sync Console** (Dark operational surface): ดึงข้อมูลผ่าน Worker Proxy-Fetch (`colo: "BKK"`), แปลง `.xlsx` นอก Worker, `content_hash` skip, atomic `sync_run_id` swap และ 2-Stage `PERSONAL` sync |

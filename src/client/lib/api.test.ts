@@ -55,30 +55,30 @@ describe('api client (same-origin REST + HttpOnly cookie)', () => {
       budgetYear: '2569',
       tambons: ['บ้านกลาง'],
       units: ['90001'],
-      group: null,
-      only: [],
+      group: 'all',
+      only: ['noLastYear'],
       dimension: 4,
+      village: 'บ้านกลาง|9',
+      search: '',
+      sort: 'name_asc',
       page: 1,
     });
     const [peopleUrl] = fetchMock.mock.calls[0]!;
     expect(peopleUrl).toBe(
-      `/api/elderly/people?budgetYear=2569&tambon=${encodeURIComponent('บ้านกลาง')}&unit=90001&dimension=4&page=1`,
+      `/api/elderly/people?budgetYear=2569&tambon=${encodeURIComponent('บ้านกลาง')}&unit=90001&dimension=4&village=${encodeURIComponent('บ้านกลาง|9')}&noLastYear=1&sort=name_asc&page=1`,
     );
 
-    fetchMock.mockResolvedValueOnce(
-      jsonResponse({
-        budgetYear: '2569',
-        records: [],
-        total: 0,
-        page: 2,
-        pages: 0,
-      }),
-    );
-
-    await api.getElderlyScreened(2, 'บ้านกลาง', 'เสี่ยง', '2569');
-    const [screenedUrl] = fetchMock.mock.calls[1]!;
-    expect(screenedUrl).toBe(
-      `/api/elderly/screened?page=2&tambon=${encodeURIComponent('บ้านกลาง')}&resultFilter=${encodeURIComponent('เสี่ยง')}&budgetYear=2569`,
+    fetchMock.mockResolvedValueOnce(jsonResponse({ records: [] }));
+    await api.getElderlyWait({
+      budgetYear: '2569',
+      tambons: [],
+      units: ['90001'],
+      screenerHash: 'a'.repeat(32),
+      page: 2,
+    });
+    const [waitUrl] = fetchMock.mock.calls[1]!;
+    expect(waitUrl).toBe(
+      `/api/elderly/wait?budgetYear=2569&unit=90001&screenerHash=${'a'.repeat(32)}&page=2`,
     );
   });
 
