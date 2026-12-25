@@ -27,8 +27,12 @@ export type ElderlyResultGroup = (typeof ELDERLY_RESULT_GROUPS)[number];
 export const ELDERLY_GROUPS = ['waiting', ...ELDERLY_RESULT_GROUPS] as const;
 export type ElderlyGroup = (typeof ELDERLY_GROUPS)[number];
 
-export function getElderlyGroup(riskDimensions: number): ElderlyResultGroup {
-  if (riskDimensions === 0) return 'normal';
+/** `null` when no dimension is at risk but not every one is known to be normal. */
+export function getElderlyGroup(
+  results: readonly ElderlyDimensionResult[],
+): ElderlyResultGroup | null {
+  const riskDimensions = results.filter((result) => result === 'risk').length;
+  if (riskDimensions === 0) return results.includes(null) ? null : 'normal';
   return riskDimensions < 3 ? 'oneOrTwo' : 'threeOrMore';
 }
 
@@ -66,16 +70,17 @@ export const MIN_COMPARED_PEOPLE = 5;
 export const UNIFORM_RESULTS = ['normal', 'risk'] as const;
 export type UniformResult = (typeof UNIFORM_RESULTS)[number];
 
-export function getUniformResult(atRisk: number, screened: number): UniformResult | null {
-  if (screened < MIN_COMPARED_PEOPLE) return null;
+/** `people`: those whom the volunteer screened with a known result group. */
+export function getUniformResult(atRisk: number, people: number): UniformResult | null {
+  if (people < MIN_COMPARED_PEOPLE) return null;
   if (atRisk === 0) return 'normal';
-  return atRisk === screened ? 'risk' : null;
+  return atRisk === people ? 'risk' : null;
 }
 
 /** Bins of the share recorded as at risk: 0%, ten steps of 10 points in between, and 100%. */
 export const RISK_SHARE_BINS = 12;
 
-export function getRiskShareBin(atRisk: number, screened: number): number {
-  if (atRisk === screened) return RISK_SHARE_BINS - 1;
-  return Math.ceil((atRisk * 10) / screened);
+export function getRiskShareBin(atRisk: number, people: number): number {
+  if (atRisk === people) return RISK_SHARE_BINS - 1;
+  return Math.ceil((atRisk * 10) / people);
 }

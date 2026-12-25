@@ -187,6 +187,7 @@ describe('elderly screening results and lists (#103, ADR-0020)', () => {
       expect(own.units.map((u) => u.unitCode)).toEqual(['90002']);
       expect(own.total).toMatchObject({ screened: 5, screeners: { all: 1 } });
       expect((await results('staff', '&unit=90001')).total).toBeNull();
+      expect((await results('unit')).units.map((u) => u.unitCode)).toEqual(['90001']);
       expect(await results('unscoped')).toMatchObject({ total: null, units: [] });
     });
 
@@ -307,6 +308,9 @@ describe('elderly screening results and lists (#103, ADR-0020)', () => {
       ['&homebound=1', ['ข1', 'ร1']],
       ['&group=waiting&noLastYear=1', ['ร3']],
       ['&dimension=9', ['ค3']],
+      ['&withoutUnit=1&dimension=1', ['จ1']],
+      ['&tambon=บ้านหนุน&unit=90001', []],
+      ['&tambon=บ้านกลาง&unit=90001&group=waiting', ['ร1', 'ร2']],
       ['&unit=90002&dimension=2', ['ง1']],
       ['&unit=90001&village=บ้านกลาง|9', ['ข1', 'ข2', 'ร1']],
       ['&search=บ้านวังดิน', ['ข1', 'ข2', 'ร1']],
@@ -328,14 +332,15 @@ describe('elderly screening results and lists (#103, ADR-0020)', () => {
       expect(await count('&group=waiting&aged80=1')).toBe(total?.priority.aged80.people);
       expect(await count('&group=waiting&homebound=1')).toBe(total?.priority.homebound);
       expect(await count('&group=normal')).toBe(total?.groups.normal);
-      for (const unit of units.filter((u) => u.unitCode !== '')) {
+      for (const unit of units) {
+        const chosen = unit.unitCode === '' ? '&withoutUnit=1' : `&unit=${unit.unitCode}`;
         const cells = grid.find((u) => u.unitCode === unit.unitCode)?.dimensions ?? [];
         expect(cells).toHaveLength(9);
         for (const [i, cell] of cells.entries()) {
-          expect(await count(`&unit=${unit.unitCode}&dimension=${i + 1}`)).toBe(cell.risk);
+          expect(await count(`${chosen}&dimension=${i + 1}`)).toBe(cell.risk);
         }
         for (const v of unit.villages) {
-          expect(await count(`&unit=${unit.unitCode}&village=${v.tambon}|${v.villageNo}`)).toBe(
+          expect(await count(`${chosen}&village=${v.tambon}|${v.villageNo}`)).toBe(
             v.screened + v.waiting,
           );
         }
@@ -350,6 +355,8 @@ describe('elderly screening results and lists (#103, ADR-0020)', () => {
       for (const query of ['&unit=90001', '&village=บ้านกลาง|9', '&search=ข1']) {
         expect((await people('staff', query)).total).toBe(0);
       }
+      const unitAdmin = await people('unit');
+      expect(new Set(unitAdmin.records.map((r) => r.unitCode))).toEqual(new Set(['90001']));
       expect((await people('unscoped')).total).toBe(0);
     });
 
@@ -369,6 +376,38 @@ describe('elderly screening results and lists (#103, ADR-0020)', () => {
       } finally {
         await env.DB.prepare(
           "DELETE FROM elderly_wait_records WHERE record_json LIKE '%เพิ่ม%'",
+        ).run();
+      }
+    });
+
+    it('never takes an unknown result for normal, nor an impossible birth year for an age', async () => {
+      await env.DB.batch([
+        ...[1, 2, 3, 4, 5].map((n) =>
+          screened('2570', '90002', NUN, `ฮ${n} ตัวอย่าง`, 2575, 'N????????', 'ไม่มีผล ตัวอย่าง'),
+        ),
+        screened('2569', '90002', NUN, 'ร3 ตัวอย่าง', 2504, '?????????', 'ไม่มีผล ตัวอย่าง'),
+      ]);
+      try {
+        const { total } = await results('staff');
+        expect(total).toMatchObject({
+          screened: 10,
+          riskCounts: { none: 4, one: 1, two: 0, threeOrMore: 0 },
+          screeners: { all: 2, compared: 1, uniform: { normal: { volunteers: 0 } } },
+        });
+        expect((await screeners('staff')).total).toBe(0);
+        expect((await summary('staff')).total).toMatchObject({
+          groups: { normal: 4, oneOrTwo: 1, threeOrMore: 0 },
+          quality: { withoutDimensionResult: 5 },
+        });
+        const list = await people('staff');
+        expect(list.records.find((r) => r.name.startsWith('ฮ1'))).toMatchObject({
+          group: null,
+          age: null,
+        });
+        expect(list.records.find((r) => r.name.startsWith('ร3'))?.lastYearRisks).toBeNull();
+      } finally {
+        await env.DB.prepare(
+          "DELETE FROM elderly_ok_records WHERE screener = 'ไม่มีผล ตัวอย่าง'",
         ).run();
       }
     });

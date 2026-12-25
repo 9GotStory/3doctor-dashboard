@@ -2,7 +2,6 @@ import {
   ELDERLY_AGE_BANDS,
   getElderlyAge,
   getElderlyAgeBand,
-  getElderlyGroup,
   getScreenerState,
   type ElderlySummaryResponse,
   type ElderlySummaryUnit,
@@ -16,6 +15,7 @@ import {
   SQL_COUNTED_UNIT_CODE,
 } from './dashboard';
 import {
+  compareUnitCodes,
   getPriorities,
   isAtRisk,
   loadElderlyPeople,
@@ -76,7 +76,8 @@ function summarizeYearOnYear(
     const before = person.lastYear
       ? result[isAtRisk(person.lastYear) ? 'risk' : 'normal']
       : result.noResult;
-    before[!person.isScreened ? 'waiting' : isAtRisk(person) ? 'risk' : 'normal'] += 1;
+    if (!person.isScreened) before.waiting += 1;
+    else if (person.resultGroup) before[isAtRisk(person) ? 'risk' : 'normal'] += 1;
   }
   for (const person of lastYear) {
     if (!person.isListed) result[isAtRisk(person) ? 'risk' : 'normal'].notListed += 1;
@@ -130,7 +131,7 @@ function summarizeArea(
   let inAnyGroup = 0;
   for (const person of now) {
     add(work, person);
-    if (person.isScreened) groups[getElderlyGroup(person.riskDimensions)] += 1;
+    if (person.resultGroup) groups[person.resultGroup] += 1;
 
     const age = person.birthYear === null ? null : getElderlyAge(budgetYear, person.birthYear);
     const band = getElderlyAgeBand(age);
@@ -142,7 +143,7 @@ function summarizeArea(
     if (priority.aged80) aged80.people += 1;
     if (priority.riskLastYear) {
       riskLastYear.people += 1;
-      if ((person.lastYear?.riskDimensions ?? 0) >= 3) riskLastYear.threeOrMore += 1;
+      if (person.lastYear?.resultGroup === 'threeOrMore') riskLastYear.threeOrMore += 1;
       if (priority.aged80) aged80.riskLastYear += 1;
     }
   }
@@ -372,15 +373,12 @@ export async function queryElderlySummary(
       trend,
       quality: summarizeQuality(people.now),
     },
-    units: [...unitCodes]
-      // People without a unit come last, as in the other unit lists
-      .sort((a, b) => Number(a === '') - Number(b === '') || a.localeCompare(b))
-      .map((unitCode) => ({
-        unitCode,
-        unitName: people.unitNameOf(unitCode),
-        ...summarizeArea(people, budgetYear, (code) => code === unitCode, finals),
-        ...summarizeVillages(people, budgetYear, unitCode),
-      })),
+    units: [...unitCodes].sort(compareUnitCodes).map((unitCode) => ({
+      unitCode,
+      unitName: people.unitNameOf(unitCode),
+      ...summarizeArea(people, budgetYear, (code) => code === unitCode, finals),
+      ...summarizeVillages(people, budgetYear, unitCode),
+    })),
     registryStatus: people.registryStatus,
     registryUpdatedAt: people.registryUpdatedAt,
   };

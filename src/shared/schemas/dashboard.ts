@@ -471,7 +471,7 @@ const elderlyOutcomeSchema = z.object({ risk: count, normal: count, waiting: cou
 
 /** Figures for the whole area on view, and again for each of its service units. */
 const elderlyAreaSchema = elderlyCoverageSchema.extend({
-  /** The screened people, by the number of dimensions at risk. */
+  /** The screened people whose results are known, by the number of dimensions at risk. */
   groups: z.object({ normal: count, oneOrTwo: count, threeOrMore: count }),
   /** How the two fiscal years before ended, latest first. A year without both lists is left out. */
   finals: z.array(elderlyCoverageSchema.extend({ budgetYear: budgetYearSchema })).max(2),
@@ -623,12 +623,12 @@ const elderlyResultsAreaSchema = z.object({
   screened: count,
   /** In the order of `ELDERLY_DIMENSIONS`. */
   dimensions: z.array(elderlyDimensionSchema).length(ELDERLY_DIMENSIONS.length),
-  /** The screened people, by the number of dimensions at risk. */
+  /** The screened people whose results are known, by the number of dimensions at risk. */
   riskCounts: z.object({ none: count, one: count, two: count, threeOrMore: count }),
   screeners: z.object({
     /** Volunteers who screened at least one person. */
     all: count,
-    /** Of `all`: with `MIN_COMPARED_PEOPLE` people or more. */
+    /** Of `all`: with `MIN_COMPARED_PEOPLE` people or more whose results are known. */
     compared: count,
     /** Of `compared`: recorded nobody, or everyone, as at risk; and the people they screened. */
     uniform: z.object({ normal: elderlyUniformSchema, risk: elderlyUniformSchema }),
@@ -646,7 +646,7 @@ export const elderlyResultsResponseSchema = z.object({
       details: z
         .array(
           z.object({
-            /** Everyone screened last year; `null` when that year was never synced. */
+            /** Everyone with a result last year; `null` when that year was never synced. */
             lastYear: elderlyDimensionSchema.nullable(),
             /** People screened in both years, by what became of a risk in this dimension. */
             sinceLastYear: z.object({ still: count, resolved: count, new: count }).nullable(),
@@ -714,7 +714,8 @@ export const elderlyPeopleResponseSchema = z.object({
       villageName: z.string(),
       /** The screener, or the volunteer responsible while the person waits. */
       volunteer: z.string(),
-      group: z.enum(ELDERLY_GROUPS),
+      /** `null` when the person was screened and the results are not known. */
+      group: z.enum(ELDERLY_GROUPS).nullable(),
       /** Dimensions at risk last year; `null` without a result. */
       lastYearRisks: count.nullable(),
       /** `null` when the registry does not say. */

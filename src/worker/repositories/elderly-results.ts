@@ -10,6 +10,7 @@ import {
   type ElderlyResultsResponse,
 } from '@shared/index';
 import {
+  compareUnitCodes,
   loadElderlyPeople,
   type ElderlyFilter,
   type ElderlyPeople,
@@ -34,7 +35,8 @@ function countResults(people: readonly ListedPerson[], dimension: number) {
 
 function summarizeArea(screened: readonly MatchedPerson[], volunteers: readonly Volunteer[]): Area {
   const riskCounts = { none: 0, one: 0, two: 0, threeOrMore: 0 };
-  for (const { riskDimensions } of screened) {
+  for (const { resultGroup, riskDimensions } of screened) {
+    if (resultGroup === null) continue;
     riskCounts[(['none', 'one', 'two'] as const)[riskDimensions] ?? 'threeOrMore'] += 1;
   }
   const uniform = {
@@ -42,7 +44,7 @@ function summarizeArea(screened: readonly MatchedPerson[], volunteers: readonly 
     risk: { volunteers: 0, people: 0 },
   };
   for (const volunteer of volunteers) {
-    const result = getUniformResult(volunteer.atRisk, volunteer.screened);
+    const result = getUniformResult(volunteer.atRisk, volunteer.withResult);
     if (result === null) continue;
     uniform[result].volunteers += 1;
     uniform[result].people += volunteer.screened;
@@ -53,7 +55,7 @@ function summarizeArea(screened: readonly MatchedPerson[], volunteers: readonly 
     riskCounts,
     screeners: {
       all: volunteers.length,
-      compared: volunteers.filter((v) => v.screened >= MIN_COMPARED_PEOPLE).length,
+      compared: volunteers.filter((v) => v.withResult >= MIN_COMPARED_PEOPLE).length,
       uniform,
     },
   };
@@ -100,9 +102,9 @@ function describeDimensions(
 
 function countRiskShares(volunteers: readonly Volunteer[]): number[] {
   const bins = Array.from({ length: RISK_SHARE_BINS }, () => 0);
-  for (const { atRisk, screened } of volunteers) {
-    if (screened < MIN_COMPARED_PEOPLE) continue;
-    const bin = getRiskShareBin(atRisk, screened);
+  for (const { atRisk, withResult } of volunteers) {
+    if (withResult < MIN_COMPARED_PEOPLE) continue;
+    const bin = getRiskShareBin(atRisk, withResult);
     bins[bin] = (bins[bin] ?? 0) + 1;
   }
   return bins;
@@ -125,9 +127,7 @@ export async function queryElderlyResults(
 
   const screened = people.now.filter((p) => p.isScreened);
   const volunteers = collectVolunteers(people.now, budgetYear).filter((v) => v.screened > 0);
-  const unitCodes = [...new Set(screened.map((p) => p.unitCode))]
-    // People without a unit come last, as in the other unit lists
-    .sort((a, b) => Number(a === '') - Number(b === '') || a.localeCompare(b));
+  const unitCodes = [...new Set(screened.map((p) => p.unitCode))].sort(compareUnitCodes);
   return {
     budgetYear,
     updatedAt: people.updatedAt,

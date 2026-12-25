@@ -27,7 +27,9 @@ export interface Coverage {
 export interface Volunteer extends Coverage {
   unitCode: string;
   name: string;
-  /** Of `screened`: at risk in at least one dimension. */
+  /** Of `screened`: with a known result group. */
+  withResult: number;
+  /** Of `withResult`: at risk in at least one dimension. */
   atRisk: number;
   priority: number;
   villages: Map<string, { tambon: string; villageNo: number; people: number }>;
@@ -59,13 +61,15 @@ export function collectVolunteers(
       ...emptyCoverage(),
       unitCode: person.unitCode,
       name: normalizeScreenerName(person.volunteer),
+      withResult: 0,
       atRisk: 0,
       priority: 0,
       villages: new Map(),
     };
     volunteers.set(key, volunteer);
     add(volunteer, person);
-    if (person.isScreened && isAtRisk(person)) volunteer.atRisk += 1;
+    if (person.resultGroup) volunteer.withResult += 1;
+    if (isAtRisk(person)) volunteer.atRisk += 1;
     if (getPriorities(person, budgetYear).isPriority) volunteer.priority += 1;
     if (person.villageNo !== null) {
       const { tambon, villageNo } = person;
@@ -143,7 +147,7 @@ export async function queryElderlyScreeners(
 
   const uniform = collectVolunteers(people.now, budgetYear)
     .flatMap((volunteer) => {
-      const result = getUniformResult(volunteer.atRisk, volunteer.screened);
+      const result = getUniformResult(volunteer.atRisk, volunteer.withResult);
       if (result === null || (options.result && result !== options.result)) return [];
       return [{ volunteer, result }];
     })

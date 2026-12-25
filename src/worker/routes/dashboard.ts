@@ -199,7 +199,7 @@ function missingSigningSecret(c: Context<WorkerAppEnv>) {
   );
 }
 
-/** Fiscal year, filters and access scope, which every figure of the elderly tab starts from. */
+/** Fiscal year, filters and access scope of the endpoints that match people (ADR-0020). */
 async function readElderlyRequest(c: Context<WorkerAppEnv>, nowMs: number) {
   const budgetYear = await resolveTargetBudgetYear(c.env.DB, c.req.query('budgetYear'), nowMs);
   if (!budgetYear) {
@@ -251,8 +251,14 @@ function parseElderlyListFilter(
   if (search.trim().length > 100) {
     return { ok: false, message: 'search query must be at most 100 characters' };
   }
-  const flags = { riskLastYear: false, aged80: false, homebound: false, noLastYear: false };
-  for (const name of ['riskLastYear', 'aged80', 'homebound', 'noLastYear'] as const) {
+  const flags = {
+    riskLastYear: false,
+    aged80: false,
+    homebound: false,
+    noLastYear: false,
+    withoutUnit: false,
+  };
+  for (const name of Object.keys(flags) as (keyof typeof flags)[]) {
     const flag = parseChoiceQuery(query(name), name, ['1']);
     if (!flag.ok) return flag;
     flags[name] = flag.value !== null;
@@ -736,7 +742,7 @@ export function createDashboardRoutes(options: WorkerAppOptions = {}) {
       const { budgetYear, tambonScope, filter } = request;
       const result = await queryElderlyPeople(c.env.DB, budgetYear, tambonScope, {
         ...filter,
-        filter: listFilter.value,
+        listFilter: listFilter.value,
         sort: sort.value,
         page: page.value,
         maskNames: masksReportNames(getAuthUser(c)),

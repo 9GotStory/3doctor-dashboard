@@ -1,6 +1,5 @@
 import {
   getElderlyAge,
-  getElderlyGroup,
   maskName,
   type ElderlyGroup,
   type ElderlyPeopleResponse,
@@ -28,13 +27,15 @@ export interface ElderlyListFilter {
   aged80: boolean;
   homebound: boolean;
   noLastYear: boolean;
+  /** Only people whose service unit is unknown. */
+  withoutUnit: boolean;
   search: string;
 }
 
 type Entry = ElderlyPeopleResponse['records'][number];
 
-const groupOf = (person: MatchedPerson): ElderlyGroup =>
-  person.isScreened ? getElderlyGroup(person.riskDimensions) : 'waiting';
+const groupOf = (person: MatchedPerson): ElderlyGroup | null =>
+  person.isScreened ? person.resultGroup : 'waiting';
 
 function isChosen(
   person: MatchedPerson,
@@ -47,6 +48,7 @@ function isChosen(
   if (village && (person.tambon !== village.tambon || person.villageNo !== village.villageNo)) {
     return false;
   }
+  if (filter.withoutUnit && person.unitCode !== '') return false;
   if (dimension !== null && person.results[dimension] !== 'risk') return false;
   if (filter.riskLastYear && !(person.lastYear && isAtRisk(person.lastYear))) return false;
   if (filter.noLastYear && (!hasLastYear || person.lastYear)) return false;
@@ -65,7 +67,7 @@ function toEntry(
   return {
     prefix: person.prefix,
     name: show(person.name),
-    age: birthYear === null ? null : Math.max(0, getElderlyAge(budgetYear, birthYear)),
+    age: birthYear === null ? null : getElderlyAge(budgetYear, birthYear),
     unitCode,
     unitName: people.unitNameOf(unitCode),
     tambon,
@@ -94,7 +96,7 @@ const isFound = (entry: Entry, search: string) =>
 function getUrgency(person: MatchedPerson, budgetYear: string): number {
   if (person.isScreened) return person.riskDimensions - 100;
   const { riskLastYear, aged80, homebound } = getPriorities(person, budgetYear);
-  const manyRisks = (person.lastYear?.riskDimensions ?? 0) >= 3;
+  const manyRisks = person.lastYear?.resultGroup === 'threeOrMore';
   return Number(riskLastYear) + Number(manyRisks) + Number(aged80) + Number(homebound);
 }
 
@@ -120,7 +122,7 @@ export async function queryElderlyPeople(
   budgetYear: string,
   scope: readonly string[],
   options: ElderlyFilter & {
-    filter: ElderlyListFilter;
+    listFilter: ElderlyListFilter;
     sort: ElderlyWaitSort;
     page: number;
     maskNames: boolean;
@@ -141,10 +143,10 @@ export async function queryElderlyPeople(
   }
 
   const hasLastYear = people.lastYear !== null;
-  const search = forSearch(options.filter.search);
+  const search = forSearch(options.listFilter.search);
   const order = getOrder(options.sort);
   const found = people.now
-    .filter((person) => isChosen(person, budgetYear, hasLastYear, options.filter))
+    .filter((person) => isChosen(person, budgetYear, hasLastYear, options.listFilter))
     .map((person) => ({ person, urgency: getUrgency(person, budgetYear) }))
     .sort((a, b) => b.urgency - a.urgency)
     .map(({ person }) => toEntry(person, people, budgetYear, options.maskNames))

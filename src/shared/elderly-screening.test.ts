@@ -30,13 +30,18 @@ describe('elderly screening definitions (ADR-0020)', () => {
   });
 
   it('groups a screened person by the number of dimensions at risk', () => {
-    expect([0, 1, 2, 3, 9].map(getElderlyGroup)).toEqual([
+    const withRisks = (risks: number) =>
+      Array.from({ length: 9 }, (_, i) => (i < risks ? ('risk' as const) : ('normal' as const)));
+    expect([0, 1, 2, 3, 9].map((risks) => getElderlyGroup(withRisks(risks)))).toEqual([
       'normal',
       'oneOrTwo',
       'oneOrTwo',
       'threeOrMore',
       'threeOrMore',
     ]);
+    // Without a known result nobody is called normal
+    expect(getElderlyGroup([null, ...withRisks(0).slice(1)])).toBeNull();
+    expect(getElderlyGroup([null, ...withRisks(3).slice(1)])).toBe('oneOrTwo');
   });
 
   it('reads the state of a volunteer from the people they have screened and still wait for', () => {
