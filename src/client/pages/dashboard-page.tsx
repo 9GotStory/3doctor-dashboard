@@ -488,24 +488,21 @@ export function DashboardPage() {
               )}
             </ChunkErrorBoundary>
           </TabsContent>
-          <TabsContent value="carb" className={`${SHELL} py-5`}>
-            <div className={CLASSIC_PANEL}>
-              <ChunkErrorBoundary>
-                {isModuleDataBlocked ? (
-                  <DashboardSkeleton />
-                ) : (
-                  <Suspense fallback={<DashboardSkeleton />}>
-                    <CarbDashboard
-                      tambons={globalTambons}
-                      units={globalUnits}
-                      unitOptions={unitOptions}
-                      unitLabels={selectedUnitLabels}
-                      budgetYear={activeBudgetYear}
-                    />
-                  </Suspense>
-                )}
-              </ChunkErrorBoundary>
-            </div>
+          <TabsContent value="carb" className="mt-0">
+            <ChunkErrorBoundary>
+              {isModuleDataBlocked ? (
+                <DashboardSkeleton />
+              ) : (
+                <Suspense fallback={<DashboardSkeleton />}>
+                  <CarbDashboard
+                    tambons={globalTambons}
+                    units={globalUnits}
+                    unitOptions={unitOptions}
+                    budgetYear={activeBudgetYear}
+                  />
+                </Suspense>
+              )}
+            </ChunkErrorBoundary>
           </TabsContent>
           <TabsContent value="elderly" className={`${SHELL} py-5`}>
             <div className={CLASSIC_PANEL}>

@@ -3,15 +3,22 @@ import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { formatCount, formatDataDateTime } from '@/features/overview/format';
 import { getFiscalYearProgress } from '@/features/overview/pace';
+import { CareNotice } from '@/features/report/care-notice';
+import { REPORT_CONTENT, ReportError, ReportSkeleton } from '@/features/report/report-states';
+import { StageHeader } from '@/features/report/stage-header';
 import type { DashboardUnitOption } from '@/types/api';
 import { ncdsLastYearQueryOptions, ncdsQueryOptions } from './queries';
 import type { NcdsRecord } from './types';
-import { buildItemPace, describeLastYear, summarizeProgress } from './progress';
+import {
+  buildHeadline,
+  buildItemPace,
+  buildStageRows,
+  describeLastYear,
+  summarizeProgress,
+} from './progress';
 import { PaceSection } from './components/pace-section';
-import { StageHeader } from './components/stage-header';
 import { UnitSection } from './components/unit-section';
 import { summarizeUnits } from './units';
-import { CareNotice } from './components/care-notice';
 import { CitizensSection } from './components/citizens-section';
 import { StartersSection } from './components/starters-section';
 import { compareWithCare, type CareByRecord } from './care';
@@ -19,26 +26,6 @@ import { compareWithCare, type CareByRecord } from './care';
 const EMPTY_RECORDS: NcdsRecord[] = [];
 const EMPTY_STRING_ARRAY: string[] = [];
 const EMPTY_UNIT_OPTIONS: DashboardUnitOption[] = [];
-
-const CONTENT = 'mx-auto max-w-[1240px] px-3.5 sm:px-6';
-
-function NcdsSkeleton() {
-  return (
-    <div role="status">
-      <span className="sr-only">กำลังโหลด 5 บทบาท NCDs…</span>
-      <div className="bg-kram">
-        <div className={`${CONTENT} space-y-4 pb-7 pt-8 motion-safe:animate-pulse`}>
-          <div className="h-7 w-2/5 rounded-lg bg-kram-line" />
-          <div className="h-10 w-4/5 rounded-lg bg-kram-line" />
-          <div className="h-[240px] rounded-xl bg-kram-line/50" />
-        </div>
-      </div>
-      <div className={`${CONTENT} pt-8`}>
-        <div className="h-80 rounded-xl border border-kram-rule bg-white" />
-      </div>
-    </div>
-  );
-}
 
 /** What ฐานข้อมูล อสม. means on this page, and whom it leaves out. */
 function CareFootnote({
@@ -130,26 +117,15 @@ export function NcdsDashboard({
   );
   const citizens = useMemo(() => countByCitizensScreened(scoped), [scoped]);
 
-  if (isLoading) return <NcdsSkeleton />;
+  if (isLoading) return <ReportSkeleton label="5 บทบาท NCDs" />;
 
   // A failed retry keeps the figures already on the page
   if (!data || data.error) {
     return (
-      <div className={`${CONTENT} pt-8`}>
-        <div
-          role="alert"
-          className="rounded-xl border border-kram-rule bg-white px-5 py-9 text-center text-kram-ink"
-        >
-          <p>{data?.error ?? (error instanceof Error ? error.message : 'โหลดข้อมูลไม่สำเร็จ')}</p>
-          <button
-            type="button"
-            onClick={() => void refetch()}
-            className="mt-3 min-h-10 rounded-lg bg-kram-fill px-4 font-semibold text-white hover:bg-kram focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kram-fill"
-          >
-            ลองใหม่
-          </button>
-        </div>
-      </div>
+      <ReportError
+        message={data?.error ?? (error instanceof Error ? error.message : 'โหลดข้อมูลไม่สำเร็จ')}
+        onRetry={refetch}
+      />
     );
   }
 
@@ -193,14 +169,19 @@ export function NcdsDashboard({
   return (
     <div className="font-looped tabular-nums text-kram-ink">
       <StageHeader
-        progress={progress}
+        label="ขั้นของงาน 5 บทบาท NCDs"
+        lead="งาน NCDs มี 6 รายการ ได้แก่ การคัดกรองตนเองและงานตาม 5 บทบาท"
+        headline={buildHeadline(progress, year.isRunning)}
+        rows={buildStageRows(progress, year.isRunning)}
+        total={progress.total}
+        unitCount={progress.unitCount}
         year={year}
         budgetYear={activeYear}
         updatedAt={data.updatedAt}
         lastYearNote={lastYearNote()}
       />
 
-      <div className={`${CONTENT} space-y-8 pb-16 pt-7`}>
+      <div className={`${REPORT_CONTENT} space-y-8 pb-16 pt-7`}>
         {progress.total > 0 && (
           <PaceSection
             items={buildItemPace(progress, lastYear)}

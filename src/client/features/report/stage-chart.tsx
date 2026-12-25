@@ -1,7 +1,6 @@
-import { NCDS_STAGES, type NcdsStage } from '@shared/index';
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { formatCount, keepWords } from '@/features/overview/format';
-import { getStageText, stageChartHeight, type NcdsProgress } from '../progress';
+import { stageChartHeight, type StageRow } from './stage-rows';
 
 const PALE = '#c9d3f0';
 const TRACK = '#2f4079';
@@ -9,11 +8,9 @@ const BAR = '#f4f6fc';
 const LABEL_WIDTH = 430;
 const THICKNESS = 16;
 /** Below this bar width the full stage name no longer fits above the bar. */
-const NARROW_BAR = 330;
+const NARROW_BAR = 380;
 
-interface StageDatum {
-  stage: NcdsStage;
-  count: number;
+interface StageDatum extends StageRow {
   percent: number;
   /** Every datum spans the whole track; `StageBar` draws the counted part. */
   total: number;
@@ -26,7 +23,6 @@ function StageBar({
   height = 0,
   payload: row,
   wide,
-  isRunning,
 }: {
   x?: number;
   y?: number;
@@ -34,10 +30,8 @@ function StageBar({
   height?: number;
   payload?: StageDatum;
   wide: boolean;
-  isRunning: boolean;
 }) {
   if (!row) return null;
-  const { name, short } = getStageText(isRunning)[row.stage];
   const right = x + width;
   const top = wide ? y + (height - THICKNESS) / 2 : y + height - THICKNESS - 5;
   const middle = top + THICKNESS / 2;
@@ -52,7 +46,7 @@ function StageBar({
         fontSize={wide ? 15 : 14}
         fill={PALE}
       >
-        {keepWords(wide || width >= NARROW_BAR ? name : short)}
+        {keepWords(wide || width >= NARROW_BAR ? row.name : row.short)}
       </text>
       <rect x={x} y={top} width={width} height={THICKNESS} rx={THICKNESS / 2} fill={TRACK} />
       {filled > 0 && (
@@ -76,11 +70,16 @@ function StageBar({
       >
         {formatCount(row.count)} คน
       </text>
-      {wide && (
-        <text x={right + 102} y={middle} dy={5} fontSize={15} fill={PALE}>
-          {row.percent.toFixed(1)}%
-        </text>
-      )}
+      <text
+        x={wide ? right + 102 : right + 66}
+        y={wide ? middle : y + 19}
+        dy={wide ? 5 : 0}
+        textAnchor={wide ? 'start' : 'end'}
+        fontSize={wide ? 15 : 14}
+        fill={PALE}
+      >
+        {row.percent.toFixed(1)}%
+      </text>
     </g>
   );
 }
@@ -88,9 +87,7 @@ function StageBar({
 function StageTooltip({
   active,
   payload,
-  isRunning,
 }: {
-  isRunning: boolean;
   active?: boolean;
   payload?: ReadonlyArray<{ payload?: StageDatum }>;
 }) {
@@ -98,9 +95,7 @@ function StageTooltip({
   if (!active || !row) return null;
   return (
     <div className="max-w-[300px] rounded-lg border border-kram-control bg-white px-3.5 py-2.5 text-sm text-kram-ink shadow-lg">
-      <p className="whitespace-normal text-[15px] font-semibold">
-        {keepWords(getStageText(isRunning)[row.stage].name)}
-      </p>
+      <p className="whitespace-normal text-[15px] font-semibold">{keepWords(row.name)}</p>
       <p>
         อสม. {formatCount(row.count)} คน จาก {formatCount(row.total)} คน
       </p>
@@ -111,23 +106,22 @@ function StageTooltip({
 
 /** How many volunteers stand at each stage. */
 export function StageChart({
-  progress,
+  rows,
+  total,
   wide,
-  isRunning,
 }: {
-  isRunning: boolean;
-  progress: NcdsProgress;
+  rows: readonly StageRow[];
+  total: number;
   wide: boolean;
 }) {
-  const data: StageDatum[] = NCDS_STAGES.map((stage) => ({
-    stage,
-    count: progress.stages[stage],
-    percent: progress.total > 0 ? (progress.stages[stage] / progress.total) * 100 : 0,
-    total: progress.total,
+  const data: StageDatum[] = rows.map((row) => ({
+    ...row,
+    percent: total > 0 ? (row.count / total) * 100 : 0,
+    total,
   }));
 
   return (
-    <ResponsiveContainer width="100%" height={stageChartHeight(wide)} minWidth={0}>
+    <ResponsiveContainer width="100%" height={stageChartHeight(rows.length, wide)} minWidth={0}>
       <BarChart
         data={data}
         layout="vertical"
@@ -135,16 +129,16 @@ export function StageChart({
         barCategoryGap={0}
         margin={{ top: 0, right: wide ? 194 : 70, bottom: 0, left: wide ? LABEL_WIDTH : 0 }}
       >
-        <XAxis type="number" domain={[0, progress.total]} hide />
-        <YAxis type="category" dataKey="stage" hide />
+        <XAxis type="number" domain={[0, total]} hide />
+        <YAxis type="category" dataKey="key" hide />
         <Tooltip
-          content={<StageTooltip isRunning={isRunning} />}
+          content={<StageTooltip />}
           cursor={{ fill: 'rgba(255,255,255,.06)', stroke: 'none' }}
         />
         <Bar
           dataKey="total"
           activeBar={false}
-          shape={<StageBar isRunning={isRunning} wide={wide} />}
+          shape={<StageBar wide={wide} />}
           isAnimationActive={false}
         />
       </BarChart>

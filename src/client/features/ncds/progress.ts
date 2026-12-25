@@ -8,11 +8,10 @@ import {
 import { formatCount, joinThaiList } from '@/features/overview/format';
 import type { FiscalYearProgress } from '@/features/overview/pace';
 import { NCDS_ITEM_LABELS } from '@/features/overview/roster';
+import { buildItemPace as buildReportItemPace, type ItemPace } from '@/features/report/item-pace';
+import { describeLastYearEnd } from '@/features/report/last-year';
+import type { StageRow } from '@/features/report/stage-rows';
 import type { NcdsRecord } from './types';
-
-/** Known before the charts load, so their placeholders take the same room. */
-export const stageChartHeight = (wide: boolean) => NCDS_STAGES.length * (wide ? 40 : 54);
-export const itemPaceChartHeight = (rows: number) => rows * 40 + 56;
 
 type StageText = Readonly<Record<NcdsStage, { name: string; short: string }>>;
 
@@ -130,39 +129,22 @@ export function buildHeadline({ total, stages }: NcdsProgress, isRunning: boolea
 type LastYear = NonNullable<NcdsLastYearResponse['lastYear']>;
 
 /** What became of those who did all six items by the end of the fiscal year before `budgetYear`. */
-export function describeLastYear(last: LastYear, budgetYear: string, isRunning: boolean): string {
-  const lead = `เมื่อสิ้นปีงบประมาณ ${last.budgetYear} `;
-  if (last.complete === 0) return `${lead}ไม่มี อสม. คนใดทำครบทั้ง 6 รายการ`;
+export const describeLastYear = (last: LastYear, budgetYear: string, isRunning: boolean) =>
+  describeLastYearEnd(last, budgetYear, isRunning, { itemCount: 6, start: 'เริ่มงาน' });
 
-  const year = isRunning ? 'ปีนี้' : `ปีงบประมาณ ${budgetYear} `;
-  const done = `${lead}อสม. ${formatCount(last.complete)} คน จาก ${formatCount(last.total)} คน ทำครบทั้ง 6 รายการ`;
-  if (last.completeStillListed === 0) return `${done} แต่ไม่มีผู้ใดอยู่ในบัญชีของ${year}`.trimEnd();
+export const buildItemPace = (progress: NcdsProgress, last: LastYear | null): ItemPace[] =>
+  buildReportItemPace(
+    NCDS_ITEM_LABELS.map((name) => ({ name })),
+    progress,
+    last,
+  );
 
-  const listed = `${done} ในจำนวนนี้${isRunning ? 'ยัง' : ''}อยู่ในบัญชีของ${year.trimEnd()} ${formatCount(last.completeStillListed)} คน`;
-  if (last.completeNotStarted === 0) return `${listed} และทุกคนเริ่มงานแล้ว`;
-  const idle = `และมี ${formatCount(last.completeNotStarted)} คนที่`;
-  return isRunning ? `${listed} ${idle}ปีนี้ยังไม่ได้เริ่มงาน` : `${listed} ${idle}ไม่ได้เริ่มงานในปีนั้น`;
-}
-
-export interface ItemPace {
-  name: string;
-  done: number;
-  percent: number;
-  /** `null` = the year before has no data. */
-  previousPercent: number | null;
-}
-
-export function buildItemPace(progress: NcdsProgress, last: LastYear | null): ItemPace[] {
-  return NCDS_ITEM_LABELS.map((name, i) => {
-    const done = progress.itemsDone[i] ?? 0;
-    return {
-      name,
-      done,
-      percent: progress.total > 0 ? (done / progress.total) * 100 : 0,
-      previousPercent: last ? ((last.itemsDone[i] ?? 0) / last.total) * 100 : null,
-    };
-  });
-}
+export const buildStageRows = ({ stages }: NcdsProgress, isRunning: boolean): StageRow[] =>
+  NCDS_STAGES.map((stage) => ({
+    key: stage,
+    ...getStageText(isRunning)[stage],
+    count: stages[stage],
+  }));
 
 /** An item behind the "today" line that fewer than one volunteer in ten has done gets named. */
 const LOW_SHARE = 10;

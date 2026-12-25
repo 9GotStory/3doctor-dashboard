@@ -9,6 +9,12 @@ import { api } from '@/lib/api';
 import { NcdsDashboard } from './ncds-dashboard';
 import { makeCare, makeCitizens, makeVolunteer } from './test-fixtures';
 
+// The invisible joiners between words would hide the text from every query; format.test.ts covers them
+vi.mock('@/features/overview/format', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/overview/format')>()),
+  keepWords: (text: string) => text,
+}));
+
 // jsdom has no layout, so Recharts would draw nothing in a container of width 0
 vi.mock('recharts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('recharts')>()),
@@ -41,7 +47,7 @@ function renderNcds(props: Partial<Parameters<typeof NcdsDashboard>[0]> = {}) {
   );
 }
 
-const plain = (text: string | null) => (text ?? '').replaceAll('\u2060', '');
+const plain = (text: string | null) => (text ?? '').replaceAll('\u00a0', '');
 
 describe('NcdsDashboard (#87, #88, #89, #90)', () => {
   beforeEach(() => {
@@ -75,7 +81,7 @@ describe('NcdsDashboard (#87, #88, #89, #90)', () => {
   it('opens with the day, the computed headline, the units, the data date and last year', async () => {
     renderNcds();
     const heading = await screen.findByRole('heading', { name: /ปีงบประมาณ 2570 ผ่านไปแล้ว 85/ });
-    expect(plain(heading.textContent).replaceAll('\u00a0', '')).toContain(
+    expect(plain(heading.textContent)).toContain(
       'อสม. 2 คน จาก 4 คน ยังไม่ได้เริ่มงานรายการใดเลย และอีก 1 คนคัดกรองประชาชนแล้ว แต่ยังไม่ได้คัดกรองตนเอง',
     );
     expect(screen.getByText(/24 ธ\.ค\. 2569 เวลา 08\.04 น\. จากหน่วยบริการ 2 แห่ง/)).toBeVisible();

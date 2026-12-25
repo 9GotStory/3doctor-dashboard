@@ -33,9 +33,17 @@ export function formatShortPercent(value: number): string {
 
 export const formatCount = (value: number) => value.toLocaleString('th-TH');
 
-/** Keeps compounds that a browser would split, such as คัด|กรอง, on one line (U+2060). */
+/**
+ * Keeps compounds that a browser would split, such as คัด|กรอง, on one line (U+2060), and a head
+ * count beside its classifier.
+ */
 export function keepWords(text: string): string {
-  return text.replaceAll('คัดกรอง', 'คัด\u2060กรอง').replaceAll('นับคาร์บ', 'นับ\u2060คาร์บ');
+  return text
+    .replaceAll('คัดกรอง', 'คัด\u2060กรอง')
+    .replaceAll('นับคาร์บ', 'นับ\u2060คาร์บ')
+    .replaceAll('ปีงบประมาณ', 'ปี\u2060งบ\u2060ประมาณ')
+    .replaceAll('ร้อยละ', 'ร้อย\u2060ละ')
+    .replaceAll(/(\d) คน/g, '$1\u00a0คน');
 }
 
 /** Thai runs on without spaces, but Latin letters, digits, quotes and `ต.` need one before them. */

@@ -10,7 +10,7 @@ import {
   type UnitProgress,
 } from '../units';
 import { CareComparisons } from './care-comparisons';
-import { CareNotice } from './care-notice';
+import { CareNotice } from '@/features/report/care-notice';
 import { StageBars, StageLegend } from './stage-bars';
 import { UnitHeatmap } from './unit-heatmap';
 import type { StageBarsMode } from './stage-bars-chart';

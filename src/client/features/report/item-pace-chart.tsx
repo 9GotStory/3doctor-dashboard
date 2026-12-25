@@ -1,7 +1,7 @@
 import { Bar, BarChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { formatCount, keepWords } from '@/features/overview/format';
 import type { FiscalYearProgress } from '@/features/overview/pace';
-import { itemPaceChartHeight, type ItemPace } from '../progress';
+import { itemPaceChartHeight, type ItemPace } from './item-pace';
 
 const INK = '#161f3d';
 const SOFT = '#525d7a';
@@ -144,7 +144,7 @@ export function ItemPaceChart({
         />
         <YAxis
           type="category"
-          dataKey="name"
+          dataKey={(row: ItemDatum) => (wide ? row.name : (row.short ?? row.name))}
           width={wide ? 150 : 124}
           interval={0}
           axisLine={false}

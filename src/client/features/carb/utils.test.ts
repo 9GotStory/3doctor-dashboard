@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import {
   isStatusDone,
   isComplete,
-  computeKpis,
   filterRecords,
   sortRecords,
   getUniqueTambons,
@@ -52,18 +51,6 @@ describe('isComplete', () => {
   it('returns false when any not done', () =>
     expect(isComplete(makeIncompleteRecord())).toBe(false));
   it('returns false when missing statuses', () => expect(isComplete(makeRecord())).toBe(false));
-});
-
-describe('computeKpis', () => {
-  it('returns 2 KPIs', () => expect(computeKpis([])).toHaveLength(2));
-  it('counts correctly', () => {
-    const records = [makeCompleteRecord(), makeIncompleteRecord()];
-    const kpis = computeKpis(records);
-    expect(kpis[0]!.done).toBe(2);
-    expect(kpis[1]!.done).toBe(1);
-    expect(kpis[0]!.percent).toBe(100);
-    expect(kpis[1]!.percent).toBe(50); // 1/2 = 50.0
-  });
 });
 
 describe('filterRecords', () => {

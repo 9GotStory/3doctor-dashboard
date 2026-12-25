@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeDataDates, formatDataDateTime, formatShortPercent } from './format';
+import { describeDataDates, formatDataDateTime, formatShortPercent, keepWords } from './format';
 
 describe('formatShortPercent', () => {
   it('never rounds an unfinished job to 100% or a started one to 0%', () => {
@@ -48,5 +48,17 @@ describe('data dates', () => {
       'ข้อมูล 5 บทบาท NCDs เป็นของวันที่ 20 ธ.ค. 2569',
       'ยังไม่มีข้อมูลนับคาร์บ และผู้สูงอายุที่รอคัดกรองในปีงบประมาณนี้',
     ]);
+  });
+});
+
+describe('keepWords', () => {
+  it('joins compounds, and a head count with its classifier, without changing the words', () => {
+    const text = 'ปีงบประมาณ 2570 คัดกรองและนับคาร์บให้ประชาชน 1,234 คน คิดเป็นร้อยละ 5.0';
+    const kept = keepWords(text);
+    expect(kept).toContain('1,234\u00a0คน');
+    for (const pair of ['ปี\u2060งบ\u2060ประมาณ', 'คัด\u2060กรอง', 'นับ\u2060คาร์บ', 'ร้อย\u2060ละ']) {
+      expect(kept).toContain(pair);
+    }
+    expect(kept.replaceAll('\u2060', '').replaceAll('\u00a0', ' ')).toBe(text);
   });
 });
