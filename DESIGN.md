@@ -175,14 +175,15 @@ Configured in `components.json`: **shadcn/ui `new-york`** (`rsc: false`, `baseCo
 - **Recharts 3 Charts:** Wrapped in `<ResponsiveContainer width="100%" height={...}>` with mobile/desktop height adaptation via `useIsMobile()`:
   - `PaceChart` (§2.5; lazy, custom bar shape, `accessibilityLayer` off because the wrapper has `role="img"`)
   - `OverviewTrendChart` (lazy collapsible 3-line chart on Overview showing daily NCDs, CARB, and Elderly coverage across `30 วัน` / `90 วัน` / `ทั้งปี` from `unit_progress_snapshots`)
-  - `StageChart` (NCDs stages on the indigo header; each row is a keyboard-operable button) and `ItemPaceChart` (NCDs items against today and the end of last fiscal year)
+  - `StageChart` (NCDs stages on the indigo header; each row is a keyboard-operable button) `ItemPaceChart` (NCDs items against today and the end of last fiscal year) and `UnitStageChart` (stages per service unit; the unit names beside it are the buttons)
   - `CarbStatusChart` (vertical-layout horizontal bar view, `180px` mobile / `200px` desktop)
   - `CarbComparisonChart` (vertical-layout bar chart shown when `≥ 2` units or `≥ 2` tambons selected, dynamic height `Math.max(150, data.length * 50)`)
   - `ElderlyResultChart` (donut `PieChart`, `220px` / `250px`), `ElderlyTambonChart` (toggleable per-tambon / per-unit stacked `BarChart`, `240px` / `300px`), `ElderlyDimChart` (vertical-layout 9-dim risk `BarChart`, `420px` / `350px`, `%` / `จำนวน` toggle)
   - `PersonalAnalyticsTab` (lazy 7-chronic-disease horizontal `BarChart` with clickable bars & mobile `tickFormatter` truncation on `/personal`)
-- **Executive Heatmaps (`NcdsUnitPerformanceChart`, `CarbUnitPerformanceChart`, `ElderlyUnitPerformanceChart`):**
+- **`UnitHeatmap` (NCDs, §2.5):** HTML table of unit × item with the share in every cell. One indigo hue from `#EEF1FA` to `#8798D6` below 50% with `kram-ink` text, and from `#5268B8` to `kram` from 50% with white text, so the figure keeps 4.5:1 contrast. The unit name in each row is the button; item names stand upright on phones.
+- **Executive Heatmaps (`CarbUnitPerformanceChart`, `ElderlyUnitPerformanceChart`):**
   - Matrix of service units (`formatUnitName(unit)` + volunteer/target counts, plus trailing `ยังไม่ระบุหน่วยบริการ` row for district roles when unmapped rows exist) vs status/module columns, with one-click drill-down and aggregate-only Zero-PII `.xlsx` export where applicable.
-  - Continuous opacity ramp: `opacity = 0.1 + (normalized / 100) * 0.78` over teal (`rgba(13, 148, 136, opacity)`) for NCDs or per-status RGB (`#ea580c` / `#f59e0b`) for CARB.
+  - Continuous opacity ramp: `opacity = 0.1 + (normalized / 100) * 0.78` over teal (`rgba(13, 148, 136, opacity)`) or per-status RGB (`#ea580c` / `#f59e0b`) for CARB.
   - Automatic text contrast switch: `#ffffff` when `percent >= 60`, `#0f172a` below `60%`.
   - Sticky left service-unit column (`sticky left-0 z-10/z-20 border-r`), `min-h-12` heatmap cells, `tabular-nums`, legend bar, and keyboard-focusable cells (`tabIndex={0}`, `focus-visible:ring-2 focus-visible:ring-ring`, detailed Thai `aria-label` + `title` tooltip).
 

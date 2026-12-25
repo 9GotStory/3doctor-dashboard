@@ -6,11 +6,12 @@ import { getFiscalYearProgress } from '@/features/overview/pace';
 import type { DashboardUnitOption } from '@/types/api';
 import { ncdsLastYearQueryOptions, ncdsQueryOptions } from './queries';
 import { NCDS_PAGE_SIZE, type NcdsSort, type NcdsRecord } from './types';
-import { filterRecords, sortRecords, computeUnitPerformance } from './utils';
+import { filterRecords, sortRecords } from './utils';
 import { buildItemPace, describeLastYear, summarizeProgress } from './progress';
 import { PaceSection } from './components/pace-section';
 import { StageHeader } from './components/stage-header';
-import { NcdsUnitPerformanceChart } from './components/ncds-unit-performance-chart';
+import { UnitSection } from './components/unit-section';
+import { summarizeUnits } from './units';
 import { NcdsFilters as NcdsFiltersBar } from './components/ncds-filters';
 import { NcdsTable } from './components/ncds-table';
 import { NcdsExcelExport } from './components/ncds-excel-export';
@@ -55,9 +56,10 @@ export function NcdsDashboard({
 
   const [search, setSearch] = useState('');
   const [stage, setStage] = useState<NcdsStage | null>(null);
+  const [listUnit, setListUnit] = useState<string | null>(null);
   const listRef = useRef<HTMLHeadingElement>(null);
   const [sort, setSort] = useState<NcdsSort | null>(null);
-  const filterKey = `${search}|${tambons.join(',')}|${units.join(',')}|${stage ?? ''}|${budgetYear ?? ''}`;
+  const filterKey = `${search}|${listUnit ?? ''}|${tambons.join(',')}|${units.join(',')}|${stage ?? ''}|${budgetYear ?? ''}`;
   const [pageState, setPageState] = useState<{ key: string; page: number }>({
     key: filterKey,
     page: 1,
@@ -100,10 +102,16 @@ export function NcdsDashboard({
     enabled: Boolean(activeYear) && progress.total > 0,
   });
   const lastYear = lastYearQuery.data?.lastYear ?? null;
-  const unitPerformance = useMemo(() => computeUnitPerformance(scoped), [scoped]);
+  const { units: unitProgress, withoutUnit } = useMemo(() => summarizeUnits(scoped), [scoped]);
+  const listUnits = useMemo(
+    () => unitProgress.toSorted((a, b) => a.name.localeCompare(b.name, 'th')),
+    [unitProgress],
+  );
+  // The chosen unit may leave with another area or year
+  const activeListUnit = unitProgress.some((u) => u.code === listUnit) ? listUnit : null;
   const filtered = useMemo(
-    () => filterRecords(scoped, { search, tambon: '', stage }),
-    [scoped, search, stage],
+    () => filterRecords(scoped, { search, tambon: '', unitCode: activeListUnit, stage }),
+    [scoped, search, activeListUnit, stage],
   );
   const sorted = useMemo(() => {
     if (!sort) return filtered;
@@ -198,7 +206,18 @@ export function NcdsDashboard({
           />
         )}
 
-        {unitPerformance.length >= 2 && <NcdsUnitPerformanceChart data={unitPerformance} />}
+        <UnitSection
+          units={unitProgress}
+          withoutUnit={withoutUnit}
+          isRunning={year.isRunning}
+          onShowList={(code) => {
+            // The button promises every volunteer of the unit
+            setListUnit(code);
+            setStage(null);
+            setSearch('');
+            showList();
+          }}
+        />
 
         <section aria-labelledby="ncds-list-heading" className="space-y-4">
           <h2
@@ -212,6 +231,9 @@ export function NcdsDashboard({
           <NcdsFiltersBar
             search={search}
             onSearchChange={setSearch}
+            units={listUnits}
+            unitCode={activeListUnit}
+            onUnitChange={setListUnit}
             stage={stage}
             onStageChange={setStage}
             resultCount={filtered.length}

@@ -154,4 +154,58 @@ describe('NcdsDashboard header and pace section (#87)', () => {
     expect(screen.queryByRole('group', { name: /จำแนกตามขั้น/ })).not.toBeInTheDocument();
     expect(api.getNcdsLastYear).not.toHaveBeenCalled();
   });
+
+  it('selects a unit in both views and opens its volunteers in the list (#88)', async () => {
+    const scroll = vi.fn();
+    HTMLElement.prototype.scrollIntoView = scroll;
+    const user = userEvent.setup();
+    renderNcds();
+    const section = await screen.findByRole('region', { name: 'ควรติดตามหน่วยบริการใดในเรื่องใด' });
+
+    // The unit where most have not started is open first
+    expect(within(section).getByRole('button', { name: 'รพ.สต.ตัวอย่างสอง' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(within(section).getByText('ยังไม่มี อสม. คนใดเริ่มงาน')).toBeVisible();
+
+    await user.click(within(section).getByRole('button', { name: 'รพ.สต.ตัวอย่างหนึ่ง' }));
+    expect(within(section).getByRole('heading', { name: 'รพ.สต.ตัวอย่างหนึ่ง' })).toBeVisible();
+
+    await user.click(within(section).getByRole('button', { name: 'แยกตาม 6 รายการ' }));
+    const table = within(section).getByRole('table');
+    expect(within(table).getByRole('button', { name: 'รพ.สต.ตัวอย่างหนึ่ง' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    const row = within(table).getByRole('row', { name: /ตัวอย่างหนึ่ง/ });
+    expect(
+      within(row)
+        .getAllByRole('cell')
+        .map((c) => c.textContent),
+    ).toEqual(['33', '67', '0', '0', '0', '0']);
+
+    await user.click(within(section).getByRole('button', { name: 'ดูรายชื่อ อสม. ของหน่วยบริการนี้' }));
+    expect(screen.getByRole('combobox', { name: 'หน่วยบริการ' })).toHaveValue('90001');
+    expect(screen.getByRole('heading', { name: 'รายชื่อ อสม.' })).toHaveFocus();
+    expect(screen.getByText('3 รายการ')).toBeVisible();
+    expect(screen.queryByText(/สี่ ตัวอย่าง/)).not.toBeInTheDocument();
+    Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+  });
+
+  it('shows only the card when one unit is in view, and names volunteers without a unit (#88)', async () => {
+    vi.mocked(api.getNcdsJson).mockResolvedValue({
+      budgetYear: '2570',
+      updatedAt: '24/12/2569 08:04',
+      lastStatus: 'ok',
+      total: 2,
+      records: [makeVolunteer('110000'), makeVolunteer('000000', { unit_code: undefined })],
+    });
+    renderNcds();
+    const section = await screen.findByRole('region', { name: 'ควรติดตามหน่วยบริการนี้ในเรื่องใด' });
+    expect(within(section).getByText('อสม. ทุกคนเริ่มงานแล้ว')).toBeVisible();
+    expect(within(section).getByText(/มี อสม\. 1 คนที่ยังระบุหน่วยบริการไม่ได้/)).toBeVisible();
+    expect(within(section).queryByRole('group', { name: 'มุมมอง' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'หน่วยบริการ' })).not.toBeInTheDocument();
+  });
 });

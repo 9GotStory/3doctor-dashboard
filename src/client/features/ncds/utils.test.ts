@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { filterRecords, sortRecords, getUniqueTambons, computeUnitPerformance } from './utils';
+import { filterRecords, sortRecords, getUniqueTambons } from './utils';
 import { NCDS_STATUSES, type NcdsRecord } from './types';
 import type { NcdsFilters, NcdsSort } from './types';
 
@@ -41,7 +41,7 @@ describe('filterRecords', () => {
   ];
   // Note: records[0] and [1] both have name "สมชาย ทดสอบ"
 
-  const emptyFilters: NcdsFilters = { search: '', tambon: '', stage: null };
+  const emptyFilters: NcdsFilters = { search: '', tambon: '', unitCode: null, stage: null };
 
   it('returns all records with empty filters', () => {
     expect(filterRecords(records, emptyFilters)).toHaveLength(3);
@@ -55,6 +55,11 @@ describe('filterRecords', () => {
   it('filters by tambon (exact match)', () => {
     expect(filterRecords(records, { ...emptyFilters, tambon: 'ตูม' })).toHaveLength(1);
   });
+  it('filters by service unit', () => {
+    const other = makeRecord({ unit_code: '10955' });
+    const filters = { ...emptyFilters, unitCode: '10955' };
+    expect(filterRecords([...records, other], filters)).toEqual([other]);
+  });
   it('filters by a stage', () => {
     expect(filterRecords(records, { ...emptyFilters, stage: 'complete' })).toHaveLength(1);
   });
@@ -67,7 +72,12 @@ describe('filterRecords', () => {
   });
   it('combines multiple filters with AND', () => {
     expect(
-      filterRecords(records, { search: 'สมชาย', tambon: 'ป่าแดด', stage: 'complete' }),
+      filterRecords(records, {
+        search: 'สมชาย',
+        tambon: 'ป่าแดด',
+        unitCode: '10954',
+        stage: 'complete',
+      }),
     ).toHaveLength(1);
   });
   it('returns empty array when no matches', () => {
@@ -142,51 +152,5 @@ describe('getUniqueTambons', () => {
     const records = [makeRecord({ ตำบล: 'ตูม' }), makeRecord({ ตำบล: 'ป่าแดด' })];
     const tambons = getUniqueTambons(records);
     expect(tambons[0]).toBe('ตูม'); // Thai locale sort
-  });
-});
-
-describe('NCDs unit performance', () => {
-  function makeUnitRecord(unit: string, completedStatusIndexes: number[] = []): NcdsRecord {
-    const r = makeRecord({ สังกัดหน่วยบริการ: unit });
-    NCDS_STATUSES.forEach((s) => {
-      r[s.key] = 'ยังไม่ได้ดำเนินการ';
-    });
-
-    completedStatusIndexes.forEach((statusIndex) => {
-      r[NCDS_STATUSES[statusIndex]!.key] = 'ดำเนินการสำเร็จ';
-    });
-    return r;
-  }
-
-  it('aggregates self-screening and all 5 roles independently', () => {
-    const records = [makeUnitRecord('รพ.สต. A', [0, 1, 2]), makeUnitRecord('รพ.สต. A', [0, 1])];
-
-    const [data] = computeUnitPerformance(records);
-    expect(data!.total).toBe(2);
-    expect(data!.statuses).toHaveLength(6);
-    expect(data!.statuses[0]).toMatchObject({ short: 'คัดกรองตนเอง', done: 2, percent: 100 });
-    expect(data!.statuses[1]).toMatchObject({ done: 2, percent: 100 });
-    expect(data!.statuses[2]).toMatchObject({ done: 1, percent: 50 });
-  });
-
-  it('includes self-screening in the display-order average', () => {
-    const record = makeUnitRecord('รพ.สต. A', [0]);
-    const [data] = computeUnitPerformance([record]);
-
-    expect(data!.statuses[0]!.percent).toBe(100);
-    expect(data!.averagePercent).toBe(16.7);
-  });
-
-  it('sorts units by the average of all 6 displayed statuses only for display order', () => {
-    const records = [
-      makeUnitRecord('รพ.สต. B', [0, 1, 2, 3, 4, 5]),
-      makeUnitRecord('รพ.สต. A', [0, 1, 2]),
-      makeUnitRecord('รพ.สต. C', []),
-      makeUnitRecord('', [0, 1, 2, 3, 4, 5]),
-    ];
-
-    const data = computeUnitPerformance(records);
-    expect(data.map((d) => d.unit)).toEqual(['รพ.สต. C', 'รพ.สต. A', 'รพ.สต. B']);
-    expect(data.map((d) => d.averagePercent)).toEqual([0, 50, 100]);
   });
 });
