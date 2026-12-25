@@ -1,5 +1,6 @@
 import {
   buildDashboardBudgetYears,
+  CARB_STATUS_COLUMNS,
   countByCitizensScreened,
   FORBIDDEN_PII_HEADERS,
   getCurrentBudgetYear,
@@ -57,8 +58,6 @@ const MAX_BOUND_UNITS = 25 as const;
 const PROTOTYPE_POLLUTION_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 export type ElderlyWaitSort = '' | 'name_asc' | 'name_desc' | 'tambon_asc' | 'tambon_desc';
-
-const CARB_STATUS_COLUMNS = ['สถานะนับคาร์บตนเอง', 'สถานะนับคาร์บประชาชน'] as const;
 
 export const ELDERLY_DIM_KEYS = Object.freeze([
   'ด้านที่ 1',
@@ -275,7 +274,7 @@ export function resolveEffectiveTambonFilter(
   return intersection.length > 0 ? intersection : [NO_TAMBON_SENTINEL];
 }
 
-function buildTambonWhereClause(tambons: readonly string[] | null): {
+export function buildTambonWhereClause(tambons: readonly string[] | null): {
   sql: string;
   params: string[];
 } {
@@ -329,7 +328,7 @@ export function resolveEffectiveUnitFilter(
   return intersection.length > 0 ? intersection : [NO_UNIT_SENTINEL];
 }
 
-function buildUnitWhereClause(unitScope: readonly string[] | null | undefined): {
+export function buildUnitWhereClause(unitScope: readonly string[] | null | undefined): {
   sql: string;
   params: string[];
 } {
@@ -351,7 +350,7 @@ function buildUnitWhereClause(unitScope: readonly string[] | null | undefined): 
  * Rows stored under the district office before #79 count as unmapped until their dataset is
  * re-resolved, so district totals stay complete without an office row.
  */
-const SQL_COUNTED_UNIT_CODE = `CASE
+export const SQL_COUNTED_UNIT_CODE = `CASE
   WHEN unit_code IN (SELECT code FROM units WHERE service_type = '${DISTRICT_OFFICE_SERVICE_TYPE}') THEN ''
   ELSE unit_code END`;
 

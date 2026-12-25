@@ -43,18 +43,17 @@ export function readCitizensScreened(record: Readonly<Record<string, unknown>>):
   return isStatusDone(status) ? readStatusHeadCount(status) : 0;
 }
 
-/** The last bin of `countByCitizensScreened`, which also takes every larger count. */
+/** The last bin of `binHeadCounts`, which also takes every larger count. */
 export const TOP_CITIZENS_BIN = 26;
 
-/** อสม. by citizens screened: `bins[n]` screened `n` of them; `unstated` have no head count. */
-export function countByCitizensScreened(records: Iterable<Readonly<Record<string, unknown>>>): {
+/** อสม. by head count: `bins[n]` have `n`, the last bin takes the rest, `unstated` have none. */
+export function binHeadCounts(counts: Iterable<number | null>): {
   bins: number[];
   unstated: number;
 } {
   const bins = Array.from({ length: TOP_CITIZENS_BIN + 1 }, () => 0);
   let unstated = 0;
-  for (const record of records) {
-    const count = readCitizensScreened(record);
+  for (const count of counts) {
     if (count === null) {
       unstated += 1;
       continue;
@@ -63,6 +62,11 @@ export function countByCitizensScreened(records: Iterable<Readonly<Record<string
     bins[bin] = (bins[bin] ?? 0) + 1;
   }
   return { bins, unstated };
+}
+
+/** อสม. by citizens screened, in the bins of `binHeadCounts`. */
+export function countByCitizensScreened(records: Iterable<Readonly<Record<string, unknown>>>) {
+  return binHeadCounts(Array.from(records, readCitizensScreened));
 }
 
 /** Done or not for each item, in the order of `NCDS_STATUS_COLUMNS`. */

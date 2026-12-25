@@ -1,6 +1,7 @@
 import { hasRole, MAX_TAMBON_FILTER_COUNT, MAX_UNIT_FILTER_COUNT, ROLES } from '@shared/index';
 import { Hono, type Context } from 'hono';
 import { getAuthUser, requireAuth } from '../middleware/auth';
+import { queryCarbSummary } from '../repositories/carb-summary';
 import {
   importScreenerHmacKey,
   parseVillageFilterKey,
@@ -400,6 +401,34 @@ export function createDashboardRoutes(options: WorkerAppOptions = {}) {
       const maskNames = !hasRole(user, ROLES.ADMIN);
       const result = await queryGenericDataset(c.env.DB, 'CARB', budgetYear, access.tambonScope, {
         maskNames,
+        tambonFilter: parsedTambons.value,
+        unitScope: access.unitScope,
+        unitFilter: parsedUnits.value,
+      });
+      return c.json(result, 200);
+    })
+    .get('/carb/summary', staffAuth, async (c) => {
+      const budgetYear = await resolveTargetBudgetYear(
+        c.env.DB,
+        c.req.query('budgetYear'),
+        getNowMs(),
+      );
+      if (!budgetYear) {
+        return badRequest(c, 'budgetYear must be a 4-digit Thai fiscal year in 2565..2650');
+      }
+
+      const parsedTambons = parseTambonQuery(c.req.queries('tambon'));
+      if (!parsedTambons.ok) {
+        return badRequest(c, parsedTambons.message);
+      }
+
+      const parsedUnits = parseUnitQuery(c.req.queries('unit'));
+      if (!parsedUnits.ok) {
+        return badRequest(c, parsedUnits.message);
+      }
+
+      const access = await resolveUserAccessScope(c.env.DB, getAuthUser(c));
+      const result = await queryCarbSummary(c.env.DB, budgetYear, access.tambonScope, {
         tambonFilter: parsedTambons.value,
         unitScope: access.unitScope,
         unitFilter: parsedUnits.value,
