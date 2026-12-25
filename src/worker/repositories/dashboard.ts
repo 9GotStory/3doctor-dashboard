@@ -1131,6 +1131,35 @@ export async function queryDashboardUnitDetail(
   };
 }
 
+/** Citizens that volunteers reported in the data in use, per counted service unit. */
+async function queryCitizensByUnit(
+  db: D1Database,
+  budgetYear: string,
+  moduleKey: 'NCDS' | 'CARB',
+): Promise<Map<string, number>> {
+  const [table, column] =
+    moduleKey === 'NCDS'
+      ? ['ncds_records', NCDS_STATUS_COLUMNS[1]]
+      : ['carb_records', CARB_STATUS_COLUMNS[1]];
+  const rows = await db
+    .prepare(
+      `SELECT ${SQL_COUNTED_UNIT_CODE} AS unit_code,
+              coalesce(json_extract(record_json, '$."${column}"'), '') AS status
+       FROM ${table}
+       WHERE budget_year = ?
+         AND sync_run_id = (SELECT active_run_id FROM sync_meta WHERE budget_year = ? AND module_key = ?)`,
+    )
+    .bind(budgetYear, budgetYear, moduleKey)
+    .all<{ unit_code: string; status: string }>();
+
+  const byUnit = new Map<string, number>();
+  for (const row of rows.results) {
+    const code = row.unit_code ?? '';
+    byUnit.set(code, (byUnit.get(code) ?? 0) + citizensInStatus(String(row.status)));
+  }
+  return byUnit;
+}
+
 /**
  * Captures (or idempotently updates) today's `Asia/Bangkok` daily progress snapshot
  * for every active service unit (plus optional unmapped row) in `budgetYear`
@@ -1167,6 +1196,11 @@ export async function captureDailyProgressSnapshot(
     return { snapshotDate, unitCount: 0 };
   }
 
+  const [screenedByUnit, invitedByUnit] = await Promise.all([
+    queryCitizensByUnit(db, validYear, 'NCDS'),
+    queryCitizensByUnit(db, validYear, 'CARB'),
+  ]);
+
   const presentCodes = overview.units.map((u) => u.unitCode);
   const placeholders = presentCodes.map(() => '?').join(', ');
   const pruneStaleStmt = db
@@ -1176,47 +1210,47 @@ export async function captureDailyProgressSnapshot(
     )
     .bind(validYear, snapshotDate, ...presentCodes);
 
-  const upsertStmts = overview.units.map((u) =>
-    db
+  const upsertStmts = overview.units.map((u) => {
+    // A job without rows leaves its counts NULL, so "no data" stays distinct from "nobody yet"
+    const ncdsCount = (count: number | undefined) => (u.ncdsTotal > 0 ? (count ?? 0) : null);
+    const carbCount = (count: number | undefined) => (u.carbTotal > 0 ? (count ?? 0) : null);
+    const metrics: Record<string, number | null> = {
+      ncds_total: u.ncdsTotal,
+      // The percent columns are NOT NULL; a zero total beside them marks "no data"
+      ncds_avg_percent: u.ncdsAvgPercent ?? 0,
+      ncds_done_self_screen: ncdsCount(u.ncdsDone[0]),
+      ncds_done_citizen_screen: ncdsCount(u.ncdsDone[1]),
+      ncds_done_advice: ncdsCount(u.ncdsDone[2]),
+      ncds_done_osk: ncdsCount(u.ncdsDone[3]),
+      ncds_done_home_visit: ncdsCount(u.ncdsDone[4]),
+      ncds_done_campaign: ncdsCount(u.ncdsDone[5]),
+      ncds_not_started: ncdsCount(u.ncdsNotStarted),
+      ncds_citizens_screened: ncdsCount(screenedByUnit.get(u.unitCode)),
+      carb_total: u.carbTotal,
+      carb_avg_percent: u.carbAvgPercent ?? 0,
+      carb_done_self: carbCount(u.carbDone[0]),
+      carb_done_invite: carbCount(u.carbDone[1]),
+      carb_not_started: carbCount(u.carbNotStarted),
+      carb_citizens_invited: carbCount(invitedByUnit.get(u.unitCode)),
+      elderly_screened: u.elderlyScreened,
+      elderly_normal: u.elderlyNormal,
+      elderly_risk: u.elderlyRisk,
+      elderly_wait: u.elderlyWait,
+      elderly_coverage_percent: u.elderlyCoveragePercent ?? 0,
+      elderly_risk_percent: u.elderlyRiskPercent ?? 0,
+    };
+    const columns = Object.keys(metrics);
+    return db
       .prepare(
         `INSERT INTO unit_progress_snapshots (
-           budget_year, snapshot_date, unit_code,
-           ncds_total, ncds_avg_percent,
-           carb_total, carb_avg_percent,
-           elderly_screened, elderly_normal, elderly_risk, elderly_wait,
-           elderly_coverage_percent, elderly_risk_percent,
-           captured_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+           budget_year, snapshot_date, unit_code, ${columns.join(', ')}, captured_at
+         ) VALUES (?, ?, ?, ${columns.map(() => '?').join(', ')}, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
          ON CONFLICT(budget_year, snapshot_date, unit_code) DO UPDATE SET
-           ncds_total = excluded.ncds_total,
-           ncds_avg_percent = excluded.ncds_avg_percent,
-           carb_total = excluded.carb_total,
-           carb_avg_percent = excluded.carb_avg_percent,
-           elderly_screened = excluded.elderly_screened,
-           elderly_normal = excluded.elderly_normal,
-           elderly_risk = excluded.elderly_risk,
-           elderly_wait = excluded.elderly_wait,
-           elderly_coverage_percent = excluded.elderly_coverage_percent,
-           elderly_risk_percent = excluded.elderly_risk_percent,
+           ${columns.map((column) => `${column} = excluded.${column}`).join(', ')},
            captured_at = excluded.captured_at`,
       )
-      .bind(
-        validYear,
-        snapshotDate,
-        u.unitCode,
-        u.ncdsTotal,
-        // The percent columns are NOT NULL; a zero total beside them marks "no data"
-        u.ncdsAvgPercent ?? 0,
-        u.carbTotal,
-        u.carbAvgPercent ?? 0,
-        u.elderlyScreened,
-        u.elderlyNormal,
-        u.elderlyRisk,
-        u.elderlyWait,
-        u.elderlyCoveragePercent ?? 0,
-        u.elderlyRiskPercent ?? 0,
-      ),
-  );
+      .bind(validYear, snapshotDate, u.unitCode, ...Object.values(metrics));
+  });
 
   await db.batch([pruneStaleStmt, ...upsertStmts]);
   return { snapshotDate, unitCount: overview.units.length };
