@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CARB_COVERAGE_BANDS } from '../carb-stage';
+import { ELDERLY_AGE_BANDS, SCREENER_STATES } from '../elderly-screening';
 import { TOP_CITIZENS_BIN } from '../ncds-stage';
 import { budgetYearSchema, genericRecordSchema } from './common';
 
@@ -447,6 +448,156 @@ export const elderlyWaitListResponseSchema = z.object({
   error: z.string().optional(),
 });
 
+const elderlyCoverageSchema = z.object({ screened: count, waiting: count });
+
+const elderlyVillageSchema = elderlyCoverageSchema.extend({
+  /** Of `waiting`: in at least one priority group. */
+  priority: count,
+  /** Of `waiting`: aged 80 or over. */
+  aged80: count,
+  /** Volunteers responsible for the people waiting. */
+  volunteers: count,
+});
+
+const elderlyStateSchema = elderlyCoverageSchema.extend({ volunteers: count });
+const elderlyOutcomeSchema = z.object({ risk: count, normal: count, waiting: count });
+
+/** Figures for the whole area on view, and again for each of its service units. */
+const elderlyAreaSchema = elderlyCoverageSchema.extend({
+  /** The screened people, by the number of dimensions at risk. */
+  groups: z.object({ normal: count, oneOrTwo: count, threeOrMore: count }),
+  /** How the two fiscal years before ended, latest first. A year without both lists is left out. */
+  finals: z.array(elderlyCoverageSchema.extend({ budgetYear: budgetYearSchema })).max(2),
+  /** Volunteers by state, with the people they have screened and still wait for. */
+  volunteers: z.object({
+    finished: elderlyStateSchema,
+    partWay: elderlyStateSchema,
+    notStarted: elderlyStateSchema,
+  }),
+  /** How many volunteers have exactly `waiting` people left, from one upwards. */
+  backlog: z.array(z.object({ waiting: count.positive(), volunteers: count.positive() })),
+  /** People waiting whose row names no volunteer. */
+  withoutVolunteer: count,
+  /** Last year's result against this year's status; `null` when last year was never synced. */
+  yearOnYear: z
+    .object({
+      /** `notListed`: on neither list of this year. */
+      risk: elderlyOutcomeSchema.extend({ notListed: count }),
+      normal: elderlyOutcomeSchema.extend({ notListed: count }),
+      noResult: elderlyOutcomeSchema,
+    })
+    .nullable(),
+  /** In the order of `ELDERLY_AGE_BANDS`. */
+  ageBands: z.array(elderlyCoverageSchema).length(ELDERLY_AGE_BANDS.length),
+  /** Under 60, or without a usable birth year. */
+  ageOutside: elderlyCoverageSchema,
+  /** People waiting who should be screened first. One person can be in several groups. */
+  priority: z.object({
+    /** At risk in at least one dimension last year; `null` when last year was never synced. */
+    riskLastYear: z.object({ people: count, threeOrMore: count }).nullable(),
+    aged80: z.object({ people: count, riskLastYear: count }),
+    /** ติดบ้าน or ติดเตียง; `null` without the registry. */
+    homebound: count.nullable(),
+    any: count,
+  }),
+  /** From the 3-doctor registry (ADR-0020); `null` when it is empty or cannot be read. */
+  registry: z
+    .object({
+      dependency: z.object({
+        social: elderlyCoverageSchema,
+        homebound: elderlyCoverageSchema,
+        bedridden: elderlyCoverageSchema,
+        unspecified: elderlyCoverageSchema,
+      }),
+      sex: z.object({
+        female: elderlyCoverageSchema,
+        male: elderlyCoverageSchema,
+        unspecified: elderlyCoverageSchema,
+      }),
+      /** People on either list who are not matched to one person in the registry. */
+      unmatched: elderlyCoverageSchema,
+      /** Aged 60 or over in the villages of the area. */
+      aged60: count,
+      /** Of `aged60`: on neither list. */
+      notListed: count,
+    })
+    .nullable(),
+});
+
+/** `GET /api/elderly/summary` (#102): counts only, never a name or a registry row. */
+export const elderlySummaryResponseSchema = z.object({
+  budgetYear: budgetYearSchema,
+  updatedAt: z.string(),
+  /** `null` when a list of the fiscal year was never synced, or nobody is on either in scope. */
+  total: elderlyAreaSchema
+    .extend({
+      /** One point per day with a snapshot; `null` under a tambon filter, which snapshots lack. */
+      trend: z.array(elderlyCoverageSchema.extend({ date: z.string() })).nullable(),
+      quality: z.object({
+        /** Rows that repeat a person already on the same list. */
+        repeatedScreened: count,
+        repeatedWaiting: count,
+        /** People waiting who are on the screened list too. */
+        onBothLists: count,
+        /** Screened rows without a service unit. */
+        withoutUnit: count,
+        /** Screened rows summarised as at risk with no dimension at risk. */
+        riskWithoutDimension: count,
+      }),
+    })
+    .nullable(),
+  units: z.array(
+    elderlyAreaSchema.extend({
+      /** Empty for people whose service unit is unknown. */
+      unitCode: z.string(),
+      unitName: z.string(),
+      villages: z.array(
+        elderlyVillageSchema.extend({
+          tambon: z.string(),
+          villageNo: z.number().int().positive(),
+          villageName: z.string(),
+          /**
+           * Aged 60 or over in the registry and on neither list. `null` without the registry, or
+           * when another unit owns the village.
+           */
+          notListed: count.nullable(),
+        }),
+      ),
+      /** People whose village is unknown. */
+      withoutVillage: elderlyVillageSchema,
+    }),
+  ),
+  /** `null` when the registry was not read, because `total` is `null`. */
+  registryStatus: z.enum(['ok', 'empty', 'failed']).nullable(),
+  registryUpdatedAt: z.string().nullable(),
+});
+
+/** `GET /api/elderly/volunteers` (#102). Names follow ADR-0019. */
+export const elderlyVolunteersResponseSchema = z.object({
+  budgetYear: budgetYearSchema,
+  updatedAt: z.string(),
+  volunteers: z.array(
+    elderlyCoverageSchema.extend({
+      /** Same token as the work sheets and the waiting list use (ADR-0011). */
+      screenerHash: z.string().regex(/^[0-9a-f]{32}$/),
+      name: z.string(),
+      unitCode: z.string(),
+      unitName: z.string(),
+      /** Where most of their people live; `null` when no village is known. */
+      village: z
+        .object({
+          tambon: z.string(),
+          villageNo: z.number().int().positive(),
+          villageName: z.string(),
+        })
+        .nullable(),
+      priority: count,
+      state: z.enum(SCREENER_STATES),
+    }),
+  ),
+  registryStatus: z.enum(['ok', 'empty', 'failed']).nullable(),
+});
+
 export const elderlyActionPlanVillageRowSchema = z.object({
   villageKey: z.string(),
   tambon: z.string(),
@@ -510,6 +661,9 @@ export type NcdsCare = z.infer<typeof ncdsCareSchema>;
 export type NcdsResponse = z.infer<typeof ncdsResponseSchema>;
 export type NcdsLastYearResponse = z.infer<typeof ncdsLastYearResponseSchema>;
 export type CarbSummaryResponse = z.infer<typeof carbSummaryResponseSchema>;
+export type ElderlySummaryResponse = z.infer<typeof elderlySummaryResponseSchema>;
+export type ElderlySummaryUnit = ElderlySummaryResponse['units'][number];
+export type ElderlyVolunteersResponse = z.infer<typeof elderlyVolunteersResponseSchema>;
 export type CarbSummaryUnit = CarbSummaryResponse['units'][number];
 export type ElderlyWaitResponse = z.infer<typeof elderlyWaitResponseSchema>;
 export type ElderlyWaitVillageOption = z.infer<typeof elderlyWaitVillageOptionSchema>;

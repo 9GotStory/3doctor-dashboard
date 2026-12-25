@@ -11,6 +11,7 @@ export const APP_VERSION = '6.4.0' as const;
 export * from './auth';
 export * from './budget-year';
 export * from './carb-stage';
+export * from './elderly-screening';
 export * from './ncds-stage';
 export * from './pdpa';
 export * from './personal-crypto';
