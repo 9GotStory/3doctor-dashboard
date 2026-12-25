@@ -4,13 +4,44 @@
  * Links that were already shared cannot be corrected, so never rename a parameter or tab value:
  * add new names and keep reading the old ones. Free text must never be added here.
  */
-import { MAX_TAMBON_FILTER_COUNT, MAX_UNIT_FILTER_COUNT } from '@shared/index';
+import { ELDERLY_GROUPS, MAX_TAMBON_FILTER_COUNT, MAX_UNIT_FILTER_COUNT } from '@shared/index';
 import { normalizeBudgetYear } from '@/lib/budget-year';
 
 const DASHBOARD_TABS = ['overview', 'ncds', 'carb', 'elderly'] as const;
 export type DashboardTab = (typeof DASHBOARD_TABS)[number];
 
-export interface DashboardView {
+/** Parts of the elderly tab besides ความคืบหน้า, where it opens. */
+const ELDERLY_SECTIONS = ['results', 'list'] as const;
+export type ElderlySection = (typeof ELDERLY_SECTIONS)[number];
+
+/** The group on the list of people. `screened` = all three groups with a result, and those without. */
+const ELDERLY_LIST_GROUPS = [...ELDERLY_GROUPS, 'screened'] as const;
+export type ElderlyListGroup = (typeof ELDERLY_LIST_GROUPS)[number];
+
+/** Work sheets, in place of the list of people. */
+const ELDERLY_SHEETS = ['villages', 'volunteers'] as const;
+export type ElderlySheets = (typeof ELDERLY_SHEETS)[number];
+
+/** The view inside the elderly tab. */
+export interface ElderlyView {
+  /** `null` = ความคืบหน้า. */
+  section: ElderlySection | null;
+  /** Code of the service unit whose card is open; `null` = the first of the chart. */
+  focus: string | null;
+  /** `null` = not chosen. */
+  group: ElderlyListGroup | null;
+  /** `null` = the list of people. */
+  sheets: ElderlySheets | null;
+}
+
+export const NO_ELDERLY_VIEW: ElderlyView = {
+  section: null,
+  focus: null,
+  group: null,
+  sheets: null,
+};
+
+export interface DashboardView extends ElderlyView {
   /** `null` = not chosen, so the default fiscal year on the day of opening applies. */
   year: string | null;
   /** `null` = the user's default tab. */
@@ -34,7 +65,7 @@ export interface DashboardViewContext {
 
 export interface DashboardViewResult {
   view: DashboardView;
-  /** A `year`, `tambons` or `units` value was dropped. Invalid `tab` / `compare` stay silent. */
+  /** A `year`, `tambons`, `units` or `focus` value was dropped. The other parameters stay silent. */
   hasRejectedFilters: boolean;
 }
 
@@ -47,8 +78,8 @@ function parseList(params: URLSearchParams, name: string): string[] {
   return [...new Set(values)];
 }
 
-function parseTab(raw: string | null): DashboardTab | null {
-  return DASHBOARD_TABS.find((tab) => tab === raw) ?? null;
+function parseChoice<T extends string>(raw: string | null, choices: readonly T[]): T | null {
+  return choices.find((choice) => choice === raw) ?? null;
 }
 
 function isAllowed(value: string, allowed: readonly string[] | null): boolean {
@@ -62,10 +93,14 @@ export function parseDashboardView(params: URLSearchParams): DashboardViewResult
   return {
     view: {
       year,
-      tab: parseTab(params.get('tab')),
+      tab: parseChoice(params.get('tab'), DASHBOARD_TABS),
       tambons: parseList(params, 'tambons'),
       units: parseList(params, 'units'),
       compare: normalizeBudgetYear(params.get('compare')),
+      section: parseChoice(params.get('section'), ELDERLY_SECTIONS),
+      focus: params.get('focus')?.trim() || null,
+      group: parseChoice(params.get('group'), ELDERLY_LIST_GROUPS),
+      sheets: parseChoice(params.get('sheets'), ELDERLY_SHEETS),
     },
     hasRejectedFilters: Boolean(rawYear) && year === null,
   };
@@ -77,6 +112,19 @@ export function resolveLinkedYear(
   years: readonly string[] | null,
 ): string | null {
   return view.year && isAllowed(view.year, years) ? view.year : null;
+}
+
+function resolveElderlyView(
+  { section, focus, group, sheets }: ElderlyView,
+  unitCodes: readonly string[] | null,
+): ElderlyView {
+  const isList = section === 'list';
+  return {
+    section,
+    focus: focus !== null && isAllowed(focus, unitCodes) ? focus : null,
+    group: isList && sheets === null ? group : null,
+    sheets: isList ? sheets : null,
+  };
 }
 
 /** Removes every value the user cannot select and normalizes defaults to `null`. */
@@ -93,9 +141,12 @@ export function resolveDashboardView(
   const units = view.units
     .filter((code) => isAllowed(code, context.unitCodes))
     .slice(0, MAX_UNIT_FILTER_COUNT);
+  const openTab = tab ?? context.defaultTab;
+  const elderly =
+    openTab === 'elderly' ? resolveElderlyView(view, context.unitCodes) : NO_ELDERLY_VIEW;
   const canCompare =
     view.compare !== null &&
-    (tab ?? context.defaultTab) === 'overview' &&
+    openTab === 'overview' &&
     view.compare !== (year ?? context.defaultYear) &&
     isAllowed(view.compare, context.compareYears);
 
@@ -106,12 +157,14 @@ export function resolveDashboardView(
       tambons,
       units,
       compare: canCompare ? view.compare : null,
+      ...elderly,
     },
     hasRejectedFilters:
       parsed.hasRejectedFilters ||
       year !== view.year ||
       tambons.length !== view.tambons.length ||
-      units.length !== view.units.length,
+      units.length !== view.units.length ||
+      (openTab === 'elderly' && elderly.focus !== view.focus),
   };
 }
 
@@ -122,5 +175,9 @@ export function serializeDashboardView(view: DashboardView): URLSearchParams {
   if (view.tambons.length > 0) params.set('tambons', view.tambons.join(','));
   if (view.units.length > 0) params.set('units', view.units.join(','));
   if (view.compare) params.set('compare', view.compare);
+  if (view.section) params.set('section', view.section);
+  if (view.focus) params.set('focus', view.focus);
+  if (view.group) params.set('group', view.group);
+  if (view.sheets) params.set('sheets', view.sheets);
   return params;
 }

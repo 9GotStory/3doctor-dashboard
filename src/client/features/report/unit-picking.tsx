@@ -98,7 +98,7 @@ export function UnitStageMix({
         steps={steps}
         mode={mode}
         rowHeight={rowHeight}
-        selected={selected}
+        selected={[selected]}
         onSelect={onSelect}
         renderName={(unit) => (
           <UnitNameButton unit={unit} selected={selected} onSelect={onSelect} />

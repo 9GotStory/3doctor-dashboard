@@ -1,4 +1,13 @@
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  LabelList,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import { formatCount, keepWords } from '@/features/overview/format';
 import {
   STAGE_AXIS_HEIGHT,
@@ -7,13 +16,17 @@ import {
   type StageStep,
 } from './stage-groups';
 
+const INK = '#161f3d';
 const SOFT = '#525d7a';
+const NOTE_WIDTH = 86;
 
 function GroupTooltip({
   active,
   payload,
+  people,
   steps,
 }: {
+  people: string;
   steps: readonly StageStep[];
   active?: boolean;
   payload?: ReadonlyArray<{ payload?: StageGroup }>;
@@ -23,7 +36,9 @@ function GroupTooltip({
   return (
     <div className="max-w-[320px] rounded-lg border border-kram-control bg-white px-3.5 py-2.5 text-sm text-kram-ink shadow-lg">
       <p className="text-[15px] font-semibold">{group.name}</p>
-      <p className="mb-1">อสม. {formatCount(group.total)} คน</p>
+      <p className="mb-1">
+        {people} {formatCount(group.total)} คน
+      </p>
       {steps
         .filter((step) => group.stages[step.key])
         .map((step) => (
@@ -42,23 +57,29 @@ function GroupTooltip({
 }
 
 /**
- * How the volunteers of each group split across the stages. The names stand beside the chart, in
+ * How the people of each group split across the stages. The names stand beside the chart, in
  * rows of the same `rowHeight`.
  */
 export function StageBarsChart({
   groups,
+  people,
   mode,
   rowHeight,
   steps,
   onSelect,
 }: {
   groups: readonly StageGroup[];
+  people: string;
   steps: readonly StageStep[];
   mode: StageBarsMode;
   rowHeight: number;
   onSelect?: (code: string) => void;
 }) {
   const isPercent = mode === 'percent';
+  const hasNotes = groups.some((group) => group.note);
+  // The library puts no label on a bar of length 0, so the last visible one carries the note
+  const getNote = (group: StageGroup | undefined, step: StageStep) =>
+    group && steps.findLast(({ key }) => group.stages[key]) === step ? group.note : undefined;
   return (
     <ResponsiveContainer
       width="100%"
@@ -70,7 +91,7 @@ export function StageBarsChart({
         layout="vertical"
         accessibilityLayer={false}
         barSize={18}
-        margin={{ top: 0, right: 20, bottom: 0, left: 12 }}
+        margin={{ top: 0, right: hasNotes ? NOTE_WIDTH : 20, bottom: 0, left: 12 }}
         onClick={({ activeIndex }) => {
           const group = activeIndex == null ? undefined : groups[Number(activeIndex)];
           if (group) onSelect?.(group.code);
@@ -91,7 +112,7 @@ export function StageBarsChart({
         />
         <YAxis type="category" dataKey="code" hide />
         <Tooltip
-          content={<GroupTooltip steps={steps} />}
+          content={<GroupTooltip people={people} steps={steps} />}
           cursor={{ fill: 'rgba(22,31,61,.05)', stroke: 'none' }}
         />
         {steps.map((step) => (
@@ -106,7 +127,17 @@ export function StageBarsChart({
             stroke="#fff"
             strokeWidth={1}
             isAnimationActive={false}
-          />
+          >
+            {hasNotes && (
+              <LabelList
+                valueAccessor={(entry: { payload?: StageGroup }) => getNote(entry.payload, step)}
+                position="right"
+                fill={INK}
+                fontSize={14}
+                fontWeight={600}
+              />
+            )}
+          </Bar>
         ))}
       </BarChart>
     </ResponsiveContainer>

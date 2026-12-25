@@ -37,6 +37,8 @@ export type {
   DatasetModuleKey,
   CarbSummaryResponse,
   NcdsLastYearResponse,
+  ElderlySummaryResponse,
+  ElderlyPeopleResponse,
   ElderlyActionPlanResponse,
   ElderlyActionPlanScreenerRow,
   ElderlyActionPlanVillageRow,

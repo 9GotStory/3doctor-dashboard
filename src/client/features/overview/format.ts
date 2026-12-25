@@ -51,10 +51,13 @@ export function keepWords(text: string): string {
     .replaceAll('เบาหวาน', 'เบา\u2060หวาน')
     .replaceAll('ผู้ดูแล', 'ผู้\u2060ดูแล')
     .replaceAll('ใกล้เคียง', 'ใกล้\u2060เคียง')
+    .replaceAll('อย่างไรก็ตาม', 'อย่าง\u2060ไร\u2060ก็\u2060ตาม')
+    .replaceAll('วันละ', 'วัน\u2060ละ')
+    .replaceAll('สัปดาห์ละ', 'สัปดาห์\u2060ละ')
     .replaceAll('ปีก่อน', 'ปี\u2060ก่อน')
     .replaceAll('3 หมอ', '3\u00a0หมอ')
     .replaceAll(/ละ (?=\d)/g, 'ละ\u00a0')
-    .replaceAll(/(\d) คน/g, '$1\u00a0คน');
+    .replaceAll(/(\d) (คน|แห่ง|วัน|ปี)/g, '$1\u00a0$2');
 }
 
 /** Thai runs on without spaces, but Latin letters, digits, quotes and `ต.` need one before them. */

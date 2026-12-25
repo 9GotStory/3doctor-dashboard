@@ -17,6 +17,7 @@ import {
   settleBeforeRender,
   withUnflushedEvents,
 } from '../test/unflushed-events';
+import { makeSummary } from '@/features/elderly/test-fixtures';
 import { DashboardPage } from './dashboard-page';
 
 function renderDashboard(user: AuthUser, initialEntry = '/') {
@@ -415,13 +416,9 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
       await waitFor(() => expect(search()).toBe('?tambons=บ้านกลาง&compare=2569'));
     });
 
-    it("opens the unit's waiting list, and the elderly tab itself still starts on its overview", async () => {
+    it("opens the unit's waiting list, and the elderly tab itself still starts on its progress", async () => {
       vi.spyOn(api, 'getMe').mockResolvedValue(superAdmin);
-      vi.spyOn(api, 'getElderlyJson').mockResolvedValue({
-        budgetYear: '2570',
-        wait: { updatedAt: '25/12/2569 08:03', lastStatus: 'ok', total: 3, records: [] },
-        screened: { total: 0, updatedAt: '-', lastStatus: 'unknown', summary: null },
-      });
+      vi.spyOn(api, 'getElderlySummary').mockResolvedValue(makeSummary());
       const wait = vi.spyOn(api, 'getElderlyWait').mockResolvedValue({
         budgetYear: '2570',
         updatedAt: '-',
@@ -436,24 +433,29 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
       const { router, search } = renderDashboard(superAdmin);
 
       await openFromRow(user, 'รพ.สต.บ้านวังดิน', /^เปิดรายชื่อผู้สูงอายุที่รอคัดกรอง ของ/);
-      await waitFor(() => expect(search()).toBe('?tab=elderly&units=6415'));
+      await waitFor(() =>
+        expect(search()).toBe('?tab=elderly&units=6415&section=list&group=waiting'),
+      );
       expect(
-        await screen.findByRole('tab', { name: /รอคัดกรอง \(3\)/ }, { timeout: 5_000 }),
+        await screen.findByRole('tab', { name: 'รายชื่อและใบงาน' }, { timeout: 5_000 }),
       ).toHaveAttribute('aria-selected', 'true');
-
-      expect(wait).toHaveBeenCalledWith(expect.objectContaining({ units: ['6415'] }));
+      await waitFor(() =>
+        expect(wait).toHaveBeenCalledWith(expect.objectContaining({ units: ['6415'] })),
+      );
 
       await user.click(screen.getByRole('tab', { name: 'นับคาร์บ' }));
+      expect(search()).toBe('?tab=carb&units=6415');
       await user.click(screen.getByRole('tab', { name: 'คัดกรองผู้สูงอายุ' }));
       expect(
-        await screen.findByRole('tab', { name: 'ภาพรวม' }, { timeout: 5_000 }),
+        await screen.findByRole('tab', { name: 'ความคืบหน้า' }, { timeout: 5_000 }),
       ).toHaveAttribute('aria-selected', 'true');
 
-      // Each history entry keeps the view it was opened with
+      // Back reopens the list that the link opened
       await act(() => router.navigate(-2));
-      expect(
-        await screen.findByRole('tab', { name: /รอคัดกรอง \(3\)/ }, { timeout: 5_000 }),
-      ).toHaveAttribute('aria-selected', 'true');
+      expect(await screen.findByRole('tab', { name: 'รายชื่อและใบงาน' })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
     });
 
     it('drills into a deactivated unit that the overview still reports', async () => {
@@ -601,7 +603,7 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
     it("shows STAFF only their own data when opening another unit's link", async () => {
       vi.spyOn(api, 'getMe').mockResolvedValue(singleUnitStaff);
       vi.spyOn(api, 'getDashboardUnits').mockResolvedValue(ONE_UNIT);
-      const elderlySpy = vi.spyOn(api, 'getElderlyJson').mockRejectedValue(new Error('offline'));
+      const elderlySpy = vi.spyOn(api, 'getElderlySummary').mockRejectedValue(new Error('offline'));
       const user = userEvent.setup();
       const { search } = renderDashboard(
         singleUnitStaff,

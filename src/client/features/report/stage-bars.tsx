@@ -33,17 +33,21 @@ export function StageLegend({ steps }: { steps: readonly StageStep[] }) {
 /** The chart in figures, for screen readers. */
 function StageTable({
   groups,
+  caption,
   groupHeading,
   steps,
 }: {
   groups: readonly StageGroup[];
+  caption: string;
   groupHeading: string;
   steps: readonly StageStep[];
 }) {
   return (
     <div className="sr-only">
       <table>
-        <caption>จำนวน อสม. ในแต่ละขั้นของงาน จำแนกตาม{groupHeading} (คน)</caption>
+        <caption>
+          {caption} จำแนกตาม{groupHeading} (คน)
+        </caption>
         <thead>
           <tr>
             <th scope="col">{groupHeading}</th>
@@ -69,9 +73,11 @@ function StageTable({
   );
 }
 
-/** How the อสม. of each group split across the stages: one stacked bar each. */
+/** How the people of each group split across the stages: one stacked bar each. */
 export function StageBars({
   groups,
+  people = 'อสม.',
+  caption = 'จำนวน อสม. ในแต่ละขั้นของงาน',
   groupHeading,
   steps,
   mode,
@@ -79,23 +85,37 @@ export function StageBars({
   selected,
   onSelect,
   renderName,
+  wideNames,
 }: {
   groups: readonly StageGroup[];
+  /** Whom a bar counts. */
+  people?: string;
+  /** Of the text alternative. */
+  caption?: string;
   groupHeading: string;
   steps: readonly StageStep[];
   mode: StageBarsMode;
   rowHeight: number;
-  selected?: string;
+  /** Codes of the groups to mark. */
+  selected?: readonly string[];
   onSelect?: (code: string) => void;
   renderName?: (group: StageGroup) => ReactNode;
+  wideNames?: boolean;
 }) {
   return (
     <>
-      <NamedRows rows={groups} rowHeight={rowHeight} selected={selected} renderName={renderName}>
+      <NamedRows
+        rows={groups}
+        rowHeight={rowHeight}
+        selected={selected}
+        renderName={renderName}
+        wideNames={wideNames}
+      >
         <LazyChart height={groups.length * rowHeight + STAGE_AXIS_HEIGHT}>
           <div aria-hidden="true">
             <StageBarsChart
               groups={groups}
+              people={people}
               steps={steps}
               mode={mode}
               rowHeight={rowHeight}
@@ -104,7 +124,7 @@ export function StageBars({
           </div>
         </LazyChart>
       </NamedRows>
-      <StageTable groups={groups} groupHeading={groupHeading} steps={steps} />
+      <StageTable groups={groups} caption={caption} groupHeading={groupHeading} steps={steps} />
     </>
   );
 }

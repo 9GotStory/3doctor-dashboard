@@ -1,16 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { getFiscalYearProgress } from '@/features/overview/pace';
+import { computeDailyRate, formatRates } from '@/features/report/daily-rate';
 import {
   buildHeadline,
   buildItemPace,
   buildStageRows,
   computeCarbRates,
-  computeDailyRate,
   describeCitizensRate,
   describeCitizensStatus,
   describeItemPace,
   describeLastYear,
-  formatRates,
   type CarbTotal,
 } from './progress';
 import { makeTotal } from './test-fixtures';

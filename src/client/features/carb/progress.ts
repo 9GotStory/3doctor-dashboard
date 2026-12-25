@@ -2,6 +2,7 @@ import type { CarbStage } from '@shared/index';
 import type { CarbSummaryResponse } from '@/types/api';
 import { formatCount } from '@/features/overview/format';
 import type { FiscalYearProgress } from '@/features/overview/pace';
+import { computeDailyRate, formatRates, type DailyRate } from '@/features/report/daily-rate';
 import { buildItemPace as buildReportItemPace, type ItemPace } from '@/features/report/item-pace';
 import { describeLastYearEnd } from '@/features/report/last-year';
 import type { StageRow } from '@/features/report/stage-rows';
@@ -189,32 +190,6 @@ export function describeItemPace(items: readonly ItemPace[], year: FiscalYearPro
   return `${verdict} มี อสม. ${shares} ขณะที่ปีงบประมาณผ่านไปแล้วร้อยละ ${elapsedPercent.toFixed(1)}`;
 }
 
-/** Work per day so far, and per remaining day to end the year level with the year before. */
-export interface DailyRate {
-  done: number;
-  /** Result of the whole year before. */
-  goal: number;
-  soFar: number;
-  /** 0 = already level with the year before. */
-  needed: number;
-}
-
-/** `null` when there is nothing to reach, or no day left to reach it in. */
-export function computeDailyRate(
-  done: number,
-  goal: number,
-  { isRunning, elapsedDays, totalDays }: FiscalYearProgress,
-): DailyRate | null {
-  const remainingDays = totalDays - elapsedDays;
-  if (!isRunning || remainingDays <= 0 || goal <= 0) return null;
-  return {
-    done,
-    goal,
-    soFar: elapsedDays > 0 ? done / elapsedDays : 0,
-    needed: Math.max(goal - done, 0) / remainingDays,
-  };
-}
-
 export interface CarbRates {
   citizens: DailyRate | null;
   /** อสม. who count for citizens. */
@@ -234,26 +209,6 @@ export function computeCarbRates(total: CarbTotal, year: FiscalYearProgress): Ca
         ? null
         : computeDailyRate(countStarted(total), startedLastYear, year),
   };
-}
-
-/**
- * Words the two rates of a pair in one period: per day, or per week when both are below one a day,
- * as in most single service units.
- */
-export function formatRates({ soFar, needed }: DailyRate): {
-  soFar: string;
-  /** Without the period, for `สัปดาห์ละประมาณ 1.4 คน`. */
-  needed: string;
-  period: 'วันละ' | 'สัปดาห์ละ';
-} {
-  const isDaily = Math.max(soFar, needed) >= 1;
-  const figure = (rate: number) => {
-    const value = isDaily ? rate : rate * 7;
-    if (value > 0 && value < 0.1) return 'ไม่ถึง 0.1 คน';
-    if (value === 0) return '0 คน';
-    return `${value >= 9.95 ? formatCount(Math.round(value)) : value.toFixed(1)} คน`;
-  };
-  return { soFar: figure(soFar), needed: figure(needed), period: isDaily ? 'วันละ' : 'สัปดาห์ละ' };
 }
 
 export function describeCitizensRate(rate: DailyRate, previousYear: string): string {
