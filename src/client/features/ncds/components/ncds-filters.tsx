@@ -1,25 +1,26 @@
 import { Search } from 'lucide-react';
 import { Input } from '@/components/ui/input';
-import type { NcdsFilters } from '../types';
+import { NCDS_STAGES, type NcdsStage } from '@shared/index';
+import { STAGE_TEXT } from '../progress';
 
 interface Props {
   search: string;
   onSearchChange: (v: string) => void;
-  statusFilter: NcdsFilters['statusFilter'];
-  onStatusFilterChange: (v: NcdsFilters['statusFilter']) => void;
+  stage: NcdsStage | null;
+  onStageChange: (stage: NcdsStage | null) => void;
   resultCount: number;
   isSuperAdmin?: boolean;
 }
 
 /**
- * NcdsFilters — view-level filters (search + status).
+ * NcdsFilters — view-level filters (search + stage).
  * Tambon filter is global (lives in DashboardPage) — not rendered here.
  */
 export function NcdsFilters({
   search,
   onSearchChange,
-  statusFilter,
-  onStatusFilterChange,
+  stage,
+  onStageChange,
   resultCount,
   isSuperAdmin,
 }: Props) {
@@ -36,13 +37,17 @@ export function NcdsFilters({
         />
       </div>
       <select
-        value={statusFilter}
-        onChange={(e) => onStatusFilterChange(e.target.value as NcdsFilters['statusFilter'])}
+        aria-label="ขั้นของงาน"
+        value={stage ?? ''}
+        onChange={(e) => onStageChange((e.target.value || null) as NcdsStage | null)}
         className="h-10 sm:h-9 w-full sm:w-auto rounded-md border border-input bg-background px-3 text-base sm:text-sm shadow-xs"
       >
-        <option value="all">ทุกสถานะ</option>
-        <option value="complete">ครบทุกบทบาท</option>
-        <option value="pending">มีรอดำเนินการ</option>
+        <option value="">ทุกขั้นของงาน</option>
+        {NCDS_STAGES.map((s) => (
+          <option key={s} value={s}>
+            {STAGE_TEXT[s].short}
+          </option>
+        ))}
       </select>
       <span className="col-span-2 sm:col-span-1 text-center sm:text-left text-xs sm:text-sm text-muted-foreground whitespace-nowrap">
         {resultCount} รายการ

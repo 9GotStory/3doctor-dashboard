@@ -203,6 +203,7 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
         },
       ],
     });
+    vi.spyOn(api, 'getNcdsLastYear').mockResolvedValue({ budgetYear: '2570', lastYear: null });
     vi.spyOn(api, 'getNcdsJson').mockResolvedValue({
       budgetYear: '2570',
       updatedAt: '2026-10-15T08:00:00Z',
@@ -249,9 +250,11 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
     await openNcdsOf(user, 'รพ.สต.บ้านวังดิน');
 
     // Switches to NCDs tab filtered strictly to unit 6415 (1 of 2 records)
-    expect(await screen.findByText('ต่อสู้โรค NCDs', {}, { timeout: 5_000 })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'รายชื่อ อสม.' }, { timeout: 5_000 }),
+    ).toBeInTheDocument();
     await waitFor(() => {
-      expect(screen.getByText(/อสม\. 1 ราย/)).toBeInTheDocument();
+      expect(screen.getByText('1 รายการ')).toBeInTheDocument();
     });
     expect(screen.getByRole('button', { name: /หน่วยบริการ: รพ\.สต\.บ้านวังดิน/ })).toBeInTheDocument();
   }, 15_000);
@@ -290,7 +293,9 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
 
     renderDashboard(singleUnitStaff);
 
-    expect(await screen.findByText('ต่อสู้โรค NCDs', {}, { timeout: 5_000 })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'รายชื่อ อสม.' }, { timeout: 5_000 }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: /ภาพรวมหน่วยบริการ/ })).not.toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: /หน่วยบริการ: ทุกหน่วยบริการ/ }),
@@ -452,7 +457,7 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
       // 6411 has a row in the overview but is not among the selectable units
       await openNcdsOf(user, 'รพ.สต.บ้านหนุน');
 
-      expect(await screen.findByText(/อสม\. 1 ราย/, {}, { timeout: 5_000 })).toBeInTheDocument();
+      expect(await screen.findByText('1 รายการ', {}, { timeout: 5_000 })).toBeInTheDocument();
       expect(search()).toBe('?tab=ncds&units=6411');
       expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
     });

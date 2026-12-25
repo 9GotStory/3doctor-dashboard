@@ -93,7 +93,7 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
 **5 บทบาท NCDs ([ADR-0017](docs/adr/0017-volunteer-care-counts-on-the-ncds-tab.md))**
 
 - **ขั้นของงาน (`Stage`)**
-  How far one อสม. has got through the six NCDs items. An อสม. is in one stage at a time. Someone who has done a later item but neither screening fits none of these names; the data has no such อสม. so far, and #87 decides where they would go.
+  How far one อสม. has got through the six NCDs items. Every อสม. is in exactly one stage (`getNcdsStage()` in `src/shared/ncds-stage.ts`). Someone who has done a later item but neither screening goes to stage 2, because self-screening is what they should do next; the data has no such อสม. so far.
 
   | Stage | Thai name | Short name |
   | --- | --- | --- |

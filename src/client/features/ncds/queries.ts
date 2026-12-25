@@ -7,3 +7,10 @@ export const ncdsQueryOptions = (budgetYear?: string) =>
     queryFn: () => api.getNcdsJson(budgetYear),
     staleTime: 5 * 60 * 1000,
   });
+
+export const ncdsLastYearQueryOptions = (budgetYear: string, tambons: string[], units: string[]) =>
+  queryOptions({
+    queryKey: ['ncds-last-year', budgetYear, tambons, units] as const,
+    queryFn: () => api.getNcdsLastYear({ budgetYear, tambons, units }),
+    staleTime: 5 * 60 * 1000,
+  });
