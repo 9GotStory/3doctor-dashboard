@@ -184,6 +184,8 @@ export const adminAuditLogsResponseSchema = z.object({
   page: z.number().int().min(1),
   pages: z.number().int().nonnegative(),
   actions: z.array(z.string()),
+  /** `RUN_FETCH` rows that match the filters but were left out because of `hideSync`. */
+  hiddenSyncCount: z.number().int().nonnegative(),
 });
 
 export type AdminSubdistrict = z.infer<typeof adminSubdistrictSchema>;

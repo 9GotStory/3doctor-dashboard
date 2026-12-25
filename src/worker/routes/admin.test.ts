@@ -338,4 +338,44 @@ describe('Admin API routes (/api/admin/*) — ADR-0009 (#28)', () => {
     );
     expect(disableDeadlockUser.status).toBe(200);
   });
+
+  it('hides sync rows from the audit log only when asked, and says how many it hid (#75)', async () => {
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM audit_log'),
+      ...[
+        ['2026-12-22 09:00:00', 'LOGIN_SUCCESS', 'person'],
+        ['2026-12-22 10:00:00', 'RUN_FETCH', 'NCDS rows=2'],
+        ['2026-12-23 09:00:00', 'VIEW_PERSONAL_DETAIL', 'personal_id=1'],
+        ['2026-12-23 10:00:00', 'RUN_FETCH', 'PERSONAL_DETAIL enriched=15'],
+        ['2026-12-23 10:01:00', 'RUN_FETCH', 'PERSONAL_DETAIL enriched=14'],
+      ].map(([at, action, details]) =>
+        env.DB.prepare(
+          "INSERT INTO audit_log (timestamp_ict, email, action, details) VALUES (?, 'super@example.test', ?, ?)",
+        ).bind(at, action, details),
+      ),
+    ]);
+    const list = async (query: string) => {
+      const res = await app.request(
+        `${HTTPS_ORIGIN}/api/admin/audit-logs?${query}`,
+        { headers: authHeaders(superCookie) },
+        testEnv,
+      );
+      expect(res.status).toBe(200);
+      const body = adminAuditLogsResponseSchema.parse(await res.json());
+      return [body.records.map((r) => r.action), body.total, body.hiddenSyncCount];
+    };
+
+    expect(await list('hideSync=1')).toEqual([['VIEW_PERSONAL_DETAIL', 'LOGIN_SUCCESS'], 2, 3]);
+    expect(await list('hideSync=1&dateFrom=2026-12-23')).toEqual([['VIEW_PERSONAL_DETAIL'], 1, 2]);
+    expect(await list('hideSync=1&search=enriched')).toEqual([[], 0, 2]);
+    // Choosing the sync event itself always shows it.
+    expect(await list('hideSync=1&action=RUN_FETCH')).toEqual([
+      ['RUN_FETCH', 'RUN_FETCH', 'RUN_FETCH'],
+      3,
+      0,
+    ]);
+    // Without the parameter nothing is hidden: a tab from before the deploy sees what it always saw.
+    const [, total, hidden] = await list('page=1');
+    expect([total, hidden]).toEqual([5, 0]);
+  });
 });

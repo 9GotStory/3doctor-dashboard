@@ -33,6 +33,7 @@ export function adminAuditLogsQueryOptions(params: {
   search: string;
   dateFrom: string;
   dateTo: string;
+  hideSync: boolean;
 }) {
   return queryOptions({
     queryKey: [...ADMIN_QUERY_ROOT, 'audit-logs', params] as const,

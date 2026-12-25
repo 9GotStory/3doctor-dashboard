@@ -1120,6 +1120,8 @@ export interface QueryAdminAuditLogsOptions {
   search?: string;
   dateFrom?: string;
   dateTo?: string;
+  /** Leave out sync rows (`RUN_FETCH`). Ignored when `action` is set. */
+  hideSync?: boolean;
 }
 
 export async function queryAdminAuditLogs(
@@ -1147,18 +1149,26 @@ export async function queryAdminAuditLogs(
     params.push(options.dateTo.trim());
   }
 
+  const hideSync = Boolean(options.hideSync) && !options.action?.trim();
+  const hiddenWhereSql = `WHERE ${[...whereClauses, "action = 'RUN_FETCH'"].join(' AND ')}`;
+  if (hideSync) whereClauses.push("action != 'RUN_FETCH'");
   const whereSql = whereClauses.length > 0 ? `WHERE ${whereClauses.join(' AND ')}` : '';
 
-  const [countRes, actionsRes] = await db.batch([
+  const [countRes, actionsRes, hiddenRes] = await db.batch([
     db.prepare(`SELECT COUNT(*) AS total FROM audit_log ${whereSql}`).bind(...params),
     db.prepare("SELECT DISTINCT action FROM audit_log WHERE action != '' ORDER BY action ASC"),
+    ...(hideSync
+      ? [db.prepare(`SELECT COUNT(*) AS hidden FROM audit_log ${hiddenWhereSql}`).bind(...params)]
+      : []),
   ]);
 
   const total = Number((countRes?.results?.[0] as { total?: number } | undefined)?.total) || 0;
   const actions = ((actionsRes?.results ?? []) as Array<{ action: string }>).map((r) => r.action);
+  const hiddenSyncCount =
+    Number((hiddenRes?.results?.[0] as { hidden?: number } | undefined)?.hidden) || 0;
 
   if (total === 0) {
-    return { records: [], total: 0, page: 1, pages: 0, actions };
+    return { records: [], total: 0, page: 1, pages: 0, actions, hiddenSyncCount };
   }
 
   const pages = Math.ceil(total / ADMIN_AUDIT_PAGE_SIZE);
@@ -1190,5 +1200,6 @@ export async function queryAdminAuditLogs(
     page: safePage,
     pages,
     actions,
+    hiddenSyncCount,
   };
 }

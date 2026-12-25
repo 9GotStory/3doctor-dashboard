@@ -263,6 +263,7 @@ export function createAdminRoutes(options: WorkerAppOptions = {}) {
         search: c.req.query('search')?.trim() ?? '',
         dateFrom,
         dateTo,
+        hideSync: c.req.query('hideSync') === '1',
       });
 
       return c.json(result, 200);
