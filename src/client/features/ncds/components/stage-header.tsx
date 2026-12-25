@@ -1,38 +1,55 @@
-import { lazy, useRef, type ReactNode } from 'react';
-import type { NcdsStage } from '@shared/index';
+import { lazy, type ReactNode } from 'react';
+import { NCDS_STAGES } from '@shared/index';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { formatCount, formatDataDateTime, keepWords } from '@/features/overview/format';
 import type { FiscalYearProgress } from '@/features/overview/pace';
-import { buildHeadline, STAGE_TEXT, stageChartHeight, type NcdsProgress } from '../progress';
+import { buildHeadline, getStageText, stageChartHeight, type NcdsProgress } from '../progress';
 import { LazyChart } from './lazy-chart';
 
 // Recharts is most of this tab's JavaScript; the headline must not wait for it
 const StageChart = lazy(() => import('./stage-chart').then((m) => ({ default: m.StageChart })));
 
-const LINK =
-  'min-h-10 rounded-sm text-white underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white';
+/** The chart in figures, for screen readers. */
+function StageTable({ progress, isRunning }: { progress: NcdsProgress; isRunning: boolean }) {
+  return (
+    <div className="sr-only">
+      <table>
+        <caption>{`อสม. ${formatCount(progress.total)} คน จำแนกตามขั้นของงาน`}</caption>
+        <thead>
+          <tr>
+            <th scope="col">ขั้นของงาน</th>
+            <th scope="col">จำนวน อสม. (คน)</th>
+            <th scope="col">ร้อยละ</th>
+          </tr>
+        </thead>
+        <tbody>
+          {NCDS_STAGES.map((stage) => (
+            <tr key={stage}>
+              <th scope="row">{getStageText(isRunning)[stage].name}</th>
+              <td>{formatCount(progress.stages[stage])}</td>
+              <td>{((progress.stages[stage] / progress.total) * 100).toFixed(1)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 export function StageHeader({
   progress,
   year,
   budgetYear,
   updatedAt,
-  selected,
-  onSelect,
-  onShowList,
   lastYearNote,
 }: {
   progress: NcdsProgress;
   year: FiscalYearProgress;
   budgetYear: string;
   updatedAt: string | null;
-  selected: NcdsStage | null;
-  onSelect: (stage: NcdsStage | null) => void;
-  onShowList: () => void;
   lastYearNote: ReactNode;
 }) {
   const wide = useMediaQuery('(min-width: 1024px)');
-  const chartRef = useRef<HTMLDivElement>(null);
   const latest = formatDataDateTime(updatedAt);
   const facts = [
     ...(latest ? [`ข้อมูลล่าสุดเมื่อวันที่ ${latest}`] : []),
@@ -60,49 +77,17 @@ export function StageHeader({
 
         {progress.total > 0 && (
           <>
-            <div
-              ref={chartRef}
-              role="group"
-              tabIndex={-1}
-              aria-label={`อสม. ${formatCount(progress.total)} คน จำแนกตามขั้นของงาน`}
-              className="mt-5 outline-none"
-            >
+            <div className="mt-5">
               <LazyChart height={stageChartHeight(wide)}>
-                <StageChart
-                  progress={progress}
-                  selected={selected}
-                  onToggle={(stage) => onSelect(stage === selected ? null : stage)}
-                  wide={wide}
-                />
+                <div aria-hidden="true">
+                  <StageChart progress={progress} wide={wide} isRunning={year.isRunning} />
+                </div>
               </LazyChart>
             </div>
-            <div className="mt-1 flex min-h-10 flex-wrap items-center gap-x-5 text-sm text-kram-pale">
-              <p role="status" className="max-w-[95ch] py-1">
-                {keepWords(
-                  selected
-                    ? `รายชื่อด้านล่างแสดงเฉพาะ อสม. ในขั้น “${STAGE_TEXT[selected].short}”`
-                    : 'แถบแสดงจำนวน อสม. ในขั้นนั้นเทียบกับ อสม. ทั้งหมด กดที่แถบเพื่อดูรายชื่อเฉพาะ อสม. ในขั้นนั้น',
-                )}
-              </p>
-              {selected && (
-                <>
-                  <button type="button" onClick={onShowList} className={LINK}>
-                    ไปที่รายชื่อ
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      // This button goes away, so focus moves to the bars it cleared
-                      chartRef.current?.focus({ preventScroll: true });
-                      onSelect(null);
-                    }}
-                    className={LINK}
-                  >
-                    แสดงทุกขั้น
-                  </button>
-                </>
-              )}
-            </div>
+            <StageTable progress={progress} isRunning={year.isRunning} />
+            <p className="mt-1 max-w-[95ch] text-sm text-kram-pale">
+              {keepWords('แถบแสดงจำนวน อสม. ในขั้นนั้นเทียบกับ อสม. ทั้งหมด')}
+            </p>
             {lastYearNote && <div className="mt-2 text-[15px]">{lastYearNote}</div>}
           </>
         )}

@@ -34,6 +34,37 @@ export function readStatusHeadCount(value: unknown): number | null {
   return match?.[1] ? Number(match[1].replaceAll(',', '')) : null;
 }
 
+/**
+ * Citizens that one อสม. has screened: 0 when the item is not done, `null` when it is done but the
+ * status states no head count.
+ */
+export function readCitizensScreened(record: Readonly<Record<string, unknown>>): number | null {
+  const status = record[NCDS_STATUS_COLUMNS[1]];
+  return isStatusDone(status) ? readStatusHeadCount(status) : 0;
+}
+
+/** The last bin of `countByCitizensScreened`, which also takes every larger count. */
+export const TOP_CITIZENS_BIN = 26;
+
+/** อสม. by citizens screened: `bins[n]` screened `n` of them; `unstated` have no head count. */
+export function countByCitizensScreened(records: Iterable<Readonly<Record<string, unknown>>>): {
+  bins: number[];
+  unstated: number;
+} {
+  const bins = Array.from({ length: TOP_CITIZENS_BIN + 1 }, () => 0);
+  let unstated = 0;
+  for (const record of records) {
+    const count = readCitizensScreened(record);
+    if (count === null) {
+      unstated += 1;
+      continue;
+    }
+    const bin = Math.min(count, TOP_CITIZENS_BIN);
+    bins[bin] = (bins[bin] ?? 0) + 1;
+  }
+  return { bins, unstated };
+}
+
 /** Done or not for each item, in the order of `NCDS_STATUS_COLUMNS`. */
 export function readNcdsItems(record: Readonly<Record<string, unknown>>): boolean[] {
   return NCDS_STATUS_COLUMNS.map((column) => isStatusDone(record[column]));
@@ -48,10 +79,4 @@ export function getNcdsStage(items: readonly boolean[]): NcdsStage {
   if (!citizens) return 'citizensPending';
   if (!advice) return 'advicePending';
   return 'partial';
-}
-
-/** งานที่ควรทำต่อ: the position of the first item not done, or `null` when all six are done. */
-export function getNextNcdsItem(items: readonly boolean[]): number | null {
-  const next = items.indexOf(false);
-  return next === -1 ? null : next;
 }

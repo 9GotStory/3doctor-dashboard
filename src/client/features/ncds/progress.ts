@@ -14,8 +14,10 @@ import type { NcdsRecord } from './types';
 export const stageChartHeight = (wide: boolean) => NCDS_STAGES.length * (wide ? 40 : 54);
 export const itemPaceChartHeight = (rows: number) => rows * 40 + 56;
 
+type StageText = Readonly<Record<NcdsStage, { name: string; short: string }>>;
+
 /** Names of ขั้นของงาน, as listed in GLOSSARY.md. */
-export const STAGE_TEXT: Readonly<Record<NcdsStage, { name: string; short: string }>> = {
+const STAGE_TEXT: StageText = {
   notStarted: { name: 'ยังไม่ได้เริ่มงานรายการใดเลย', short: 'ยังไม่ได้เริ่ม' },
   selfPending: {
     name: 'คัดกรองประชาชนแล้ว แต่ยังไม่ได้คัดกรองตนเอง',
@@ -35,6 +37,17 @@ export const STAGE_TEXT: Readonly<Record<NcdsStage, { name: string; short: strin
   },
   complete: { name: 'ทำครบทั้ง 6 รายการแล้ว', short: 'ทำครบ 6 รายการแล้ว' },
 };
+
+/** In a year that has ended nothing is "not yet" done: `ยังไม่ได้เริ่ม` becomes `ไม่ได้เริ่ม`. */
+const ENDED_STAGE_TEXT = Object.fromEntries(
+  NCDS_STAGES.map((stage) => {
+    const { name, short } = STAGE_TEXT[stage];
+    return [stage, { name: name.replace('ยัง', ''), short: short.replace('ยัง', '') }];
+  }),
+) as StageText;
+
+export const getStageText = (isRunning: boolean): StageText =>
+  isRunning ? STAGE_TEXT : ENDED_STAGE_TEXT;
 
 export interface NcdsProgress {
   total: number;

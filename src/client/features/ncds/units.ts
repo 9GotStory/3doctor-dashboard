@@ -1,4 +1,4 @@
-import { isStatusDone, NCDS_STATUS_COLUMNS, readStatusHeadCount } from '@shared/index';
+import { readCitizensScreened } from '@shared/index';
 import { formatCount, joinThaiList } from '@/features/overview/format';
 import { NCDS_ITEM_LABELS } from '@/features/overview/roster';
 import { formatUnitName } from '@/lib/unit';
@@ -27,16 +27,10 @@ export interface UnitProgress extends NcdsProgress {
 }
 
 function countCitizens(rows: readonly NcdsRecord[]) {
-  const headCounts = rows
-    .map((row) => row[NCDS_STATUS_COLUMNS[1]])
-    .filter(isStatusDone)
-    .map(readStatusHeadCount);
-  const stated = headCounts.filter((count) => count !== null);
-  return {
-    citizensScreened:
-      headCounts.length > 0 && stated.length === 0 ? null : stated.reduce((a, b) => a + b, 0),
-    withoutHeadCount: headCounts.length - stated.length,
-  };
+  const headCounts = rows.map(readCitizensScreened);
+  const withoutHeadCount = headCounts.filter((count) => count === null).length;
+  const sum = headCounts.reduce<number>((total, count) => total + (count ?? 0), 0);
+  return { citizensScreened: withoutHeadCount > 0 && sum === 0 ? null : sum, withoutHeadCount };
 }
 
 /** One entry per service unit. Volunteers whose unit is unknown are counted apart. */
@@ -149,15 +143,16 @@ export function buildUnitPoints(
   const points = [notStartedPoint(unit, units, isRunning)];
   if (stages.notStarted === total) return points;
 
+  const yet = isRunning ? 'ยัง' : '';
   if (stages.selfPending > 0) {
-    const text = `อสม. ${formatCount(stages.selfPending)} คนคัดกรองประชาชนแล้ว แต่`;
     points.push(
-      isRunning ? `${text}ยังไม่ได้คัดกรองตนเอง ซึ่งเป็นรายการที่ทำได้ทันที` : `${text}ไม่ได้คัดกรองตนเอง`,
+      `อสม. ${formatCount(stages.selfPending)} คนคัดกรองประชาชนแล้ว แต่${yet}ไม่ได้คัดกรองตนเอง`,
     );
   }
   if (stages.advicePending > 0) {
-    const text = `อสม. ${formatCount(stages.advicePending)} คนคัดกรองทั้งตนเองและประชาชนแล้ว`;
-    points.push(isRunning ? `${text} งานที่ควรทำต่อคือการให้คำแนะนำ` : `${text} แต่ไม่ได้ให้คำแนะนำ`);
+    points.push(
+      `อสม. ${formatCount(stages.advicePending)} คนคัดกรองทั้งตนเองและประชาชนแล้ว แต่${yet}ไม่ได้ให้คำแนะนำ`,
+    );
   }
   points.push(itemPoint(unit, isRunning));
   return points;

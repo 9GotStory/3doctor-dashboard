@@ -1,20 +1,16 @@
-import { isDistrictRole, type NcdsStage } from '@shared/index';
-import { useMemo, useRef, useState } from 'react';
+import { countByCitizensScreened } from '@shared/index';
+import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useAuth } from '@/hooks/use-auth';
 import { getFiscalYearProgress } from '@/features/overview/pace';
 import type { DashboardUnitOption } from '@/types/api';
 import { ncdsLastYearQueryOptions, ncdsQueryOptions } from './queries';
-import { NCDS_PAGE_SIZE, type NcdsSort, type NcdsRecord } from './types';
-import { filterRecords, sortRecords } from './utils';
+import type { NcdsRecord } from './types';
 import { buildItemPace, describeLastYear, summarizeProgress } from './progress';
 import { PaceSection } from './components/pace-section';
 import { StageHeader } from './components/stage-header';
 import { UnitSection } from './components/unit-section';
 import { summarizeUnits } from './units';
-import { NcdsFilters as NcdsFiltersBar } from './components/ncds-filters';
-import { NcdsTable } from './components/ncds-table';
-import { NcdsExcelExport } from './components/ncds-excel-export';
+import { CitizensSection } from './components/citizens-section';
 
 const EMPTY_RECORDS: NcdsRecord[] = [];
 const EMPTY_STRING_ARRAY: string[] = [];
@@ -51,28 +47,7 @@ export function NcdsDashboard({
   unitOptions?: DashboardUnitOption[];
   budgetYear?: string;
 }) {
-  const { data: user } = useAuth();
   const { data, isLoading, error, refetch } = useQuery(ncdsQueryOptions(budgetYear));
-
-  const [search, setSearch] = useState('');
-  const [stage, setStage] = useState<NcdsStage | null>(null);
-  const listRef = useRef<HTMLHeadingElement>(null);
-  const [sort, setSort] = useState<NcdsSort | null>(null);
-  const [listUnit, setListUnit] = useState<string | null>(null);
-  // A unit chosen in one area or year does not carry over to another
-  const scopeKey = `${tambons.join(',')}|${units.join(',')}|${budgetYear ?? ''}`;
-  const [listScope, setListScope] = useState(scopeKey);
-  if (listScope !== scopeKey) {
-    setListScope(scopeKey);
-    setListUnit(null);
-  }
-  const filterKey = `${search}|${listUnit ?? ''}|${tambons.join(',')}|${units.join(',')}|${stage ?? ''}|${budgetYear ?? ''}`;
-  const [pageState, setPageState] = useState<{ key: string; page: number }>({
-    key: filterKey,
-    page: 1,
-  });
-  const page = pageState.key === filterKey ? pageState.page : 1;
-  const setPage = (nextPage: number) => setPageState({ key: filterKey, page: nextPage });
 
   const selectedUnitOptions = useMemo(() => {
     if (units.length === 0) return EMPTY_UNIT_OPTIONS;
@@ -110,26 +85,8 @@ export function NcdsDashboard({
   });
   const lastYear = lastYearQuery.data?.lastYear ?? null;
   const { units: unitProgress, withoutUnit } = useMemo(() => summarizeUnits(scoped), [scoped]);
-  const listUnits = useMemo(
-    () => unitProgress.toSorted((a, b) => a.name.localeCompare(b.name, 'th')),
-    [unitProgress],
-  );
-  // The chosen unit may leave when the data is refreshed
-  const activeListUnit = unitProgress.some((u) => u.code === listUnit) ? listUnit : null;
-  const filtered = useMemo(
-    () => filterRecords(scoped, { search, tambon: '', unitCode: activeListUnit, stage }),
-    [scoped, search, activeListUnit, stage],
-  );
-  const sorted = useMemo(() => {
-    if (!sort) return filtered;
-    return sortRecords(filtered, sort);
-  }, [filtered, sort]);
-  const totalPages = Math.max(1, Math.ceil(sorted.length / NCDS_PAGE_SIZE));
-  const effectivePage = Math.min(page, totalPages);
-  const paginated = useMemo(
-    () => sorted.slice((effectivePage - 1) * NCDS_PAGE_SIZE, effectivePage * NCDS_PAGE_SIZE),
-    [sorted, effectivePage],
-  );
+  const year = getFiscalYearProgress(activeYear);
+  const citizens = useMemo(() => countByCitizensScreened(scoped), [scoped]);
 
   if (isLoading) return <NcdsSkeleton />;
 
@@ -152,8 +109,6 @@ export function NcdsDashboard({
       </div>
     );
   }
-
-  const year = getFiscalYearProgress(activeYear);
 
   function lastYearNote() {
     if (lastYear) return <p>{describeLastYear(lastYear, activeYear, year.isRunning)}</p>;
@@ -181,15 +136,6 @@ export function NcdsDashboard({
     );
   }
 
-  function showList() {
-    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    listRef.current?.focus({ preventScroll: true });
-    listRef.current?.scrollIntoView({
-      behavior: reduceMotion ? 'auto' : 'smooth',
-      block: 'start',
-    });
-  }
-
   return (
     <div className="font-looped tabular-nums text-kram-ink">
       <StageHeader
@@ -197,9 +143,6 @@ export function NcdsDashboard({
         year={year}
         budgetYear={activeYear}
         updatedAt={data.updatedAt}
-        selected={stage}
-        onSelect={setStage}
-        onShowList={showList}
         lastYearNote={lastYearNote()}
       />
 
@@ -213,55 +156,16 @@ export function NcdsDashboard({
           />
         )}
 
-        <UnitSection
-          units={unitProgress}
-          withoutUnit={withoutUnit}
-          isRunning={year.isRunning}
-          onShowList={(code) => {
-            // The button promises every volunteer of the unit
-            setListUnit(code);
-            setStage(null);
-            setSearch('');
-            showList();
-          }}
-        />
-
-        <section aria-labelledby="ncds-list-heading" className="space-y-4">
-          <h2
-            id="ncds-list-heading"
-            ref={listRef}
-            tabIndex={-1}
-            className="scroll-mt-4 text-xl font-semibold outline-none lg:text-2xl"
-          >
-            รายชื่อ อสม.
-          </h2>
-          <NcdsFiltersBar
-            search={search}
-            onSearchChange={setSearch}
-            units={listUnits}
-            unitCode={activeListUnit}
-            onUnitChange={setListUnit}
-            stage={stage}
-            onStageChange={setStage}
-            resultCount={filtered.length}
-            isSuperAdmin={isDistrictRole(user)}
+        {progress.total > 0 && (
+          <CitizensSection
+            now={citizens}
+            last={lastYear?.citizens ?? null}
+            budgetYear={activeYear}
+            isRunning={year.isRunning}
           />
+        )}
 
-          <div className="flex justify-end">
-            <NcdsExcelExport records={filtered} budgetYear={budgetYear} />
-          </div>
-
-          <NcdsTable
-            records={paginated}
-            sort={sort}
-            onSortChange={setSort}
-            page={effectivePage}
-            totalPages={totalPages}
-            onPageChange={setPage}
-            total={sorted.length}
-            pageSize={NCDS_PAGE_SIZE}
-          />
-        </section>
+        <UnitSection units={unitProgress} withoutUnit={withoutUnit} isRunning={year.isRunning} />
       </div>
     </div>
   );

@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:workers';
-import { NCDS_STATUS_COLUMNS, ncdsLastYearResponseSchema } from '@shared/index';
+import { NCDS_STATUS_COLUMNS, ncdsLastYearResponseSchema, TOP_CITIZENS_BIN } from '@shared/index';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../app';
 import { createSession, HTTPS_SESSION_COOKIE_NAME } from '../services/session';
@@ -104,10 +104,17 @@ describe('GET /api/ncds/last-year (#87)', () => {
     return ncdsLastYearResponseSchema.strict().parse(await res.json());
   };
 
+  /** Every volunteer of last year's fixture screened three citizens. */
+  const citizens = (volunteers: number) => ({
+    bins: Array.from({ length: TOP_CITIZENS_BIN + 1 }, (_, n) => (n === 3 ? volunteers : 0)),
+    unstated: 0,
+  });
+
   const UNIT_ONE = {
     budgetYear: '2569',
     total: 4,
     itemsDone: [4, 4, 3, 3, 3, 3],
+    citizens: citizens(4),
     complete: 3,
     completeStillListed: 2,
     completeNotStarted: 1,
@@ -120,6 +127,7 @@ describe('GET /api/ncds/last-year (#87)', () => {
         budgetYear: '2569',
         total: 6,
         itemsDone: [6, 6, 5, 5, 5, 5],
+        citizens: citizens(6),
         complete: 5,
         completeStillListed: 3,
         completeNotStarted: 2,

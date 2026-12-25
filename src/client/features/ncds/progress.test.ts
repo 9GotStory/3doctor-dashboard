@@ -7,7 +7,7 @@ import {
   describeLastYear,
   summarizeProgress,
 } from './progress';
-import { makeVolunteer } from './test-fixtures';
+import { makeCitizens, makeVolunteer } from './test-fixtures';
 
 const many = (count: number, items: string) =>
   Array.from({ length: count }, () => makeVolunteer(items));
@@ -121,6 +121,7 @@ describe('describeLastYear (#87)', () => {
     budgetYear: '2569',
     total: 1200,
     itemsDone: [6, 6, 6, 6, 6, 6],
+    citizens: makeCitizens({ 10: 1 }),
     complete: 1100,
     completeStillListed: 1050,
     completeNotStarted: 40,
@@ -165,6 +166,7 @@ describe('item pace (#87)', () => {
         budgetYear: '2569',
         total: 50,
         itemsDone: [49, 0, 0, 0, 0, 0],
+        citizens: makeCitizens({ 10: 1 }),
         complete: 0,
         completeStillListed: 0,
         completeNotStarted: 0,

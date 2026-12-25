@@ -49,13 +49,13 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
   Default dashboard tab for district roles (`SUPER_ADMIN`/`ADMIN`) and multi-unit users, backed by pure-SQL `GET /api/dashboard/overview` (pace header, 17-unit roster, drill-down, Zero-PII aggregate Excel export; [ADR-0016](docs/adr/0016-pace-concept-and-visual-language.md)), opt-in marker for the result of an earlier year (`เทียบกับปีงบประมาณ`), and lazy collapsible **Daily Progress Trends** (`GET /api/dashboard/trends`, `unit_progress_snapshots`).
 
 - **5 บทบาท NCDs** *(NCDs Module — ต่อสู้โรค NCDs)*
-  Dashboard module (`NCDS`, table `ncds_records`, endpoint `GET /api/ncds`, upstream export `export-osm-ncds` with dynamic `report_budget=<budgetYear>`) tracking non-communicable disease volunteer activities across **6 status columns** per อสม. (`NCDS_STATUSES` in `src/client/features/ncds/types.ts`):
+  Dashboard module (`NCDS`, table `ncds_records`, endpoint `GET /api/ncds`, upstream export `export-osm-ncds` with dynamic `report_budget=<budgetYear>`) tracking non-communicable disease volunteer activities across **6 status columns** per อสม. (`NCDS_STATUS_COLUMNS` in `src/shared/ncds-stage.ts`; short names in `NCDS_ITEM_LABELS`):
   1. `สถานะการคัดกรองตนเอง` (`คัดกรองตนเอง` — self-screening)
-  2. `สถานะการคัดกรองประชาชนกลุ่มเป้าหมาย 35 ปีขึ้นไป` (`คัดกรองปชช.` — screening citizens aged 35+)
+  2. `สถานะการคัดกรองประชาชนกลุ่มเป้าหมาย 35 ปีขึ้นไป` (`คัดกรองประชาชน` — screening citizens aged 35+)
   3. `สถานะการให้คำแนะนำประชาชนในการปรับเปลี่ยนพฤติกรรมสุขภาพ` (`ให้คำแนะนำ` — 3อ 2ส behavioral guidance)
   4. `สถานะการสร้างอาสาสมัครประจำครอบครัว (อสค.)` (`สร้าง อสค.` — Family Health Volunteer setup)
   5. `สถานะการติดตามเยี่ยมบ้านร่วมกับเจ้าหน้าที่` (`เยี่ยมบ้าน` — home visits with staff)
-  6. `สถานะการร่วมกิจกรรมรณรงค์แก้ไขปัญหา NCDs ในชุมชน` (`รณรงค์ NCDs` — community campaign participation)
+  6. `สถานะการร่วมกิจกรรมรณรงค์แก้ไขปัญหา NCDs ในชุมชน` (`ร่วมรณรงค์` — community campaign participation)
   A status value is treated as complete (`isStatusDone`) when it starts with `ดำเนินการสำเร็จ` (including `(N คน)` counts) or equals `ผ่าน` / `done` / `true` / `1`.
   - _Avoid_: `NCD` (singular, when referring to the `NCDS` module), `chronic disease module`, assuming only 5 columns exist (self-screening + 5 roles = 6 tracked columns), or hardcoding `report_budget=2569`.
 
@@ -93,7 +93,7 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
 **5 บทบาท NCDs ([ADR-0017](docs/adr/0017-volunteer-care-counts-on-the-ncds-tab.md))**
 
 - **ขั้นของงาน (`Stage`)**
-  How far one อสม. has got through the six NCDs items. Every อสม. is in exactly one stage (`getNcdsStage()` in `src/shared/ncds-stage.ts`). Someone who has done a later item but neither screening goes to stage 2, because self-screening is what they should do next; the data has no such อสม. so far.
+  How far one อสม. has got through the six NCDs items. Every อสม. is in exactly one stage (`getNcdsStage()` in `src/shared/ncds-stage.ts`). Someone who has done a later item but neither screening goes to stage 2, because self-screening is the first item they have not done; the data has no such อสม. so far.
 
   | Stage | Thai name | Short name |
   | --- | --- | --- |
@@ -103,9 +103,6 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
   | 4 | คัดกรองทั้งตนเองและประชาชนแล้ว แต่ยังไม่ได้ให้คำแนะนำ | ยังไม่ได้ให้คำแนะนำ |
   | 5 | ทำ 3 รายการแรกแล้ว แต่ยังทำไม่ครบทั้ง 6 รายการ | ยังทำไม่ครบ 6 รายการ |
   | 6 | ทำครบทั้ง 6 รายการแล้ว | ทำครบ 6 รายการแล้ว |
-
-- **งานที่ควรทำต่อ (`Next item`)**
-  The first item that an อสม. has not done, in the order of the stages.
 
 - **ฐานข้อมูล อสม. (`Doctor-1 data`)**
   The part of `personal_records` that says which อสม. (หมอคนที่ 1) looks after which citizens. Report tabs take counts from it, never people.

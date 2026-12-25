@@ -1,7 +1,7 @@
 import { NCDS_STAGES } from '@shared/index';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { formatCount, keepWords } from '@/features/overview/format';
-import { STAGE_TEXT } from '../progress';
+import { getStageText } from '../progress';
 import { STAGE_COLORS, UNIT_AXIS_HEIGHT, type UnitProgress } from '../units';
 
 const SOFT = '#525d7a';
@@ -11,7 +11,9 @@ export type UnitChartMode = 'percent' | 'count';
 function UnitTooltip({
   active,
   payload,
+  isRunning,
 }: {
+  isRunning: boolean;
   active?: boolean;
   payload?: ReadonlyArray<{ payload?: UnitProgress }>;
 }) {
@@ -30,7 +32,7 @@ function UnitTooltip({
                 className="size-2.5 flex-none rounded-sm"
                 style={{ background: STAGE_COLORS[i] }}
               />
-              <span className="flex-1">{keepWords(STAGE_TEXT[stage].short)}</span>
+              <span className="flex-1">{keepWords(getStageText(isRunning)[stage].short)}</span>
               <span className="font-semibold">{formatCount(unit.stages[stage])} คน</span>
             </p>
           ),
@@ -47,8 +49,10 @@ export function UnitStageChart({
   units,
   mode,
   rowHeight,
+  isRunning,
   onSelect,
 }: {
+  isRunning: boolean;
   units: readonly UnitProgress[];
   mode: UnitChartMode;
   rowHeight: number;
@@ -87,7 +91,7 @@ export function UnitStageChart({
         />
         <YAxis type="category" dataKey="code" hide />
         <Tooltip
-          content={<UnitTooltip />}
+          content={<UnitTooltip isRunning={isRunning} />}
           cursor={{ fill: 'rgba(22,31,61,.05)', stroke: 'none' }}
         />
         {NCDS_STAGES.map((stage, i) => (
@@ -96,7 +100,7 @@ export function UnitStageChart({
             dataKey={(unit: UnitProgress) =>
               isPercent ? (unit.stages[stage] / unit.total) * 100 : unit.stages[stage]
             }
-            name={STAGE_TEXT[stage].short}
+            name={getStageText(isRunning)[stage].short}
             stackId="stages"
             fill={STAGE_COLORS[i]}
             stroke="#fff"
