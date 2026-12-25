@@ -1,4 +1,3 @@
-import { memo } from 'react';
 import { Bar, BarChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { formatCount, keepWords } from '@/features/overview/format';
 import type { FiscalYearProgress } from '@/features/overview/pace';
@@ -112,7 +111,7 @@ function ItemTooltip({
 }
 
 /** Share of volunteers who did each item, against today and against how last year ended. */
-export const ItemPaceChart = memo(function ItemPaceChart({
+export function ItemPaceChart({
   items,
   total,
   progress,
@@ -198,4 +197,4 @@ export const ItemPaceChart = memo(function ItemPaceChart({
       </BarChart>
     </ResponsiveContainer>
   );
-});
+}

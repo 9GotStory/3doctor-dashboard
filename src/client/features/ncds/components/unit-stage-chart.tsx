@@ -1,4 +1,3 @@
-import { memo } from 'react';
 import { NCDS_STAGES } from '@shared/index';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { formatCount, keepWords } from '@/features/overview/format';
@@ -46,7 +45,7 @@ function UnitTooltip({
  * How the volunteers of each unit split across the stages. The names stand beside the chart as
  * buttons of the same `rowHeight`.
  */
-export const UnitStageChart = memo(function UnitStageChart({
+export function UnitStageChart({
   units,
   mode,
   rowHeight,
@@ -112,4 +111,4 @@ export const UnitStageChart = memo(function UnitStageChart({
       </BarChart>
     </ResponsiveContainer>
   );
-});
+}

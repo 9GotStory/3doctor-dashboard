@@ -143,15 +143,16 @@ export function buildUnitPoints(
   const points = [notStartedPoint(unit, units, isRunning)];
   if (stages.notStarted === total) return points;
 
+  const yet = isRunning ? 'ยัง' : '';
   if (stages.selfPending > 0) {
-    const text = `อสม. ${formatCount(stages.selfPending)} คนคัดกรองประชาชนแล้ว แต่`;
     points.push(
-      isRunning ? `${text}ยังไม่ได้คัดกรองตนเอง ซึ่งเป็นรายการที่ทำได้ทันที` : `${text}ไม่ได้คัดกรองตนเอง`,
+      `อสม. ${formatCount(stages.selfPending)} คนคัดกรองประชาชนแล้ว แต่${yet}ไม่ได้คัดกรองตนเอง`,
     );
   }
   if (stages.advicePending > 0) {
-    const text = `อสม. ${formatCount(stages.advicePending)} คนคัดกรองทั้งตนเองและประชาชนแล้ว`;
-    points.push(isRunning ? `${text} งานที่ควรทำต่อคือการให้คำแนะนำ` : `${text} แต่ไม่ได้ให้คำแนะนำ`);
+    points.push(
+      `อสม. ${formatCount(stages.advicePending)} คนคัดกรองทั้งตนเองและประชาชนแล้ว แต่${yet}ไม่ได้ให้คำแนะนำ`,
+    );
   }
   points.push(itemPoint(unit, isRunning));
   return points;

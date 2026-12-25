@@ -1,4 +1,3 @@
-import { memo } from 'react';
 import { TOP_CITIZENS_BIN } from '@shared/index';
 import {
   Bar,
@@ -47,7 +46,7 @@ function BinTooltip({
 }
 
 /** อสม. by citizens screened this year, with the year before as a stepped line on the same axis. */
-export const CitizensChart = memo(function CitizensChart({
+export function CitizensChart({
   bins,
   budgetYear,
   wide,
@@ -106,4 +105,4 @@ export const CitizensChart = memo(function CitizensChart({
       </ComposedChart>
     </ResponsiveContainer>
   );
-});
+}

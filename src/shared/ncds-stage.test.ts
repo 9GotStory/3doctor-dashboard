@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   countByCitizensScreened,
   getNcdsStage,
-  getNextNcdsItem,
   isStatusDone,
   NCDS_STATUS_COLUMNS,
   readNcdsItems,
@@ -80,21 +79,6 @@ describe('getNcdsStage (#87)', () => {
       partial: 7,
       complete: 1,
     });
-  });
-});
-
-describe('getNextNcdsItem (#87)', () => {
-  it.each([
-    ['000000', 0],
-    ['010000', 0],
-    ['100000', 1],
-    ['110111', 2],
-    ['111000', 3],
-    ['111101', 4],
-    ['111110', 5],
-    ['111111', null],
-  ])('%s → %s', (pattern, next) => {
-    expect(getNextNcdsItem(items(pattern))).toBe(next);
   });
 });
 

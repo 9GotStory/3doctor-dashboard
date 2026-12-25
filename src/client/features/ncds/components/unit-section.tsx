@@ -1,4 +1,4 @@
-import { lazy, useCallback, useMemo, useRef, useState } from 'react';
+import { lazy, useMemo, useRef, useState } from 'react';
 import { NCDS_STAGES } from '@shared/index';
 import { useIsMobile } from '@/hooks/use-media-query';
 import { formatCount, joinThaiList, keepWords } from '@/features/overview/format';
@@ -180,12 +180,10 @@ function UnitCard({
   unit,
   units,
   isRunning,
-  onShowList,
 }: {
   unit: UnitProgress;
   units: readonly UnitProgress[];
   isRunning: boolean;
-  onShowList: () => void;
 }) {
   const yet = isRunning ? 'ยัง' : '';
   const facts: Array<[number | null, string]> = [
@@ -222,13 +220,6 @@ function UnitCard({
           <li key={point}>{keepWords(point)}</li>
         ))}
       </ul>
-      <button
-        type="button"
-        onClick={onShowList}
-        className={`mt-4 min-h-11 w-full rounded-lg bg-kram-fill px-4 font-semibold text-white hover:bg-kram ${FOCUS_RING}`}
-      >
-        ดูรายชื่อ อสม. ของหน่วยบริการนี้
-      </button>
     </>
   );
 }
@@ -237,19 +228,20 @@ export function UnitSection({
   units,
   withoutUnit,
   isRunning,
-  onShowList,
 }: {
   units: readonly UnitProgress[];
   withoutUnit: number;
   isRunning: boolean;
-  onShowList: (unitCode: string) => void;
 }) {
   const [view, setView] = useState<'stages' | 'items'>('stages');
   const [picked, setPicked] = useState<string | null>(null);
   const cardRef = useRef<HTMLElement>(null);
   const byNotStarted = useMemo(() => sortByNotStarted(units), [units]);
   const byProgress = useMemo(() => sortByProgress(units), [units]);
-  const select = useCallback((code: string) => {
+  // The picked unit may leave with another area or year
+  const unit = units.find((u) => u.code === picked) ?? byNotStarted[0];
+
+  function select(code: string) {
     setPicked(code);
     // On a phone the card is below the chart; elsewhere it is in view already and nothing moves
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -257,9 +249,7 @@ export function UnitSection({
       behavior: reduceMotion ? 'auto' : 'smooth',
       block: 'nearest',
     });
-  }, []);
-  // The picked unit may leave with another area or year
-  const unit = units.find((u) => u.code === picked) ?? byNotStarted[0];
+  }
 
   const note =
     withoutUnit > 0 ? (
@@ -269,14 +259,7 @@ export function UnitSection({
     ) : null;
   if (!unit) return note;
 
-  const card = (
-    <UnitCard
-      unit={unit}
-      units={units}
-      isRunning={isRunning}
-      onShowList={() => onShowList(unit.code)}
-    />
-  );
+  const card = <UnitCard unit={unit} units={units} isRunning={isRunning} />;
 
   if (units.length === 1) {
     return (

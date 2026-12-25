@@ -1,7 +1,6 @@
-import { countByCitizensScreened, isDistrictRole, type NcdsStage } from '@shared/index';
-import { useMemo, useRef, useState } from 'react';
+import { countByCitizensScreened } from '@shared/index';
+import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useAuth } from '@/hooks/use-auth';
 import { getFiscalYearProgress } from '@/features/overview/pace';
 import type { DashboardUnitOption } from '@/types/api';
 import { ncdsLastYearQueryOptions, ncdsQueryOptions } from './queries';
@@ -12,8 +11,6 @@ import { StageHeader } from './components/stage-header';
 import { UnitSection } from './components/unit-section';
 import { summarizeUnits } from './units';
 import { CitizensSection } from './components/citizens-section';
-import { VolunteerSection } from './components/volunteer-section';
-import { buildVolunteerRows } from './volunteers';
 
 const EMPTY_RECORDS: NcdsRecord[] = [];
 const EMPTY_STRING_ARRAY: string[] = [];
@@ -50,27 +47,7 @@ export function NcdsDashboard({
   unitOptions?: DashboardUnitOption[];
   budgetYear?: string;
 }) {
-  const { data: user } = useAuth();
   const { data, isLoading, error, refetch } = useQuery(ncdsQueryOptions(budgetYear));
-
-  const [search, setSearch] = useState('');
-  const [stage, setStage] = useState<NcdsStage | null>(null);
-  const listRef = useRef<HTMLHeadingElement>(null);
-  const [listUnit, setListUnit] = useState<string | null>(null);
-  // A unit chosen in one area or year does not carry over to another
-  const scopeKey = `${tambons.join(',')}|${units.join(',')}|${budgetYear ?? ''}`;
-  const [listScope, setListScope] = useState(scopeKey);
-  if (listScope !== scopeKey) {
-    setListScope(scopeKey);
-    setListUnit(null);
-  }
-  const filterKey = `${search}|${listUnit ?? ''}|${tambons.join(',')}|${units.join(',')}|${stage ?? ''}|${budgetYear ?? ''}`;
-  const [pageState, setPageState] = useState<{ key: string; page: number }>({
-    key: filterKey,
-    page: 1,
-  });
-  const page = pageState.key === filterKey ? pageState.page : 1;
-  const setPage = (nextPage: number) => setPageState({ key: filterKey, page: nextPage });
 
   const selectedUnitOptions = useMemo(() => {
     if (units.length === 0) return EMPTY_UNIT_OPTIONS;
@@ -108,17 +85,8 @@ export function NcdsDashboard({
   });
   const lastYear = lastYearQuery.data?.lastYear ?? null;
   const { units: unitProgress, withoutUnit } = useMemo(() => summarizeUnits(scoped), [scoped]);
-  const listUnits = useMemo(
-    () => unitProgress.toSorted((a, b) => a.name.localeCompare(b.name, 'th')),
-    [unitProgress],
-  );
-  // The chosen unit may leave when the data is refreshed
-  const activeListUnit = unitProgress.some((u) => u.code === listUnit) ? listUnit : null;
-  // The charts are drawn again only when these change, and not at every letter typed in the search
-  const year = useMemo(() => getFiscalYearProgress(activeYear), [activeYear]);
-  const itemPace = useMemo(() => buildItemPace(progress, lastYear), [progress, lastYear]);
+  const year = getFiscalYearProgress(activeYear);
   const citizens = useMemo(() => countByCitizensScreened(scoped), [scoped]);
-  const volunteerRows = useMemo(() => buildVolunteerRows(scoped), [scoped]);
 
   if (isLoading) return <NcdsSkeleton />;
 
@@ -168,15 +136,6 @@ export function NcdsDashboard({
     );
   }
 
-  function showList() {
-    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    listRef.current?.focus({ preventScroll: true });
-    listRef.current?.scrollIntoView({
-      behavior: reduceMotion ? 'auto' : 'smooth',
-      block: 'start',
-    });
-  }
-
   return (
     <div className="font-looped tabular-nums text-kram-ink">
       <StageHeader
@@ -184,16 +143,13 @@ export function NcdsDashboard({
         year={year}
         budgetYear={activeYear}
         updatedAt={data.updatedAt}
-        selected={stage}
-        onSelect={setStage}
-        onShowList={showList}
         lastYearNote={lastYearNote()}
       />
 
       <div className={`${CONTENT} space-y-8 pb-16 pt-7`}>
         {progress.total > 0 && (
           <PaceSection
-            items={itemPace}
+            items={buildItemPace(progress, lastYear)}
             total={progress.total}
             year={year}
             budgetYear={activeYear}
@@ -209,36 +165,7 @@ export function NcdsDashboard({
           />
         )}
 
-        <UnitSection
-          units={unitProgress}
-          withoutUnit={withoutUnit}
-          isRunning={year.isRunning}
-          onShowList={(code) => {
-            // The button promises every volunteer of the unit
-            setListUnit(code);
-            setStage(null);
-            setSearch('');
-            showList();
-          }}
-        />
-
-        <VolunteerSection
-          rows={volunteerRows}
-          units={listUnits}
-          filters={{ search, unitCode: activeListUnit, stage }}
-          onFiltersChange={(next) => {
-            setSearch(next.search);
-            setListUnit(next.unitCode);
-            setStage(next.stage);
-          }}
-          page={page}
-          onPageChange={setPage}
-          headingRef={listRef}
-          onShowTop={showList}
-          budgetYear={activeYear}
-          isRunning={year.isRunning}
-          canSearchNames={isDistrictRole(user)}
-        />
+        <UnitSection units={unitProgress} withoutUnit={withoutUnit} isRunning={year.isRunning} />
       </div>
     </div>
   );

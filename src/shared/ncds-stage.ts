@@ -80,9 +80,3 @@ export function getNcdsStage(items: readonly boolean[]): NcdsStage {
   if (!advice) return 'advicePending';
   return 'partial';
 }
-
-/** งานที่ควรทำต่อ: the position of the first item not done, or `null` when all six are done. */
-export function getNextNcdsItem(items: readonly boolean[]): number | null {
-  const next = items.indexOf(false);
-  return next === -1 ? null : next;
-}

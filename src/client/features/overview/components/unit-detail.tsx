@@ -125,7 +125,7 @@ export function UnitDetail({
   const unitName = formatUnitName(row.unitName);
   const links: Array<{ tab: DrilldownModuleTab; label: string; primary?: boolean }> = [
     { tab: 'elderly', label: 'เปิดรายชื่อผู้สูงอายุที่รอคัดกรอง', primary: true },
-    { tab: 'ncds', label: 'เปิดรายชื่อ อสม. งาน NCDs' },
+    { tab: 'ncds', label: 'เปิดหน้า 5 บทบาท NCDs' },
     { tab: 'carb', label: 'เปิดรายชื่อ อสม. งานนับคาร์บ' },
   ];
 

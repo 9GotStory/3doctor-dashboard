@@ -82,35 +82,25 @@ describe('NcdsDashboard (#87, #88, #89)', () => {
     expect(await screen.findByText(/มี 1 คนที่ปีนี้ยังไม่ได้เริ่มงาน/)).toBeVisible();
   });
 
-  it('filters the list by the stage of the bar, by keyboard and pointer', async () => {
-    const user = userEvent.setup();
+  it('gives the stages in figures, and shows no volunteer by name (#87, #89)', async () => {
     renderNcds();
-    const bars = await screen.findByRole('group', { name: 'อสม. 4 คน จำแนกตามขั้นของงาน' });
-    const bar = await within(bars).findByRole('button', {
-      name: 'ยังไม่ได้เริ่มงานรายการใดเลย 2 คน คิดเป็นร้อยละ 50.0',
-    });
-    expect(within(bars).getAllByRole('button')).toHaveLength(6);
-    expect(screen.getAllByText(/สอง ตัวอย่าง/).length).toBeGreaterThan(0);
-
-    bar.focus();
-    await user.keyboard('{Enter}');
-    await waitFor(() => expect(bar).toHaveAttribute('aria-pressed', 'true'));
-    expect(bar).toHaveFocus();
-    expect(screen.queryByText(/สอง ตัวอย่าง/)).not.toBeInTheDocument();
-    expect(screen.getAllByText(/สี่ ตัวอย่าง/).length).toBeGreaterThan(0);
-    expect(screen.getByRole('combobox', { name: 'ขั้นของงาน' })).toHaveValue('notStarted');
-
-    // jsdom does not scroll
-    const list = screen.getByRole('heading', { name: /^รายชื่อ อสม\./ });
-    list.scrollIntoView = vi.fn();
-    await user.click(screen.getByRole('button', { name: 'ไปที่รายชื่อ' }));
-    expect(list.scrollIntoView).toHaveBeenCalled();
-    expect(list).toHaveFocus();
-
-    await user.click(screen.getByRole('button', { name: 'แสดงทุกขั้น' }));
-    await waitFor(() => expect(bar).toHaveAttribute('aria-pressed', 'false'));
-    expect(bars).toHaveFocus();
-    expect(screen.getAllByText(/สอง ตัวอย่าง/).length).toBeGreaterThan(0);
+    const table = await screen.findByRole('table', { name: 'อสม. 4 คน จำแนกตามขั้นของงาน' });
+    expect(
+      within(table)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => row.textContent),
+    ).toEqual([
+      'ยังไม่ได้เริ่มงานรายการใดเลย250.0',
+      'คัดกรองประชาชนแล้ว แต่ยังไม่ได้คัดกรองตนเอง125.0',
+      'คัดกรองตนเองแล้ว แต่ยังไม่ได้คัดกรองประชาชน00.0',
+      'คัดกรองทั้งตนเองและประชาชนแล้ว แต่ยังไม่ได้ให้คำแนะนำ125.0',
+      'ทำ 3 รายการแรกแล้ว แต่ยังทำไม่ครบทั้ง 6 รายการ00.0',
+      'ทำครบทั้ง 6 รายการแล้ว00.0',
+    ]);
+    expect(document.body).not.toHaveTextContent(/(หนึ่ง|สอง|สาม|สี่) ตัวอย่าง/);
+    expect(document.body).not.toHaveTextContent('ควรทำต่อ');
+    expect(screen.queryByRole('button', { name: /Excel/ })).not.toBeInTheDocument();
   });
 
   it('describes every item of the pace chart in words', async () => {
@@ -148,17 +138,17 @@ describe('NcdsDashboard (#87, #88, #89)', () => {
     vi.mocked(api.getNcdsLastYear).mockRejectedValue(new Error('offline'));
     renderNcds();
     expect(await screen.findByText(/โหลดผลงานของปีงบประมาณ 2569 ไม่สำเร็จ/)).toBeVisible();
-    expect(screen.getByRole('heading', { name: /^รายชื่อ อสม\./ })).toBeVisible();
+    expect(screen.getByRole('region', { name: 'ควรติดตามหน่วยบริการใดในเรื่องใด' })).toBeVisible();
   });
 
   it('says that there is no data instead of drawing zeros', async () => {
     renderNcds({ units: ['99999'] });
     expect(await screen.findByRole('heading', { name: /ยังไม่มีข้อมูลของ อสม\./ })).toBeVisible();
-    expect(screen.queryByRole('group', { name: /จำแนกตามขั้น/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: /จำแนกตามขั้น/ })).not.toBeInTheDocument();
     expect(api.getNcdsLastYear).not.toHaveBeenCalled();
   });
 
-  it('selects a unit in both views and opens its volunteers in the list (#88)', async () => {
+  it('selects a unit in both views (#88)', async () => {
     const scroll = vi.fn();
     HTMLElement.prototype.scrollIntoView = scroll;
     const user = userEvent.setup();
@@ -187,12 +177,6 @@ describe('NcdsDashboard (#87, #88, #89)', () => {
         .getAllByRole('cell')
         .map((c) => c.textContent),
     ).toEqual(['33', '67', '0', '0', '0', '0']);
-
-    await user.click(within(section).getByRole('button', { name: 'ดูรายชื่อ อสม. ของหน่วยบริการนี้' }));
-    expect(screen.getByRole('combobox', { name: 'หน่วยบริการ' })).toHaveValue('90001');
-    expect(screen.getByRole('heading', { name: /^รายชื่อ อสม\./ })).toHaveFocus();
-    expect(screen.getByText(/^พบ อสม\. 3 คน/)).toBeVisible();
-    expect(screen.queryByText(/สี่ ตัวอย่าง/)).not.toBeInTheDocument();
     Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
   });
 
@@ -209,17 +193,6 @@ describe('NcdsDashboard (#87, #88, #89)', () => {
     expect(within(section).getByText('อสม. ทุกคนเริ่มงานแล้ว')).toBeVisible();
     expect(within(section).getByText(/มี อสม\. 1 คนที่ยังระบุหน่วยบริการไม่ได้/)).toBeVisible();
     expect(within(section).queryByRole('group', { name: 'มุมมอง' })).not.toBeInTheDocument();
-
-    // The other volunteer has no unit, so the unit filter is offered and stays when cleared
-    HTMLElement.prototype.scrollIntoView = vi.fn();
-    const user = userEvent.setup();
-    await user.click(within(section).getByRole('button', { name: 'ดูรายชื่อ อสม. ของหน่วยบริการนี้' }));
-    expect(screen.getByText(/^พบ อสม\. 1 คน/)).toBeVisible();
-    const unitFilter = screen.getByRole('combobox', { name: 'หน่วยบริการ' });
-    await user.selectOptions(unitFilter, '');
-    expect(screen.getByText(/^พบ อสม\. 2 คน/)).toBeVisible();
-    expect(unitFilter).toBeInTheDocument();
-    Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
   });
 
   it('keeps the note when no volunteer in view has a unit (#88)', async () => {
@@ -232,23 +205,6 @@ describe('NcdsDashboard (#87, #88, #89)', () => {
     });
     renderNcds();
     expect(await screen.findByText(/มี อสม\. 1 คนที่ยังระบุหน่วยบริการไม่ได้/)).toBeVisible();
-  });
-
-  it('does not carry the unit filter of the list over to another area (#88)', async () => {
-    const user = userEvent.setup();
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const page = (tambons: string[]) => (
-      <QueryClientProvider client={qc}>
-        <NcdsDashboard tambons={tambons} budgetYear="2570" />
-      </QueryClientProvider>
-    );
-    const { rerender } = render(page([]));
-    const unitFilter = () => screen.getByRole('combobox', { name: 'หน่วยบริการ' });
-    await screen.findByRole('heading', { name: /^รายชื่อ อสม\./ });
-    await user.selectOptions(unitFilter(), '90001');
-    rerender(page(['บ้านหนุน']));
-    rerender(page([]));
-    expect(unitFilter()).toHaveValue('');
   });
 
   it('puts citizens screened this year beside the year before (#89)', async () => {
@@ -273,18 +229,7 @@ describe('NcdsDashboard (#87, #88, #89)', () => {
     ).toEqual(['0', '3']);
   });
 
-  it('lists the marks, citizens and next item of each volunteer (#89)', async () => {
-    renderNcds();
-    const row = await screen.findByRole('row', { name: /นายสาม ตัวอย่าง/ });
-    expect(within(row).getAllByRole('img', { name: 'ทำแล้ว' })).toHaveLength(2);
-    expect(within(row).getAllByRole('img', { name: 'ยังไม่ได้ทำ' })).toHaveLength(4);
-    expect(within(row).getByRole('cell', { name: 'ไม่ระบุ' })).toBeVisible();
-    expect(within(row).getByRole('cell', { name: 'ให้คำแนะนำ' })).toBeVisible();
-    const stages = screen.getByRole('combobox', { name: 'ขั้นของงาน' });
-    expect(within(stages).getAllByRole('option')).toHaveLength(7);
-  });
-
-  it('names no next item for a year that has ended (#89)', async () => {
+  it('names the stages of a year that has ended without "yet" (#89)', async () => {
     vi.mocked(api.getNcdsJson).mockResolvedValue({
       budgetYear: '2569',
       updatedAt: '30/09/2569 08:04',
@@ -293,87 +238,8 @@ describe('NcdsDashboard (#87, #88, #89)', () => {
       records: [makeVolunteer('110000')],
     });
     renderNcds({ budgetYear: '2569' });
-    expect(
-      await screen.findByRole('heading', { name: 'รายชื่อ อสม. และผลงานในปีงบประมาณ 2569' }),
-    ).toBeVisible();
-    expect(screen.queryByText('งานที่ควรทำต่อ')).not.toBeInTheDocument();
-    const stages = screen.getByRole('combobox', { name: 'ขั้นของงาน' });
-    expect(stages).not.toHaveTextContent('ยัง');
-    expect(stages).toHaveTextContent('ไม่ได้เริ่มงานรายการใดเลย');
-  });
-
-  it('says which filter to change when nobody is found, and changes it (#89)', async () => {
-    HTMLElement.prototype.scrollIntoView = vi.fn();
-    const user = userEvent.setup();
-    renderNcds();
-    const stage = await screen.findByRole('combobox', { name: 'ขั้นของงาน' });
-    await user.selectOptions(stage, 'complete');
-    expect(screen.getByText('พบ อสม. 0 คน ที่อยู่ในขั้น “ทำครบทั้ง 6 รายการแล้ว”')).toBeVisible();
-    await user.click(screen.getByRole('button', { name: 'ดูทุกขั้นของงาน จะพบ 4 คน' }));
-    expect(stage).toHaveValue('');
-    expect(screen.getByRole('heading', { name: /^รายชื่อ อสม\./ })).toHaveFocus();
-    expect(screen.getByText('พบ อสม. 4 คน')).toBeVisible();
-
-    await user.type(screen.getByRole('searchbox', { name: 'ค้นหา' }), 'บ้านหนุน');
-    expect(screen.getByText('พบ อสม. 1 คน ที่ตรงกับคำค้น “บ้านหนุน”')).toBeVisible();
-    Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
-  });
-
-  it('turns pages by keyboard and returns to the first when a filter changes (#89)', async () => {
-    vi.mocked(api.getNcdsJson).mockResolvedValue({
-      budgetYear: '2570',
-      updatedAt: '24/12/2569 08:04',
-      lastStatus: 'ok',
-      total: 45,
-      records: Array.from({ length: 45 }, (_, i) =>
-        makeVolunteer(i < 25 ? '000000' : '110000', {
-          'ชื่อ-นามสกุล': `ลำดับ${String(i + 1).padStart(2, '0')} ตัวอย่าง`,
-        }),
-      ),
-    });
-    const user = userEvent.setup();
-    renderNcds();
-    const pager = await screen.findByRole('navigation', { name: 'หน้าของรายชื่อ อสม.' });
-    const next = within(pager).getByRole('button', { name: 'หน้าถัดไป' });
-    const list = screen.getByRole('table', { name: 'รายชื่อ อสม. และผลงานแต่ละรายการ' });
-    expect(within(list).getAllByRole('row')).toHaveLength(21);
-
-    next.focus();
-    await user.keyboard('{Enter}{Enter}');
-    expect(within(pager).getByText('หน้าที่ 3 จาก 3 หน้า')).toBeVisible();
-    expect(within(list).getAllByRole('row')).toHaveLength(6);
-    expect(next).toHaveAttribute('aria-disabled', 'true');
-    expect(next).toHaveFocus();
-    await user.keyboard('{Enter}');
-    expect(within(pager).getByText('หน้าที่ 3 จาก 3 หน้า')).toBeVisible();
-
-    await user.selectOptions(screen.getByRole('combobox', { name: 'ขั้นของงาน' }), 'notStarted');
-    expect(within(pager).getByText('หน้าที่ 1 จาก 2 หน้า')).toBeVisible();
-  });
-
-  it('shows ten cards per page with named marks on a narrow screen (#89)', async () => {
-    vi.spyOn(window, 'matchMedia').mockImplementation(
-      (query) =>
-        ({
-          matches: query === '(max-width: 1023px)',
-          addEventListener: () => {},
-          removeEventListener: () => {},
-        }) as unknown as MediaQueryList,
-    );
-    vi.mocked(api.getNcdsJson).mockResolvedValue({
-      budgetYear: '2570',
-      updatedAt: '24/12/2569 08:04',
-      lastStatus: 'ok',
-      total: 12,
-      records: Array.from({ length: 12 }, () => makeVolunteer('100000')),
-    });
-    renderNcds();
-    const list = await screen.findByRole('region', { name: /^รายชื่อ อสม\./ });
-    expect(within(list).queryByRole('table')).not.toBeInTheDocument();
-    expect(within(list).getAllByText('นายสมชาย ตัวอย่าง')).toHaveLength(10);
-    expect(within(list).getAllByRole('img', { name: 'คัดกรองตนเอง: ทำแล้ว' })).toHaveLength(10);
-    expect(within(list).getByText('หน้าที่ 1 จาก 2 หน้า')).toBeVisible();
-    // One unit and nobody without one: nothing to choose
-    expect(within(list).queryByRole('combobox', { name: 'หน่วยบริการ' })).not.toBeInTheDocument();
+    const table = await screen.findByRole('table', { name: /จำแนกตามขั้นของงาน/ });
+    expect(table).not.toHaveTextContent('ยัง');
+    expect(table).toHaveTextContent('ไม่ได้เริ่มงานรายการใดเลย');
   });
 });
