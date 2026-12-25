@@ -1,5 +1,5 @@
 import type { DashboardOverviewUnitRow, DashboardUnitDetailResponse } from '@/types/api';
-import { formatCount, joinThaiList } from './format';
+import { formatCount, joinThaiList, padStart } from './format';
 import { INVITE_CITIZENS, NCDS_ITEM_LABELS } from './roster';
 
 export type WaitVillage = DashboardUnitDetailResponse['waitVillages'][number];
@@ -20,12 +20,13 @@ function elderlyPoint(
 ): string[] {
   if (row.elderlyCoveragePercent === null) return [];
   if (row.elderlyWait === 0) return ['คัดกรองผู้สูงอายุครบทุกคนแล้ว'];
-  const rank = rows.filter((other) => other.elderlyWait > row.elderlyWait).length + 1;
+  const ranked = rows.filter((other) => other.elderlyCoveragePercent !== null);
+  const rank = ranked.filter((other) => other.elderlyWait > row.elderlyWait).length + 1;
   return [
     [
       `มีผู้สูงอายุที่รอคัดกรอง ${formatCount(row.elderlyWait)} คน`,
-      ...(rows.length > 1 ? [`มากเป็นอันดับ ${rank} จาก ${rows.length} หน่วยบริการ`] : []),
-      ...(topVillage ? [`หมู่บ้านที่มีผู้รอมากที่สุดคือ${topVillage}`] : []),
+      ...(ranked.length > 1 ? [`มากเป็นอันดับ ${rank} จากหน่วยบริการ ${ranked.length} แห่ง`] : []),
+      ...(topVillage ? [`หมู่บ้านที่มีผู้รอมากที่สุดคือ${padStart(topVillage)}`] : []),
     ].join(' '),
   ];
 }
@@ -40,8 +41,13 @@ function ncdsPoint({ ncdsDone, ncdsTotal }: DashboardOverviewUnitRow): string[] 
   if (none.length === 1) return [`ยังไม่มีผลงาน NCDs ในบทบาท “${none[0]}”`];
   const least = Math.min(...ncdsDone);
   if (least === ncdsTotal) return ['อสม. ทุกคนทำ NCDs ครบทั้ง 6 บทบาทแล้ว'];
+  const figures = `${formatCount(least)} จาก ${formatCount(ncdsTotal)} คน`;
+  const leastDone = NCDS_ITEM_LABELS.filter((_, i) => ncdsDone[i] === least).map((n) => `“${n}”`);
+  if (leastDone.length === NCDS_ITEM_LABELS.length) {
+    return [`บทบาท NCDs ทั้ง 6 บทบาทมี อสม. ทำแล้วเท่ากัน บทบาทละ ${figures}`];
+  }
   return [
-    `บทบาท NCDs ที่มีผู้ทำน้อยที่สุดคือ “${NCDS_ITEM_LABELS[ncdsDone.indexOf(least)]}” มี อสม. ทำแล้ว ${formatCount(least)} จาก ${formatCount(ncdsTotal)} คน`,
+    `บทบาท NCDs ที่มีผู้ทำน้อยที่สุดคือ ${joinThaiList(leastDone)} มี อสม. ทำแล้ว${leastDone.length > 1 ? 'บทบาทละ' : ''} ${figures}`,
   ];
 }
 

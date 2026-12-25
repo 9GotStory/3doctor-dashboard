@@ -14,11 +14,12 @@ import {
   type RosterSort,
 } from '../roster';
 import { Meter } from './meter';
+import type { DrilldownModuleTab } from './unit-detail';
 
 type UnitRow = DashboardOverviewUnitRow;
 
 interface Job {
-  tab: 'ncds' | 'carb' | 'elderly';
+  tab: DrilldownModuleTab;
   name: string;
   /** Fits a third of a phone screen. */
   shortName: string;
@@ -84,7 +85,7 @@ function Remaining({ job, row }: { job: Job; row: UnitRow }) {
 function describeUnit(row: UnitRow): string {
   const volunteers = row.ncdsTotal || row.carbTotal;
   return [
-    joinThaiList(row.coveredTambons.map((t) => `ต.${t}`)).replace('และต.', 'และ ต.'),
+    joinThaiList(row.coveredTambons.map((t) => `ต.${t}`)),
     `${formatCount(row.villageCount)} หมู่บ้าน`,
     ...(volunteers > 0 ? [`อสม. ${formatCount(volunteers)} คน`] : []),
   ]

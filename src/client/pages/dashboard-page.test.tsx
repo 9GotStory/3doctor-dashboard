@@ -420,7 +420,7 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
         villages: [],
       });
       const user = userEvent.setup();
-      const { search } = renderDashboard(superAdmin);
+      const { router, search } = renderDashboard(superAdmin);
 
       await openFromRow(user, 'รพ.สต.บ้านวังดิน', /^เปิดรายชื่อผู้สูงอายุที่รอคัดกรอง ของ/);
       await waitFor(() => expect(search()).toBe('?tab=elderly&units=6415'));
@@ -434,6 +434,12 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
       await user.click(screen.getByRole('tab', { name: 'คัดกรองผู้สูงอายุ' }));
       expect(
         await screen.findByRole('tab', { name: 'ภาพรวม' }, { timeout: 5_000 }),
+      ).toHaveAttribute('aria-selected', 'true');
+
+      // Each history entry keeps the view it was opened with
+      await act(() => router.navigate(-2));
+      expect(
+        await screen.findByRole('tab', { name: /รอคัดกรอง \(3\)/ }, { timeout: 5_000 }),
       ).toHaveAttribute('aria-selected', 'true');
     });
 

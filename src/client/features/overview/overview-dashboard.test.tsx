@@ -484,12 +484,15 @@ describe('Pace header and unit roster (#82, ADR-0016)', () => {
     const detail = vi.spyOn(api, 'getDashboardUnitDetail').mockResolvedValue({
       budgetYear: '2570',
       unitCode: 'S',
-      waitVillages: Array.from({ length: 10 }, (_, i) => ({
-        tambon: 'บ้านกลาง',
-        villageNo: i + 1,
-        villageName: '',
-        count: 20 - i,
-      })),
+      waitVillages: [
+        ...Array.from({ length: 10 }, (_, i) => ({
+          tambon: 'บ้านกลาง',
+          villageNo: i + 1,
+          villageName: '',
+          count: 20 - i,
+        })),
+        { tambon: 'บ้านกลาง', villageNo: null, villageName: '', count: 50 },
+      ],
       citizensScreened: 1234,
       citizensInvited: 0,
     });
@@ -502,8 +505,9 @@ describe('Pace header and unit roster (#82, ADR-0016)', () => {
     expect(await screen.findByText('หมู่ 8')).toBeInTheDocument();
     expect(screen.queryByText('หมู่ 9')).not.toBeInTheDocument();
     expect(screen.getByText('และอีก 2 หมู่บ้าน')).toBeInTheDocument();
+    expect(screen.getByText(/^ไม่ระบุหมู่บ้าน/)).toHaveTextContent('50 คน');
     expect(screen.getByText('1,234')).toBeInTheDocument();
-    expect(screen.getByText(/อันดับ 1 จาก 3 หน่วยบริการ.*หมู่ 1 จำนวน 20 คน/)).toBeInTheDocument();
+    expect(screen.getByText(/อันดับ 1 จากหน่วยบริการ 2 แห่ง.*หมู่ 1 จำนวน 20 คน/)).toBeInTheDocument();
     expect(detail).toHaveBeenCalledWith({ budgetYear: '2570', unitCode: 'S', tambons: [] });
   });
 
@@ -514,10 +518,14 @@ describe('Pace header and unit roster (#82, ADR-0016)', () => {
     const user = userEvent.setup();
     renderOverview('2570');
     await user.click(await screen.findByRole('button', { name: /^หน่วยช้า/ }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('โหลดยอดรายหมู่บ้านไม่สำเร็จ');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'โหลดยอดรายหมู่บ้านและจำนวนประชาชนไม่สำเร็จ',
+    );
     expect(screen.getByText('4/20')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'ลองใหม่' }));
     await waitFor(() => expect(detail).toHaveBeenCalledTimes(2));
+    // A retry that fails again must not drop keyboard focus
+    expect(await screen.findByRole('button', { name: 'ลองใหม่' })).toHaveFocus();
   });
 
   it('exports the filtered units, and adds the unmapped row only to the full list', async () => {

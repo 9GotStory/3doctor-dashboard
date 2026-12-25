@@ -191,6 +191,7 @@ export function OverviewDashboard({
               previousYear={previousYear}
               budgetYear={data.budgetYear}
               tambons={tambons}
+              ready={!isPlaceholderData}
               onDrillDown={onDrillDown}
             />
           )}

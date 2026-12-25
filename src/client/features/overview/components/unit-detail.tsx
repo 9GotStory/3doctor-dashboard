@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { DashboardOverviewUnitRow } from '@/types/api';
 import { formatUnitName } from '@/lib/unit';
@@ -86,6 +86,7 @@ export function UnitDetail({
   previousYear,
   budgetYear,
   tambons,
+  ready,
   onDrillDown,
 }: {
   row: UnitRow;
@@ -95,15 +96,32 @@ export function UnitDetail({
   previousYear: string | null;
   budgetYear: string;
   tambons: string[];
+  /** `false` while the roster still shows the previous area or year. */
+  ready: boolean;
   onDrillDown?: (unitCode: string, tab: DrilldownModuleTab) => void;
 }) {
-  const query = useQuery(dashboardUnitDetailQueryOptions(budgetYear, row.unitCode, tambons));
+  const containerRef = useRef<HTMLDivElement>(null);
+  const query = useQuery({
+    ...dashboardUnitDetailQueryOptions(budgetYear, row.unitCode, tambons),
+    enabled: ready,
+  });
   const detail = query.data && !query.data.error ? query.data : undefined;
-  const failed = query.isError || Boolean(query.data?.error);
-  const villages = detail?.waitVillages ?? [];
+  // Counted, not `isError`: a retry sets the query back to pending and would unmount its own button
+  const failed = !detail && (query.errorUpdateCount > 0 || Boolean(query.data?.error));
+  const waitVillages = detail?.waitVillages ?? [];
+  const villages = waitVillages.filter((v) => v.villageNo !== null);
+  const waitingWithoutVillage = waitVillages
+    .filter((v) => v.villageNo === null)
+    .reduce((sum, v) => sum + v.count, 0);
   const withTambon = row.coveredTambons.length > 1;
   const mostWaiting = Math.max(1, ...villages.map((v) => v.count));
-  const points = buildTalkingPoints(row, rows, villages);
+
+  async function retry() {
+    const result = await query.refetch();
+    if (result.isSuccess && !result.data.error) containerRef.current?.focus();
+  }
+
+  const points = buildTalkingPoints(row, rows, waitVillages);
   const unitName = formatUnitName(row.unitName);
   const links: Array<{ tab: DrilldownModuleTab; label: string; primary?: boolean }> = [
     { tab: 'elderly', label: 'เปิดรายชื่อผู้สูงอายุที่รอคัดกรอง', primary: true },
@@ -112,7 +130,26 @@ export function UnitDetail({
   ];
 
   return (
-    <div className="grid gap-x-[30px] gap-y-5 lg:grid-cols-[250px_repeat(3,minmax(0,1fr))_24px]">
+    <div
+      ref={containerRef}
+      tabIndex={-1}
+      className="grid gap-x-[30px] gap-y-5 outline-none lg:grid-cols-[250px_repeat(3,minmax(0,1fr))_24px]"
+    >
+      {failed && (
+        <p role="alert" className="text-[15px] lg:col-span-full">
+          โหลดยอดรายหมู่บ้านและจำนวนประชาชนไม่สำเร็จ{' '}
+          <button
+            type="button"
+            aria-disabled={query.isFetching}
+            onClick={() => {
+              if (!query.isFetching) void retry();
+            }}
+            className={`min-h-10 rounded-sm text-kram-fill underline underline-offset-4 ${FOCUS_RING}`}
+          >
+            {query.isFetching ? 'กำลังโหลด…' : 'ลองใหม่'}
+          </button>
+        </p>
+      )}
       <Section title="ประเด็นที่ควรหารือกับหน่วยบริการนี้">
         {points.length === 0 ? (
           <NoData />
@@ -151,22 +188,10 @@ export function UnitDetail({
           <>
             <div role="status">
               {query.isPending && <p className="text-sm text-kram-soft">กำลังโหลดยอดรายหมู่บ้าน…</p>}
-              {detail && villages.length === 0 && (
+              {detail && waitVillages.length === 0 && (
                 <p className="text-sm text-kram-soft">{keepWords('ไม่มีผู้สูงอายุที่รอคัดกรอง')}</p>
               )}
             </div>
-            {failed && (
-              <p role="alert" className="text-sm">
-                โหลดยอดรายหมู่บ้านไม่สำเร็จ{' '}
-                <button
-                  type="button"
-                  onClick={() => void query.refetch()}
-                  className={`min-h-10 rounded-sm text-kram-fill underline underline-offset-4 ${FOCUS_RING}`}
-                >
-                  ลองใหม่
-                </button>
-              </p>
-            )}
             <CountBars
               previousYear={null}
               bars={villages.slice(0, VILLAGES_SHOWN).map((village) => ({
@@ -177,6 +202,11 @@ export function UnitDetail({
             />
             {villages.length > VILLAGES_SHOWN && (
               <Note>และอีก {formatCount(villages.length - VILLAGES_SHOWN)} หมู่บ้าน</Note>
+            )}
+            {waitingWithoutVillage > 0 && (
+              <Note>
+                ไม่ระบุหมู่บ้าน <b>{formatCount(waitingWithoutVillage)}</b> คน
+              </Note>
             )}
             <Note>
               {keepWords('คัดกรองแล้ว')} <b>{formatCount(row.elderlyScreened)}</b> คน พบความเสี่ยง{' '}
