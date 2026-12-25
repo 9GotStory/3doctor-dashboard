@@ -134,6 +134,69 @@ describe('CarbDashboard (#94)', () => {
     expect(within(pace).getByText(/สัดส่วนจึงเกินร้อยละ 100 ได้/)).toBeVisible();
   });
 
+  it('splits the volunteers and the people in care in text, with no names or buttons (#95)', async () => {
+    const total = makeTotal();
+    if (!total.care || !total.yearOnYear) throw new Error('Expected care and a comparison');
+    const nobody = total.care.stages.complete;
+    vi.mocked(api.getCarbSummary).mockResolvedValue(
+      makeSummary({
+        total: makeTotal({
+          yearOnYear: {
+            ...total.yearOnYear,
+            ownPace: {
+              reached: 2,
+              half: 3,
+              under: 5,
+              citizensCounted: 80,
+              citizensCountedLastYear: 200,
+            },
+          },
+          care: {
+            ...total.care,
+            stages: {
+              notStarted: { ...nobody, volunteers: 78, people: 900, diabetes: 60 },
+              selfOnly: nobody,
+              citizensOnly: nobody,
+              complete: {
+                ...nobody,
+                volunteers: 10,
+                people: 300,
+                diabetes: 40,
+                peopleStated: 300,
+                citizensReached: 90,
+              },
+            },
+          },
+        }),
+      }),
+    );
+    renderCarb();
+    const bottleneck = await screen.findByRole('region', { name: /งานช้าเพราะ อสม\. ยังไม่ได้เริ่ม/ });
+    for (const text of [
+      'อสม. 100 คน จำแนกตามการนับคาร์บให้ประชาชน',
+      'นับให้ประชาชนแล้ว 15 คน (ร้อยละ 15.0)',
+      'อสม. ที่ยังไม่ได้นับให้ประชาชน ดูแล 900 คน (ร้อยละ 75.0)',
+      'ได้รับแล้ว 90 คน (ร้อยละ 30.0)',
+      'จาก อสม. ทั้งหมด 100 คน จับคู่กับทะเบียนได้ 88 คน',
+      'ไม่ถึงครึ่งหนึ่งของปีก่อน 5 คน (ร้อยละ 50.0)',
+      'รวม 80 คน เทียบกับ 200 คนตลอดปีก่อน',
+    ]) {
+      expect(bottleneck).toHaveTextContent(text);
+    }
+    const groups = screen.getByRole('region', { name: /ควรเริ่มติดตาม อสม\. กลุ่มใดก่อน/ });
+    expect(groups).toHaveTextContent('ผู้ป่วยเบาหวานร้อยละ 40.0');
+    expect(groups).toHaveTextContent('อสม. ที่ทำครบ 2 รายการแล้ว ดูแล 40 คน (ร้อยละ 40.0)');
+    expect(groups).toHaveTextContent('แสดงเป็นยอดรวมเท่านั้น');
+    expect(within(groups).queryByRole('button')).toBeNull();
+  });
+
+  it('says that no volunteer is matched instead of showing empty bars (#95)', async () => {
+    renderCarb();
+    await findPace();
+    expect(screen.getAllByText(/ยังจับคู่ อสม\. ของพื้นที่นี้/)).toHaveLength(2);
+    expect(screen.queryByText(/ผู้ที่อยู่ในความดูแล 0 คน/)).toBeNull();
+  });
+
   it('explains a registry without people instead of showing zero', async () => {
     vi.mocked(api.getCarbSummary).mockResolvedValue(
       makeSummary({ total: makeTotal({ care: null }), careStatus: 'empty' }),

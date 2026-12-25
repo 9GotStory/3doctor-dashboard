@@ -141,7 +141,7 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
 - Join a modifying clause with `ที่` (`อสม. ที่ยังไม่เริ่ม`), and introduce a list with `ได้แก่ … และ…`.
 - Write `ร้อยละ 23` in a sentence; `23%` belongs in charts, tables and meters.
 - Write the way a Thai health officer speaks. Do not translate English phrases word for word, and do not join phrases with middle dots.
-- Keep compounds such as `คัดกรอง`, `นับคาร์บ` and `ปีงบประมาณ`, and a number and `คน`, on one line (`keepWords()`).
+- Keep compounds such as `คัดกรอง`, `นับคาร์บ`, `ผู้ป่วย` and `ปีงบประมาณ`, a number and `คน`, and `ร้อยละ` and its number on one line (`keepWords()`).
 
 ### Access Control, Privacy & Operations
 

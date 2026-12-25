@@ -30,7 +30,7 @@ export function makeTotal(overrides: Partial<CarbTotal> = {}): CarbTotal {
         citizensCountedLastYear: 0,
         shortfall: 0,
       }),
-      ownPace: { reached: 0, half: 0, under: 0 },
+      ownPace: { reached: 0, half: 0, under: 0, citizensCounted: 0, citizensCountedLastYear: 0 },
     },
     lastYear: {
       volunteers: 80,
@@ -48,6 +48,8 @@ export function makeTotal(overrides: Partial<CarbTotal> = {}): CarbTotal {
         diabetes: 0,
         volunteersWithDiabetes: 0,
         citizensCounted: 0,
+        peopleStated: 0,
+        citizensReached: 0,
       }),
       coverage: [0, 0, 0, 0, 0],
     },
