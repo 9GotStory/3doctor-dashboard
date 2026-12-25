@@ -45,7 +45,7 @@ Defined on `:root` and mapped via Tailwind CSS v4 `@theme inline`:
 
 ### 2.2 Semantic Role, PDPA & Status Badges
 
-Extracted from `src/client/components/layout/header.tsx` and `carb-table.tsx`:
+Extracted from `src/client/components/layout/header.tsx` and the former `carb-table.tsx`:
 
 | Surface / Concept | Tailwind Classes | Notes |
 | --- | --- | --- |
@@ -76,7 +76,7 @@ Extracted from `src/client/components/layout/header.tsx` and `carb-table.tsx`:
 ### 2.4 Module & Chart Palette
 
 - **NCDs:** uses §2.5.
-- **CARB (`#ea580c` primary orange, unit heatmap and list only, until #96 and #97):** 2 status colors — `#ea580c` (นับคาร์บตนเอง), `#f59e0b` (นับคาร์บประชาชน).
+- **CARB (`#ea580c` primary orange, unit heatmap only, until #97):** 2 status colors — `#ea580c` (นับคาร์บตนเอง), `#f59e0b` (นับคาร์บประชาชน).
 - **Elderly (`text-violet-600` / `#7c3aed`):** KPI & charts — `#7c3aed` (screened / 9-dim risk bars), `#ea580c` (wait), `#10b981` (normal / `ปกติ`), `#ef4444` (risk / `เสี่ยง`).
 
 ### 2.5 Pace Visual Language (approved 2026-12-24, [ADR-0016](docs/adr/0016-pace-concept-and-visual-language.md))
@@ -118,7 +118,7 @@ Used by the redesigned Overview tab and by each later page as its own issue repl
 | How do the stages split per unit, village or sex? | Stacked horizontal bars in the stage ramp, by percent or head count |
 | How does one unit stand on one item? | Heatmap table (HTML), one hue, with the figure in every cell |
 
-**Charts on the นับคาร์บ tab** ([ADR-0018](docs/adr/0018-carb-tab-figures.md), header and pace section built in #94, bottleneck and follow-up sections in #95, the rest follows in #96–#97). It uses the charts above for the same questions, and these:
+**Charts on the นับคาร์บ tab** ([ADR-0018](docs/adr/0018-carb-tab-figures.md), header and pace section built in #94, bottleneck and follow-up sections in #95, distribution section in #96, the rest follows in #97). It uses the charts above for the same questions, and these:
 
 | Question | Chart |
 | --- | --- |
@@ -203,7 +203,7 @@ Configured in `components.json`: **shadcn/ui `new-york`** (`rsc: false`, `baseCo
 
 Primary mobile breakpoint: **`useIsMobile()` → `(max-width: 767px)`** (`src/client/hooks/use-media-query.ts`, lazy `matchMedia` initialization to avoid first-render layout flash).
 
-- **Wide Tables → Card List (`MobileCardList`, `md:hidden`):** Used by `CarbTable` (5 columns). Below `768px`, rows swap to stacked `bg-card border rounded-xl p-3` cards showing name, `ตำบล`, row `#`, and wrapped status chips, plus a centered touch-friendly pagination footer.
+- **Wide Tables → Card List (`MobileCardList`, `md:hidden`):** Used by the `/personal` and `/admin` tables and the elderly action plan. Below `768px`, rows swap to stacked `bg-card border rounded-xl p-3` cards, plus a centered touch-friendly pagination footer.
 - **Narrow Tables → Sticky Name Column + Horizontal Scroll:** Used by `ElderlyWaitTable` and `ElderlyScreenedTable` (`min-w-[640px]`, sticky first data column `ชื่อ-นามสกุล` — col 2 after `#` — using `sticky left-0 z-10 bg-card group-hover:bg-muted/50`).
 - **Filter Bar Mobile Grid:** `grid grid-cols-2 sm:flex gap-2 sm:gap-3` with full-width search input (`col-span-2 sm:flex-1`) and full-width controls below.
 - **Touch Targets & iOS Zoom Prevention:**
@@ -222,5 +222,5 @@ Primary mobile breakpoint: **`useIsMobile()` → `(max-width: 767px)`** (`src/cl
   - `Terminal` uses `role="log"` with line-count `aria-label` and intentionally omits `aria-live` to avoid screen-reader spam (top-level status is announced via Sonner toasts).
   - Comparison charts expose `role="img"` and textual `aria-label` summaries; heatmap cells expose keyboard focus (`tabIndex={0}`) and full Thai `aria-label` counts.
 - **Reduced Motion:**
-  - Loading spinners apply `animate-spin motion-reduce:animate-none` (`header.tsx`, `sync-console-page.tsx`, `elderly-wait-table.tsx`, `ncds-excel-export.tsx`, `carb-excel-export.tsx`).
+  - Loading spinners apply `animate-spin motion-reduce:animate-none` (`header.tsx`, `sync-console-page.tsx`, `elderly-wait-table.tsx`, the Excel export buttons).
   - `useAnimatedLogs` (`src/client/hooks/use-animated-logs.ts`) checks `window.matchMedia('(prefers-reduced-motion: reduce)').matches` and reveals all terminal log entries immediately without staggered timers when reduced motion is preferred.

@@ -9,25 +9,24 @@ import {
   ReportSkeleton,
 } from '@/features/report/report-states';
 import { StageHeader } from '@/features/report/stage-header';
-import type { DashboardUnitOption } from '@/types/api';
 import { BottleneckSection } from './components/bottleneck-section';
-import { CarbClassicSection } from './components/carb-classic-section';
+import { CarbUnitPerformanceChart } from './components/carb-unit-performance-chart';
+import { DistributionSection } from './components/distribution-section';
 import { FollowUpSection } from './components/follow-up-section';
 import { PaceSection } from './components/pace-section';
 import { buildHeadline, buildStageRows, describeLastYear } from './progress';
 import { carbSummaryQueryOptions } from './queries';
+import { computeUnitPerformance } from './unit-performance';
 
 const EMPTY_STRING_ARRAY: string[] = [];
 
 export function CarbDashboard({
   tambons,
   units = EMPTY_STRING_ARRAY,
-  unitOptions,
   budgetYear,
 }: {
   tambons: string[];
   units?: string[];
-  unitOptions?: DashboardUnitOption[];
   budgetYear?: string;
 }) {
   const { data, isLoading, isFetching, isPlaceholderData, error, refetch } = useQuery({
@@ -57,6 +56,8 @@ export function CarbDashboard({
     );
   // The registry can know the area without knowing any of its volunteers
   const careProblem = total?.care ? 'unmatched' : 'empty';
+
+  const unitPerformance = computeUnitPerformance(data.units);
 
   return (
     <>
@@ -100,12 +101,13 @@ export function CarbDashboard({
               isRunning={year.isRunning}
               careNotice={careNotice(careProblem)}
             />
-            <CarbClassicSection
-              tambons={tambons}
-              units={units}
-              unitOptions={unitOptions}
-              budgetYear={budgetYear}
+            <DistributionSection
+              total={total}
+              budgetYear={data.budgetYear}
+              isRunning={year.isRunning}
+              careNotice={careNotice('empty')}
             />
+            {unitPerformance.length >= 2 && <CarbUnitPerformanceChart data={unitPerformance} />}
           </div>
         )}
       </div>

@@ -7,7 +7,7 @@ import 'recharts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '@/lib/api';
 import { CarbDashboard } from './carb-dashboard';
-import { makeSummary, makeTotal } from './test-fixtures';
+import { makeHeadCounts, makeSummary, makeTotal } from './test-fixtures';
 
 // The invisible joiners between words would hide the text from every query; format.test.ts covers them
 vi.mock('@/features/overview/format', async (importOriginal) => ({
@@ -46,13 +46,6 @@ describe('CarbDashboard (#94)', () => {
     vi.useFakeTimers({ now: new Date('2026-12-24T05:00:00Z'), toFake: ['Date'] });
     vi.spyOn(api, 'getMe').mockResolvedValue({ authorized: false } as never);
     vi.spyOn(api, 'getCarbSummary').mockResolvedValue(makeSummary());
-    vi.spyOn(api, 'getCarbJson').mockResolvedValue({
-      budgetYear: '2570',
-      updatedAt: '24/12/2569 08:04',
-      lastStatus: 'ok',
-      total: 0,
-      records: [],
-    });
   });
 
   afterEach(() => {
@@ -195,6 +188,44 @@ describe('CarbDashboard (#94)', () => {
     await findPace();
     expect(screen.getAllByText(/ยังจับคู่ อสม\. ของพื้นที่นี้/)).toHaveLength(2);
     expect(screen.queryByText(/ผู้ที่อยู่ในความดูแล 0 คน/)).toBeNull();
+  });
+
+  it('draws the head counts of each year on their own, with the share of the people in care (#96)', async () => {
+    const { care } = makeTotal();
+    vi.mocked(api.getCarbSummary).mockResolvedValue(
+      makeSummary({
+        total: makeTotal({
+          citizensLastYear: makeHeadCounts({ 0: 8, 14: 30, 22: 40 }, { from: 14, to: 22 }),
+          care: care && { ...care, coverage: [6, 4, 2, 0, 1] },
+        }),
+      }),
+    );
+    renderCarb();
+    const section = await screen.findByRole('region', { name: /แต่ละคนนับคาร์บให้ประชาชนได้กี่คน/ });
+    expect(section).toHaveTextContent('นับได้คนละ 14 ถึง 22 คน');
+    expect(
+      within(section).getByRole('heading', { name: /2570 มี อสม\. 15 คนที่นับคาร์บ/ }),
+    ).toBeVisible();
+    expect(
+      within(section).getByRole('heading', {
+        name: /2569 มี อสม\. 70 คนที่นับคาร์บให้ประชาชนและระบุจำนวนไว้/,
+      }),
+    ).toBeVisible();
+    const table = within(section).getByRole('table', { name: /จำแนกตามจำนวนประชาชน/ });
+    expect(within(table).getByRole('row', { name: /^14 คน/ })).toHaveTextContent('14 คน030');
+    // 72 were done last year, and two of them state no head count
+    expect(section).toHaveTextContent('ปีงบประมาณ 2569 มี อสม. 2 คนที่นับคาร์บให้ประชาชนแล้ว');
+    expect(section).toHaveTextContent('มาตราส่วนต่างกัน');
+    expect(section).toHaveTextContent('มีข้อมูลให้เทียบ 13 คน มี 3 คนที่นับได้ตั้งแต่ครึ่งหนึ่ง');
+    expect(section).toHaveTextContent('ไม่รวม อสม. 2 คนที่ข้อมูลไม่พอให้เทียบ');
+  });
+
+  it('has no list of volunteers, no search and no export (#96)', async () => {
+    renderCarb();
+    await findPace();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: /excel/i })).toBeNull();
+    expect(screen.queryByRole('columnheader', { name: /ชื่อ/ })).toBeNull();
   });
 
   it('explains a registry without people instead of showing zero', async () => {

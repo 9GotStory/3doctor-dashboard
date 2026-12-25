@@ -1,6 +1,6 @@
 import { Bar, BarChart, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { formatCount, keepWords } from '@/features/overview/format';
-import { COVERAGE_ROW_HEIGHT, type CoverageBand } from '../care';
+import { COVERAGE_ROW_HEIGHT, type CoverageBand } from './coverage';
 
 const INK = '#161f3d';
 const FILL = '#2b3f86';
@@ -54,7 +54,14 @@ export function CoverageChart({ bands }: { bands: readonly CoverageBand[] }) {
           content={<BandTooltip total={total} />}
           cursor={{ fill: 'rgba(22,31,61,.05)', stroke: 'none' }}
         />
-        <Bar dataKey="volunteers" fill={FILL} radius={[0, 4, 4, 0]} isAnimationActive={false}>
+        <Bar
+          dataKey="volunteers"
+          fill={FILL}
+          radius={[0, 4, 4, 0]}
+          // Recharts draws no label on a bar without length, and a true 0 needs its "0 คน"
+          minPointSize={0.01}
+          isAnimationActive={false}
+        >
           <LabelList
             dataKey="volunteers"
             position="right"

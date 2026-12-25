@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildCitizensBins, describeCitizens, findTypicalRange, formatBin } from './citizens';
+import { formatBin } from '@/features/report/head-count-bins';
+import { buildCitizensBins, describeCitizens, findTypicalRange } from './citizens';
 import { makeCitizens } from './test-fixtures';
 
 const RUNNING = { budgetYear: '2570', isRunning: true };

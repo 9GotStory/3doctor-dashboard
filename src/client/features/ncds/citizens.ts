@@ -30,9 +30,6 @@ export function buildCitizensBins(now: CitizenCounts, last: CitizenCounts | null
     .slice(1);
 }
 
-export const formatBin = (citizens: number) =>
-  citizens === TOP_CITIZENS_BIN ? `${citizens} คนขึ้นไป` : `${citizens} คน`;
-
 /** The narrowest run of columns that holds more than half of all อสม., so "ส่วนใหญ่" is true. */
 export function findTypicalRange({ bins, unstated }: CitizenCounts): [number, number] | null {
   const half = (sum(bins) + unstated) / 2;

@@ -106,8 +106,6 @@ export interface NcdsResponse {
   careStatus?: 'ok' | 'empty' | 'failed';
 }
 
-export type CarbResponse = Omit<NcdsResponse, 'care' | 'careStatus'>;
-
 export interface ElderlyWaitResponse {
   updatedAt: string;
   lastStatus: string;

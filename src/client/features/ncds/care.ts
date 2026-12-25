@@ -1,5 +1,6 @@
 import { readCitizensScreened, readNcdsItems, type VolunteerCare } from '@shared/index';
 import { formatCount, joinThaiList } from '@/features/overview/format';
+import { describeShares, SHARE_BANDS, type CoverageBand } from '@/features/report/coverage';
 import { summarizeProgress, type StageGroup } from './progress';
 import type { NcdsRecord } from './types';
 
@@ -8,7 +9,6 @@ export type CareByRecord = ReadonlyMap<NcdsRecord, VolunteerCare | null>;
 
 /** Known before the charts load, so their placeholders take the same room. */
 export const LOAD_CHART_HEIGHT = 280;
-export const COVERAGE_ROW_HEIGHT = 38;
 
 const aged35Plus = (care: VolunteerCare) => care.aged35To59 + care.aged60Plus;
 const percentOf = (part: number, whole: number) => (whole > 0 ? (part / whole) * 100 : 0);
@@ -224,26 +224,19 @@ export function describeSexes(groups: readonly StageGroup[], isRunning: boolean)
     .join(' ');
 }
 
-/** อสม. by how many citizens they screened for every hundred people aged 35+ in their care. */
-export interface CoverageBand {
-  name: string;
-  volunteers: number;
-}
-
-/** `null` when no อสม. in view has both figures. */
+/**
+ * อสม. by how many citizens they screened for every hundred people aged 35+ in their care, those
+ * who screened nobody first. `null` when no อสม. in view has both figures.
+ */
 export function buildCoverageBands(
   records: readonly NcdsRecord[],
   careOf: CareByRecord,
   isRunning: boolean,
 ): { bands: CoverageBand[]; leftOut: number } | null {
-  const bands = [
-    `${isRunning ? 'ยัง' : ''}ไม่ได้คัดกรอง`,
-    'น้อยกว่าร้อยละ 25',
-    'ร้อยละ 25 ถึง 49',
-    'ร้อยละ 50 ถึง 74',
-    'ร้อยละ 75 ถึง 99',
-    'ร้อยละ 100 ขึ้นไป',
-  ].map((name) => ({ name, volunteers: 0 }));
+  const bands = [`${isRunning ? 'ยัง' : ''}ไม่ได้คัดกรอง`, ...SHARE_BANDS].map((name) => ({
+    name,
+    volunteers: 0,
+  }));
   let leftOut = 0;
   for (const record of records) {
     const care = careOf.get(record);
@@ -259,17 +252,12 @@ export function buildCoverageBands(
   return leftOut === records.length ? null : { bands, leftOut };
 }
 
-export function describeCoverage(bands: readonly CoverageBand[], isRunning: boolean): string {
-  const screened = bands.slice(1).reduce((sum, b) => sum + b.volunteers, 0);
-  if (screened === 0) {
-    return `ในกลุ่ม อสม. ที่มีข้อมูลให้เทียบ ${isRunning ? 'ยัง' : ''}ไม่มีผู้ใดคัดกรองประชาชน`;
-  }
-  const half = bands.slice(3).reduce((sum, b) => sum + b.volunteers, 0);
-  const lead = `ในกลุ่ม อสม. ที่คัดกรองประชาชน${isRunning ? 'แล้ว' : ''}และมีข้อมูลให้เทียบ ${formatCount(screened)} คน`;
-  const reach = 'คัดกรองได้ตั้งแต่ครึ่งหนึ่งของจำนวนผู้ที่อยู่ในความดูแล';
-  if (half === 0) return `${lead} ${isRunning ? 'ยัง' : ''}ไม่มีผู้ใด${reach}`;
-  return half === screened ? `${lead} ทุกคน${reach}` : `${lead} มี ${formatCount(half)} คนที่${reach}`;
-}
+export const describeCoverage = (bands: readonly CoverageBand[], isRunning: boolean): string =>
+  describeShares(
+    bands.slice(1).map((band) => band.volunteers),
+    'คัดกรอง',
+    isRunning,
+  );
 
 export const UNKNOWN_VILLAGE = 'unknown';
 

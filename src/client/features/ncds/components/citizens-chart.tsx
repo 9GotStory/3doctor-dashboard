@@ -1,4 +1,3 @@
-import { TOP_CITIZENS_BIN } from '@shared/index';
 import {
   Bar,
   CartesianGrid,
@@ -10,12 +9,12 @@ import {
   YAxis,
 } from 'recharts';
 import { formatCount, keepWords } from '@/features/overview/format';
-import { CITIZENS_CHART_HEIGHT, formatBin, type CitizensBin } from '../citizens';
+import { EVERY_FIFTH_BIN, formatBin, formatBinTick } from '@/features/report/head-count-bins';
+import { CITIZENS_CHART_HEIGHT, type CitizensBin } from '../citizens';
 
 const INK = '#161f3d';
 const SOFT = '#525d7a';
 const FILL = '#2b3f86';
-const EVERY_FIFTH = [1, 5, 10, 15, 20, TOP_CITIZENS_BIN];
 
 function BinTooltip({
   active,
@@ -67,8 +66,8 @@ export function CitizensChart({
         <XAxis
           dataKey="citizens"
           interval={0}
-          ticks={wide ? undefined : EVERY_FIFTH}
-          tickFormatter={(v: number) => (v === TOP_CITIZENS_BIN ? `${v}+` : String(v))}
+          ticks={wide ? undefined : EVERY_FIFTH_BIN}
+          tickFormatter={formatBinTick}
           tick={{ fontSize: 14, fill: SOFT }}
           axisLine={{ stroke: '#bfc8db' }}
           tickLine={false}
