@@ -23,12 +23,12 @@ Add a single compact table `unit_progress_snapshots` (bringing total D1 tables f
 - Stores aggregate-only metrics per unit (`ncds_total`, `ncds_avg_percent`, `carb_total`, `carb_avg_percent`, `elderly_screened`, `elderly_normal`, `elderly_risk`, `elderly_wait`, `elderly_coverage_percent`, `elderly_risk_percent`, `captured_at`) — **zero PII**.
 - `idx_unit_progress_snapshots_year_unit_date` on `(budget_year, unit_code, snapshot_date)` for instant unit-scoped range scans (`STAFF`/`UNIT_ADMIN`), complementing the clustered `WITHOUT ROWID` primary key `(budget_year, snapshot_date, unit_code)` for district-wide scans.
 - The percent columns are `NOT NULL`, so a percentage with no rows behind it is stored as `0` beside a zero total. Readers must check the total first: `/api/dashboard/trends` returns `null` for such a percentage (#78).
-- `migrations/0009_snapshot_item_counts.sql` (#81) adds head counts: volunteers done per NCDs item and per CARB item, volunteers who have not started, and citizens screened and invited. `NULL` means not recorded: a day captured before `0009`, or a job the unit had no rows in. History before `0009` cannot be filled in later.
+- `migrations/0009_snapshot_item_counts.sql` (#81) adds head counts: volunteers done per NCDs item and per CARB item, volunteers who have not started, and citizens screened and invited. `NULL` means not recorded: a day captured before `0009`, or a job the unit had no rows in. History before `0009` cannot be filled in later. After a Worker rollback, a commit on the same day updates the older columns only, so that day's new counts can be out of step until the new Worker captures again.
 
 ### 2.2 Automatic Idempotent Capture on `POST /api/sync/commit` & `POST /api/sync/touch`
 
 - Whenever `POST /api/sync/commit` commits an active run for any dataset module (`NCDS`, `CARB`, `ELDERLY_WAIT`, `ELDERLY_OK`), the Worker calls `captureDailyProgressSnapshot(db, budgetYear, nowMs)`:
-  - Computes current per-unit aggregates via `queryDashboardOverview(db, budgetYear, [], {})`.
+  - Computes current per-unit aggregates via `queryDashboardOverview(db, budgetYear, [], {})`, and citizens screened and invited from the NCDS and CARB rows in use (#81).
   - Atomically prunes vanished same-day rows (e.g., if `unit_code = ''` unmapped rows were resolved later that day) and upserts (`INSERT ... ON CONFLICT(budget_year, snapshot_date, unit_code) DO UPDATE`) ~18–19 rows for today's Bangkok date (`YYYY-MM-DD`) in a single D1 batch.
   - Multiple module commits on the same day cleanly update that day's snapshot row (idempotent, ~19 rows/day).
 - Whenever `POST /api/sync/touch` short-circuits an unchanged dataset hash (`skipped: true`), it calls `captureDailyProgressSnapshot(db, budgetYear, nowMs, { skipIfExistsForDate: true })` so days with zero data changes still record one baseline snapshot point without repeating overview aggregations across subsequent unchanged modules.

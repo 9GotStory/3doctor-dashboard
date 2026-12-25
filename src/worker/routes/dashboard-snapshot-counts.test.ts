@@ -110,6 +110,12 @@ describe('Per-item and people counts in the daily snapshot (#81, migration 0009)
         '90002',
         ncds([PENDING, PENDING, PENDING, PENDING, PENDING, PENDING]),
       ),
+      // Rows under the district office, or under no unit, belong to the unmapped row
+      env.DB.prepare(
+        "INSERT INTO units (code, name, tambon, hospcode9, service_type, active) VALUES ('90000', 'สสอ.ตัวอย่าง', 'บ้านกลาง', '', 'สำนักงานสาธารณสุขอำเภอ', 1)",
+      ),
+      env.DB.prepare(carbSql).bind('s81-carb', 3, '90000', carb(DONE, `${DONE} (4 คน)`)),
+      env.DB.prepare(carbSql).bind('s81-carb', 4, '', carb(PENDING, `${DONE} (6 คน)`)),
       // A run that is no longer in use must not count
       env.DB.prepare(ncdsSql).bind(
         's81-ncds-old',
@@ -159,6 +165,17 @@ describe('Per-item and people counts in the daily snapshot (#81, migration 0009)
     });
   });
 
+  it('counts district-office rows and rows without a unit together as unmapped', async () => {
+    expect(await snapshotOf('2026-12-25', '90000')).toBeNull();
+    expect(await snapshotOf('2026-12-25', '')).toEqual({
+      ...EMPTY_COUNTS,
+      carb_done_self: 1,
+      carb_done_invite: 2,
+      carb_not_started: 0,
+      carb_citizens_invited: 10,
+    });
+  });
+
   it('replaces the counts when the same day is captured again', async () => {
     await env.DB.prepare(
       "UPDATE carb_records SET record_json = ? WHERE sync_run_id = 's81-carb' AND row_index = 2",
@@ -183,6 +200,6 @@ describe('Per-item and people counts in the daily snapshot (#81, migration 0009)
       carbAvgPercent: 50,
       elderlyCoveragePercent: 30,
     });
-    expect(trends.points[1]).toMatchObject({ ncdsTotal: 4, carbTotal: 3 });
+    expect(trends.points[1]).toMatchObject({ ncdsTotal: 4, carbTotal: 5 });
   });
 });
