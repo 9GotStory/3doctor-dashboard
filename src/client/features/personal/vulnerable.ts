@@ -23,7 +23,7 @@ export const DEPENDENT_FILTERS: ListFilters = {
 
 export const countDependents = (counts: Counts) => counts.homebound + counts.bedridden;
 
-const sum = (values: readonly number[]) => values.reduce((a, b) => a + b, 0);
+export const sum = (values: readonly number[]) => values.reduce((a, b) => a + b, 0);
 
 /** The headline of the page, in parts that may each start a new line. */
 export function describeRegistry({ syncMeta, headline }: PersonalSummaryResponse): string[] {
@@ -52,7 +52,7 @@ export function describeRegistry({ syncMeta, headline }: PersonalSummaryResponse
   return parts.map((part, i) => (i < parts.length - 1 ? `${part} ` : part));
 }
 
-export const getUnitName = (row: GroupRow) =>
+export const getUnitName = (row: Pick<GroupRow, 'label' | 'isUnassigned'>) =>
   row.isUnassigned ? row.label : formatUnitName(row.label);
 
 /** From the largest down. The sentence and the chart name units with equal counts in one order. */
@@ -74,7 +74,7 @@ function getTopUnits(units: readonly GroupRow[], countOf: (row: Counts) => numbe
 }
 
 /** `รพ.` starts an abbreviation, which stands apart from the word before it. */
-const joinUnitNames = (names: readonly string[]) =>
+export const joinUnitNames = (names: readonly string[]) =>
   names.length > 1
     ? `${names.slice(0, -1).join(' ')} และ ${names.at(-1) ?? ''}`
     : joinThaiList(names);

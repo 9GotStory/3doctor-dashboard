@@ -113,7 +113,7 @@ pnpm deploy:staging
    # Expected: {"ok":true,"env":"staging","database":"connected","colo":"BKK"}
    ```
 2. **OAuth PKCE & Four-Tier RBAC:**
-   - Login as `SUPER_ADMIN` → verify `/` (Executive Overview + YoY + Trends + all modules), `/personal` (3 tabs), `/admin` (4 tabs), and `/sync`.
+   - Login as `SUPER_ADMIN` → verify `/` (Executive Overview + YoY + Trends + all modules), `/personal` (4 tabs), `/admin` (4 tabs), and `/sync`.
    - Login as `ADMIN` → verify district-wide unmasked `/` and `/personal`; confirm `/admin` and `/sync` return `403` / redirect to `/`.
    - Login as `UNIT_ADMIN` / `STAFF` → verify Service-Unit Scoping (`users.unit_code`), full names inside the assigned units only ([ADR-0019](adr/0019-unit-users-read-names-of-their-own-unit.md)), and `/personal`, `/admin`, `/sync` redirect back to `/`. A Test Session (below) can replace the Google login for these two roles.
 3. **SPA security headers (`public/_headers`):** `curl -fsSI https://<staging-worker-domain>/personal` must show `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin` and `Permissions-Policy`. While logged in, confirm that fonts, charts, toasts and Excel export work. One `script-src eval` console report from Zod's feature probe is expected and harmless.

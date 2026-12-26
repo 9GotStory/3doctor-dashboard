@@ -3,7 +3,11 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { makeRegistrySummary, makeVulnerable } from '@/features/personal/test-fixtures';
+import {
+  makePopulation,
+  makeRegistrySummary,
+  makeVulnerable,
+} from '@/features/personal/test-fixtures';
 import {
   sendMouseDown,
   sendSelectChange,
@@ -465,6 +469,7 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
     expect(await screen.findByLabelText('กรองตามช่องว่าง 3 หมอ')).toBeInTheDocument();
     expect(requestedUrls).not.toContain('/api/personal/analytics');
     expect(requestedUrls).not.toContain('/api/personal/vulnerable');
+    expect(requestedUrls).not.toContain('/api/personal/population');
 
     await user.click(screen.getByRole('tab', { name: /3 หมอและกลุ่มโรค/ }));
     // Coverage banner rendered when detailPendingTotal > 0
@@ -510,6 +515,9 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
         }
         if (url === '/api/personal/vulnerable') {
           return Promise.resolve(jsonResponse(makeVulnerable()));
+        }
+        if (url === '/api/personal/population') {
+          return Promise.resolve(jsonResponse(makePopulation()));
         }
         if (url === '/api/personal/analytics') {
           return Promise.resolve(
@@ -618,6 +626,26 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
         'aria-selected',
         'true',
       );
+    });
+
+    it('opens the older people without a group from ประชากรในทะเบียน', async () => {
+      const user = userEvent.setup();
+      const { router, search } = renderPersonal('/personal');
+
+      await user.click(await screen.findByRole('tab', { name: /ประชากรในทะเบียน/ }, LAZY_LOAD));
+      await waitFor(() => expect(search()).toBe('?tab=population'));
+      await user.click(await screen.findByRole('button', { name: /ยังไม่ได้จัดกลุ่ม 60\sคน/ }));
+      expect(new URLSearchParams(router.state.location.search)).toEqual(
+        new URLSearchParams({
+          elderlyGroup: 'aged60_without_group',
+          detailState: 'synced',
+          tab: 'list',
+        }),
+      );
+      await waitFor(() => expect(listUrls.at(-1)).toContain('elderlyGroup=aged60_without_group'));
+
+      await act(() => router.navigate(-1));
+      expect(search()).toBe('?tab=population');
     });
 
     it('searches the whole registry from another tab', async () => {

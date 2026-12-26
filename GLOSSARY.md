@@ -178,6 +178,9 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
   The only active person in the registry with that tambon, หมู่ and house number. Relatives who are not registered may live there, so it is a list to check.
   - _Avoid_: `อยู่คนเดียว` without `ตามทะเบียน`, `ผู้สูงอายุที่ถูกทอดทิ้ง`.
 
+- **ยังไม่ได้จัดกลุ่ม (`Without a dependency group`)**
+  Aged 60 and over in the registry, and recorded as neither ติดสังคม, ติดบ้าน nor ติดเตียง. The page says จัดกลุ่มแล้ว for the others.
+
 - **หมอครบ 3 คน (`Three doctors complete`)**
   หมอคนที่ 1 (อสม.), คนที่ 2 and คนที่ 3 all have a name in the registry. Otherwise the page says ยังมีหมอไม่ครบ 3 คน.
 

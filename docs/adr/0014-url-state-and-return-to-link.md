@@ -28,7 +28,7 @@ Links that have been sent cannot be corrected later, so what may appear in a URL
    - `village` (#107): on the list of people, `<tambon>|<village number>`, as the API filter. It counts only together with one service unit, or for a reader who has one unit. A tambon outside the reader's scope gives the notice of decision 1.
    - `state` (#105): with `sheets=volunteers`, the อสม. to show: `finished` (#107), `partWay` or `notStarted`. Absent means every อสม.
    _Amended 2026-12-26 ([Issue #113](https://github.com/9GotStory/3doctor-dashboard/issues/113)):_ the URL of `/personal`.
-   - `tab`: `vulnerable`, `analytics` or `list`. The page always writes it. Without it the page opens กลุ่มเปราะบาง, or the list when the URL has a filter of the list, because the list was the first tab when those links were made.
+   - `tab`: `vulnerable`, `population` ([Issue #114](https://github.com/9GotStory/3doctor-dashboard/issues/114)), `analytics` or `list`. The page always writes it. Without it the page opens กลุ่มเปราะบาง, or the list when the URL has a filter of the list, because the list was the first tab when those links were made.
    - The filters of the list have the names and values of `GET /api/personal`. The API refuses an unknown value and the page says so. The page never drops one, except an unknown `doctorGap`, `detailState` or `activeState`, as before.
    - `measure`: with `tab=vulnerable`, the group in the ranking: `incomplete`, `noOsk` or `aged80Alone`. Absent means homebound or bedridden people.
    - `show=table`: the summary table in place of the chart.

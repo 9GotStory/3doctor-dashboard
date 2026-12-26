@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from 'react';
-import { formatCount, keepWords } from '@/features/overview/format';
+import { describeShare, formatCount, keepWords } from '@/features/overview/format';
 
 export interface Segment {
   label: string;
@@ -52,7 +52,7 @@ export function SegmentedBar({
               {total > 0 && (
                 <span className="text-kram-soft">
                   {' '}
-                  {keepWords(`(ร้อยละ ${((s.count / total) * 100).toFixed(1)})`)}
+                  {keepWords(`(${describeShare((s.count / total) * 100)})`)}
                 </span>
               )}
             </span>

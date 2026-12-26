@@ -1,4 +1,8 @@
-import type { PersonalSummaryResponse, PersonalVulnerableResponse } from '@/types/api';
+import type {
+  PersonalPopulationResponse,
+  PersonalSummaryResponse,
+  PersonalVulnerableResponse,
+} from '@/types/api';
 import type { Counts, GroupRow } from './vulnerable';
 
 type VillageRow = PersonalVulnerableResponse['villages'][number];
@@ -157,6 +161,91 @@ export const makeVulnerable = (
   unitsWithFewOsk: 2,
   aged60Living: { alone: 300, onlyAged60: 400, withOthers: 750, unknown: 50 },
   aged60HomesWithChildrenOnly: 35,
+  ...overrides,
+});
+
+type UnitAges = PersonalPopulationResponse['units'][number];
+
+export const makeUnitAges = (overrides: Partial<UnitAges> = {}): UnitAges => ({
+  key: 'GA1',
+  label: 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านหนึ่ง',
+  people: 0,
+  under15: 0,
+  aged15To59: 0,
+  aged60: 0,
+  unknownAge: 0,
+  ...overrides,
+});
+
+/** 1,000 people of known age, 400 of them aged 60 and over and 60 of those without a group. */
+export const makePopulation = (
+  overrides: Partial<PersonalPopulationResponse> = {},
+): PersonalPopulationResponse => ({
+  ageYear: 2569,
+  people: 1004,
+  unknownAge: 4,
+  ageBands: Array.from({ length: 19 }, (_, i) => {
+    const people: Record<number, [number, number]> = {
+      0: [2, 3],
+      5: [30, 25],
+      40: [170, 170],
+      55: [95, 104],
+      60: [100, 120],
+      70: [60, 80],
+      80: [10, 20],
+      90: [4, 6],
+    };
+    const [male, female] = people[i * 5] ?? [0, 0];
+    return { from: i * 5, male, female, unstated: i === 8 ? 1 : 0 };
+  }),
+  units: [
+    makeUnitAges({ people: 300, under15: 30, aged15To59: 210, aged60: 60 }),
+    makeUnitAges({
+      key: 'GA2',
+      label: 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านสอง',
+      people: 502,
+      aged15To59: 200,
+      aged60: 300,
+      unknownAge: 2,
+    }),
+    makeUnitAges({
+      key: 'GA3',
+      label: 'โรงพยาบาลสอง',
+      people: 196,
+      under15: 30,
+      aged15To59: 126,
+      aged60: 40,
+    }),
+    makeUnitAges({
+      key: 'GA4',
+      label: 'สถานบริการสาธารณสุขชุมชนบ้านสี่',
+      people: 4,
+      aged15To59: 4,
+    }),
+    makeUnitAges({
+      key: '__UNASSIGNED__',
+      label: 'ยังระบุหน่วยบริการไม่ได้',
+      isUnassigned: true,
+      people: 2,
+      unknownAge: 2,
+    }),
+  ],
+  dependencyByAge: Array.from({ length: 15 }, (_, i) => ({
+    age: 60 + i,
+    withGroup: i < 5 ? 34 : i < 10 ? 0 : 27,
+    withoutGroup: i < 5 ? 10 : i === 10 ? 5 : 0,
+  })),
+  dependencyByBand: [
+    { from: 60, social: 160, homebound: 8, bedridden: 2, none: 50 },
+    { from: 65, social: 0, homebound: 0, bedridden: 0, none: 0 },
+    { from: 70, social: 120, homebound: 12, bedridden: 3, none: 5 },
+    { from: 75, social: 0, homebound: 0, bedridden: 0, none: 0 },
+    { from: 80, social: 20, homebound: 5, bedridden: 1, none: 4 },
+    { from: 85, social: 0, homebound: 0, bedridden: 0, none: 0 },
+    { from: 90, social: 4, homebound: 3, bedridden: 2, none: 1 },
+  ],
+  under60WithGroup: { people: 12, dependents: 3 },
+  withoutHousehold: { blankHouseNumber: 6, placeholderHouseNumber: 3, noVillage: 1 },
   ...overrides,
 });
 

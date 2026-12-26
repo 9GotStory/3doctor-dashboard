@@ -6,6 +6,7 @@ import { Header } from '@/components/layout/header';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { RegistryHeader } from '@/features/personal/components/registry-header';
 import { PersonalListTab } from '@/features/personal/personal-list-tab';
+import { PopulationTab } from '@/features/personal/population-tab';
 import { personalSummaryQueryOptions } from '@/features/personal/queries';
 import {
   parseFilters,
@@ -30,6 +31,7 @@ const PersonalAnalyticsTab = lazy(() =>
 /** Each tab with its name and the short one for a phone. */
 const TABS: ReadonlyArray<readonly [PersonalTab, string, string]> = [
   ['vulnerable', 'กลุ่มเปราะบาง', 'เปราะบาง'],
+  ['population', 'ประชากรในทะเบียน', 'ประชากร'],
   ['analytics', '3 หมอและกลุ่มโรค', '3 หมอ'],
   ['list', 'ทะเบียนรายชื่อ', 'รายชื่อ'],
 ];
@@ -162,6 +164,9 @@ export function PersonalPage() {
           </TabsList>
           <TabsContent value="vulnerable" className="pt-6">
             <VulnerableTab place={place} onPlaceChange={changePlace} onOpenList={openList} />
+          </TabsContent>
+          <TabsContent value="population" className="pt-6">
+            <PopulationTab onOpenList={openList} />
           </TabsContent>
           <TabsContent value="analytics" className="pt-6">
             <ChunkErrorBoundary>
