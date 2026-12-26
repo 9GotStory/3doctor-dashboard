@@ -244,15 +244,61 @@ function stripThaiPersonPrefix(normalizedName: string): string {
   return stripped && stripped !== normalizedName ? stripped : '';
 }
 
+/** What two rows about one person have in common: the tambon, and the name without spaces. */
+export const personInTambon = (tambon: string, fullName: string) =>
+  `${tambon.trim()}|${fullName.replace(/\s+/g, '')}`;
+
+/** `personInTambon` of a registry row `pr`. The characters are tab and no-break space. */
+const SQL_PERSON_IN_TAMBON = `trim(pr.tambon) || '|' || replace(replace(replace(
+  pr.first_name || pr.last_name, ' ', ''), char(9), ''), char(160), '')`;
+
+/**
+ * The unit that looks after the village of each person in the registry, by `personInTambon`. Only
+ * where everyone of that name in the tambon has the same unit (ADR-0023).
+ */
+async function loadUnitsByPerson(
+  db: D1Database,
+  rows: readonly SyncElderlyOkChunkRow[],
+): Promise<Map<string, string>> {
+  if (rows.length === 0) return new Map();
+  const { results } = await db
+    .prepare(
+      `SELECT ${SQL_PERSON_IN_TAMBON} AS person,
+              MIN(COALESCE(home.unit_code, '')) AS unit_code
+       FROM personal_records pr
+       LEFT JOIN (
+         SELECT v.tambon, v.village_no, v.unit_code
+         FROM villages v
+         INNER JOIN units u ON u.code = v.unit_code AND u.active = 1 AND ${SQL_NOT_OFFICE}
+         WHERE v.active = 1
+       ) home ON home.tambon = trim(pr.tambon) AND home.village_no = CAST(pr.moo AS INTEGER)
+       WHERE pr.is_active = 1
+         AND ${SQL_PERSON_IN_TAMBON} IN (SELECT value FROM json_each(?))
+       GROUP BY 1
+       HAVING COUNT(DISTINCT COALESCE(home.unit_code, '')) = 1 AND MIN(COALESCE(home.unit_code, '')) != ''`,
+    )
+    .bind(
+      JSON.stringify(
+        rows
+          .filter((row) => row.full_name.trim() !== '')
+          .map((row) => personInTambon(row.tambon, row.full_name)),
+      ),
+    )
+    .all<{ person: string; unit_code: string }>();
+  return new Map(results.map((r) => [r.person, r.unit_code]));
+}
+
 /**
  * Builds an O(1) in-memory `unit_code` resolver for a single sync chunk so `unit_code`
  * is written inline during `INSERT OR REPLACE` (strictly 1 D1 row write per dataset row).
  * Uses SQLite `json_extract` to avoid parsing full JSON blobs inside Workers Free (`10ms` CPU).
+ * `screenedRows` are the rows of an `ELDERLY_OK` chunk, whose people are looked up beforehand.
  */
 export async function buildUnitResolverForChunk(
   db: D1Database,
   budgetYear: string,
   moduleKey: DatasetModuleKey,
+  screenedRows: readonly SyncElderlyOkChunkRow[],
 ): Promise<ChunkUnitResolvers> {
   if (moduleKey === 'NCDS' || moduleKey === 'CARB') {
     const units = await db.prepare(NAMED_UNITS_SQL).all<NamedUnitRow>();
@@ -300,6 +346,7 @@ export async function buildUnitResolverForChunk(
   // ELDERLY_OK: resolve via (tambon, screener) -> NCDS active อสม. unit_code,
   // then district-unique screener -> NCDS unit_code,
   // then personal_records (doctor1_name + hospcode -> units.hospcode9) fail-closed fallback (ADR-0013),
+  // then the village of the screened person in personal_records (ADR-0023),
   // then sole-unit tambon fallback, else '' (fail-closed).
   const [ncdsMeta, unitsRes, soleTambonRes, personalDoctorsRes] = await db.batch([
     db
@@ -464,37 +511,39 @@ export async function buildUnitResolverForChunk(
     }
   }
 
+  const lookupScreener = (row: SyncElderlyOkChunkRow): NameLookupResult => {
+    const tambon = row.tambon.trim();
+    const screener = normalizePersonKey(row.screener);
+    if (!screener) return { status: 'not_found' };
+
+    // A screener known in two units by NCDs stays ambiguous: the registry may hold only one of them
+    const inNcds = ncdsIndex.lookup(tambon, screener);
+    if (inNcds.status !== 'not_found') return inNcds;
+
+    const inRegistry = personalIndex.lookup(tambon, screener);
+    const stripped = stripThaiPersonPrefix(screener);
+    return inRegistry.status === 'not_found' && stripped
+      ? personalIndex.lookup(tambon, stripped)
+      : inRegistry;
+  };
+
+  const unitByPerson = await loadUnitsByPerson(
+    db,
+    screenedRows.filter((row) => lookupScreener(row).status !== 'matched'),
+  );
+
   return {
     resolveGeneric: () => '',
     resolveElderlyOk: (row) => {
-      const tambon = row.tambon.trim();
-      const screener = normalizePersonKey(row.screener);
-      if (screener) {
-        const ncdsMatch = ncdsIndex.lookup(tambon, screener);
-        if (ncdsMatch.status === 'matched') return ncdsMatch.unitCode;
+      const screener = lookupScreener(row);
+      if (screener.status === 'matched') return screener.unitCode;
 
-        // If NCDS explicitly saw this screener across >= 2 active units, fail closed
-        // (do NOT fall through to a potentially partially-backfilled personal_records table).
-        if (ncdsMatch.status === 'not_found') {
-          const personalMatch = personalIndex.lookup(tambon, screener);
-          if (personalMatch.status === 'matched') return personalMatch.unitCode;
+      const ofVillage = unitByPerson.get(personInTambon(row.tambon, row.full_name));
+      if (ofVillage) return ofVillage;
 
-          if (personalMatch.status === 'not_found') {
-            const strippedScreener = stripThaiPersonPrefix(screener);
-            if (strippedScreener) {
-              const personalStrippedMatch = personalIndex.lookup(tambon, strippedScreener);
-              if (personalStrippedMatch.status === 'matched') {
-                return personalStrippedMatch.unitCode;
-              }
-            }
-          }
-        }
-      }
-      if (tambon) {
-        const sole = soleUnitByTambon.get(tambon);
-        if (sole) return sole;
-      }
-      return '';
+      // The only unit of a tambon would be a guess for a screener who works in two units
+      if (screener.status === 'ambiguous') return '';
+      return soleUnitByTambon.get(row.tambon.trim()) ?? '';
     },
   };
 }

@@ -16,7 +16,7 @@ Single Cloudflare Worker (React 19 Static Assets + Hono API) + Cloudflare D1 (**
 - **[PRODUCT.md](PRODUCT.md)** — As-Is Product Truth & Core Modules (v6.x)
 - **[DESIGN.md](DESIGN.md)** — As-Is Design System Snapshot (Open `DESIGN.md` Spec — Mandatory PO Design Approval Gate)
 - **[GLOSSARY.md](GLOSSARY.md)** — Canonical Domain Vocabulary & 18-Table D1 Entity Mapping
-- **[docs/adr/](docs/adr/)** — Architecture Decision Records (`0001`–`0022`)
+- **[docs/adr/](docs/adr/)** — Architecture Decision Records (`0001`–`0023`)
 - **[docs/agents/](docs/agents/)** — Issue Tracker (`issue-tracker.md`), Triage Labels (`triage-labels.md`), Domain Metadata (`domain.md`)
 - **[docs/archive/README.md](docs/archive/README.md)** — ดัชนีเอกสารประวัติศาสตร์ v4.x–v5.x และไฟล์ legacy HTML
 
@@ -34,7 +34,7 @@ Single Cloudflare Worker (React 19 Static Assets + Hono API) + Cloudflare D1 (**
 | --- | --- | --- |
 | `/` | ทุก Role ที่ `active = 1` | Dashboard หลายปีงบประมาณ: **ภาพรวมหน่วยบริการ** (+ YoY & แนวโน้มรายวัน), **5 บทบาท NCDs**, **นับคาร์บ**, **คัดกรองผู้สูงอายุ** (ความคืบหน้า + ผลการคัดกรอง + รายชื่อและใบงาน) |
 | `/personal` | `SUPER_ADMIN`, `ADMIN` | **ทะเบียนประชากร 3 หมอ** (Read-Only): แท็บ `กลุ่มเปราะบาง` (ผู้ดูแลของผู้ที่ติดบ้านหรือติดเตียง จำนวนรายหน่วยบริการและหมู่บ้าน + ส่งออก Excel เฉพาะยอดรวม), แท็บ `ประชากรในทะเบียน` (โครงสร้างอายุ และผู้สูงอายุที่ยังไม่ได้จัดกลุ่ม), แท็บ `3 หมอและ อสม.` (หน่วยบริการที่ประชากรยังมีหมอไม่ครบ จำนวนประชากรที่ อสม. แต่ละคนดูแล และอายุของ อสม.), แท็บ `ความครบถ้วน` (ช่องข้อมูลที่ยังบันทึกไม่ครบ จำแนกตามหน่วยบริการ และข้อควรระวังเมื่ออ่านข้อมูล) และแท็บ `ทะเบียนรายชื่อ` (ตัวกรอง + สรุปยอด Excel เฉพาะยอดรวม + Detail Modal ถอดรหัส CID พร้อม audit log) |
-| `/admin` | `SUPER_ADMIN` เท่านั้น | **Admin Portal** 4 แท็บ: จัดการผู้ใช้งาน (`users`), หน่วยบริการ 18 แห่ง (`units`), พื้นที่อำเภอสอง 8 ตำบล / 85 หมู่บ้าน (`areas` + Bulk Assign) และบันทึกการใช้งาน (`audit_log`) |
+| `/admin` | `SUPER_ADMIN` เท่านั้น | **Admin Portal** 4 แท็บ: จัดการผู้ใช้งาน (`users`), ดูหน่วยบริการ 18 แห่ง (`units`) และพื้นที่อำเภอสอง 8 ตำบล / 85 หมู่บ้าน (`areas`) ซึ่งแก้ไขที่ `thaiphc` และดูบันทึกการใช้งาน (`audit_log`) |
 | `/sync` | `SUPER_ADMIN` เท่านั้น | **Sync Console** (Dark operational surface): ดึงข้อมูลผ่าน Worker Proxy-Fetch (`colo: "BKK"`), แปลง `.xlsx` นอก Worker, `content_hash` skip, atomic `sync_run_id` swap และ 2-Stage `PERSONAL` sync |
 
 > **Legacy Rollback Baseline:** ระบบ Apps Script `@160` + Google Sheets + Cloudflare Pages (`https://3doctor-dashboard.pages.dev`) ถูกเก็บไว้ใน git tag `gas-deployed/v5.7.0`
@@ -130,7 +130,7 @@ Timers รันจาก sync checkout แยกที่มีเฉพาะ 
 ├── docs/
 │   ├── USER_GUIDE.md, ADMIN_GUIDE.md, deployment.md, MANUAL_TEST_PLAN.md
 │   ├── agent-workflow.md
-│   ├── adr/                 ← Architecture Decision Records (`0001`–`0022`)
+│   ├── adr/                 ← Architecture Decision Records (`0001`–`0023`)
 │   ├── agents/              ← issue-tracker, triage-labels, domain metadata
 │   └── archive/             ← legacy-index.html + historical v4.x–v5.x plans
 └── README.md
@@ -184,6 +184,7 @@ gitleaks git . --redact=100
 - [ADR-0020](docs/adr/0020-elderly-tab-definitions-and-person-level-registry-use.md) — Definitions and Person-Level Registry Use on the Elderly Screening Tab
 - [ADR-0021](docs/adr/0021-registry-analytics-definitions.md) — Definitions for the Registry Analytics on `/personal`
 - [ADR-0022](docs/adr/0022-weekly-registry-snapshots.md) — Weekly Registry Snapshots per Service Unit
+- [ADR-0023](docs/adr/0023-source-data-is-read-only-and-unit-scope-of-screening-results.md) — Source Data Is Read-Only, and Unit Scope of Screening Results
 
 ## 🏷️ Release Milestones
 

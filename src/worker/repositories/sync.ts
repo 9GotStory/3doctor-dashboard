@@ -447,7 +447,12 @@ export async function ingestSyncChunk(
   }
 
   const tableName = getTableName(run.module_key);
-  const unitResolver = await buildUnitResolverForChunk(db, run.budget_year, run.module_key);
+  const unitResolver = await buildUnitResolverForChunk(
+    db,
+    run.budget_year,
+    run.module_key,
+    chunk.moduleKey === 'ELDERLY_OK' ? chunk.rows : [],
+  );
   const insertStatements =
     chunk.moduleKey === 'ELDERLY_OK'
       ? buildElderlyOkInsertStatements(

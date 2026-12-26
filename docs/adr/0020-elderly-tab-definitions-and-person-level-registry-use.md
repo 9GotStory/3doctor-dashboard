@@ -26,6 +26,7 @@ ADR-0017 and ADR-0018 allow counts from the registry on two other tabs. This des
    - Against the registry: if more than one person fits, nobody is matched.
    - Against the year before: if more than one row fits, the row with most dimensions at risk counts. The result may come from another unit of the same tambon, because it is about a person on the reader's own list.
    - For a unit user the Worker therefore reads the rows of their whole tambon to match on. Only rows of their own units enter a total, a list or a name.
+     _Amended by [ADR-0023](0023-source-data-is-read-only-and-unit-scope-of-screening-results.md): it also reads the tambons that the screened rows of their units name._
 3. **Unmatched people are never dropped.** They stay in every total. The page shows them as "ยังระบุหมู่บ้านไม่ได้" or "ไม่มีข้อมูลกลุ่ม".
 4. **Repeated people.** Every list row counts once, as in the source. The notes of the page say how many rows repeat a person and how many people are on both lists. Inside one list the birth years must be equal.
 5. **Registry fields of a person.** The tab may show, for a person on either list: dependency group, sex and village. Birth year and name are read to match and are not returned from the registry. No national ID, address, phone number, disease or any other registry field leaves the Worker. The PO decided this on 2026-12-24 for this tab only.

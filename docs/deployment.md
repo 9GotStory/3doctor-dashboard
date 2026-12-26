@@ -262,7 +262,7 @@ The runner automatically computes the current Thai fiscal year (`Asia/Bangkok`, 
 
 `ELDERLY_OK` service units are resolved while rows are ingested, so the Content-Hash Skip keeps the old mapping when only the unit or registry data has improved. `--force` skips `/api/sync/touch` and ingests the unchanged dataset again.
 
-1. In `/admin` → `หน่วยบริการ`, resolve every unmapped `hospcode` banner first. Tier 2.5 joins through `units.hospcode9`. The script does not enforce this.
+1. Look at `/admin` → `หน่วยบริการ` for units without `hospcode9`. The step that finds a screener in the registry joins through it. Correct a missing code in thaiphc and import the areas again; do not edit it here. The script does not check this.
 2. Note the current `ยังไม่ระบุหน่วยบริการ` count for the year.
 3. Run on Staging, check the result, then run on Production, one fiscal year at a time:
 
@@ -282,6 +282,7 @@ The runner automatically computes the current Thai fiscal year (`Asia/Bangkok`, 
 - Always pass `--year`: auto-detection selects only the current fiscal year.
 - Do not re-resolve years before 2569: the registry reflects current affiliation and could assign the wrong unit to older data.
 - The last-updated time and that day's progress snapshot change even though the source data did not. The audit log does not mark the run as forced.
+- Run it also after an area import: `scripts/seed-song-areas-from-thaiphc.mjs` fills the unit of stored screened rows by an older, shorter order than [ADR-0023](adr/0023-source-data-is-read-only-and-unit-scope-of-screening-results.md).
 - Never add `--force` to the systemd units above.
 - `--force` accepts only `NCDS`, `CARB`, `ELDERLY_WAIT`, `ELDERLY_OK` or `ELDERLY`. To fetch registry details again, use `--force-refresh` with `--module PERSONAL_DETAIL`.
 

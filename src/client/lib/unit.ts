@@ -1,17 +1,18 @@
 import type { DashboardUnitOption } from '@/types/api';
 
-/** The units of the chosen tambons, and those already chosen. Without a tambon, all of them. */
+/**
+ * The units of the chosen tambons, and those already chosen. Without a tambon, all of them. A
+ * tambon that only screened rows name belongs to no unit (ADR-0023), so it narrows nothing.
+ */
 export function narrowUnits(
   options: readonly DashboardUnitOption[],
   tambons: readonly string[],
   units: readonly string[],
 ): DashboardUnitOption[] {
-  if (tambons.length === 0) return [...options];
-  return options.filter(
-    (unit) =>
-      units.includes(unit.code) ||
-      [unit.tambon, ...unit.coveredTambons].some((tambon) => tambons.includes(tambon)),
-  );
+  const covers = (unit: DashboardUnitOption) =>
+    [unit.tambon, ...unit.coveredTambons].some((tambon) => tambons.includes(tambon));
+  if (!options.some(covers)) return [...options];
+  return options.filter((unit) => units.includes(unit.code) || covers(unit));
 }
 
 /**
