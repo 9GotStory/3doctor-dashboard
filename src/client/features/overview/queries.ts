@@ -80,3 +80,14 @@ export const volunteersStartedQueryOptions = (
     queryFn: () => api.getVolunteersStarted({ budgetYear, tambons, units }),
     staleTime: 5 * 60 * 1000,
   });
+
+export const unitVolunteersQueryOptions = (
+  budgetYear: string,
+  unitCode: string,
+  tambons: string[],
+) =>
+  queryOptions({
+    queryKey: ['unitVolunteers', budgetYear, unitCode, [...tambons].sort()] as const,
+    queryFn: () => api.getUnitVolunteers({ budgetYear, unitCode, tambons }),
+    staleTime: 5 * 60 * 1000,
+  });

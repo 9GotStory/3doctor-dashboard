@@ -1,0 +1,213 @@
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { countJobsStarted } from '@shared/index';
+import { CareNotice } from '@/features/report/care-notice';
+import {
+  Blank,
+  ListTable,
+  Pager,
+  RowTitle,
+  SearchBox,
+  type Column,
+} from '@/features/report/list-parts';
+import { takePage, usePage } from '@/features/report/use-page';
+import { UNKNOWN_VILLAGE_NAME } from '@/features/report/villages';
+import { useMediaQuery } from '@/hooks/use-media-query';
+import type { DashboardOverviewUnitRow } from '@/types/api';
+import { formatCount, keepWords } from '../format';
+import { unitVolunteersQueryOptions } from '../queries';
+import { CARB_ITEM_LABELS, NCDS_ITEM_LABELS } from '../roster';
+import { formatVillage } from '../talking-points';
+import { describeUnmatched, startSteps, type UnitVolunteer } from '../volunteer-start';
+import { LoadFailed } from './load-failed';
+
+const countPeople = (volunteers: readonly UnitVolunteer[]) =>
+  volunteers.reduce((sum, { people }) => sum + people, 0);
+
+function describeShared({ name, sharedBy }: UnitVolunteer): string | undefined {
+  if (sharedBy === 1) return undefined;
+  return `${name ? 'ชื่อซ้ำ ' : ''}${formatCount(sharedBy)} คน แยกผลงานไม่ได้`;
+}
+
+/** Items done of a report: one small block per item, and the figures beside them. */
+function ItemsDone({ done, items }: { done: number; items: number }) {
+  return (
+    <span className="inline-flex items-center gap-2.5 whitespace-nowrap">
+      <span aria-hidden="true" className="flex gap-[3px]">
+        {Array.from({ length: items }, (_, i) => (
+          <span
+            key={i}
+            className={`h-[11px] w-[13px] rounded-[3px] ${i < done ? 'bg-kram-fill' : 'bg-kram-track'}`}
+          />
+        ))}
+      </span>
+      <span className={done > 0 ? '' : 'text-kram-soft'}>
+        {done} จาก {items}
+      </span>
+    </span>
+  );
+}
+
+/** Elderly people screened of all under the name. The bar is as long as there are people. */
+function ElderlyScreened({ volunteer, most }: { volunteer: UnitVolunteer; most: number }) {
+  const { screened, waiting, sharedBy } = volunteer;
+  const all = screened + waiting;
+  // Who waits under a shared name is stated below the list, so there is no total to give here
+  const isShared = sharedBy > 1;
+  if (all === 0 && !isShared) return <Blank>ไม่มีผู้สูงอายุในบัญชี</Blank>;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-2.5">
+      <span aria-hidden="true" className="h-[11px] w-[72px] lg:w-[120px]">
+        <span
+          className="flex h-full gap-0.5 *:min-w-1 *:rounded-[3px]"
+          style={{ width: `${(all / most) * 100}%` }}
+        >
+          {screened > 0 && <span className="bg-kram-fill" style={{ flex: screened }} />}
+          {waiting > 0 && <span className="bg-[#c3cbe0]" style={{ flex: waiting }} />}
+        </span>
+      </span>
+      <span className={`whitespace-nowrap ${screened > 0 ? '' : 'text-kram-soft'}`}>
+        {isShared
+          ? `คัดกรองแล้ว ${formatCount(screened)} คน`
+          : `${formatCount(screened)} จาก ${formatCount(all)} คน`}
+      </span>
+    </span>
+  );
+}
+
+/** Every อสม. of the one service unit on view, with the three jobs side by side (ADR-0026). */
+export function UnitVolunteerList({
+  unit,
+  budgetYear,
+  tambons,
+  isRunning,
+}: {
+  unit: DashboardOverviewUnitRow;
+  budgetYear: string;
+  tambons: string[];
+  isRunning: boolean;
+}) {
+  const [jobs, setJobs] = useState<number | null>(null);
+  const [typed, setTyped] = useState('');
+  const search = typed.trim().toLowerCase();
+  const [page, setPage] = usePage(`${jobs}|${search}`);
+  const isWide = useMediaQuery('(min-width: 1024px)');
+  const { data, errorUpdateCount, isFetching, refetch } = useQuery(
+    unitVolunteersQueryOptions(budgetYear, unit.unitCode, tambons),
+  );
+
+  if (!data) {
+    // Counted, not `isError`: a retry sets the query back to pending
+    return errorUpdateCount > 0 ? (
+      <div className="border-t border-kram-rule">
+        <LoadFailed isRetrying={isFetching} onRetry={refetch}>
+          โหลดรายชื่อ อสม. ไม่สำเร็จ
+        </LoadFailed>
+      </div>
+    ) : (
+      <div role="status" className="h-[900px] border-t border-kram-rule">
+        <span className="sr-only">กำลังโหลดรายชื่อ อสม.…</span>
+      </div>
+    );
+  }
+  if (!data.volunteers) return null;
+
+  const { volunteers, waitingUnmatched, registryStatus } = data;
+  const withTambon = unit.coveredTambons.length > 1;
+  const placeOf = ({ village }: UnitVolunteer) =>
+    village ? formatVillage(village, withTambon) : '';
+  const filters = [
+    { key: null, label: 'ทุกคน', people: countPeople(volunteers) },
+    ...startSteps(isRunning)
+      .slice(0, 4)
+      .map(({ short }, i) => ({
+        key: i,
+        label: short,
+        people: countPeople(volunteers.filter((v) => countJobsStarted(v) === i)),
+      }))
+      .filter(({ people }) => people > 0),
+  ];
+  const found = volunteers.filter(
+    (v) =>
+      (jobs === null || countJobsStarted(v) === jobs) &&
+      [v.name, placeOf(v)].some((text) => text.toLowerCase().includes(search)),
+  );
+  const shown = takePage(found, page, isWide ? 20 : 10);
+  const most = Math.max(1, ...volunteers.map(({ screened, waiting }) => screened + waiting));
+
+  const columns: readonly [Column<UnitVolunteer>, ...Column<UnitVolunteer>[]] = [
+    {
+      name: 'อสม.',
+      cell: (v) => <RowTitle name={v.name || 'ไม่มีชื่อ'} note={describeShared(v)} />,
+    },
+    { name: 'หมู่บ้าน', cell: (v) => placeOf(v) || <Blank>{UNKNOWN_VILLAGE_NAME}</Blank> },
+    {
+      name: '5 บทบาท NCDs',
+      cell: (v) => <ItemsDone done={v.ncdsDone} items={NCDS_ITEM_LABELS.length} />,
+    },
+    {
+      name: 'นับคาร์บ',
+      cell: (v) => <ItemsDone done={v.carbDone} items={CARB_ITEM_LABELS.length} />,
+    },
+    { name: 'คัดกรองผู้สูงอายุ', cell: (v) => <ElderlyScreened volunteer={v} most={most} /> },
+  ];
+
+  return (
+    <div>
+      <div className="mx-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-3 border-t border-kram-rule pb-3 pt-4 sm:mx-[22px]">
+        <div role="group" aria-label="จำนวนงานที่เริ่มแล้ว" className="flex flex-wrap gap-2 text-[15px]">
+          {filters.map(({ key, label, people }) => (
+            <button
+              key={label}
+              type="button"
+              aria-pressed={jobs === key}
+              onClick={() => setJobs(key)}
+              className={`min-h-10 rounded-full border px-3.5 py-1.5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kram-fill ${
+                jobs === key
+                  ? 'border-kram-fill bg-kram-fill text-white'
+                  : 'border-kram-control bg-white hover:border-kram-fill'
+              }`}
+            >
+              {label} <b className="ml-1 font-semibold">{formatCount(people)}</b>
+            </button>
+          ))}
+        </div>
+        <div className="w-full lg:w-[270px]">
+          <SearchBox placeholder="ชื่อ อสม. หรือหมู่บ้าน" value={typed} onChange={setTyped} />
+        </div>
+      </div>
+      {registryStatus !== null && registryStatus !== 'ok' && (
+        <div className="px-4 sm:px-[22px]">
+          <CareNotice
+            problem={registryStatus}
+            isRetrying={isFetching}
+            onRetry={registryStatus === 'failed' ? refetch : undefined}
+          />
+        </div>
+      )}
+      <p role="status" className="sr-only">
+        พบ อสม. {formatCount(countPeople(found))} คน
+      </p>
+      <div className="border-t border-kram-rule lg:[&_tr>:first-child]:pl-[22px] lg:[&_tr>:last-child]:pr-[22px]">
+        {found.length === 0 ? (
+          <p className="px-4 py-10 text-center text-[15px] text-kram-soft">
+            ไม่พบ อสม. ที่ตรงกับเงื่อนไข โปรดเปลี่ยนตัวกรองหรือคำค้นหา
+          </p>
+        ) : (
+          <ListTable
+            caption="รายชื่อ อสม. และงานทั้ง 3"
+            columns={columns}
+            rows={shown.rows}
+            getKey={(v, i) => `${v.name}|${i}`}
+          />
+        )}
+      </div>
+      <Pager page={shown.page} pages={shown.pages} onChange={setPage} />
+      {waitingUnmatched > 0 && (
+        <p className="border-t border-kram-rule px-4 py-3.5 text-[15px] sm:px-[22px]">
+          {keepWords(describeUnmatched(waitingUnmatched, isRunning))}
+        </p>
+      )}
+    </div>
+  );
+}

@@ -33,9 +33,10 @@ import { countPeople, getGroupName } from '../progress';
 import { elderlyPeopleQueryOptions } from '../queries';
 import type { ElderlySummaryUnit } from '../units';
 import { useDownload } from '@/features/report/use-download';
-import { usePage } from '../use-page';
+import { usePage } from '@/features/report/use-page';
 import { saveExcel } from '../work-sheets';
 import {
+  Blank,
   Choice,
   DownloadButton,
   DownloadError,
@@ -48,7 +49,7 @@ import {
   SearchBox,
   type Column,
 } from '@/features/report/list-parts';
-import { Blank, UnitChoice, VillageName, type ListArea, type ListChange } from './list-parts';
+import { UnitChoice, VillageName, type ListArea, type ListChange } from './list-parts';
 
 type PeopleFilters = Pick<ElderlyView, 'group' | 'only' | 'dimension' | 'village'>;
 

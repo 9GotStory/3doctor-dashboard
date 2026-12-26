@@ -12,6 +12,7 @@ export * from './auth';
 export * from './budget-year';
 export * from './carb-stage';
 export * from './elderly-screening';
+export * from './jobs-started';
 export * from './ncds-stage';
 export * from './pdpa';
 export * from './personal-crypto';

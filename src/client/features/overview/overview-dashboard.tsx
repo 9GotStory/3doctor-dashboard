@@ -174,6 +174,8 @@ export function OverviewDashboard({
             budgetYear={budgetYear}
             tambons={tambons}
             units={units}
+            onlyUnit={onlyUnit}
+            ready={!isPlaceholderData}
             onOpenVolunteers={onOpenVolunteers}
           />
           {onlyUnit ? (

@@ -138,16 +138,17 @@ export interface RegistryCounts {
  *
  * A volunteer is matched by name within the unit that owns the citizen's village. Two volunteers
  * of one name in one unit cannot be told apart, so neither gets counts. That is checked against
- * the whole run of `report`, whatever filter the caller puts on its own rows.
+ * the whole run of `report`, whatever filter the caller puts on its own rows. Without a `report`
+ * the caller has checked it.
  *
  * Returns `null` when the registry has nobody in `unitScope` (`null` = district-wide).
  */
 export async function queryRegistryCounts(
   db: D1Database,
-  report: { table: 'ncds_records' | 'carb_records'; budgetYear: string; runId: string },
+  budgetYear: string,
+  report: { table: 'ncds_records' | 'carb_records'; runId: string } | null,
   unitScope: readonly string[] | null,
 ): Promise<RegistryCounts | null> {
-  const { table, budgetYear, runId } = report;
   // The source system counts age as the calendar year in which the fiscal year starts minus birth
   const ageYear = Number(budgetYear) - 1;
   const chronicSql = CHRONIC_DISEASE_LABELS.map(() => 'instr(diseases_json, ?) > 0').join(' OR ');
@@ -155,7 +156,7 @@ export async function queryRegistryCounts(
     unitScope === null ? '' : ` AND unit_code IN (${unitScope.map(() => '?').join(', ')})`;
 
   // Grouping before the village join keeps the join to a few thousand rows instead of every citizen
-  const [careRes, namesRes, metaRes, villagesRes] = await db.batch([
+  const [careRes, metaRes, villagesRes, namesRes] = await db.batch([
     db
       .prepare(
         `WITH care AS MATERIALIZED (
@@ -189,15 +190,6 @@ export async function queryRegistryCounts(
         DIABETES_LABEL,
         ...(unitScope ?? []),
       ),
-    db
-      .prepare(
-        `SELECT unit_code,
-                coalesce(json_extract(record_json, '$."คำนำหน้า"'), '')
-                  || coalesce(json_extract(record_json, '$."ชื่อ-นามสกุล"'), '') AS name
-         FROM ${table}
-         WHERE budget_year = ? AND sync_run_id = ?${unitSql}`,
-      )
-      .bind(budgetYear, runId, ...(unitScope ?? [])),
     db.prepare('SELECT last_detail_sync_at FROM personal_sync_meta WHERE id = 1'),
     db
       .prepare(
@@ -207,6 +199,19 @@ export async function queryRegistryCounts(
          ORDER BY code ASC`,
       )
       .bind(...(unitScope ?? [])),
+    ...(report
+      ? [
+          db
+            .prepare(
+              `SELECT unit_code,
+                      coalesce(json_extract(record_json, '$."คำนำหน้า"'), '')
+                        || coalesce(json_extract(record_json, '$."ชื่อ-นามสกุล"'), '') AS name
+               FROM ${report.table}
+               WHERE budget_year = ? AND sync_run_id = ?${unitSql}`,
+            )
+            .bind(budgetYear, report.runId, ...(unitScope ?? [])),
+        ]
+      : []),
   ]);
 
   const rows = (careRes?.results ?? []) as CareSqlRow[];
@@ -271,7 +276,8 @@ export async function queryRegistryCounts(
     hasVolunteers: careByKey.size > 0,
     careOf: (unitCode, name) => {
       const key = volunteerKey(unitCode, name);
-      return volunteersPerKey.get(key) === 1 ? (careByKey.get(key)?.care ?? null) : null;
+      const isMatched = report === null || volunteersPerKey.get(key) === 1;
+      return isMatched ? (careByKey.get(key)?.care ?? null) : null;
     },
   };
 }
@@ -289,7 +295,8 @@ export async function queryVolunteerCare(
 ): Promise<NcdsCare | null> {
   const registry = await queryRegistryCounts(
     db,
-    { table: 'ncds_records', budgetYear, runId },
+    budgetYear,
+    { table: 'ncds_records', runId },
     unitScope,
   );
   if (!registry?.hasVolunteers) return null;

@@ -365,7 +365,7 @@ export async function queryCarbSummary(
   let registry: RegistryCounts | null = null;
   let careStatus: CarbSummaryResponse['careStatus'] = 'empty';
   try {
-    registry = await queryRegistryCounts(db, { table: 'carb_records', budgetYear, runId }, units);
+    registry = await queryRegistryCounts(db, budgetYear, { table: 'carb_records', runId }, units);
     if (registry) careStatus = 'ok';
   } catch (err) {
     // The report stays usable without the registry

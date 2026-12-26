@@ -138,6 +138,13 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
         },
       ],
     });
+    vi.spyOn(api, 'getUnitVolunteers').mockResolvedValue({
+      budgetYear: '2570',
+      unitCode: '6415',
+      volunteers: [],
+      waitingUnmatched: 0,
+      registryStatus: 'ok',
+    });
     vi.spyOn(api, 'getDashboardOverview').mockResolvedValue({
       budgetYear: '2570',
       updatedAt: '15/10/2569 08:04',
@@ -449,6 +456,9 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
       const user = userEvent.setup();
       const { search } = renderDashboard(superAdmin);
 
+      await user.click(
+        await screen.findByRole('button', { name: /^รพ\.สต\.บ้านวังดิน ?ผู้\u2060?สูง.*อยู่กับ อสม\./ }),
+      );
       await user.click(
         await screen.findByRole('button', {
           name: 'รายชื่อ อสม. ที่ยังไม่เริ่มคัดกรองผู้สูงอายุ ของ รพ.สต.บ้านวังดิน',

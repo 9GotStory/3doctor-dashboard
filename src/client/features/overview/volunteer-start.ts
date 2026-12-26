@@ -1,7 +1,12 @@
-import type { VolunteersStarted, VolunteersStartedResponse } from '@/types/api';
+import type {
+  UnitVolunteersResponse,
+  VolunteersStarted,
+  VolunteersStartedResponse,
+} from '@/types/api';
 import { describeShare, formatCount } from './format';
 
 export type StartUnit = VolunteersStartedResponse['units'][number];
+export type UnitVolunteer = NonNullable<UnitVolunteersResponse['volunteers']>[number];
 
 /** Service units listed before the rest is asked for. */
 export const UNITS_SHOWN = 8;
@@ -38,6 +43,10 @@ export const startSteps = (isRunning: boolean) => [
     color: 'repeating-linear-gradient(135deg, #fff 0 4px, #bfc8db 4px 6px)',
   },
 ];
+
+/** The people waiting who are in no part of an อสม. */
+export const describeUnmatched = (people: number, isRunning: boolean) =>
+  `${startWords(isRunning).waiting} ${formatCount(people)} คนจับคู่กับ อสม. ไม่ได้`;
 
 export function describeStart(figures: VolunteersStarted, isRunning: boolean): string {
   const { notStarted, waiting } = startWords(isRunning);

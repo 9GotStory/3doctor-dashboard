@@ -20,7 +20,8 @@ export function buildNotes(data: DashboardOverviewResponse, year: FiscalYearProg
   const { totals, units } = data;
   const volunteers = totals.ncdsTotal || totals.carbTotal;
   const unmapped = units.find((row) => row.isUnmapped);
-  const isOneUnit = getOnlyUnit(units) !== undefined;
+  const onlyUnit = getOnlyUnit(units);
+  const isOneUnit = onlyUnit !== undefined;
   const words = startWords(year.isRunning);
   return [
     ...(year.isRunning ? [PACE_NOTE] : []),
@@ -31,6 +32,17 @@ export function buildNotes(data: DashboardOverviewResponse, year: FiscalYearProg
       : ['“รอคัดกรองมากที่สุด” คือหน่วยบริการกลุ่มเล็กที่สุดที่มีผู้รอคัดกรองรวมกันถึง 2 ใน 3 ของทั้งหมด']),
     'การเริ่มงานนับจากผลงานในระบบ 3 หมอ ผลคัดกรองที่เจ้าหน้าที่บันทึกแทนไม่นับเป็นผลงานของ อสม.',
     '“จับคู่ อสม. ไม่ได้” คือผู้สูงอายุที่ไม่มีชื่อ อสม. หรือชื่อ อสม. ไม่ตรงกับผู้ใดหรือตรงกับหลายคนในหน่วยบริการเดียวกัน โดยเทียบเฉพาะ อสม. ในพื้นที่ที่เลือก',
+    ...(isOneUnit
+      ? [
+          `ระบบจับคู่ อสม. ด้วยชื่อ หากสะกดต่างกันในแต่ละงาน จะแสดงว่า${words.notStarted}ในงานที่สะกดต่างไป`,
+          'หมู่บ้านของ อสม. คือหมู่บ้านที่มีผู้ที่อยู่ในความดูแลมากที่สุดในทะเบียน 3 หมอปัจจุบัน',
+        ]
+      : []),
+    ...(onlyUnit && onlyUnit.coveredTambons.length > 1
+      ? [
+          `เมื่อเลือกตำบล จำนวนผู้ที่ อสม. คัดกรองแล้วยังนับจากทุกตำบล ส่วนผู้ที่${words.notScreened}นับเฉพาะในตำบลที่เลือก`,
+        ]
+      : []),
     `ข้อมูลครอบคลุม ${formatCount(totals.villageCount)} หมู่บ้าน${volunteers > 0 ? ` และ อสม. ${formatCount(volunteers)} คน` : ''}`,
     ...(unmapped
       ? describeUnmapped(unmapped, startWords(year.isRunning || !isOneUnit).waiting)
