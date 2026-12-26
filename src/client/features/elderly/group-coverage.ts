@@ -1,12 +1,9 @@
 import { ELDERLY_AGE_BANDS } from '@shared/index';
-import { describeShare, formatCount, joinThaiList } from '@/features/overview/format';
+import { formatCount } from '@/features/overview/format';
 import { countPeople, getCoverage, type Coverage, type ElderlyTotal } from './progress';
 
 /** One person moves the share of a smaller group by more than ten points. */
 export const MIN_GROUP = 10;
-/** Shares closer than this read as alike. */
-export const ALIKE = 10;
-
 export interface CoverageGroup extends Coverage {
   name: string;
   /** For a sentence. */
@@ -19,12 +16,10 @@ export interface CoveragePanel {
   key: 'age' | 'dependency' | 'sex' | 'lastYear';
   /** What tells the groups apart. */
   by: string;
-  /** Without the groups that hold nobody. */
+  /** Without the groups that hold nobody; empty when the source is missing. */
   groups: CoverageGroup[];
   /** Whom the bars leave out. */
   note: string | null;
-  /** The source of the groups is missing, so there is nothing to draw. */
-  isMissing: boolean;
 }
 
 function toGroups(rows: ReadonlyArray<[name: string, longName: string, work: Coverage]>) {
@@ -78,7 +73,6 @@ export function buildCoveragePanels(total: ElderlyTotal): CoveragePanel[] {
         ]),
       ),
       note: leaveOut(countPeople(ageOutside), 'มีอายุไม่ถึง 60 ปีหรือไม่ทราบปีเกิด'),
-      isMissing: false,
     },
     {
       key: 'sex',
@@ -89,12 +83,11 @@ export function buildCoveragePanels(total: ElderlyTotal): CoveragePanel[] {
             ['ชาย', 'ผู้สูงอายุเพศชาย', registry.sex.male],
           ])
         : [],
-      note: registry && leaveOut(countPeople(registry.sex.unspecified) + unmatched, 'ยังไม่ทราบเพศ'),
-      isMissing: registry === null,
+      note: registry && leaveOut(countPeople(registry.sex.unspecified) + unmatched, 'ไม่ทราบเพศ'),
     },
     {
       key: 'dependency',
-      by: 'กลุ่มในฐานข้อมูล อสม.',
+      by: 'กลุ่มศักยภาพ',
       groups: registry
         ? toGroups([
             ['ติดสังคม', 'ผู้สูงอายุติดสังคม', registry.dependency.social],
@@ -103,9 +96,7 @@ export function buildCoveragePanels(total: ElderlyTotal): CoveragePanel[] {
           ])
         : [],
       note:
-        registry &&
-        leaveOut(countPeople(registry.dependency.unspecified) + unmatched, 'ยังไม่ทราบกลุ่ม'),
-      isMissing: registry === null,
+        registry && leaveOut(countPeople(registry.dependency.unspecified) + unmatched, 'ไม่ทราบกลุ่ม'),
     },
     {
       key: 'lastYear',
@@ -117,52 +108,7 @@ export function buildCoveragePanels(total: ElderlyTotal): CoveragePanel[] {
             ['ไม่มีผล', 'ผู้ที่ไม่มีผลของปีก่อน', result(yearOnYear.noResult)],
           ])
         : [],
-      note: yearOnYear && leaveOut(countUnknownResults(total), 'คัดกรองแล้วแต่ยังไม่ทราบผล'),
-      isMissing: yearOnYear === null,
+      note: yearOnYear && leaveOut(countUnknownResults(total), 'คัดกรองแล้วแต่ไม่ทราบผล'),
     },
   ];
-}
-
-const isLarge = (group: CoverageGroup): group is CoverageGroup & { percent: number } =>
-  group.percent !== null;
-
-/** Two groups at least must be large enough. */
-const isComparable = ({ groups }: CoveragePanel) => groups.filter(isLarge).length > 1;
-
-const nameAll = (groups: readonly CoverageGroup[]) => joinThaiList(groups.map((g) => g.longName));
-
-/** Names the group with the lowest share, or says that the groups are level. */
-export function describePanel(panel: CoveragePanel): string {
-  if (panel.groups.length === 0) return 'ไม่มีผู้สูงอายุที่ทราบกลุ่ม จึงเทียบกันไม่ได้';
-  if (!isComparable(panel)) {
-    return `มีกลุ่มที่มีตั้งแต่ ${MIN_GROUP} คนขึ้นไปไม่ถึง 2 กลุ่ม จึงเทียบกันไม่ได้`;
-  }
-  const large = panel.groups.filter(isLarge);
-  const shares = large.map((group) => group.percent);
-  const [low, high] = [Math.min(...shares), Math.max(...shares)];
-  const rest = large.length < panel.groups.length ? ` ทั้งนี้ไม่รวมกลุ่มที่มีไม่ถึง ${MIN_GROUP} คน` : '';
-  if (describeShare(low) === describeShare(high)) {
-    return `ทุกกลุ่มคัดกรองแล้วเท่ากัน คือ${describeShare(low)}${rest}`;
-  }
-  if (high - low < ALIKE) {
-    return `ทุกกลุ่มคัดกรองแล้วใกล้เคียงกัน คือ${describeShare(low)} ถึง${describeShare(high)}${rest}`;
-  }
-  const lowest = large.filter((group) => group.percent === low);
-  return `${nameAll(lowest)}ได้รับการคัดกรองน้อยที่สุด คือ${describeShare(low)} ขณะที่กลุ่มที่มากที่สุดคือ${describeShare(high)}${rest}`;
-}
-
-/** The answer of the section: every group that is clearly behind everybody on view, or that none is. */
-export function describeCoverageGaps(panels: readonly CoveragePanel[], overall: number): string {
-  const compared = panels.filter(isComparable);
-  if (compared.length === 0) return 'ยังไม่มีข้อมูลพอให้เทียบการคัดกรองของแต่ละกลุ่ม';
-  const missing = panels.filter((panel) => !isComparable(panel)).map((panel) => panel.by);
-  const rest = missing.length > 0 ? ` ทั้งนี้ยังเทียบตาม${joinThaiList(missing)}ไม่ได้` : '';
-  const behind = compared
-    .flatMap((panel) => panel.groups.filter(isLarge))
-    .filter((group) => overall - group.percent >= ALIKE);
-  if (behind.length === 0) {
-    return `ไม่มีกลุ่มใดได้รับการคัดกรองน้อยกว่าผู้สูงอายุทั้งหมดอย่างชัดเจน${rest}`;
-  }
-  const names = behind.map((group) => `${group.longName} (${describeShare(group.percent)})`);
-  return `กลุ่มที่ได้รับการคัดกรองน้อยกว่าผู้สูงอายุทั้งหมดอย่างชัดเจน ได้แก่ ${joinThaiList(names)} ขณะที่ผู้สูงอายุทั้งหมดได้รับการคัดกรอง${describeShare(overall)}${rest}`;
 }

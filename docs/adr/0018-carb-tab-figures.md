@@ -53,3 +53,7 @@ ADR-0017 allows registry counts on the NCDs tab only.
 - Never call the population a target.
 - Show missing figures as missing, never as 0. To challenge this:
   > _Contradicts ADR-0018 (นับคาร์บ figures), but worth reopening because…_
+
+## Amendment 2026-12-26 (#162)
+
+The PO found the tab cluttered and took two parts off it: the groups to follow up, with the diabetes comparison, and the talking points of a unit. The definitions above still hold. The API still returns the figures behind these parts; no page shows them.

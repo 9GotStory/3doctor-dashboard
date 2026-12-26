@@ -1,5 +1,4 @@
 import { lazy, useMemo, useState } from 'react';
-import { MIN_COMPARED_PEOPLE } from '@shared/index';
 import { formatCount, keepWords } from '@/features/overview/format';
 import { LazyChart } from '@/features/report/lazy-chart';
 import { StageBars, StageLegend } from '@/features/report/stage-bars';
@@ -9,7 +8,6 @@ import { useUnitRowHeight } from '@/features/report/use-unit-pick';
 import {
   buildShareBins,
   buildUniformGroups,
-  describeRecords,
   MIXED_COLOR,
   UNIFORM_STEPS,
   type ShareBin,
@@ -24,11 +22,9 @@ const RecordShareChart = lazy(() =>
 const CHART_HEIGHT = 280;
 
 const BIN_STEPS: readonly StageStep[] = [
-  { key: 'uniform', short: 'อสม. ที่บันทึกผลเหมือนกันทุกคน', color: SCREENED_COLOR },
-  { key: 'mixed', short: 'อสม. ที่บันทึกทั้งผลปกติและพบความเสี่ยง', color: MIXED_COLOR },
+  { key: 'uniform', short: 'บันทึกผลเหมือนกันทุกคน', color: SCREENED_COLOR },
+  { key: 'mixed', short: 'บันทึกทั้งผลปกติและพบความเสี่ยง', color: MIXED_COLOR },
 ];
-
-const WHO = `ที่คัดกรองตั้งแต่ ${MIN_COMPARED_PEOPLE} คนขึ้นไป`;
 
 /** The histogram in figures, for screen readers. */
 function BinTable({ bins }: { bins: readonly ShareBin[] }) {
@@ -49,15 +45,20 @@ function BinTable({ bins }: { bins: readonly ShareBin[] }) {
   );
 }
 
-function SpreadView({ riskShares }: { riskShares: readonly number[] }) {
+function SpreadView({
+  riskShares,
+  compared,
+}: {
+  riskShares: readonly number[];
+  /** อสม. with enough people to compare. */
+  compared: number;
+}) {
   const bins = useMemo(() => buildShareBins(riskShares), [riskShares]);
   return (
     <>
-      <p className="mb-3 max-w-[90ch] text-sm text-kram-soft">
-        {keepWords(
-          'แต่ละแท่งนับ อสม. ตามร้อยละของผู้สูงอายุที่ตนคัดกรองแล้วบันทึกว่าพบความเสี่ยง แกนตั้งคือจำนวน อสม.',
-        )}
-      </p>
+      <h3 className="mb-3 text-[17px] font-semibold">
+        {keepWords(`อสม. ${formatCount(compared)} คน ตามสัดส่วนผู้ที่บันทึกว่าพบความเสี่ยง`)}
+      </h3>
       <StageLegend steps={BIN_STEPS} />
       <LazyChart height={CHART_HEIGHT}>
         <div aria-hidden="true">
@@ -65,32 +66,19 @@ function SpreadView({ riskShares }: { riskShares: readonly number[] }) {
         </div>
       </LazyChart>
       <BinTable bins={bins} />
-      <p className="mt-3 max-w-[90ch] text-sm text-kram-soft">
-        {keepWords(
-          `นับเฉพาะ อสม. ${WHO} และนับเฉพาะผู้สูงอายุที่ทราบผล อสม. ที่คัดกรองไม่ถึง 10 คนไม่มีทางอยู่ในช่วงร้อยละ 1 ถึง 10 และร้อยละ 91 ถึง 99 สองช่วงนี้จึงมักมีน้อยกว่าช่วงอื่น`,
-        )}
-      </p>
     </>
   );
 }
 
 function UnitView({ units }: { units: readonly ResultsUnit[] }) {
-  const { groups, others } = useMemo(() => buildUniformGroups(units), [units]);
+  const { groups } = useMemo(() => buildUniformGroups(units), [units]);
   const rowHeight = useUnitRowHeight();
   if (groups.length === 0) {
-    return (
-      <p className="py-2 text-[15px]">
-        {keepWords(`ไม่มีหน่วยบริการใดที่มี อสม. ${WHO}แล้วบันทึกผลเหมือนกันทุกคน`)}
-      </p>
-    );
+    return <p className="py-2 text-[15px]">{keepWords('ไม่มี อสม. ที่บันทึกผลเหมือนกันทุกคน')}</p>;
   }
   return (
     <>
-      <p className="mb-3 max-w-[90ch] text-sm text-kram-soft">
-        {keepWords(
-          `จำนวน อสม. ${WHO}แล้วบันทึกผลเหมือนกันทุกคน เรียงจากหน่วยบริการที่มีมากที่สุด ตัวเลขท้ายแถบคือจำนวน อสม. ของหน่วยบริการนั้น${WHO}${others > 0 ? ` หน่วยบริการอีก ${formatCount(others)} แห่งไม่มี อสม. กลุ่มนี้` : ''}`,
-        )}
-      </p>
+      <h3 className="mb-3 text-[17px] font-semibold">{keepWords('อสม. ที่บันทึกผลเหมือนกันทุกคน')}</h3>
       <StageLegend steps={UNIFORM_STEPS} />
       <StageBars
         groups={groups}
@@ -114,35 +102,33 @@ export function RecordSection({
   units: readonly ResultsUnit[];
 }) {
   const [view, setView] = useState<'all' | 'units'>('all');
+  if (screeners.compared === 0) return null;
   const hasUnits = units.filter((unit) => unit.unitCode !== '').length > 1;
   return (
     <section aria-labelledby="elderly-records-heading">
       <h2 id="elderly-records-heading" className="text-xl font-semibold lg:text-2xl">
-        {keepWords('ผลที่ อสม. แต่ละคนบันทึกกระจายตัวอย่างไร')}
+        {keepWords('การบันทึกผลของ อสม.')}
       </h2>
-      <p className="mt-1 max-w-[90ch]">{keepWords(describeRecords(screeners))}</p>
-      {screeners.compared > 0 && (
-        <div className="mt-4 rounded-xl border border-kram-rule bg-white px-3 py-4 sm:px-5">
-          {hasUnits && (
-            <div className="mb-4">
-              <ChoiceButtons
-                label="มุมมอง"
-                options={[
-                  ['all', 'ภาพรวม'],
-                  ['units', 'รายหน่วยบริการ'],
-                ]}
-                value={view}
-                onChange={setView}
-              />
-            </div>
-          )}
-          {hasUnits && view === 'units' ? (
-            <UnitView units={units} />
-          ) : (
-            <SpreadView riskShares={riskShares} />
-          )}
-        </div>
-      )}
+      <div className="mt-4 rounded-xl border border-kram-rule bg-white px-3 py-4 sm:px-5">
+        {hasUnits && (
+          <div className="mb-4">
+            <ChoiceButtons
+              label="มุมมอง"
+              options={[
+                ['all', 'ภาพรวม'],
+                ['units', 'รายหน่วยบริการ'],
+              ]}
+              value={view}
+              onChange={setView}
+            />
+          </div>
+        )}
+        {hasUnits && view === 'units' ? (
+          <UnitView units={units} />
+        ) : (
+          <SpreadView riskShares={riskShares} compared={screeners.compared} />
+        )}
+      </div>
     </section>
   );
 }

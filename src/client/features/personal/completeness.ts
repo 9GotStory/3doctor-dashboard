@@ -1,11 +1,5 @@
 import { AGED60_WITHOUT_GROUP_FILTER } from '@shared/index';
-import {
-  describeShare,
-  formatCount,
-  joinThaiList,
-  padLatinEnd,
-  padStart,
-} from '@/features/overview/format';
+import { joinThaiList, padLatinEnd } from '@/features/overview/format';
 import type { PersonalCompletenessResponse } from '@/types/api';
 import {
   COUNTED,
@@ -58,42 +52,6 @@ export const getFieldShares = ({ district }: Completeness): FieldShare[] =>
     .toSorted(
       (a, b) => (b.percent ?? -1) - (a.percent ?? -1) || a.name.localeCompare(b.name, 'th'),
     );
-
-/** Never as how common a disease is: the registry cannot tell (ADR-0021, decision 10). */
-export function describeFields(data: Completeness): string {
-  const shares = getFieldShares(data).flatMap(({ name, percent }) =>
-    percent === null ? [] : [{ name, share: describeShare(percent) }],
-  );
-  const [first, last] = [shares[0], shares.at(-1)];
-  const parts: string[] = [];
-  if (!first || !last) parts.push('ทะเบียนมีคนน้อยเกินกว่าจะบอกความครบถ้วนเป็นร้อยละ');
-  else if (first.share === last.share) {
-    const every = shares.length < getFieldShares(data).length ? 'ทุกช่องที่คิดเป็นร้อยละได้' : 'ทุกช่อง';
-    parts.push(`ข้อมูล${every}มีบันทึกไว้${padStart(first.share)} เท่ากัน`);
-  } else {
-    const nameAll = ({ share }: typeof first) =>
-      joinThaiList(shares.filter((field) => field.share === share).map((field) => field.name));
-    parts.push(
-      `ช่องที่มีข้อมูลครบมากที่สุดคือ${nameAll(first)} ซึ่งมีข้อมูล${first.share}`,
-      `ส่วนช่องที่ขาดข้อมูลมากที่สุดคือ${nameAll(last)} ซึ่งมีข้อมูลเพียง${last.share}`,
-    );
-  }
-  const { disease, phone } = data.district;
-  const withoutDisease = disease.base - disease.recorded;
-  if (withoutDisease > 0) {
-    const share = getShare(withoutDisease, disease.base);
-    parts.push(
-      `ประชากรในทะเบียน${share === null ? ` ${formatCount(withoutDisease)} คน` : describeShare(share)} ไม่มีบันทึกโรคประจำตัว ตัวเลขโรคในทะเบียนนี้จึงใช้บอกความชุกของโรคไม่ได้`,
-    );
-  }
-  const { phonesOnRecord } = data.cautions;
-  if (phonesOnRecord > phone.recorded) {
-    parts.push(
-      `ประชากร ${formatCount(phonesOnRecord)} คนมีเบอร์โทรศัพท์ในทะเบียน แต่${phone.recorded > 0 ? `ใช้ได้เพียง ${formatCount(phone.recorded)} คน` : 'ไม่มีเบอร์ที่ใช้ได้'}`,
-    );
-  }
-  return parts.join(' ');
-}
 
 interface Column {
   field: FieldKey;
@@ -219,19 +177,14 @@ export const getMissingRows = ({ units }: Completeness): MissingRow[] =>
 /** A unit has recorded a field for nearly everybody, or for hardly anybody, up to this percentage. */
 const NEARLY = 10;
 
-export function describeMissing(rows: readonly MissingRow[]): string {
+/** Blank when no field is recorded for nearly everybody in one unit and hardly anybody in another. */
+export function describeUneven(rows: readonly MissingRow[]): string {
   const units = rows.filter((row) => !row.isUnassigned);
   const uneven = COLUMNS.filter((column, i) => {
     if (!isField(column)) return false;
     const shares = units.flatMap((row) => row.cells[i]?.percent ?? []);
     return shares.some((share) => share <= NEARLY) && shares.some((share) => share >= 100 - NEARLY);
   });
-  return [
-    ...(uneven.length > 0
-      ? [
-          `การบันทึก${padLatinEnd(joinThaiList(uneven.map((column) => column.name)))}ต่างกันมากในแต่ละหน่วยบริการ บางแห่งบันทึกครบเกือบทุกคน ขณะที่บางแห่งแทบไม่ได้บันทึก`,
-        ]
-      : []),
-    'ตารางนี้ใช้ดูได้ว่าแต่ละหน่วยบริการยังขาดข้อมูลช่องใดในระบบ 3 หมอ',
-  ].join(' ');
+  if (uneven.length === 0) return '';
+  return `การบันทึก${padLatinEnd(joinThaiList(uneven.map((column) => column.name)))}ต่างกันมากในแต่ละหน่วยบริการ บางแห่งบันทึกครบเกือบทุกคน แต่บางแห่งแทบไม่ได้บันทึก`;
 }

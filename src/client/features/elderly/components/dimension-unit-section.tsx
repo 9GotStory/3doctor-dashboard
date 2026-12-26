@@ -8,8 +8,7 @@ import {
 } from '@/features/overview/format';
 import { HeatCell, HeatScale } from '@/features/report/heat-cell';
 import { useMediaQuery } from '@/hooks/use-media-query';
-import { MIN_GROUP } from '../group-coverage';
-import { buildUnitRisks, describeUnitRisks, MIN_UNIT, type UnitRisks } from '../result-units';
+import { buildUnitRisks, type UnitRisks } from '../result-units';
 import { getShareScale, type ResultsUnit } from '../results';
 
 /** Blocks make a long page on a phone. */
@@ -39,7 +38,7 @@ function Cell({
   const label =
     known === 0
       ? `${unit.name} ด้าน${name} ${NO_DATA_LABEL}`
-      : `${unit.name} ด้าน${name} ${percent === null ? '' : `${figure} `}พบความเสี่ยง ${formatCount(risk)} คน จาก ${formatCount(known)} คน`;
+      : `${unit.name} ด้าน${name} ${percent === null ? '' : `${figure} `}พบความเสี่ยง ${formatCount(risk)} จาก ${formatCount(known)} คน`;
   return (
     <HeatCell
       figure={figure}
@@ -146,9 +145,7 @@ function HeatBlocks({
           onClick={() => setShowsAll(!showsAll)}
           className="mt-4 min-h-10 w-full rounded-lg border border-kram-control bg-white px-4 text-[15px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kram-fill"
         >
-          {showsAll
-            ? `แสดงเฉพาะ ${FIRST_BLOCKS} แห่งแรก`
-            : `แสดงหน่วยบริการทั้ง ${formatCount(units.length)} แห่ง`}
+          {showsAll ? `แสดง ${FIRST_BLOCKS} แห่งแรก` : `แสดงทั้ง ${formatCount(units.length)} แห่ง`}
         </button>
       )}
     </>
@@ -165,7 +162,7 @@ export function DimensionUnitSection({
 }) {
   // Nine named columns need the room
   const isWide = useMediaQuery('(min-width: 1024px)');
-  const { units, withoutUnit } = useMemo(() => buildUnitRisks(results), [results]);
+  const { units } = useMemo(() => buildUnitRisks(results), [results]);
   const scale = useMemo(
     () =>
       getShareScale(
@@ -176,36 +173,18 @@ export function DimensionUnitSection({
   if (units.length < 2) return null;
   const isComparable = units.some((unit) => !unit.isSmall);
   const Heat = isWide ? HeatTable : HeatBlocks;
-  const notes = [
-    ...(units.some((unit) => unit.isSmall)
-      ? [`หน่วยบริการที่ทราบผลไม่ถึง ${MIN_UNIT} คนอยู่ท้ายสุดและไม่ลงสี เพราะมีจำนวนน้อยเกินกว่าจะเทียบกับแห่งอื่น`]
-      : []),
-    ...(units.some((unit) => unit.cells.some((c) => c.known > 0 && c.percent === null))
-      ? [`ช่องที่ทราบผลไม่ถึง ${MIN_GROUP} คนแสดงเป็นจำนวนคน`]
-      : []),
-    ...(withoutUnit > 0
-      ? [`ไม่รวมผู้ที่คัดกรองแล้วแต่ยังไม่ทราบหน่วยบริการ ${formatCount(withoutUnit)} คน`]
-      : []),
-  ];
   return (
     <section aria-labelledby="elderly-dimension-units-heading">
       <h2 id="elderly-dimension-units-heading" className="text-xl font-semibold lg:text-2xl">
-        {keepWords('หน่วยบริการใดพบความเสี่ยงด้านใดมากกว่าหน่วยบริการอื่น')}
+        ความเสี่ยงรายหน่วยบริการ
       </h2>
-      <p className="mt-1 max-w-[90ch]">{keepWords(describeUnitRisks(units))}</p>
       <div className="mt-4 rounded-xl border border-kram-rule bg-white px-3 py-4 sm:px-5">
-        <div className="mb-3 flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
-          <p className="max-w-[70ch] flex-1 basis-72 text-sm text-kram-soft">
-            {keepWords(
-              'ตัวเลขคือร้อยละของผู้ที่คัดกรองแล้วในหน่วยบริการนั้นซึ่งพบความเสี่ยงในแต่ละด้าน กดที่ช่องเพื่อเปิดรายชื่อ',
-            )}
-          </p>
-          {isComparable && <HeatScale label="พบความเสี่ยงร้อยละ" scale={scale} />}
-        </div>
-        <Heat units={units} scale={scale} onOpen={onOpen} />
-        {notes.length > 0 && (
-          <p className="mt-3 text-sm text-kram-soft">{keepWords(notes.join(' '))}</p>
+        {isComparable && (
+          <div className="mb-3">
+            <HeatScale label="พบความเสี่ยง (%)" scale={scale} />
+          </div>
         )}
+        <Heat units={units} scale={scale} onOpen={onOpen} />
       </div>
     </section>
   );

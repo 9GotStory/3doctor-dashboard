@@ -1,8 +1,7 @@
 import { useMemo } from 'react';
-import { describeShare, formatCount, keepWords } from '@/features/overview/format';
+import { formatCount, formatShare, keepWords } from '@/features/overview/format';
 import type { PersonalPopulationResponse } from '@/types/api';
-import { describeUnitAges, getUnitAges, type UnitAges } from '../population';
-import { SMALLEST_SHARE_BASE } from '../vulnerable';
+import { getUnitAges, type UnitAges } from '../population';
 import { AGE_COLORS } from './chart-colors';
 import { ChartKey } from './chart-key';
 
@@ -29,22 +28,22 @@ function UnitRow({ unit: { name, known, shares } }: { unit: UnitAges }) {
             {AGES.filter(({ key }) => shares[key] > 0).map(({ key, name: age }) => (
               <span
                 key={key}
-                title={`${age} ${describeShare(shares[key])}`}
+                title={`${age} ${formatShare(shares[key])}`}
                 style={{ flex: `${shares[key]} 0 0`, backgroundColor: AGE_COLORS[key] }}
               />
             ))}
           </span>
           <span className="whitespace-nowrap text-right font-semibold">
             <span className="sr-only">{AGES[0].name} </span>
-            {keepWords(describeShare(shares.aged60))}
+            {formatShare(shares.aged60)}
             <span className="sr-only">
-              {AGES.slice(1).map(({ key, name: age }) => ` ${age} ${describeShare(shares[key])}`)}
+              {AGES.slice(1).map(({ key, name: age }) => ` ${age} ${formatShare(shares[key])}`)}
             </span>
           </span>
         </>
       ) : (
         <span className="whitespace-nowrap text-sm text-kram-soft lg:col-span-2">
-          {known === 0 ? 'ไม่มีข้อมูลอายุ' : `มีข้อมูลอายุเพียง ${formatCount(known)} คน`}
+          {known === 0 ? 'ไม่มีข้อมูลอายุ' : `ทราบอายุ ${formatCount(known)} คน`}
         </span>
       )}
     </li>
@@ -57,12 +56,11 @@ export function UnitAgesSection({ data }: { data: PersonalPopulationResponse }) 
   return (
     <section aria-labelledby="unit-ages-heading">
       <h2 id="unit-ages-heading" className="text-balance text-xl font-semibold lg:text-2xl">
-        {keepWords('ทะเบียนของแต่ละหน่วยบริการมีคนกลุ่มอายุใดบ้าง')}
+        {keepWords('กลุ่มอายุ จำแนกตามหน่วยบริการ')}
       </h2>
-      <p className="mt-1 max-w-[90ch]">{keepWords(describeUnitAges(units))}</p>
       <div className="mt-4 rounded-xl border border-kram-rule bg-white px-3.5 py-4 sm:px-5">
         <ChartKey items={AGES.map(({ key, name }) => ({ name, color: AGE_COLORS[key] }))}>
-          {keepWords('ตัวเลขคือร้อยละของผู้ที่มีอายุ 60 ปีขึ้นไป')}
+          {keepWords('ตัวเลขคือสัดส่วนของอายุ 60 ปีขึ้นไป')}
         </ChartKey>
         <ul aria-label="สัดส่วนของแต่ละกลุ่มอายุในทะเบียน จำแนกตามหน่วยบริการ" className="mt-3">
           {units.map((unit) => (
@@ -76,13 +74,6 @@ export function UnitAgesSection({ data }: { data: PersonalPopulationResponse }) 
             <span>100%</span>
           </p>
         </div>
-        {units.some((unit) => unit.shares === null && unit.known > 0) && (
-          <p className="mt-3 text-sm text-kram-soft">
-            {keepWords(
-              `แถวที่มีข้อมูลอายุไม่ถึง ${SMALLEST_SHARE_BASE} คนแสดงเฉพาะจำนวน เพราะคนเพียงคนเดียวทำให้ร้อยละเปลี่ยนไปมาก`,
-            )}
-          </p>
-        )}
       </div>
     </section>
   );

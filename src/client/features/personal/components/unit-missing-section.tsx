@@ -3,14 +3,8 @@ import { formatCount, formatShortPercent, keepWords } from '@/features/overview/
 import { HeatCell, HeatScale } from '@/features/report/heat-cell';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import type { PersonalCompletenessResponse } from '@/types/api';
-import {
-  COLUMNS,
-  describeMissing,
-  getMissingRows,
-  type MissingCell,
-  type MissingRow,
-} from '../completeness';
-import { SMALLEST_SHARE_BASE, type ListFilters } from '../vulnerable';
+import { COLUMNS, getMissingRows, type MissingCell, type MissingRow } from '../completeness';
+import type { ListFilters } from '../vulnerable';
 import { ShowAll } from './show-all';
 
 /** Blocks make a long page on a phone. */
@@ -41,7 +35,7 @@ function Cell({
   const amount =
     base === 0
       ? describeNobody(column)
-      : `${percent === null ? '' : `${figure} จำนวน `}${count} จาก ${formatCount(base)} ${column.counter}`;
+      : `${percent === null ? '' : `${figure} จำนวน `}${formatCount(missing)} จาก ${formatCount(base)} ${column.counter}`;
   return (
     <HeatCell
       figure={figure}
@@ -140,36 +134,16 @@ export function UnitMissingSection({
   const isWide = useMediaQuery('(min-width: 1024px)');
   const rows = getMissingRows(data);
   const Heat = isWide ? HeatTable : HeatBlocks;
-  const cells = rows.flatMap((row) => row.cells);
-  const notes = [
-    'ช่องการจัดกลุ่มคิดจากผู้ที่มีอายุ 60 ถึง 64 ปี ช่อง อสค. คิดจากจำนวนบ้านในทะเบียน ช่องอื่นคิดจากประชากรทุกคนของหน่วยบริการในทะเบียน',
-    'บ้านที่ไม่มีบันทึกสมาชิก อสค. อาจไม่มีสมาชิกจริงหรือยังไม่ได้บันทึก',
-    ...(cells.some((cell) => cell.base === 0)
-      ? ['เครื่องหมาย – หมายถึงไม่มีผู้ที่มีอายุในช่วงนั้น หรือไม่มีบ้านที่นับได้']
-      : []),
-    ...(cells.some((cell) => cell.base > 0 && cell.percent === null)
-      ? [
-          `ช่องที่คิดจากจำนวนไม่ถึง ${SMALLEST_SHARE_BASE} แสดงเป็นจำนวนและไม่ลงสี เพราะคนหรือบ้านเพียงรายเดียวทำให้ร้อยละเปลี่ยนไปมาก`,
-        ]
-      : []),
-  ];
   return (
     <section aria-labelledby="unit-missing-heading">
       <h2 id="unit-missing-heading" className="text-balance text-xl font-semibold lg:text-2xl">
-        {keepWords('หน่วยบริการใดยังบันทึกช่องใดไม่ครบ')}
+        {keepWords('ข้อมูลที่ยังขาด จำแนกตามหน่วยบริการ')}
       </h2>
-      <p className="mt-1 max-w-[90ch]">{keepWords(describeMissing(rows))}</p>
       <div className="mt-4 rounded-xl border border-kram-rule bg-white px-3.5 py-4 sm:px-5">
-        <div className="mb-3 flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
-          <p className="max-w-[70ch] flex-1 basis-72 text-sm text-kram-soft">
-            {keepWords(
-              `ตัวเลขคือร้อยละที่ยังไม่มีข้อมูล สียิ่งเข้มหมายถึงยังขาดมาก${cells.some((cell) => cell.filters) ? ' กดที่ตัวเลขที่ขีดเส้นใต้เพื่อเปิดรายชื่อ' : ''}`,
-            )}
-          </p>
-          <HeatScale label="ยังไม่มีข้อมูลร้อยละ" scale={100} />
+        <div className="mb-3">
+          <HeatScale label="ยังไม่มีข้อมูล (%)" scale={100} />
         </div>
         <Heat rows={rows} onOpenList={onOpenList} />
-        <p className="mt-3 max-w-[110ch] text-sm text-kram-soft">{keepWords(notes.join(' '))}</p>
       </div>
     </section>
   );

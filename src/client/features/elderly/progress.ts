@@ -1,8 +1,8 @@
 import { ELDERLY_GROUPS, type ElderlyGroup } from '@shared/index';
 import type { ElderlySummaryResponse } from '@/types/api';
-import { describeShare, formatCount, THAI_SHORT_MONTHS } from '@/features/overview/format';
+import { formatCount, THAI_SHORT_MONTHS } from '@/features/overview/format';
 import type { FiscalYearProgress } from '@/features/overview/pace';
-import { computeDailyRate, formatRates, type DailyRate } from '@/features/report/daily-rate';
+import { computeDailyRate, type DailyRate } from '@/features/report/daily-rate';
 import type { ElderlyGroupChoice } from '@/lib/dashboard-view';
 
 export type ElderlyTotal = NonNullable<ElderlySummaryResponse['total']>;
@@ -50,82 +50,22 @@ export const buildGroupRows = (
     count: group === 'waiting' ? waiting : groups[group],
   }));
 
-/** The headline, in parts that may each start a new line. */
-export function buildHeadline(
-  total: Coverage | null,
-  { isRunning, elapsedPercent }: FiscalYearProgress,
-): string[] {
+/** The headline: one finding, short enough for one line. */
+export function buildHeadline(total: Coverage | null, isRunning: boolean): string {
   const people = total ? countPeople(total) : 0;
   if (!total || people === 0) {
-    return [`${isRunning ? 'ยังไม่มี' : 'ไม่พบ'}รายชื่อผู้สูงอายุในพื้นที่และปีงบประมาณที่เลือก`];
+    return `${isRunning ? 'ยังไม่มี' : 'ไม่พบ'}รายชื่อผู้สูงอายุในพื้นที่และปีงบประมาณที่เลือก`;
   }
-  const elapsed = `ขณะที่ปีงบประมาณผ่านไปแล้ว${describeShare(elapsedPercent)}`;
-  const time = isRunning ? [elapsed] : [];
-  if (total.waiting === 0) {
-    return [`ผู้สูงอายุในบัญชี ${formatCount(people)} คน ได้รับการคัดกรองครบทุกคนแล้ว `, ...time];
-  }
+  if (total.waiting === 0) return `ผู้สูงอายุ ${formatCount(people)} คนได้รับการคัดกรองครบทุกคนแล้ว`;
   if (total.screened === 0) {
-    return [
-      `${isRunning ? 'ยัง' : ''}ไม่มีผู้สูงอายุได้รับการคัดกรอง จากทั้งหมด ${formatCount(people)} คน `,
-      ...time,
-    ];
+    return `ผู้สูงอายุ${people > 1 ? 'ทั้ง' : ''} ${formatCount(people)} คน${isRunning ? 'ยัง' : ''}ไม่ได้รับการคัดกรอง`;
   }
-  return [
-    `ผู้สูงอายุ ${formatCount(total.screened)} คน จาก ${formatCount(people)} คน ได้รับการคัดกรอง${isRunning ? 'แล้ว' : ''} `,
-    `คิดเป็น${describeShare(getCoverage(total))} `,
-    ...time,
-  ];
+  return `ผู้สูงอายุ ${formatCount(total.screened)} จาก ${formatCount(people)} คน ได้รับการคัดกรอง${isRunning ? 'แล้ว' : ''}`;
 }
 
 /** The rate so far, and the rate that would reach everyone by the end of the fiscal year. */
 export const computeScreeningRate = (work: Coverage, year: FiscalYearProgress): DailyRate | null =>
   computeDailyRate(work.screened, countPeople(work), year);
-
-/** Days until everyone is screened at the average rate so far. */
-export const getDaysToFinish = ({ done, goal, soFar }: DailyRate): number | null =>
-  soFar > 0 ? Math.ceil((goal - done) / soFar) : null;
-
-function describeRate(rate: DailyRate, isAhead: boolean): string {
-  const { soFar, needed, period } = formatRates(rate);
-  const goal = 'หากต้องการให้ครบทุกคนภายในวันสิ้นปีงบประมาณ ต้องคัดกรอง';
-  if (rate.soFar === 0) return `${goal}${period}ประมาณ ${needed}`;
-  const past = `ที่ผ่านมาคัดกรองได้เฉลี่ย${period} ${soFar}`;
-  if (isAhead) {
-    return `${past} หากคัดกรองในอัตรานี้ต่อไป จะครบทุกคนในอีกประมาณ ${formatCount(getDaysToFinish(rate) ?? 0)} วัน`;
-  }
-  return `${past} ${goal}${needed === soFar ? '' : 'เพิ่มเป็น'}${period}ประมาณ ${needed}`;
-}
-
-/** Whether the screening keeps up with the fiscal year, and how fast it must go on. */
-export function describePace(
-  work: Coverage,
-  year: FiscalYearProgress,
-  budgetYear: string,
-  /** Share screened of each service unit on view. */
-  unitShares: readonly number[],
-): string {
-  const { isRunning, elapsedPercent } = year;
-  const share = getCoverage(work);
-  if (!isRunning) {
-    return work.waiting === 0
-      ? `เมื่อสิ้นปีงบประมาณ ${budgetYear} ผู้สูงอายุในบัญชีได้รับการคัดกรองครบทุกคน`
-      : `เมื่อสิ้นปีงบประมาณ ${budgetYear} ผู้สูงอายุได้รับการคัดกรอง${describeShare(share)} และมี ${formatCount(work.waiting)} คนที่ไม่ได้รับการคัดกรอง`;
-  }
-  const elapsed = `ขณะที่ปีงบประมาณผ่านไปแล้ว${describeShare(elapsedPercent)}`;
-  if (work.waiting === 0) return `ผู้สูงอายุในบัญชีได้รับการคัดกรองครบทุกคนแล้ว ${elapsed}`;
-
-  const rate = computeScreeningRate(work, year);
-  const isAhead = share >= elapsedPercent;
-  const rateText = rate ? ` ${describeRate(rate, isAhead)}` : '';
-  if (work.screened === 0) return `ยังไม่มีผู้ใดได้รับการคัดกรอง ${elapsed}${rateText}`;
-
-  const behind = unitShares.filter((s) => s < elapsedPercent).length;
-  const exception =
-    isAhead && unitShares.length > 1 && behind > 0
-      ? ` อย่างไรก็ตาม หน่วยบริการ ${formatCount(behind)} แห่งยังคัดกรองได้ต่ำกว่า${describeShare(elapsedPercent)}`
-      : '';
-  return `การคัดกรอง${isAhead ? 'คืบหน้าเร็วกว่า' : 'ยังคืบหน้าช้ากว่า'}เวลาที่ผ่านไป ผู้สูงอายุได้รับการคัดกรองแล้ว${describeShare(share)} ${elapsed}${rateText}${exception}`;
-}
 
 /** One place on the axis of the fiscal year. Keys that are absent belong to other lines. */
 export interface CoveragePoint {

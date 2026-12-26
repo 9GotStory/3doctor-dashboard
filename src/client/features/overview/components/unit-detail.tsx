@@ -121,12 +121,12 @@ export function UnitDetail({
     if (result.isSuccess && !result.data.error) containerRef.current?.focus();
   }
 
-  const points = buildTalkingPoints(row, rows, waitVillages);
+  const points = buildTalkingPoints(row, rows);
   const unitName = formatUnitName(row.unitName);
   const links: Array<{ tab: DrilldownModuleTab; label: string; primary?: boolean }> = [
-    { tab: 'elderly', label: 'เปิดรายชื่อผู้สูงอายุที่รอคัดกรอง', primary: true },
-    { tab: 'ncds', label: 'เปิดหน้า 5 บทบาท NCDs' },
-    { tab: 'carb', label: 'เปิดหน้านับคาร์บ' },
+    { tab: 'elderly', label: 'รายชื่อผู้สูงอายุที่รอคัดกรอง', primary: true },
+    { tab: 'ncds', label: 'หน้า 5 บทบาท NCDs' },
+    { tab: 'carb', label: 'หน้านับคาร์บ' },
   ];
 
   return (
@@ -150,7 +150,7 @@ export function UnitDetail({
           </button>
         </p>
       )}
-      <Section title="ประเด็นที่ควรหารือกับหน่วยบริการนี้">
+      <Section title="ประเด็นหารือ">
         {points.length === 0 ? (
           <NoData />
         ) : (
@@ -216,7 +216,7 @@ export function UnitDetail({
         )}
       </Section>
 
-      <Section title="จำนวน อสม. ที่ทำแต่ละบทบาทแล้ว">
+      <Section title="อสม. ที่ทำ NCDs แต่ละรายการแล้ว">
         {row.ncdsTotal === 0 ? (
           <NoData />
         ) : (
@@ -233,7 +233,7 @@ export function UnitDetail({
             />
             {detail?.citizensScreened != null && (
               <Note>
-                {keepWords('ประชาชนอายุ 35 ปีขึ้นไปที่ได้รับการคัดกรองแล้ว')}{' '}
+                {keepWords('ประชาชนอายุ 35 ปีขึ้นไปที่คัดกรองแล้ว')}{' '}
                 <b>{formatCount(detail.citizensScreened)}</b> คน
               </Note>
             )}
@@ -241,7 +241,7 @@ export function UnitDetail({
         )}
       </Section>
 
-      <Section title="จำนวน อสม. ที่นับคาร์บแล้ว">
+      <Section title="อสม. ที่นับคาร์บแล้ว">
         {row.carbTotal === 0 ? (
           <NoData />
         ) : (
@@ -258,8 +258,8 @@ export function UnitDetail({
             />
             {detail?.citizensInvited != null && (
               <Note>
-                {keepWords('ประชาชนที่ได้รับการชวนให้นับคาร์บแล้ว')}{' '}
-                <b>{formatCount(detail.citizensInvited)}</b> คน
+                {keepWords('ประชาชนที่ได้รับการนับคาร์บแล้ว')} <b>{formatCount(detail.citizensInvited)}</b>{' '}
+                คน
               </Note>
             )}
           </>

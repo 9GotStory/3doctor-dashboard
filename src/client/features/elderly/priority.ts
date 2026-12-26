@@ -1,8 +1,7 @@
 import type { ElderlySummaryResponse } from '@/types/api';
 import type { StageGroup, StageStep } from '@/features/report/stage-groups';
-import { describeShare, formatCount } from '@/features/overview/format';
+import { formatCount } from '@/features/overview/format';
 import type { ElderlyTrait } from '@/lib/dashboard-view';
-import { ALIKE, MIN_GROUP } from './group-coverage';
 import { getGroupName, type ElderlyTotal } from './progress';
 import { NORMAL_COLOR, SCREENED_COLOR, WAITING_COLOR } from './units';
 
@@ -61,44 +60,14 @@ export function estimateRisk({ risk, normal, noResult }: YearOnYear): number | n
 export const hasLastYearResults = ({ risk, normal }: YearOnYear) =>
   [risk, normal].some((g) => g.risk + g.normal + g.waiting + g.notListed > 0);
 
-function compareWaiting(yearOnYear: YearOnYear, isRunning: boolean): string {
-  const groups = buildLastYearGroups(yearOnYear);
-  const risk = groups.find((group) => group.code === 'risk');
-  const normal = groups.find((group) => group.code === 'normal');
-  const waits = getGroupName('waiting', isRunning);
-  if (!risk) return 'ไม่มีผู้สูงอายุที่ปีก่อนพบความเสี่ยง';
-  const waiting = risk.stages.waiting ?? 0;
-  if (waiting === 0) return `ไม่มีผู้ที่ปีก่อนพบความเสี่ยงคนใด${waits}`;
-  const share = (waiting / risk.total) * 100;
-  const lead = `ผู้ที่ปีก่อนพบความเสี่ยง${waits} ${formatCount(waiting)} คน จาก ${formatCount(risk.total)} คน`;
-  if (risk.total < MIN_GROUP) return lead;
-  const own = `${lead} คิดเป็น${describeShare(share)}`;
-  if (!normal || normal.total < MIN_GROUP) return own;
-  const other = ((normal.stages.waiting ?? 0) / normal.total) * 100;
-  const relation =
-    Math.abs(share - other) < ALIKE ? 'ใกล้เคียงกับ' : share > other ? 'มากกว่า' : 'น้อยกว่า';
-  return `${own} ซึ่ง${relation}ผู้ที่ปีก่อนมีผลปกติ (${describeShare(other)})`;
-}
-
-/** Whether last year's risk decided who came first, and what the people waiting may still show. */
-export function describePriority(
+/** What the people waiting may still show; `null` when there is nothing to expect. */
+export function describeEstimate(
   { yearOnYear, waiting }: Pick<ElderlyTotal, 'yearOnYear' | 'waiting'>,
   isRunning: boolean,
-): string {
-  if (waiting === 0) {
-    return `ผู้สูงอายุในบัญชีได้รับการคัดกรองครบทุกคนแล้ว จึงไม่มีผู้ที่${isRunning ? 'ต้องคัดกรองก่อน' : 'ไม่ได้รับการคัดกรอง'}`;
-  }
-  if (!yearOnYear) return 'ยังไม่มีข้อมูลของปีก่อน จึงยังไม่ทราบว่าผู้ใดเคยพบความเสี่ยง';
-  if (!hasLastYearResults(yearOnYear)) {
-    return 'ไม่มีผู้ใดในพื้นที่ที่เลือกมีผลการคัดกรองของปีก่อน จึงยังไม่ทราบว่าผู้ใดเคยพบความเสี่ยง';
-  }
-  const comparison = compareWaiting(yearOnYear, isRunning);
-  if (!isRunning) return comparison;
+): string | null {
+  if (!isRunning || waiting === 0 || !yearOnYear || !hasLastYearResults(yearOnYear)) return null;
   const expected = estimateRisk(yearOnYear);
-  if (expected === null) {
-    return `${comparison} ทั้งนี้ยังมีผู้ที่คัดกรองแล้วน้อยเกินกว่าจะประมาณได้ว่าจะพบความเสี่ยงอีกกี่คน`;
-  }
-  return `${comparison} หากผู้ที่ยังรอคัดกรองมีผลในสัดส่วนเดียวกับผู้ที่คัดกรองแล้วซึ่งมีผลของปีก่อนแบบเดียวกัน ${expected > 0 ? `คาดว่าจะพบความเสี่ยงอีกประมาณ ${formatCount(expected)} คน` : 'คาดว่าจะไม่พบความเสี่ยงเพิ่ม'}`;
+  return expected ? `คาดว่าจะพบความเสี่ยงในผู้รอคัดกรองอีกประมาณ ${formatCount(expected)} คน` : null;
 }
 
 /** Why nobody can be found by a dependency group. */
@@ -110,41 +79,36 @@ export interface PriorityGroup {
   name: string;
   /** `null` when the source is missing. */
   people: number | null;
-  reason: string;
+  /** What the count does not say. */
+  detail: string | null;
 }
 
 export function buildPriorityGroups(
   { priority, registry }: Pick<ElderlyTotal, 'priority' | 'registry'>,
   registryStatus: ElderlySummaryResponse['registryStatus'],
-  isRunning: boolean,
 ): PriorityGroup[] {
   const { riskLastYear, aged80, homebound } = priority;
-  const should = isRunning ? 'จึงควรคัดกรองซ้ำก่อนผู้อื่น' : 'และไม่ได้รับการคัดกรองซ้ำ';
+  const among = (count: number, what: string) =>
+    count > 0 ? `ในจำนวนนี้ ${formatCount(count)} คน${what}` : null;
   return [
     {
       trait: 'riskLastYear',
       name: TRAIT_NAMES.riskLastYear,
       people: riskLastYear?.people ?? null,
-      reason: riskLastYear
-        ? riskLastYear.threeOrMore > 0
-          ? `เคยพบความเสี่ยงแล้ว ${should} ในจำนวนนี้ ${formatCount(riskLastYear.threeOrMore)} คนพบตั้งแต่ 3 ด้านขึ้นไป`
-          : `เคยพบความเสี่ยงแล้ว ${should}`
-        : 'ยังไม่มีข้อมูลของปีก่อน',
+      detail: riskLastYear ? among(riskLastYear.threeOrMore, 'พบตั้งแต่ 3 ด้านขึ้นไป') : 'ไม่มีข้อมูลของปีก่อน',
     },
     {
       trait: 'aged80',
       name: TRAIT_NAMES.aged80,
       people: aged80.people,
-      reason: aged80.riskLastYear
-        ? `เป็นกลุ่มที่มีอายุมากที่สุด ในจำนวนนี้ ${formatCount(aged80.riskLastYear)} คนพบความเสี่ยงในปีก่อนด้วย`
-        : 'เป็นกลุ่มที่มีอายุมากที่สุดในบัญชี',
+      detail: among(aged80.riskLastYear ?? 0, 'พบความเสี่ยงในปีก่อนด้วย'),
     },
     {
       trait: 'homebound',
       name: TRAIT_NAMES.homebound,
       people: homebound,
-      reason: registry
-        ? `เดินทางมารับการคัดกรองเองได้ยาก แบ่งเป็นติดบ้าน ${formatCount(registry.dependency.homebound.waiting)} คน และติดเตียง ${formatCount(registry.dependency.bedridden.waiting)} คน`
+      detail: registry
+        ? `ติดบ้าน ${formatCount(registry.dependency.homebound.waiting)} คน และติดเตียง ${formatCount(registry.dependency.bedridden.waiting)} คน`
         : explainRegistry(registryStatus),
     },
   ];

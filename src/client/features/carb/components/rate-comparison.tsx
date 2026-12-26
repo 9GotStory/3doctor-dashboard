@@ -47,7 +47,7 @@ function Rate({ title, rate }: { title: string; rate: DailyRate }) {
         />
         {rate.needed > 0 && (
           <RateBar
-            label="ต้องทำได้ต่อจากนี้"
+            label="ต้องทำต่อจากนี้"
             figure={`${period} ${needed}`}
             rate={rate.needed}
             widest={widest}
@@ -55,44 +55,22 @@ function Rate({ title, rate }: { title: string; rate: DailyRate }) {
           />
         )}
       </dl>
-      {rate.needed === 0 && <p className="mt-1 text-sm text-kram-soft">ไม่น้อยกว่าผลงานตลอดปีก่อนแล้ว</p>}
+      {rate.needed === 0 && <p className="mt-1 text-sm text-kram-soft">ผลงานถึงระดับปีก่อนแล้ว</p>}
     </li>
   );
 }
 
 /** The rate so far beside the rate that would equal last year, on one scale per pair. */
-export function RateComparison({
-  rates: { citizens, volunteers },
-  remainingDays,
-  previousYear,
-}: {
-  rates: CarbRates;
-  remainingDays: number;
-  previousYear: string;
-}) {
+export function RateComparison({ rates: { citizens, volunteers } }: { rates: CarbRates }) {
+  const compare = (who: string, { done, goal }: DailyRate) =>
+    `${who} ปีนี้ ${formatCount(done)} คน ปีก่อน ${formatCount(goal)} คน`;
   return (
     <>
-      <h3 className="text-[17px] font-semibold">
-        {keepWords(`ต้องเร่งเท่าใดจึงจะเท่ากับผลงานปีงบประมาณ ${previousYear}`)}
-      </h3>
+      <h3 className="text-[17px] font-semibold">{keepWords('อัตราต่อวันเพื่อให้ผลงานเท่าปีก่อน')}</h3>
       <ul className="mt-3 space-y-4">
-        {citizens && (
-          <Rate
-            title={`ประชาชนได้รับการนับคาร์บแล้ว ${formatCount(citizens.done)} คน จากผลงานปีก่อน ${formatCount(citizens.goal)} คน`}
-            rate={citizens}
-          />
-        )}
-        {volunteers && (
-          <Rate
-            title={`อสม. ที่เริ่มนับคาร์บให้ประชาชนแล้ว ${formatCount(volunteers.done)} คน จากปีก่อน ${formatCount(volunteers.goal)} คน`}
-            rate={volunteers}
-          />
-        )}
+        {citizens && <Rate title={compare('ประชาชน', citizens)} rate={citizens} />}
+        {volunteers && <Rate title={compare('อสม. ที่นับให้ประชาชน', volunteers)} rate={volunteers} />}
       </ul>
-      <p className="mt-3 text-sm text-kram-soft">
-        คำนวณจากเวลาที่เหลืออีก {formatCount(remainingDays)} วัน โดยถือว่างานกระจายเท่ากันตลอดปี
-        ใช้ดูจังหวะของงานเท่านั้น ไม่ใช่เป้าหมายที่ทางการกำหนด
-      </p>
     </>
   );
 }

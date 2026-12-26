@@ -4,6 +4,7 @@ import { Download, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { budgetYearsQueryOptions } from '@/features/sync/queries';
 import { downloadExcel, formatLocalDate } from '@/lib/excel';
+import { DataNotes } from '@/features/report/data-notes';
 import { ReloadingNotice, REPORT_CONTENT, ReportError } from '@/features/report/report-states';
 import type { DashboardOverviewUnitRow } from '@/types/api';
 import { OverviewTrendChart } from './components/overview-trend-chart';
@@ -11,6 +12,7 @@ import { PaceHeader } from './components/pace-header';
 import { UnitDetail, type DrilldownModuleTab } from './components/unit-detail';
 import { UnitRoster } from './components/unit-roster';
 import { buildOverviewExportRows } from './export-rows';
+import { buildNotes } from './notes';
 import { getFiscalYearProgress } from './pace';
 import { dashboardOverviewQueryOptions } from './queries';
 
@@ -199,6 +201,7 @@ export function OverviewDashboard({
             )}
           />
           <OverviewTrendChart budgetYear={budgetYear} tambons={tambons} units={units} />
+          <DataNotes notes={buildNotes(data, progress)} />
         </div>
       </div>
     </>

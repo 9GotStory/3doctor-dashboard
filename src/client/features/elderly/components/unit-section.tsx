@@ -1,8 +1,8 @@
 import { useMemo, useState, type RefObject } from 'react';
 import type { ElderlySummaryResponse } from '@/types/api';
 import {
-  describeShare,
   formatCount,
+  formatShare,
   joinThaiList,
   keepWords,
   NO_DATA_LABEL,
@@ -13,11 +13,11 @@ import { ChoiceButtons, UnitStageMix } from '@/features/report/unit-picking';
 import { UnitTracks } from '@/features/report/unit-tracks';
 import { useUnitPick, type UnitPick } from '@/features/report/use-unit-pick';
 import { useIsMobile } from '@/hooks/use-media-query';
+import { explainRegistry } from '../priority';
 import { countPeople, getCoverage, getGroupName, nameWaitingPeople } from '../progress';
 import {
   buildUnitPoints,
   buildUnitTracks,
-  describeUnits,
   getFacts,
   getVillageSteps,
   getVolunteerSteps,
@@ -36,19 +36,14 @@ const FIRST_VILLAGES = 15;
 /** A village and its unit take two lines, on a phone up to three. */
 const VILLAGE_ROW_HEIGHT = { phone: 62, wide: 48 };
 
-/** Why the charts of villages leave the screened people out. */
-const NO_REGISTRY = {
-  empty: 'ฐานข้อมูล อสม. ยังไม่มีข้อมูลของพื้นที่นี้',
-  failed: 'โหลดฐานข้อมูล อสม. ไม่สำเร็จ',
-} as const;
-
-const describeRegistry = (
+/** The bars hold less than their title says while nobody knows where the screened people live. */
+const describeMissing = (
   status: ElderlySummaryResponse['registryStatus'],
   isRunning: boolean,
-): string =>
+): string | null =>
   status === 'empty' || status === 'failed'
-    ? `${NO_REGISTRY[status]} จึงยังไม่ทราบหมู่บ้านของผู้ที่คัดกรองแล้ว แถบแสดงเฉพาะผู้ที่${getGroupName('waiting', isRunning)}`
-    : 'หมู่บ้านของผู้ที่คัดกรองแล้วได้จากฐานข้อมูล อสม. เพราะบัญชีของผู้ที่คัดกรองแล้วระบุเพียงตำบล';
+    ? `${explainRegistry(status)} จึงแสดงเฉพาะผู้ที่${getGroupName('waiting', isRunning)}`
+    : null;
 
 function UnitTable({
   units,
@@ -81,8 +76,8 @@ function UnitTable({
                 <th scope="row">{unit.name}</th>
                 <td>{formatCount(unit.screened)}</td>
                 <td>{formatCount(unit.waiting)}</td>
-                <td>{describeShare(getCoverage(unit))}</td>
-                <td>{last ? describeShare(getCoverage(last)) : NO_DATA_LABEL}</td>
+                <td>{formatShare(getCoverage(unit))}</td>
+                <td>{last ? formatShare(getCoverage(last)) : NO_DATA_LABEL}</td>
               </tr>
             );
           })}
@@ -131,22 +126,21 @@ function VillageName({
 function VillageRanking({
   units,
   summaryUnits,
-  waiting,
   isRunning,
-  hasScreened,
+  registryStatus,
   selected,
   onSelect,
 }: {
   units: readonly ElderlyUnit[];
   summaryUnits: readonly ElderlySummaryUnit[];
-  /** In the whole area on view. */
-  waiting: number;
   isRunning: boolean;
-  hasScreened: boolean;
+  registryStatus: ElderlySummaryResponse['registryStatus'];
   selected: string;
   onSelect: (code: string) => void;
 }) {
   const [showsAll, setShowsAll] = useState(false);
+  const hasScreened = registryStatus === 'ok';
+  const missing = describeMissing(registryStatus, isRunning);
   const isMobile = useIsMobile();
   const { villages, unknown } = useMemo(
     () => groupVillages(units, sumWithoutVillage(summaryUnits), { isRunning, hasScreened }),
@@ -160,16 +154,11 @@ function VillageRanking({
     ],
     [villages, unknown, showsAll],
   );
-  const first = villages
-    .slice(0, FIRST_VILLAGES)
-    .reduce((sum, village) => sum + (village.stages.waiting ?? 0), 0);
   const waits = nameWaitingPeople(isRunning);
   const unitOf = (code: string) => groups.find((group) => group.code === code)?.unit;
   return (
     <>
-      <p className="mb-3 max-w-[70ch] text-sm text-kram-soft">
-        {keepWords(`หมู่บ้านเรียงจากแห่งที่มี${waits}มากที่สุด ความยาวของแถบคือจำนวนคน ชื่อหน่วยบริการอยู่ใต้ชื่อหมู่บ้าน`)}
-      </p>
+      {missing && <p className="mb-3 text-sm text-kram-soft">{keepWords(missing)}</p>}
       <StageLegend steps={steps} />
       <StageBars
         groups={groups}
@@ -190,21 +179,16 @@ function VillageRanking({
         )}
       />
       {villages.length > FIRST_VILLAGES && (
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-kram-rule pt-3">
-          <p className="max-w-[60ch] text-sm text-kram-soft">
-            {keepWords(
-              showsAll
-                ? `แสดงหมู่บ้านทั้ง ${formatCount(villages.length)} แห่ง`
-                : `แสดงหมู่บ้าน ${FIRST_VILLAGES} แห่งแรก จากทั้งหมด ${formatCount(villages.length)} แห่ง ${waiting > 0 ? `มี${waits}รวม ${formatCount(first)} คน คิดเป็น${describeShare((first / waiting) * 100)} ของทั้งหมด` : ''}`,
-            )}
-          </p>
+        <div className="mt-2 border-t border-kram-rule pt-3">
           <button
             type="button"
             aria-expanded={showsAll}
             onClick={() => setShowsAll(!showsAll)}
             className="min-h-10 rounded-lg border border-kram-control bg-white px-4 text-[15px] hover:border-kram-fill focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kram-fill"
           >
-            {showsAll ? `แสดงเฉพาะ ${FIRST_VILLAGES} แห่งแรก` : 'แสดงหมู่บ้านทั้งหมด'}
+            {showsAll
+              ? `แสดง ${FIRST_VILLAGES} แห่งแรก`
+              : `แสดงทั้ง ${formatCount(villages.length)} หมู่บ้าน`}
           </button>
         </div>
       )}
@@ -214,30 +198,28 @@ function VillageRanking({
 
 function UnitCard({
   unit,
-  year,
-  budgetYear,
+  isRunning,
   topDimension,
   isWide,
   onOpenList,
 }: {
   unit: ElderlyUnit;
-  year: FiscalYearProgress;
-  budgetYear: string;
+  isRunning: boolean;
   /** One more talking point, which loads after the page. */
   topDimension: string | null;
   /** Alone on the page instead of beside the chart. */
   isWide: boolean;
   onOpenList: () => void;
 }) {
-  const { isRunning } = year;
+  const points = [...buildUnitPoints(unit, isRunning), ...(topDimension ? [topDimension] : [])];
   return (
     <>
       <h3 className="text-lg font-semibold">{unit.name}</h3>
       <p className="text-[15px] text-kram-soft">
         {keepWords(
           [
-            ...(unit.tambons.length > 0 ? [`ตำบล${joinThaiList(unit.tambons)}`] : []),
-            `มีผู้สูงอายุในบัญชี ${formatCount(countPeople(unit))} คน`,
+            ...(unit.tambons.length > 0 ? [joinThaiList(unit.tambons.map((t) => `ต.${t}`))] : []),
+            `ผู้สูงอายุ ${formatCount(countPeople(unit))} คน`,
           ].join(' '),
         )}
       </p>
@@ -251,21 +233,23 @@ function UnitCard({
           </div>
         ))}
       </dl>
-      <h4 className="mt-5 text-[15px] font-semibold">ประเด็นที่ควรหารือกับหน่วยบริการนี้</h4>
-      <ul className="mt-1.5 list-disc space-y-1.5 pl-[18px] text-[15px] marker:text-kram-fill">
-        {[...buildUnitPoints(unit, year, budgetYear), ...(topDimension ? [topDimension] : [])].map(
-          (point) => (
-            <li key={point}>{keepWords(point)}</li>
-          ),
-        )}
-      </ul>
+      {points.length > 0 && (
+        <>
+          <h4 className="mt-5 text-[15px] font-semibold">ประเด็นหารือ</h4>
+          <ul className="mt-1.5 list-disc space-y-1.5 pl-[18px] text-[15px] marker:text-kram-fill">
+            {points.map((point) => (
+              <li key={point}>{keepWords(point)}</li>
+            ))}
+          </ul>
+        </>
+      )}
       {unit.waiting > 0 && (
         <button
           type="button"
           onClick={onOpenList}
           className="mt-5 min-h-10 w-full rounded-lg sm:w-auto sm:px-6 bg-kram-fill px-4 py-2 text-[15px] font-semibold text-white hover:bg-kram focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kram-fill"
         >
-          {keepWords(isRunning ? 'ดูรายชื่อผู้ที่ยังรอคัดกรอง' : 'ดูรายชื่อผู้ที่ไม่ได้รับการคัดกรอง')}
+          {keepWords(`ดูรายชื่อ${nameWaitingPeople(isRunning)}`)}
         </button>
       )}
     </>
@@ -282,6 +266,7 @@ function UnitVillages({
   registryStatus: ElderlySummaryResponse['registryStatus'];
 }) {
   const hasScreened = registryStatus === 'ok';
+  const missing = describeMissing(registryStatus, isRunning);
   const groups = useMemo(() => {
     const { villages, unknown } = groupVillages([unit], unit.withoutVillage, {
       isRunning,
@@ -292,10 +277,10 @@ function UnitVillages({
   const steps = useMemo(() => getVillageSteps(isRunning, hasScreened), [isRunning, hasScreened]);
   return (
     <div className="border-t border-kram-rule px-3 py-4 sm:px-5">
-      <h3 className="text-[17px] font-semibold">ผู้สูงอายุของ {unit.name} จำแนกตามหมู่บ้าน</h3>
-      <p className="mb-3 mt-1 max-w-[90ch] text-sm text-kram-soft">
-        {keepWords(describeRegistry(registryStatus, isRunning))}
-      </p>
+      <h3 className="mb-3 text-[17px] font-semibold">
+        {keepWords(`ผู้สูงอายุรายหมู่บ้านของ ${unit.name}`)}
+      </h3>
+      {missing && <p className="mb-3 text-sm text-kram-soft">{keepWords(missing)}</p>}
       {groups.length > 0 && (
         <>
           <StageLegend steps={steps} />
@@ -318,9 +303,8 @@ export type BacklogView = 'coverage' | 'volunteers' | 'villages';
 
 /** Which service unit, which of its อสม. and which village hold the backlog. */
 export function UnitSection({
-  units: { units, withoutUnit, withoutPeople },
+  units: { units },
   summaryUnits,
-  waiting,
   registryStatus,
   year,
   budgetYear,
@@ -332,8 +316,6 @@ export function UnitSection({
 }: {
   units: ReturnType<typeof buildUnits>;
   summaryUnits: readonly ElderlySummaryUnit[];
-  /** In the whole area on view. */
-  waiting: number;
   registryStatus: ElderlySummaryResponse['registryStatus'];
   year: FiscalYearProgress;
   budgetYear: string;
@@ -352,31 +334,13 @@ export function UnitSection({
     [byCoverage, budgetYear, isRunning],
   );
   const volunteers = useMemo(() => groupVolunteers(units), [units]);
-  const withoutVolunteer = units.reduce((sum, u) => sum + u.withoutVolunteer, 0);
   const { unit, select, cardRef } = useUnitPick(units, byCoverage[0], pick);
-  const hasScreened = registryStatus === 'ok';
-
-  const notes = [
-    ...(withoutUnit > 0
-      ? [`มีผู้สูงอายุ ${formatCount(withoutUnit)} คนที่ยังระบุหน่วยบริการไม่ได้ จึงไม่อยู่ในหน่วยบริการใด`]
-      : []),
-    ...(withoutPeople.length > 0
-      ? [
-          `ไม่พบผู้สูงอายุของ ${joinThaiList(withoutPeople)} ในบัญชีของปีงบประมาณ ${budgetYear} จึงไม่อยู่ในส่วนนี้`,
-        ]
-      : []),
-  ].map((note) => (
-    <p key={note} className="mt-3 text-sm text-kram-soft">
-      {keepWords(note)}
-    </p>
-  ));
-  if (!unit) return notes.length > 0 ? <div>{notes}</div> : null;
+  if (!unit) return null;
 
   const card = (
     <UnitCard
       unit={unit}
-      year={year}
-      budgetYear={budgetYear}
+      isRunning={isRunning}
       topDimension={topDimensions.get(unit.code) ?? null}
       isWide={units.length === 1}
       onOpenList={() => onOpenList(unit.code)}
@@ -390,13 +354,12 @@ export function UnitSection({
     return (
       <section aria-labelledby="elderly-units-heading">
         <h2 id="elderly-units-heading" className="text-xl font-semibold lg:text-2xl">
-          {isRunning ? 'งานค้างอยู่ที่ อสม. และหมู่บ้านใด' : 'ผลงานของหน่วยบริการนี้เป็นอย่างไร'}
+          ผลงานของหน่วยบริการ
         </h2>
         <div className="mt-4 rounded-xl border border-kram-rule bg-white">
           <div className="px-4 py-5 sm:px-6">{card}</div>
           {villages}
         </div>
-        {notes}
       </section>
     );
   }
@@ -404,20 +367,14 @@ export function UnitSection({
   return (
     <section aria-labelledby="elderly-units-heading">
       <h2 id="elderly-units-heading" className="text-xl font-semibold lg:text-2xl">
-        {isRunning ? 'งานค้างอยู่ที่หน่วยบริการ อสม. และหมู่บ้านใด' : 'ผลงานของแต่ละหน่วยบริการเป็นอย่างไร'}
+        ผลงานรายหน่วยบริการ
       </h2>
-      <p className="mt-1 max-w-[90ch]">
-        {keepWords(describeUnits(units, { isRunning, hasScreened }))}
-      </p>
-      <p className="text-[15px] text-kram-soft">
-        กดที่ชื่อหรือแถบของหน่วยบริการเพื่อดูประเด็นที่ควรหารือและข้อมูลรายหมู่บ้าน
-      </p>
       <div className="mt-3">
         <ChoiceButtons<BacklogView>
           label="มุมมอง"
           options={[
-            ['coverage', 'รายหน่วยบริการ'],
-            ['volunteers', 'อสม. ที่เริ่มคัดกรองแล้ว'],
+            ['coverage', 'สัดส่วนที่คัดกรองแล้ว'],
+            ['volunteers', 'ความคืบหน้าของ อสม.'],
             ['villages', 'รายหมู่บ้าน'],
           ]}
           value={view}
@@ -429,14 +386,9 @@ export function UnitSection({
           <div className="min-w-0 px-3 py-4 sm:px-5">
             {view === 'coverage' && (
               <>
-                <p className="mb-3 max-w-[70ch] text-sm text-kram-soft">
-                  {keepWords(
-                    'แถบแสดงผู้สูงอายุที่ได้รับการคัดกรองแล้ว คิดเป็นร้อยละของผู้สูงอายุทั้งหมดในบัญชีของหน่วยบริการนั้น เรียงจากหน่วยบริการที่คัดกรองได้น้อยที่สุด',
-                  )}
-                </p>
                 <UnitTracks
                   units={tracks}
-                  done="ผู้ที่คัดกรองแล้ว"
+                  done="คัดกรองแล้ว"
                   fill={SCREENED_COLOR}
                   year={year}
                   previousYear={String(Number(budgetYear) - 1)}
@@ -447,32 +399,19 @@ export function UnitSection({
               </>
             )}
             {view === 'volunteers' && (
-              <>
-                <UnitStageMix
-                  units={volunteers}
-                  steps={getVolunteerSteps(isRunning)}
-                  note={keepWords(
-                    `แถบแสดง อสม. ทั้งหมดของหน่วยบริการ จำแนกตามความคืบหน้าของการคัดกรอง เรียงจากหน่วยบริการที่มีสัดส่วน อสม. ที่${isRunning ? 'ยัง' : ''}ไม่ได้คัดกรองผู้ใดมากที่สุด`,
-                  )}
-                  selected={unit.code}
-                  onSelect={select}
-                />
-                {withoutVolunteer > 0 && (
-                  <p className="mt-3 text-sm text-kram-soft">
-                    {keepWords(
-                      `มีผู้ที่${getGroupName('waiting', isRunning)} ${formatCount(withoutVolunteer)} คนที่บัญชีไม่ระบุชื่อ อสม. ผู้รับผิดชอบ จึงไม่ได้นับรวมในกราฟนี้`,
-                    )}
-                  </p>
-                )}
-              </>
+              <UnitStageMix
+                units={volunteers}
+                steps={getVolunteerSteps(isRunning)}
+                selected={unit.code}
+                onSelect={select}
+              />
             )}
             {view === 'villages' && (
               <VillageRanking
                 units={units}
                 summaryUnits={summaryUnits}
-                waiting={waiting}
                 isRunning={isRunning}
-                hasScreened={hasScreened}
+                registryStatus={registryStatus}
                 selected={unit.code}
                 onSelect={select}
               />
@@ -488,7 +427,6 @@ export function UnitSection({
         </div>
         {villages}
       </div>
-      {notes}
     </section>
   );
 }

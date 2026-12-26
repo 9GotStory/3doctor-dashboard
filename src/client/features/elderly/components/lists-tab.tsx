@@ -1,8 +1,7 @@
 import type { ElderlySummaryResponse } from '@/types/api';
-import { keepWords } from '@/features/overview/format';
 import { ChoiceButtons } from '@/features/report/unit-picking';
 import type { ElderlySheets, ElderlyView } from '@/lib/dashboard-view';
-import { buildNotes } from '../notes';
+import { buildListNotes } from '../notes';
 import { DataNotes } from '@/features/report/data-notes';
 import type { ListArea } from './list-parts';
 import { PeopleList } from './people-list';
@@ -31,14 +30,9 @@ export function ListsTab({
 }) {
   return (
     <section aria-labelledby="elderly-lists-heading" className="space-y-4">
-      <div>
-        <h2 id="elderly-lists-heading" className="text-xl font-semibold lg:text-2xl">
-          รายชื่อและใบงานสำหรับติดตามงาน
-        </h2>
-        <p className="mt-1 max-w-[90ch]">
-          {keepWords('ดูเป็นรายบุคคล ราย อสม. หรือรายหมู่บ้าน และดาวน์โหลดเป็นไฟล์ Excel ไปใช้ในพื้นที่ได้')}
-        </p>
-      </div>
+      <h2 id="elderly-lists-heading" className="text-xl font-semibold lg:text-2xl">
+        รายชื่อและใบงาน
+      </h2>
       <ChoiceButtons
         label="มุมมอง"
         options={VIEWS}
@@ -67,7 +61,9 @@ export function ListsTab({
       ) : (
         <PeopleList view={view} summaryUnits={summary.units} {...area} />
       )}
-      {summary.total && <DataNotes notes={buildNotes(summary.total, summary)} />}
+      {summary.total && (
+        <DataNotes notes={buildListNotes(summary.total, summary, area.isRunning)} />
+      )}
     </section>
   );
 }

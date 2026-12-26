@@ -66,7 +66,7 @@ export function PriorityNote({ status }: { status: ElderlySummaryResponse['regis
   if (status === 'ok') return null;
   return (
     <p className="border-b border-kram-rule px-4 py-2.5 text-sm text-kram-soft">
-      {keepWords(`${explainRegistry(status)} จำนวนที่ควรได้รับการคัดกรองก่อนจึงยังไม่รวมผู้ที่ติดบ้านหรือติดเตียง`)}
+      {keepWords(`${explainRegistry(status)} จำนวนที่ควรคัดกรองก่อนจึงไม่รวมผู้ที่ติดบ้านหรือติดเตียง`)}
     </p>
   );
 }

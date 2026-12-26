@@ -1,5 +1,3 @@
-import { joinThaiList } from '@/features/overview/format';
-
 export const UNKNOWN_VILLAGE = 'unknown';
 export const UNKNOWN_VILLAGE_NAME = 'ยังระบุหมู่บ้านไม่ได้';
 
@@ -31,7 +29,3 @@ export const sortVillageGroups = <
       a.villageNo - b.villageNo ||
       a.code.localeCompare(b.code, 'th'),
   );
-
-/** Up to three names, or how many there are. */
-export const listVillages = (names: readonly string[]) =>
-  names.length > 3 ? `หมู่บ้าน ${names.length} แห่ง` : joinThaiList(names);

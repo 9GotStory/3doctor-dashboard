@@ -178,7 +178,7 @@ describe('AdminUsersTab (#125)', () => {
   it('explains why the own account keeps its role and stays switched on', async () => {
     const user = await openTab();
     const dialog = await edit(user, ME);
-    expect(dialog.getByText(/บัญชีที่คุณกำลังใช้/)).toHaveTextContent(/ผู้ดูแลระบบเพียงบัญชีเดียว/);
+    expect(dialog.getByText(/บัญชีของคุณเป็น/)).toHaveTextContent(/ผู้ดูแลระบบเพียงบัญชีเดียว/);
     for (const radio of dialog.getAllByRole('radio')) expect(radio).toBeDisabled();
     expect(dialog.getByRole('checkbox', { name: /เปิดใช้งาน/ })).toBeDisabled();
     await user.keyboard('{Escape}');

@@ -59,7 +59,7 @@ export function UnitHeatmap({
                 return (
                   <td
                     key={NCDS_ITEM_LABELS[i]}
-                    title={`${NCDS_ITEM_LABELS[i]} ทำแล้ว ${formatCount(done)} คน จาก ${formatCount(unit.total)} คน`}
+                    title={`${NCDS_ITEM_LABELS[i]} ทำแล้ว ${formatCount(done)} จาก ${formatCount(unit.total)} คน`}
                     style={getHeatStyle(percent)}
                     className={`h-10 rounded text-center text-sm font-medium sm:text-[15px] ${
                       isOn ? 'outline-2 -outline-offset-2 outline-kram-ink' : ''

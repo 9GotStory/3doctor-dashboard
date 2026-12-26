@@ -252,7 +252,7 @@ describe('OverviewDashboard Phase 4B YoY & Trends (#34, ADR-0012)', () => {
 
     // The legend explains the marker once the earlier year has loaded
     await waitFor(() => {
-      expect(screen.getAllByText(/วงกลมแสดงผลงานเมื่อสิ้นปีงบประมาณ 2569/)).toHaveLength(2);
+      expect(screen.getAllByText(/วงกลมคือ/)).toHaveLength(2);
     });
     // Items carry the marker too, not only the three jobs
     expect(
@@ -292,7 +292,7 @@ describe('OverviewDashboard Phase 4B YoY & Trends (#34, ADR-0012)', () => {
     const user = userEvent.setup();
     renderOverview('2570');
 
-    const toggleBtn = await screen.findByRole('button', { name: /แนวโน้มความก้าวหน้าตามเวลา/ });
+    const toggleBtn = await screen.findByRole('button', { name: /แนวโน้มรายวัน/ });
     expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
     expect(api.getDashboardTrends).not.toHaveBeenCalled();
 
@@ -309,7 +309,7 @@ describe('OverviewDashboard Phase 4B YoY & Trends (#34, ADR-0012)', () => {
       });
     });
     expect(
-      await screen.findByRole('img', { name: /กราฟเส้นแนวโน้มความก้าวหน้าตามเวลา จำนวน 2 วัน/ }),
+      await screen.findByRole('img', { name: /กราฟแนวโน้มรายวัน จำนวน 2 วัน/ }),
     ).toBeInTheDocument();
 
     // Switch to 90 days -> single-point baseline guidance shown
@@ -322,7 +322,7 @@ describe('OverviewDashboard Phase 4B YoY & Trends (#34, ADR-0012)', () => {
         units: undefined,
       });
     });
-    expect(await screen.findByText(/ขณะนี้มีจุดข้อมูลตั้งต้น 1 วัน/)).toBeInTheDocument();
+    expect(await screen.findByText(/มีข้อมูลเพียงวันเดียว/)).toBeInTheDocument();
 
     // Switch to 365 days -> empty state guidance shown
     await user.click(screen.getByRole('button', { name: 'ทั้งปี' }));
@@ -334,7 +334,7 @@ describe('OverviewDashboard Phase 4B YoY & Trends (#34, ADR-0012)', () => {
         units: undefined,
       });
     });
-    expect(await screen.findByText(/ยังไม่มีประวัติรายวันในช่วงทั้งปีที่เลือก/)).toBeInTheDocument();
+    expect(await screen.findByText(/ยังไม่มีข้อมูลรายวันในช่วงนี้/)).toBeInTheDocument();
   });
 });
 
@@ -423,19 +423,15 @@ describe('Pace header and unit roster (#82, ADR-0016)', () => {
 
   const rowNames = () =>
     screen
-      .getAllByRole('button', { name: /หมู่บ้าน/ })
+      .getAllByRole('button', { name: /^หน่วย/ })
       .map((button) => button.querySelector('strong')?.textContent);
 
   it('states the elapsed days and which jobs are ahead or behind', async () => {
     renderOverview('2570');
     const heading = await screen.findByRole('heading', { name: /ผ่านไปแล้ว 85 จาก 365 วัน/ });
-    expect(heading).toHaveTextContent(keepWords('งานคัดกรองผู้สูงอายุคืบหน้าเร็วกว่าเวลาที่ผ่านไป'));
-    expect(heading).toHaveTextContent(keepWords('ส่วนงาน 5 บทบาท NCDs และงานนับคาร์บยังช้ากว่า'));
-    expect(
-      screen.getByText(
-        'ข้อมูลล่าสุดเมื่อวันที่ 24 ธ.ค. 2569 เวลา 08.04 น. จากหน่วยบริการ 3 แห่ง รวม 3 หมู่บ้าน และ อสม. 30 คน',
-      ),
-    ).toBeInTheDocument();
+    expect(heading).toHaveTextContent(keepWords('งาน 5 บทบาท NCDs และงานนับคาร์บช้ากว่าเวลาที่ผ่านไป'));
+    expect(heading).toHaveTextContent(keepWords('ส่วนงานคัดกรองผู้สูงอายุเร็วกว่า'));
+    expect(screen.getByText('ข้อมูลวันที่ 24 ธ.ค. 2569 เวลา 08.04 น.')).toBeInTheDocument();
   });
 
   it('gives the chart a text alternative that follows the item details', async () => {
@@ -445,7 +441,7 @@ describe('Pace header and unit roster (#82, ADR-0016)', () => {
     expect(chart).toHaveAccessibleName(/อสม\. ที่ยังไม่เริ่ม 20 คน/);
     expect(chart).toHaveAccessibleName(/เยี่ยมบ้าน ร้อยละ 16\.7 \(5 จาก 30 คน\)/);
 
-    await user.click(screen.getByRole('button', { name: 'ซ่อนรายละเอียดรายบทบาท' }));
+    await user.click(screen.getByRole('button', { name: 'ซ่อนแต่ละรายการ' }));
     expect(chart).not.toHaveAccessibleName(/เยี่ยมบ้าน/);
   });
 
@@ -466,7 +462,7 @@ describe('Pace header and unit roster (#82, ADR-0016)', () => {
 
   it('keeps people without a unit out of the list and explains them below it', async () => {
     renderOverview('2570');
-    expect(await screen.findByText(/7 คน ซึ่งยังระบุหน่วยบริการไม่ได้ ส่วน สสอ\.สอง/)).toBeInTheDocument();
+    expect(await screen.findByText(/7 คน ที่ยังไม่ทราบหน่วยบริการ/)).toBeInTheDocument();
     expect(rowNames()).toHaveLength(3);
   });
 
@@ -507,7 +503,7 @@ describe('Pace header and unit roster (#82, ADR-0016)', () => {
     expect(screen.getByText('และอีก 2 หมู่บ้าน')).toBeInTheDocument();
     expect(screen.getByText(/^ไม่ระบุหมู่บ้าน/)).toHaveTextContent('50 คน');
     expect(screen.getByText('1,234')).toBeInTheDocument();
-    expect(screen.getByText(/อันดับ 1 จากหน่วยบริการ 2 แห่ง.*หมู่ 1 จำนวน 20 คน/)).toBeInTheDocument();
+    expect(screen.getByText(/มากเป็นอันดับ 1 จาก 2 แห่ง/)).toBeInTheDocument();
     expect(detail).toHaveBeenCalledWith({ budgetYear: '2570', unitCode: 'S', tambons: [] });
   });
 

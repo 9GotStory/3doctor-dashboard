@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import { api } from '@/lib/api';
 import { downloadExcel } from '@/lib/excel';
 import type { PersonalVulnerableResponse } from '@/types/api';
-import { makeCounts, makeVulnerable } from './test-fixtures';
+import { makeCounts, makeGroup, makeVulnerable } from './test-fixtures';
 import { parsePlace, type PlaceView } from './view';
 import { VulnerableTab } from './vulnerable-tab';
 
@@ -48,7 +48,7 @@ async function open(data: PersonalVulnerableResponse = makeVulnerable()) {
       <Harness />
     </QueryClientProvider>,
   );
-  await screen.findByRole('heading', { name: 'ผู้ที่ติดบ้านหรือติดเตียงมีผู้ดูแลครบหรือไม่' });
+  await screen.findByRole('heading', { name: 'การดูแลผู้ที่ติดบ้านหรือติดเตียง' });
   return userEvent.setup();
 }
 
@@ -66,16 +66,25 @@ describe('VulnerableTab', () => {
   it('opens a list for each number that a button shows', async () => {
     const user = await open();
     const links: Array<[string, Record<string, string>]> = [
-      ['ดูรายชื่อผู้ที่ยังมีหมอไม่ครบ 3 คน 40 คน', { ...DEPENDENT, doctorGap: 'missing_any' }],
-      ['ดูรายชื่อผู้ที่อยู่คนเดียวตามทะเบียน 25 คน', { ...DEPENDENT, livingAlone: '1' }],
-      ['ดูรายชื่อทั้งหมด 100 คน', DEPENDENT],
-      ['ดูรายชื่อผู้ที่อยู่ในบ้านซึ่งไม่มีบันทึกสมาชิก อสค. 64 คน', { ...DEPENDENT, homeWithoutOsk: '1' }],
       [
-        'ดูรายชื่อผู้ที่มีอายุ 80 ปีขึ้นไปและอยู่คนเดียวตามทะเบียน 30 คน',
+        'หมอไม่ครบ 3 คน 40 คน รายชื่อผู้ที่ติดบ้านหรือติดเตียงซึ่งยังมีหมอไม่ครบ 3 คน',
+        { ...DEPENDENT, doctorGap: 'missing_any' },
+      ],
+      [
+        'อยู่คนเดียวตามทะเบียน 25 คน รายชื่อผู้ที่ติดบ้านหรือติดเตียงซึ่งอยู่คนเดียวตามทะเบียน',
+        { ...DEPENDENT, livingAlone: '1' },
+      ],
+      ['ดูรายชื่อทั้งหมด ผู้ที่ติดบ้านหรือติดเตียง 100 คน', DEPENDENT],
+      [
+        'ดูรายชื่อในบ้านที่ไม่มี อสค. 64 คน รายชื่อผู้ที่ติดบ้านหรือติดเตียงซึ่งอยู่ในบ้านที่ไม่มีบันทึกสมาชิก อสค.',
+        { ...DEPENDENT, homeWithoutOsk: '1' },
+      ],
+      [
+        'อายุ 80 ปีขึ้นไปและอยู่คนเดียว 30 คน รายชื่อผู้ที่มีอายุ 80 ปีขึ้นไปและอยู่คนเดียวตามทะเบียน',
         { detailState: 'synced', ageBand: '80-up', livingAlone: '1' },
       ],
       [
-        'ดูรายชื่อผู้สูงอายุที่อยู่คนเดียวตามทะเบียนทั้งหมด 300 คน',
+        'อยู่คนเดียวทั้งหมด 300 คน รายชื่อผู้สูงอายุที่อยู่คนเดียวตามทะเบียนทั้งหมด',
         { detailState: 'synced', ageBand: '60-up', livingAlone: '1' },
       ],
     ];
@@ -85,24 +94,38 @@ describe('VulnerableTab', () => {
     }
   });
 
-  it('gives what they have as shares and head counts', async () => {
+  it('keeps the buttons short on the page', async () => {
     await open();
-    const rows = within(
-      screen.getByRole('list', { name: 'ผู้ที่ติดบ้านหรือติดเตียง 100 คนมีสิ่งต่อไปนี้กี่คน' }),
-    ).getAllByRole('listitem');
+    for (const text of [
+      'หมอไม่ครบ 3 คน 40 คน',
+      'อยู่คนเดียวตามทะเบียน 25 คน',
+      'ดูรายชื่อในบ้านที่ไม่มี อสค. 64 คน',
+      'อายุ 80 ปีขึ้นไปและอยู่คนเดียว 30 คน',
+    ]) {
+      expect(screen.getAllByRole('button').map((b) => b.textContent)).toContain(text);
+    }
+  });
+
+  it('gives what they have as head counts and shares', async () => {
+    await open();
+    const rows = within(screen.getByRole('list', { name: 'ผู้ที่ติดบ้านหรือติดเตียง 100 คน' })).getAllByRole(
+      'listitem',
+    );
     expect(rows.map((row) => row.textContent)).toEqual([
-      'มีหมอคนที่ 1 (อสม.)ร้อยละ 99.0 99 คน',
-      'มีผู้อื่นในบ้านตามทะเบียนร้อยละ 70.0 70 คน',
-      'มีหมอครบ 3 คนร้อยละ 60.0 60 คน',
-      'มีบันทึกโรคประจำตัวร้อยละ 32.0 32 คน',
-      'มีเบอร์โทรศัพท์ที่ใช้ได้ร้อยละ 6.0 6 คน',
+      'มี อสม. ดูแล99 คน 99.0%',
+      'มีผู้อื่นในบ้านตามทะเบียน70 คน 70.0%',
+      'มีหมอครบ 3 คน60 คน 60.0%',
+      'มีบันทึกโรคประจำตัว32 คน 32.0%',
+      'มีเบอร์โทรศัพท์6 คน 6.0%',
     ]);
   });
 
   it('gives head counts only for fewer than ten people', async () => {
     await open(makeVulnerable({ district: makeCounts({ people: 50, homebound: 9 }) }));
-    const list = screen.getByRole('list', { name: /9 คนมีสิ่งต่อไปนี้กี่คน/ });
-    expect(list).not.toHaveTextContent('ร้อยละ');
+    expect(screen.getByRole('list', { name: /ติดเตียง 9 คน/ })).not.toHaveTextContent('%');
+    // Nobody has a usable house number, so the panel of homes is left out and a note says why
+    expect(screen.queryByRole('heading', { name: /บ้านที่อยู่อาศัย/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/^ทะเบียนไม่มีบ้านเลขที่.*จึงไม่แสดงบ้านที่อยู่อาศัย/)).toBeInTheDocument();
   });
 
   it('goes from a unit to its villages and to a list', async () => {
@@ -125,7 +148,7 @@ describe('VulnerableTab', () => {
     expect(onOpenList).toHaveBeenLastCalledWith({ ...DEPENDENT, village: 'บ้านกลาง|1' });
     await user.click(
       screen.getByRole('button', {
-        name: 'ดูรายชื่อผู้ที่ติดบ้านหรือติดเตียงของ รพ.สต.บ้านหนึ่ง 50 คน',
+        name: /^ดูรายชื่อของ รพ\.สต\.บ้านหนึ่ง 50 คน/,
       }),
     );
     expect(onOpenList).toHaveBeenLastCalledWith({ ...DEPENDENT, hospcode: 'GA1' });
@@ -140,7 +163,7 @@ describe('VulnerableTab', () => {
       doctorGap: 'missing_any',
       hospcode: 'GA3',
     });
-    expect(screen.getByText(/ผู้ที่ติดบ้านหรือติดเตียงซึ่งยังมีหมอไม่ครบ 3 คนมี 40 คน/)).toBeInTheDocument();
+    expect(screen.getByText('ผู้ที่ติดบ้านหรือติดเตียงซึ่งยังมีหมอไม่ครบ 3 คน 40 คน')).toBeInTheDocument();
   });
 
   it('keeps the list of a unit whose people are in no village, also in the view of villages', async () => {
@@ -148,9 +171,9 @@ describe('VulnerableTab', () => {
     await user.selectOptions(screen.getByRole('combobox', { name: 'กลุ่มที่แสดง' }), 'incomplete');
     await user.click(screen.getByRole('button', { name: 'รายหมู่บ้าน' }));
     await user.selectOptions(screen.getByRole('combobox', { name: 'หน่วยบริการ' }), 'GA3');
-    expect(screen.getByText(/^3 คนมีที่อยู่ในทะเบียนไม่ตรงกับหมู่บ้านใด/)).toBeInTheDocument();
+    expect(screen.getByText(/^3 คนมีที่อยู่ไม่ตรงกับหมู่บ้าน/)).toBeInTheDocument();
     expect(screen.queryByText(/ในพื้นที่ที่เลือก/)).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /^ดูรายชื่อ.*ของ รพ\.สอง 3 คน$/ }));
+    await user.click(screen.getByRole('button', { name: /^ดูรายชื่อของ รพ\.สอง 3 คน/ }));
     expect(onOpenList).toHaveBeenLastCalledWith({
       ...DEPENDENT,
       doctorGap: 'missing_any',
@@ -209,11 +232,21 @@ describe('VulnerableTab', () => {
     expect(screen.getByText('ไม่พบตำบลที่ตรงกับคำค้น')).toBeInTheDocument();
   });
 
-  it('always shows what living alone means', async () => {
+  it('says so when a group has nobody, or no home of an older person is known', async () => {
+    await open(
+      makeVulnerable({
+        units: [makeGroup('GA1', 'โรงพยาบาลสอง', { people: 50 })],
+        aged60Living: { alone: 0, onlyAged60: 0, withOthers: 0, unknown: 50 },
+      }),
+    );
+    expect(screen.getByText('ไม่พบผู้ที่ติดบ้านหรือติดเตียง')).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: /จำแนกตามหน่วยบริการ/ })).not.toBeInTheDocument();
+    expect(screen.getByText('ทะเบียนไม่มีบ้านเลขที่ที่ใช้ได้ของผู้สูงอายุ')).toBeInTheDocument();
+  });
+
+  it('explains living alone in the notes', async () => {
     await open();
-    expect(
-      screen.getByText(/“อยู่คนเดียวตามทะเบียน” หมายถึงไม่มีผู้อื่นในทะเบียน 3 หมอ.*ไม่ใช่ข้อสรุป/),
-    ).toHaveTextContent('ไม่รวมผู้สูงอายุ 50 คน');
+    expect(screen.getByText(/^“อยู่คนเดียว” หมายถึง/).closest('details')).not.toHaveAttribute('open');
   });
 
   it('says that it loads, that it failed and that there is nothing yet', async () => {

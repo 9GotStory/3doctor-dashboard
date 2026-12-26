@@ -6,9 +6,7 @@ import {
   buildItemPace,
   buildStageRows,
   computeCarbRates,
-  describeCitizensRate,
   describeCitizensStatus,
-  describeItemPace,
   describeLastYear,
   type CarbTotal,
 } from './progress';
@@ -23,11 +21,11 @@ describe('buildStageRows (#94)', () => {
   it('splits those who have not started into old and new names, and loses nobody', () => {
     const rows = buildStageRows(makeTotal(), true);
     expect(rows.map((r) => [r.name, r.count])).toEqual([
-      ['อยู่ในบัญชีตั้งแต่ปีก่อน และปีนี้ยังไม่ได้เริ่มนับคาร์บ', 60],
-      ['เพิ่งมีชื่อในบัญชีปีนี้ และยังไม่ได้เริ่มนับคาร์บ', 20],
-      ['นับคาร์บของตนเองแล้ว แต่ยังไม่ได้นับให้ประชาชน', 5],
-      ['นับคาร์บให้ประชาชนแล้ว แต่ยังไม่ได้นับของตนเอง', 5],
-      ['ทำครบทั้ง 2 รายการแล้ว', 10],
+      ['อสม. เดิมที่ยังไม่เริ่ม', 60],
+      ['อสม. ใหม่ที่ยังไม่เริ่ม', 20],
+      ['นับเฉพาะของตนเอง', 5],
+      ['นับเฉพาะให้ประชาชน', 5],
+      ['นับครบทั้ง 2 รายการ', 10],
     ]);
     expect(rows.reduce((sum, r) => sum + r.count, 0)).toBe(100);
     expect(new Set(rows.map((r) => r.short)).size).toBe(5);
@@ -36,7 +34,7 @@ describe('buildStageRows (#94)', () => {
   it('keeps one bar for them when the year before is unknown', () => {
     const rows = buildStageRows(makeTotal({ yearOnYear: null }), true);
     expect(rows.map((r) => r.count)).toEqual([80, 5, 5, 10]);
-    expect(rows[0]?.name).toBe('ยังไม่ได้เริ่มนับคาร์บ');
+    expect(rows[0]?.name).toBe('ยังไม่เริ่มนับคาร์บ');
   });
 
   it("does the same for an area that was not on last year's list", () => {
@@ -64,54 +62,38 @@ describe('buildHeadline (#94)', () => {
   });
 
   it.each<[string, Partial<CarbTotal>, boolean, string]>([
-    [
-      'some have started',
-      {},
-      true,
-      'อสม. 80 คน จาก 100 คน ยังไม่ได้เริ่มนับคาร์บ ประชาชนได้รับการนับคาร์บแล้ว 90 คน ขณะที่ตลอดปีงบประมาณ 2569 นับได้ 1,000 คน',
-    ],
+    ['some have started', {}, true, 'อสม. 80 จาก 100 คน ยังไม่เริ่มนับคาร์บ'],
     [
       'nobody has started, no year before',
       { ...stages(4, 0, 0, 0), citizensCounted: 0, lastYear: null },
       true,
-      'อสม. ทั้ง 4 คนยังไม่ได้เริ่มนับคาร์บ ยังไม่มีประชาชนได้รับการนับคาร์บ ',
+      'อสม. ทั้ง 4 คนยังไม่เริ่มนับคาร์บ',
     ],
     [
       'all have started',
       { ...stages(0, 3, 0, 1), citizensCounted: 2, lastYear: null },
       true,
-      'อสม. ทั้ง 4 คนเริ่มนับคาร์บแล้ว ประชาชนได้รับการนับคาร์บแล้ว 2 คน ',
+      'อสม. ทั้ง 4 คนเริ่มนับคาร์บแล้ว',
     ],
     [
       'all have finished',
       { ...stages(0, 0, 0, 1), citizensCounted: 2, lastYear: null },
       true,
-      'อสม. 1 คนทำครบทั้ง 2 รายการแล้ว ประชาชนได้รับการนับคาร์บแล้ว 2 คน ',
+      'อสม. 1 คนนับคาร์บครบทั้ง 2 รายการแล้ว',
     ],
-    [
-      'done without a head count is not "nobody"',
-      { ...stages(1, 0, 1, 0), citizensCounted: 0, unstated: 1, lastYear: null },
-      true,
-      'อสม. 1 คน จาก 2 คน ยังไม่ได้เริ่มนับคาร์บ ไม่มีตัวเลขประชาชนที่ได้รับการนับคาร์บ ',
-    ],
-    [
-      'a past year',
-      { lastYear: null },
-      false,
-      'อสม. 10 คน จาก 100 คน ทำครบทั้ง 2 รายการ ประชาชนได้รับการนับคาร์บ 90 คน ',
-    ],
+    ['a past year', { lastYear: null }, false, 'อสม. 10 จาก 100 คน นับคาร์บครบทั้ง 2 รายการ'],
     [
       'a past year without any result',
       { ...stages(1, 1, 0, 0), citizensCounted: 0, lastYear: null },
       false,
-      'ไม่มี อสม. คนใดทำครบทั้ง 2 รายการ ไม่มีประชาชนได้รับการนับคาร์บ ',
+      'ไม่มี อสม. ที่นับคาร์บครบทั้ง 2 รายการ',
     ],
   ])('%s', (_, overrides, isRunning, expected) => {
-    expect(buildHeadline(makeTotal(overrides), '2570', isRunning).join('')).toBe(expected);
+    expect(buildHeadline(makeTotal(overrides), isRunning)).toBe(expected);
   });
 
   it('says that there is no data', () => {
-    expect(buildHeadline(null, '2570', true)).toEqual(['ยังไม่มีข้อมูลของ อสม. ในพื้นที่และปีงบประมาณที่เลือก']);
+    expect(buildHeadline(null, true)).toBe('ยังไม่มีข้อมูลของ อสม. ในพื้นที่และปีงบประมาณที่เลือก');
   });
 });
 
@@ -119,7 +101,7 @@ describe('describeLastYear (#94)', () => {
   it('says what became of those who finished', () => {
     const { lastYear } = makeTotal();
     expect(lastYear && describeLastYear(lastYear, '2570', true)).toBe(
-      'เมื่อสิ้นปีงบประมาณ 2569 อสม. 70 คน จาก 80 คน ทำครบทั้ง 2 รายการ ในจำนวนนี้ยังอยู่ในบัญชีของปีนี้ 60 คน และมี 45 คนที่ปีนี้ยังไม่ได้เริ่มนับคาร์บ',
+      'เมื่อสิ้นปีงบประมาณ 2569 อสม. 70 จาก 80 คน ทำครบทั้ง 2 รายการ ในจำนวนนี้ยังอยู่ในบัญชีของปีนี้ 60 คน และมี 45 คนที่ปีนี้ยังไม่เริ่มนับคาร์บ',
     );
   });
 });
@@ -131,29 +113,6 @@ describe('item pace (#94)', () => {
       { name: 'นับคาร์บให้ประชาชน', short: 'ให้ประชาชน', done: 15, percent: 15, previousPercent: 90 },
     ]);
     expect(buildItemPace(makeTotal({ lastYear: null }))[0]?.previousPercent).toBeNull();
-  });
-
-  const pace = (self: number, citizens: number, year = running) =>
-    describeItemPace(
-      [
-        { name: 'นับคาร์บของตนเอง', done: 0, percent: self, previousPercent: null },
-        { name: 'นับคาร์บให้ประชาชน', done: 0, percent: citizens, previousPercent: null },
-      ],
-      year,
-    );
-
-  it('compares both items with the day of the year', () => {
-    expect(pace(15, 10)).toBe(
-      'งานทั้ง 2 รายการยังคืบหน้าช้ากว่าเวลาที่ผ่านไป มี อสม. นับคาร์บของตนเองแล้วร้อยละ 15.0 และนับคาร์บให้ประชาชนแล้วร้อยละ 10.0 ขณะที่ปีงบประมาณผ่านไปแล้วร้อยละ 23.3',
-    );
-    expect(pace(30, 40)).toMatch(/^งานทั้ง 2 รายการคืบหน้าเร็วกว่าเวลาที่ผ่านไป มี/);
-    expect(pace(10, 40)).toMatch(
-      /^การนับคาร์บให้ประชาชนคืบหน้าเร็วกว่าเวลาที่ผ่านไป แต่การนับคาร์บของตนเองยังช้ากว่า มี/,
-    );
-  });
-
-  it('gives a past year its result, not a pace', () => {
-    expect(pace(95, 90, past)).toBe('อสม. ร้อยละ 95.0 นับคาร์บของตนเอง และร้อยละ 90.0 นับคาร์บให้ประชาชน');
   });
 });
 
@@ -191,19 +150,6 @@ describe('daily rate (#94)', () => {
     expect(computeCarbRates(unstated, running).citizens).toBeNull();
   });
 
-  const goal = 'หากต้องการให้ผลงานสิ้นปีเท่ากับปีงบประมาณ 2569 ต้องนับคาร์บให้ประชาชน';
-  it.each([
-    [90, 1000, `${goal}เพิ่มเป็นวันละประมาณ 3.3 คน จากที่ผ่านมาเฉลี่ยวันละ 1.1 คน`],
-    [0, 1000, `${goal}วันละประมาณ 3.6 คน`],
-    [850, 1000, `${goal}วันละประมาณ 0.5 คน ซึ่งน้อยกว่าที่ผ่านมาที่นับได้เฉลี่ยวันละ 10 คน`],
-    [95, 410, `${goal}วันละประมาณ 1.1 คน ซึ่งใกล้เคียงกับที่ผ่านมา`],
-    [5, 100, `${goal}เพิ่มเป็นสัปดาห์ละประมาณ 2.4 คน จากที่ผ่านมาเฉลี่ยสัปดาห์ละ 0.4 คน`],
-    [1000, 1000, 'ประชาชนได้รับการนับคาร์บไม่น้อยกว่าผลงานตลอดปีงบประมาณ 2569 แล้ว'],
-  ])('words the rate for %i citizens counted against %i', (done, last, expected) => {
-    const rate = computeDailyRate(done, last, running);
-    expect(rate && describeCitizensRate(rate, '2569')).toBe(expected);
-  });
-
   it('puts both rates in one period and never rounds a small one to zero', () => {
     const words = (soFar: number, needed: number) =>
       Object.values(formatRates({ done: 0, goal: 0, soFar, needed })).join(' | ');
@@ -215,12 +161,11 @@ describe('daily rate (#94)', () => {
 
 describe('describeCitizensStatus (#94)', () => {
   it('counts those with one citizen, and states apart those without a head count', () => {
-    expect(describeCitizensStatus(makeTotal(), true)).toContain(
-      'ปีนี้มี อสม. 3 คนที่มีสถานะสำเร็จโดยนับได้เพียง 1 คน',
-    );
-    expect(describeCitizensStatus(makeTotal(), true)).not.toContain('ไม่ได้ระบุ');
-    expect(describeCitizensStatus(makeTotal({ unstated: 2 }), true)).toContain(
-      'อสม. 2 คนมีสถานะสำเร็จโดยไม่ได้ระบุจำนวนประชาชน',
+    const [status, ...rest] = describeCitizensStatus(makeTotal(), true);
+    expect(status).toContain('ปีนี้มี อสม. 3 คนที่นับให้ประชาชนเพียง 1 คน');
+    expect(rest).toEqual([]);
+    expect(describeCitizensStatus(makeTotal({ unstated: 2 }), true)[1]).toContain(
+      'อสม. 2 คนนับคาร์บให้ประชาชนโดยไม่ได้ระบุจำนวน',
     );
   });
 });

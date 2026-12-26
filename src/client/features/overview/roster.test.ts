@@ -46,8 +46,8 @@ describe('roster filters', () => {
 
   it('"wait" keeps the units that together hold two thirds of the backlog', () => {
     expect(match('wait')).toEqual(['B', 'A']);
-    expect(describeMostWaiting(ROWS)).toContain('90 คน จาก 100 คน');
-    expect(describeMostWaiting([A])).toContain('60 คน จาก 60 คน');
+    expect(describeMostWaiting(ROWS)).toContain('90 จาก 100 คน');
+    expect(describeMostWaiting([A])).toContain('60 จาก 60 คน');
     expect(unitsHoldingMostWaiting([])).toEqual(new Set());
     expect(unitsHoldingMostWaiting([EMPTY])).toEqual(new Set());
   });

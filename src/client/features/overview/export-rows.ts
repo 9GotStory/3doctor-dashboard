@@ -1,6 +1,9 @@
 import type { DashboardOverviewUnitRow } from '@/types/api';
 import { NO_DATA_LABEL } from './format';
-import { CARB_ITEM_LABELS, NCDS_ITEM_LABELS } from './roster';
+import { NCDS_ITEM_LABELS } from './roster';
+
+/** Column names of the file since its first version; the page itself says `นับให้ประชาชน`. */
+const CARB_COLUMNS = ['นับของตนเอง', 'ชวนประชาชนนับ'] as const;
 
 type ExportRow = Record<string, string | number>;
 
@@ -46,7 +49,7 @@ export function buildOverviewExportRows(
       'นับคาร์บ เฉลี่ย (%)': orNoData(row.carbAvgPercent),
       'นับคาร์บ อสม. ทั้งหมด (คน)': row.carbTotal,
       'นับคาร์บ อสม. ที่ยังไม่เริ่ม (คน)': row.carbTotal === 0 ? NO_DATA_LABEL : row.carbNotStarted,
-      ...countColumns(CARB_ITEM_LABELS, row.carbDone, row.carbTotal, '(อสม. ที่ทำแล้ว)'),
+      ...countColumns(CARB_COLUMNS, row.carbDone, row.carbTotal, '(อสม. ที่ทำแล้ว)'),
       ...(previousYear
         ? {
             [`สิ้นปี ${previousYear} ผู้สูงอายุ คัดกรองแล้ว (%)`]: orNoData(

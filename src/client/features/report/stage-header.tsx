@@ -1,6 +1,6 @@
 import { lazy, type ComponentProps, type ReactNode } from 'react';
 import { useMediaQuery } from '@/hooks/use-media-query';
-import { formatCount, keepWords } from '@/features/overview/format';
+import { formatCount } from '@/features/overview/format';
 import { LazyChart } from './lazy-chart';
 import { ReportHeader } from './report-header';
 import { stageChartHeight, type StageRow } from './stage-rows';
@@ -39,13 +39,14 @@ function StageTable({ rows, total }: { rows: readonly StageRow[]; total: number 
 export function StageHeader({
   rows,
   total,
-  lastYearNote,
+  children,
   ...header
 }: Omit<ComponentProps<typeof ReportHeader>, 'children'> & {
   rows: readonly StageRow[];
   /** Volunteers in all `rows`; with 0 only the headline shows. */
   total: number;
-  lastYearNote: ReactNode;
+  /** A message under the bars. */
+  children?: ReactNode;
 }) {
   const wide = useMediaQuery('(min-width: 1024px)');
   return (
@@ -60,10 +61,7 @@ export function StageHeader({
             </LazyChart>
           </div>
           <StageTable rows={rows} total={total} />
-          <p className="mt-1 max-w-[95ch] text-sm text-kram-pale">
-            {keepWords('แถบแสดงจำนวน อสม. ในขั้นนั้นเทียบกับ อสม. ทั้งหมด')}
-          </p>
-          {lastYearNote && <div className="mt-2 text-[15px]">{lastYearNote}</div>}
+          {children}
         </>
       )}
     </ReportHeader>

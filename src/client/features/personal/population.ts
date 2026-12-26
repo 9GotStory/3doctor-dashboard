@@ -1,11 +1,9 @@
-import { describeShare, formatCount, padStart } from '@/features/overview/format';
+import { formatCount } from '@/features/overview/format';
 import type { PersonalPopulationResponse } from '@/types/api';
-import { DEPENDENTS, getUnitName, joinUnitNames, SMALLEST_SHARE_BASE, sum } from './vulnerable';
+import { DEPENDENTS, getShare, getUnitName, SMALLEST_SHARE_BASE, sum } from './vulnerable';
 
 type Population = PersonalPopulationResponse;
 type AgeBand = Population['ageBands'][number];
-
-const OLDER = 'ผู้ที่มีอายุ 60 ปีขึ้นไป';
 
 const countBand = (band: AgeBand) => band.male + band.female + band.unstated;
 
@@ -17,20 +15,11 @@ const isLast = (bands: readonly AgeBand[], band: AgeBand) => band === bands.at(-
 const nameBand = (bands: readonly AgeBand[], band: AgeBand) =>
   isLast(bands, band) ? `${band.from} ปีขึ้นไป` : `${band.from} ถึง ${band.from + 4} ปี`;
 
-export function describeAges(data: Population): string {
+/** People of known age, those aged 60 and over and their share. */
+export function countOlder(data: Population) {
   const known = data.people - data.unknownAge;
-  if (known === 0) return 'ทะเบียนไม่มีปีเกิดที่ใช้ได้ จึงยังบอกโครงสร้างอายุไม่ได้';
   const aged60 = countAges(data, 60);
-  const hasShare = known >= SMALLEST_SHARE_BASE;
-  const most = Math.max(...data.ageBands.map(countBand));
-  const largest = data.ageBands.filter((band) => countBand(band) === most);
-  return [
-    `${OLDER}มี ${formatCount(aged60)} คน${hasShare ? ` หรือ${padStart(describeShare((aged60 / known) * 100))} ${data.unknownAge > 0 ? 'ของผู้ที่มีข้อมูลอายุในทะเบียน' : 'ของทะเบียน'}` : ''}`,
-    ...(largest.length === 1 ? [`ช่วงอายุที่มีคนมากที่สุดคือ ${nameBand(data.ageBands, largest[0]!)}`] : []),
-    hasShare
-      ? 'สัดส่วนนี้คิดจากผู้ที่อยู่ในทะเบียน 3 หมอ ไม่ใช่จากประชากรทั้งอำเภอ'
-      : 'จำนวนนี้นับเฉพาะผู้ที่อยู่ในทะเบียน 3 หมอ ไม่ใช่ประชากรทั้งอำเภอ',
-  ].join(' ');
+  return { known, aged60, percent: getShare(aged60, known) };
 }
 
 export const countChildren = (data: Population) => ({
@@ -49,7 +38,7 @@ export function describeChildren({
   if (under5 * 2 >= older) return 'ทะเบียนอาจมีเด็กไม่ครบทุกคน จึงไม่ควรใช้แทนจำนวนเด็กของอำเภอ';
   const few =
     under5 === 0 ? 'ไม่มีเด็กอายุต่ำกว่า 5 ปีเลย' : `มีเด็กอายุต่ำกว่า 5 ปีเพียง ${formatCount(under5)} คน`;
-  return `เด็กเล็กส่วนใหญ่น่าจะยังไม่มีชื่อในทะเบียน เพราะ${few} ขณะที่มีเด็กอายุ ${aged5To9 === older ? '5 ถึง 9' : '10 ถึง 14'} ปี ${formatCount(older)} คน จึงไม่ควรใช้ทะเบียนนี้แทนจำนวนเด็กเล็กของอำเภอ`;
+  return `เด็กเล็กส่วนใหญ่น่าจะยังไม่มีชื่อในทะเบียน เพราะ${few} แต่มีเด็กอายุ ${aged5To9 === older ? '5 ถึง 9' : '10 ถึง 14'} ปี ${formatCount(older)} คน จึงไม่ควรใช้แทนจำนวนเด็กเล็กของอำเภอ`;
 }
 
 /** One row of the pyramid. */
@@ -128,40 +117,16 @@ const SOME_CHILDREN = 5;
 /** Percentage points between two shares aged 60 and over that uneven registration may explain. */
 const LARGE_GAP = 20;
 
-const NOT_A_POPULATION = 'จึงไม่ควรนำจำนวนคนในทะเบียนไปเทียบกันในฐานะจำนวนประชากรของหน่วยบริการ';
-
-export function describeUnitAges(units: readonly UnitAges[]): string {
-  const measured = units.flatMap(({ name, isUnassigned, shares }) =>
-    shares && !isUnassigned ? [{ name, ...shares }] : [],
+/** Whether the age mix of units differs so much that they must have registered people unevenly. */
+export function isUnevenlyRegistered(units: readonly UnitAges[]): boolean {
+  const shares = units.flatMap((unit) => (unit.shares && !unit.isUnassigned ? [unit.shares] : []));
+  if (shares.length < 2) return false;
+  const under15 = shares.map((share) => share.under15);
+  const aged60 = shares.map((share) => share.aged60);
+  return (
+    (Math.min(...under15) < FEW_CHILDREN && Math.max(...under15) >= SOME_CHILDREN) ||
+    Math.max(...aged60) - Math.min(...aged60) >= LARGE_GAP
   );
-  const [most, least] = [measured[0], measured.at(-1)];
-  if (!most || !least || measured.length < 2) {
-    return 'มีหน่วยบริการไม่ถึง 2 แห่งที่มีจำนวนคนมากพอจะแสดงสัดส่วน จึงยังเทียบกันไม่ได้';
-  }
-  const isEven = describeShare(most.aged60) === describeShare(least.aged60);
-  const parts = [
-    isEven
-      ? `${OLDER}มีสัดส่วน${padStart(describeShare(most.aged60))} เท่ากันในทะเบียนของหน่วยบริการ ${formatCount(measured.length)} แห่ง`
-      : `${OLDER}มีสัดส่วนต่างกันไปในทะเบียนของแต่ละหน่วยบริการ ตั้งแต่${padStart(describeShare(least.aged60))} ใน ${least.name} ถึง${padStart(describeShare(most.aged60))} ใน ${most.name}`,
-  ];
-  const few = measured.filter((unit) => unit.under15 < FEW_CHILDREN);
-  if (few.length > 0) {
-    const who =
-      few.length > 3
-        ? `หน่วยบริการ ${formatCount(few.length)} แห่ง`
-        : ` ${joinUnitNames(few.map((unit) => unit.name))} `;
-    const none = few.every((unit) => unit.under15 === 0);
-    parts.push(`ส่วนทะเบียนของ${who}${none ? '' : 'แทบ'}ไม่มีเด็กอายุต่ำกว่า 15 ปี`);
-  }
-  const isUneven =
-    (few.length > 0 && measured.some((unit) => unit.under15 >= SOME_CHILDREN)) ||
-    most.aged60 - least.aged60 >= LARGE_GAP;
-  parts.push(
-    isUneven
-      ? `ความแตกต่างมากเช่นนี้น่าจะเกิดจากการขึ้นทะเบียนที่ไม่เท่ากัน มากกว่าโครงสร้างประชากรที่ต่างกันจริง ${NOT_A_POPULATION}`
-      : `ทะเบียนมีเฉพาะผู้ที่อยู่ในระบบ 3 หมอ ${NOT_A_POPULATION}`,
-  );
-  return parts.join(' ');
 }
 
 type DependencyBand = Population['dependencyByBand'][number];
@@ -175,39 +140,12 @@ export function countGroups({ dependencyByBand }: Population) {
   return { aged60: withGroup + withoutGroup, withGroup, withoutGroup };
 }
 
-export function describeGroupGap(data: Population): string {
-  const { aged60, withoutGroup } = countGroups(data);
-  if (data.people === data.unknownAge) {
-    return 'ทะเบียนไม่มีปีเกิดที่ใช้ได้ จึงยังบอกไม่ได้ว่าผู้ใดเป็นผู้สูงอายุ';
-  }
-  if (aged60 === 0) return 'ไม่พบผู้สูงอายุในทะเบียน';
-  if (withoutGroup === 0) {
-    return `ผู้สูงอายุในทะเบียน ${formatCount(aged60)} คนจัดกลุ่มแล้ว${aged60 > 1 ? 'ทุกคน' : ''}`;
-  }
-  const first = data.dependencyByBand.find((band) => band.from === 60);
-  const youngest = first?.none ?? 0;
-  const youngestPeople = first ? countGrouped(first) + first.none : 0;
-  const older = data.dependencyByBand.filter((band) => band.from > 60);
-  const olderGrouped = sum(older.map(countGrouped));
-  const olderPeople = olderGrouped + sum(older.map((band) => band.none));
-  const olderPercent = (olderGrouped / olderPeople) * 100;
-  const parts = [`ผู้สูงอายุในทะเบียน ${formatCount(withoutGroup)} คนยังไม่ได้จัดกลุ่ม`];
-  const who = withoutGroup > 1 ? 'ซึ่งทุกคนมีอายุ' : 'ซึ่งมีอายุ';
-  if (youngest === withoutGroup) parts.push(`${who} 60 ถึง 64 ปี`);
-  else if (youngest === 0) parts.push(`${who} 65 ปีขึ้นไป`);
-  else parts.push(`ในจำนวนนี้ ${formatCount(youngest)} คนมีอายุ 60 ถึง 64 ปี`);
-  // The largest group in number and in share: each alone can mislead
-  if (
-    youngest * 2 > withoutGroup &&
-    olderPeople >= SMALLEST_SHARE_BASE &&
-    olderPercent > (1 - youngest / youngestPeople) * 100
-  ) {
-    parts.push(
-      `ขณะที่ผู้ที่มีอายุ 65 ปีขึ้นไปจัดกลุ่มแล้ว${padStart(describeShare(olderPercent))}`,
-      'ผู้ที่เพิ่งเข้าสู่วัยสูงอายุจึงเป็นกลุ่มที่ยังไม่ได้จัดกลุ่มมากที่สุด',
-    );
-  }
-  return parts.join(' ');
+/** Blank unless most of those without a group are the newly old, aged 60 to 64. */
+export function describeNewlyOld(data: Population): string {
+  const { withoutGroup } = countGroups(data);
+  const newlyOld = data.dependencyByBand.find((band) => band.from === 60)?.none ?? 0;
+  if (newlyOld * 2 <= withoutGroup) return '';
+  return `ผู้สูงอายุที่ยังไม่ได้จัดกลุ่มส่วนใหญ่เพิ่งเข้าสู่วัยสูงอายุ โดย ${formatCount(newlyOld)} จาก ${formatCount(withoutGroup)} คนมีอายุ 60 ถึง 64 ปี`;
 }
 
 const GROUP_BANDS = [

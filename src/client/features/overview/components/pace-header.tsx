@@ -63,12 +63,6 @@ export function PaceHeader({
     progress,
   );
   const latest = formatDataDateTime(data.updatedAt);
-  const volunteers = totals.ncdsTotal || totals.carbTotal;
-  const scope = [
-    `หน่วยบริการ ${formatCount(totals.unitCount)} แห่ง`,
-    `รวม ${formatCount(totals.villageCount)} หมู่บ้าน`,
-    ...(volunteers > 0 ? [`และ อสม. ${formatCount(volunteers)} คน`] : []),
-  ].join(' ');
   const hasItems = totals.ncdsTotal > 0 || totals.carbTotal > 0;
 
   return (
@@ -93,7 +87,7 @@ export function PaceHeader({
         <p className="mt-1.5 text-[15px] text-kram-pale">
           {keepWords(
             [
-              latest ? `ข้อมูลล่าสุดเมื่อวันที่ ${latest} จาก${scope}` : scope,
+              ...(latest ? [`ข้อมูลวันที่ ${latest}`] : []),
               ...describeDataDates(data.moduleUpdatedAt, data.updatedAt),
             ].join(' '),
           )}
@@ -128,12 +122,7 @@ export function PaceHeader({
         </div>
 
         <div className="mt-0.5 flex flex-wrap items-center justify-between gap-x-6 gap-y-2.5 text-sm text-kram-pale">
-          <p className="max-w-[95ch]">
-            แถบแสดงสัดส่วนงานที่ทำแล้ว
-            {progress.isRunning &&
-              ' เส้นสีเหลืองแสดงวันนี้ แถบที่ยังไม่ถึงเส้นหมายถึงงานที่คืบหน้าช้ากว่าเวลาที่ผ่านไป เส้นนี้ถือว่างานกระจายเท่ากันตลอดปี ใช้ดูจังหวะของงานเท่านั้น ไม่ใช่เป้าหมายที่ทางการกำหนด'}
-            {previous && ` วงกลมแสดงผลงานเมื่อสิ้นปีงบประมาณ ${previousYear}`}
-          </p>
+          <p>{previous && keepWords(`วงกลมคือผลงานเมื่อสิ้นปีงบประมาณ ${previousYear}`)}</p>
           {hasItems && (
             <button
               type="button"
@@ -141,7 +130,7 @@ export function PaceHeader({
               onClick={() => setShowItems(!showItems)}
               className="min-h-10 rounded-sm text-white underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             >
-              {showItems ? 'ซ่อนรายละเอียดรายบทบาท' : 'แสดงรายละเอียดรายบทบาท'}
+              {showItems ? 'ซ่อนแต่ละรายการ' : 'แสดงแต่ละรายการ'}
             </button>
           )}
         </div>

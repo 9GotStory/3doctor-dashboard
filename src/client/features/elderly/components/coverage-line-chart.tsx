@@ -9,7 +9,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { describeShare } from '@/features/overview/format';
+import { formatShare } from '@/features/overview/format';
 import type { FiscalYearProgress } from '@/features/overview/pace';
 import type { CoveragePoint } from '../progress';
 import { SCREENED_COLOR } from '../units';
@@ -34,7 +34,7 @@ function DayTooltip({
   return (
     <div className="rounded-lg border border-kram-control bg-white px-3.5 py-2.5 text-sm text-kram-ink shadow-lg">
       <p className="text-[15px] font-semibold">{point.dateLabel}</p>
-      <p>คัดกรองแล้ว{describeShare(point.measured)}</p>
+      <p>คัดกรองแล้ว {formatShare(point.measured)}</p>
     </div>
   );
 }
@@ -172,7 +172,7 @@ export function CoverageLineChart({
             strokeWidth={2}
             label={
               <ChartLabel
-                text={`วันนี้ ${describeShare(percent)}`}
+                text={`วันนี้ ${formatShare(percent)}`}
                 anchor={elapsedPercent < 15 ? 'start' : elapsedPercent > 85 ? 'end' : 'middle'}
                 dy={-9}
                 bold
@@ -206,7 +206,7 @@ export function CoverageLineChart({
             strokeWidth={2}
             label={
               <ChartLabel
-                text={`${final.budgetYear} ${describeShare(final.percent)}`}
+                text={`ปี ${final.budgetYear} ${formatShare(final.percent)}`}
                 anchor="end"
                 dx={-13}
                 dy={5 + ((final.percent - final.labelAt) / 100) * plotHeight}

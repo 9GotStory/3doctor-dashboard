@@ -38,6 +38,13 @@ export function describeShare(percent: number): string {
   return `ร้อยละ ${percent.toFixed(1)}`;
 }
 
+/** The same with a percent sign, for labels, keys and bars. */
+export function formatShare(percent: number): string {
+  if (percent > 0 && percent < 0.05) return '<0.1%';
+  if (percent < 100 && percent.toFixed(1) === '100.0') return '>99.9%';
+  return `${percent.toFixed(1)}%`;
+}
+
 export const formatCount = (value: number) => value.toLocaleString('th-TH');
 
 /**

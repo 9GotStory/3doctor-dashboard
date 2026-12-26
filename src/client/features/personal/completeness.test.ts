@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeFields, describeMissing, getFieldShares, getMissingRows } from './completeness';
+import { describeUneven, getFieldShares, getMissingRows } from './completeness';
 import { makeCompleteness, makeFields } from './test-fixtures';
 
 describe('getFieldShares', () => {
@@ -22,40 +22,6 @@ describe('getFieldShares', () => {
     expect(shares.at(-1)).toMatchObject({ code: 'group60To64', percent: null, recorded: 1 });
     expect(shares.some((field) => field.code === 'group65Up')).toBe(false);
   });
-});
-
-describe('describeFields', () => {
-  it('names both ends, and says what the figures of disease and phone are worth', () => {
-    expect(describeFields(makeCompleteness())).toBe(
-      'ช่องที่มีข้อมูลครบมากที่สุดคือหมอคนที่ 3 (รพ.) ซึ่งมีข้อมูลร้อยละ 100.0 ส่วนช่องที่ขาดข้อมูลมากที่สุดคือเบอร์โทรศัพท์ที่ใช้ได้ ซึ่งมีข้อมูลเพียงร้อยละ 6.6 ประชากรในทะเบียนร้อยละ 91.0 ไม่มีบันทึกโรคประจำตัว ตัวเลขโรคในทะเบียนนี้จึงใช้บอกความชุกของโรคไม่ได้ ประชากร 120 คนมีเบอร์โทรศัพท์ในทะเบียน แต่ใช้ได้เพียง 66 คน',
-    );
-  });
-
-  it('names every field with the same share', () => {
-    const district = makeFields(1000, { phone: [0, 1000], disease: [0, 1000] });
-    const text = describeFields(makeCompleteness({ district }));
-    expect(text).toContain('มากที่สุดคือเบอร์โทรศัพท์ที่ใช้ได้ และโรคประจำตัว ซึ่งมีข้อมูลเพียงร้อยละ 0.0');
-    expect(text).toContain('แต่ไม่มีเบอร์ที่ใช้ได้');
-  });
-
-  it('gives no share of a registry with a few people', () => {
-    const district = makeFields(5, { disease: [1, 5], phone: [5, 5] });
-    const { cautions } = makeCompleteness();
-    expect(
-      describeFields(
-        makeCompleteness({ people: 5, district, cautions: { ...cautions, phonesOnRecord: 5 } }),
-      ),
-    ).toBe(
-      'ทะเบียนมีคนน้อยเกินกว่าจะบอกความครบถ้วนเป็นร้อยละ ประชากรในทะเบียน 4 คน ไม่มีบันทึกโรคประจำตัว ตัวเลขโรคในทะเบียนนี้จึงใช้บอกความชุกของโรคไม่ได้',
-    );
-  });
-});
-
-it('does not speak of every field when one has no share', () => {
-  const district = makeFields(1000, { group60To64: [1, 9] });
-  expect(describeFields(makeCompleteness({ district }))).toMatch(
-    /^ข้อมูลทุกช่องที่คิดเป็นร้อยละได้มีบันทึกไว้ร้อยละ 100\.0 เท่ากัน/,
-  );
 });
 
 describe('getMissingRows', () => {
@@ -109,10 +75,10 @@ describe('getMissingRows', () => {
   });
 });
 
-describe('describeMissing', () => {
+describe('describeUneven', () => {
   it('names the fields that some units record for nearly everybody and others for hardly anybody', () => {
-    expect(describeMissing(getMissingRows(makeCompleteness()))).toBe(
-      'การบันทึกรหัสหน่วยบริการต่างกันมากในแต่ละหน่วยบริการ บางแห่งบันทึกครบเกือบทุกคน ขณะที่บางแห่งแทบไม่ได้บันทึก ตารางนี้ใช้ดูได้ว่าแต่ละหน่วยบริการยังขาดข้อมูลช่องใดในระบบ 3 หมอ',
+    expect(describeUneven(getMissingRows(makeCompleteness()))).toBe(
+      'การบันทึกรหัสหน่วยบริการต่างกันมากในแต่ละหน่วยบริการ บางแห่งบันทึกครบเกือบทุกคน แต่บางแห่งแทบไม่ได้บันทึก',
     );
   });
 
@@ -123,7 +89,7 @@ describe('describeMissing', () => {
       people: 300,
       fields: makeFields(300, { doctor2: [recorded, 300], doctor3: [recorded, 300] }),
     }));
-    expect(describeMissing(getMissingRows(makeCompleteness({ units })))).toContain(
+    expect(describeUneven(getMissingRows(makeCompleteness({ units })))).toContain(
       'การบันทึกหมอคนที่ 2 และหมอคนที่ 3 ต่างกันมาก',
     );
   });
@@ -134,6 +100,6 @@ describe('describeMissing', () => {
       ...unit,
       fields: { ...unit.fields, unitCode: unit.fields.doctor1 },
     }));
-    expect(describeMissing(getMissingRows(makeCompleteness({ units: even })))).toMatch(/^ตารางนี้/);
+    expect(describeUneven(getMissingRows(makeCompleteness({ units: even })))).toBe('');
   });
 });

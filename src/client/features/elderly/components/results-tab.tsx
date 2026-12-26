@@ -1,6 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
+import { DataNotes } from '@/features/report/data-notes';
 import { ReportError } from '@/features/report/report-states';
 import type { UnitPick } from '@/features/report/use-unit-pick';
+import { buildResultsNotes } from '../notes';
+import type { ElderlyTotal } from '../progress';
 import { elderlyResultsQueryOptions } from '../queries';
 import { DimensionSection } from './dimension-section';
 import { DimensionUnitSection } from './dimension-unit-section';
@@ -12,6 +15,7 @@ export function ResultsTab({
   units,
   budgetYear,
   isRunning,
+  summary,
   pick,
   onOpenDimension,
   onOpenManyRisks,
@@ -20,13 +24,15 @@ export function ResultsTab({
   units: string[];
   budgetYear: string;
   isRunning: boolean;
+  /** The totals of the whole page, for the notes. */
+  summary: ElderlyTotal | null;
   /** The dimension whose detail is open, by its number. */
   pick: UnitPick;
   /** Opens the list of the people at risk in it, in one unit or everywhere on view. */
   onOpenDimension: (dimension: number, unitCode?: string) => void;
   onOpenManyRisks: () => void;
 }) {
-  const { data, error, isPlaceholderData, refetch } = useQuery(
+  const { data, error, isFetching, isPlaceholderData, refetch } = useQuery(
     elderlyResultsQueryOptions(budgetYear, tambons, units),
   );
   if (!data) {
@@ -48,19 +54,18 @@ export function ResultsTab({
         total={total}
         registryStatus={data.registryStatus}
         budgetYear={data.budgetYear}
-        isRunning={isRunning}
         pick={pick}
         onOpenDimension={onOpenDimension}
         onOpenManyRisks={onOpenManyRisks}
+        onRetry={refetch}
+        isRetrying={isFetching}
       />
       <DimensionUnitSection
         units={data.units}
         onOpen={(unitCode, dimension) => onOpenDimension(dimension, unitCode)}
       />
       <RecordSection total={total} units={data.units} />
-      <p className="max-w-[90ch] text-sm text-kram-soft">
-        ข้อมูลที่ได้รับไม่ได้ระบุว่าผู้ที่พบความเสี่ยงได้รับการประเมินซ้ำหรือส่งต่อแล้วหรือไม่
-      </p>
+      <DataNotes notes={buildResultsNotes(total, data, summary, isRunning)} />
     </div>
   );
 }

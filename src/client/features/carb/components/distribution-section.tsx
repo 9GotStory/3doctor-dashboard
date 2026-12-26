@@ -1,7 +1,5 @@
-import { lazy, type ReactNode } from 'react';
+import { lazy } from 'react';
 import { formatCount, keepWords } from '@/features/overview/format';
-import { CareNotice } from '@/features/report/care-notice';
-import { describeShares } from '@/features/report/coverage';
 import { CoverageBars } from '@/features/report/coverage-bars';
 import { formatBin } from '@/features/report/head-count-bins';
 import { LazyChart } from '@/features/report/lazy-chart';
@@ -9,12 +7,11 @@ import { useMediaQuery } from '@/hooks/use-media-query';
 import {
   buildCoverage,
   buildYears,
-  describeCounted,
-  describeYears,
+  explainNoCounts,
   HEAD_COUNT_CHART_HEIGHT,
   type YearOfCounts,
 } from '../head-counts';
-import { countStarted, type CarbTotal } from '../progress';
+import type { CarbTotal } from '../progress';
 
 const THIS_YEAR = '#2b3f86';
 const LAST_YEAR = '#6c80c9';
@@ -54,72 +51,42 @@ function HeadCountTable({ years }: { years: readonly YearOfCounts[] }) {
   );
 }
 
-function Coverage({ total, isRunning }: { total: CarbTotal; isRunning: boolean }) {
-  const coverage = buildCoverage(total);
-  if (!coverage) {
-    return countStarted(total) === 0 ? (
-      <p className="py-2 text-[15px] text-kram-soft">
-        {keepWords(`${isRunning ? 'ยัง' : ''}ไม่มี อสม. คนใดนับคาร์บให้ประชาชน`)}
-      </p>
-    ) : (
-      <CareNotice problem="incomplete" />
-    );
-  }
-  const { bands, shares, leftOut } = coverage;
-  return (
-    <>
-      <p className="mb-3 mt-1 text-[15px]">
-        {keepWords(describeShares(shares, 'นับคาร์บให้', isRunning))}
-      </p>
-      <CoverageBars bands={bands} caption="จำนวน อสม. จำแนกตามร้อยละที่นับคาร์บให้ของผู้ที่อยู่ในความดูแล" />
-      <p className="mt-2 text-sm text-kram-soft">
-        {keepWords(
-          [
-            `ผู้ที่อยู่ในความดูแลนับทุกวัยตามทะเบียน 3 หมอ${isRunning ? 'ล่าสุด' : 'ปัจจุบัน ไม่ใช่ของปีงบประมาณนั้น'}`,
-            ...(leftOut > 0 ? [`ไม่รวม อสม. ${formatCount(leftOut)} คนที่ข้อมูลไม่พอให้เทียบ`] : []),
-          ].join(' '),
-        )}
-      </p>
-    </>
-  );
-}
-
 /** How many citizens each อสม. counted for: as a head count, and as a share of those in care. */
 export function DistributionSection({
   total,
   budgetYear,
   isRunning,
-  careNotice,
 }: {
   total: CarbTotal;
   budgetYear: string;
   isRunning: boolean;
-  /** Stands in for the share when the registry has nobody for this area. */
-  careNotice: ReactNode;
 }) {
   const wide = useMediaQuery('(min-width: 1024px)');
   const years = buildYears(total, budgetYear);
+  const [current] = years;
   const drawn = years.filter((year) => year.counted > 0);
-  const unstated = years.filter((year) => year.unstated > 0);
+  const coverage = buildCoverage(total);
 
   return (
     <section aria-labelledby="carb-distribution-heading" tabIndex={-1} className="outline-none">
       <h2 id="carb-distribution-heading" className="text-xl font-semibold lg:text-2xl">
-        {keepWords('อสม. แต่ละคนนับคาร์บให้ประชาชนได้กี่คน')}
+        {keepWords('จำนวนประชาชนที่ อสม. แต่ละคนนับให้')}
       </h2>
-      <p className="mt-1 max-w-[90ch]">{keepWords(describeYears(years, isRunning))}</p>
+      {current?.counted === 0 && (
+        <p className="mt-1">{keepWords(explainNoCounts(current, isRunning))}</p>
+      )}
 
-      <div
-        className={`mt-4 rounded-xl border border-kram-rule bg-white ${drawn.length > 0 ? 'xl:grid xl:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]' : ''}`}
-      >
-        {drawn.length > 0 && (
-          <div className="min-w-0 border-b border-kram-rule px-3 py-4 sm:px-5 xl:border-b-0 xl:border-r">
+      {drawn.length > 0 && (
+        <div
+          className={`mt-4 rounded-xl border border-kram-rule bg-white ${coverage ? 'xl:grid xl:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]' : ''}`}
+        >
+          <div className="min-w-0 px-3 py-4 sm:px-5">
             <div className="space-y-4">
               {drawn.map((year) => (
                 <div key={year.budgetYear}>
                   <h3 className="text-[17px] font-semibold">
                     {keepWords(
-                      `ปีงบประมาณ ${year.budgetYear} มี อสม. ${formatCount(year.counted)} คน${describeCounted(year.unstated)}`,
+                      `ปีงบประมาณ ${year.budgetYear} (อสม. ${formatCount(year.counted)} คน)`,
                     )}
                   </h3>
                   <p aria-hidden="true" className="mb-1 mt-1 text-sm text-kram-soft">
@@ -138,32 +105,23 @@ export function DistributionSection({
               ))}
             </div>
             <p aria-hidden="true" className="mt-1 text-center text-sm text-kram-soft">
-              {keepWords('จำนวนประชาชนที่ อสม. แต่ละคนนับคาร์บให้ (คน)')}
+              จำนวนประชาชน (คน)
             </p>
             <HeadCountTable years={drawn} />
-            <p className="mt-3 text-sm text-kram-soft">
-              {keepWords(
-                [
-                  'กราฟไม่รวม อสม. ที่ไม่ได้นับคาร์บให้ประชาชน',
-                  ...(drawn.length > 1
-                    ? ['แกนตั้งของแต่ละปีใช้มาตราส่วนต่างกัน จึงไม่ควรเทียบความสูงของแท่งข้ามปี']
-                    : []),
-                  ...unstated.map(
-                    (year) =>
-                      `ปีงบประมาณ ${year.budgetYear} มี อสม. ${formatCount(year.unstated)} คนที่นับคาร์บให้ประชาชนแล้ว แต่ข้อมูลไม่ได้ระบุจำนวน จึงไม่อยู่ในกราฟ`,
-                  ),
-                ].join(' '),
-              )}
-            </p>
           </div>
-        )}
-        <div className="min-w-0 px-3 py-4 sm:px-5">
-          <h3 className="text-[17px] font-semibold">
-            {keepWords('นับได้ร้อยละเท่าใดของผู้ที่อยู่ในความดูแล')}
-          </h3>
-          {total.care ? <Coverage total={total} isRunning={isRunning} /> : careNotice}
+          {coverage && (
+            <div className="min-w-0 border-t border-kram-rule px-3 py-4 sm:px-5 xl:border-l xl:border-t-0">
+              <h3 className="mb-3 text-[17px] font-semibold">
+                {keepWords('สัดส่วนที่นับแล้วของผู้ที่อยู่ในความดูแล')}
+              </h3>
+              <CoverageBars
+                bands={coverage.bands}
+                caption="จำนวน อสม. จำแนกตามสัดส่วนที่นับคาร์บให้ของผู้ที่อยู่ในความดูแล"
+              />
+            </div>
+          )}
         </div>
-      </div>
+      )}
     </section>
   );
 }

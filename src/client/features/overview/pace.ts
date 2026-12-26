@@ -70,7 +70,7 @@ export function buildVerdict(percents: JobPercents, progress: FiscalYearProgress
   if (!progress.isRunning) {
     return jobs.map(({ name, percent }, i) => {
       const and = i > 0 && i === jobs.length - 1 ? 'และ' : '';
-      return `${and}${padLatinEnd(name)}ทำได้ร้อยละ ${percent} `;
+      return `${and}${padLatinEnd(name)}${i === 0 ? 'ทำได้' : ''}ร้อยละ ${percent} `;
     });
   }
 
@@ -79,9 +79,11 @@ export function buildVerdict(percents: JobPercents, progress: FiscalYearProgress
   const ahead = namesWhere((p) => p >= progress.elapsedPercent);
   const behind = namesWhere((p) => p < progress.elapsedPercent);
   const subject = (names: string[]) =>
-    names.length === JOBS.length ? 'ทั้งสามงาน' : padLatinEnd(joinThaiList(names));
+    names.length === JOBS.length ? `ทั้ง ${JOBS.length} งาน` : padLatinEnd(joinThaiList(names));
 
-  if (behind.length === 0) return [`${subject(ahead)}คืบหน้าเร็วกว่าเวลาที่ผ่านไป`];
-  if (ahead.length === 0) return [`${subject(behind)}ยังคืบหน้าช้ากว่าเวลาที่ผ่านไป`];
-  return [`${subject(ahead)}คืบหน้าเร็วกว่าเวลาที่ผ่านไป `, `ส่วน${subject(behind)}ยังช้ากว่า`];
+  if (behind.length === 0) return [`${subject(ahead)}เร็วกว่าเวลาที่ผ่านไป`];
+  if (ahead.length === 0) return [`${subject(behind)}ช้ากว่าเวลาที่ผ่านไป`];
+  // What lags is the finding; the others need no names when there are two of them
+  const others = ahead.length > 1 ? `อีก ${ahead.length} งาน` : subject(ahead);
+  return [`${subject(behind)}ช้ากว่าเวลาที่ผ่านไป `, `ส่วน${others}เร็วกว่า`];
 }

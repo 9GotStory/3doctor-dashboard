@@ -68,7 +68,6 @@ describe('unit areas', () => {
       ['6415', 3, ['บ้านกลาง 9, 10', 'ทุ่งน้าว 2']],
       ['6414', 1, ['ทุ่งน้าว 3']],
     ]);
-    expect(areas.villageCount).toBe(6);
     expect(areas.tambonsWithoutUnit.map((t) => `${t.tambon} ${listNumbers(t.villages)}`)).toEqual([
       'ทุ่งน้าว 7, 8',
     ]);

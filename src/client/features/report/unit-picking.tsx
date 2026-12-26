@@ -65,14 +65,11 @@ export function UnitNameButton({
 export function UnitStageMix({
   units,
   steps,
-  note,
   selected,
   onSelect,
 }: {
   units: readonly StageGroup[];
   steps: readonly StageStep[];
-  /** What a bar stands for and how the units are ordered. */
-  note: string;
   selected: string;
   onSelect: (code: string) => void;
 }) {
@@ -80,8 +77,7 @@ export function UnitStageMix({
   const rowHeight = useUnitRowHeight();
   return (
     <>
-      <div className="mb-3 flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
-        <p className="max-w-[60ch] flex-1 basis-72 text-sm text-kram-soft">{note}</p>
+      <div className="mb-3">
         <ChoiceButtons
           label="หน่วยของกราฟ"
           options={[

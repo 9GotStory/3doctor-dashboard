@@ -109,11 +109,10 @@ export function PlaceTable({
         </DownloadButton>
       </div>
       <DownloadError message={error} />
-      <p className="text-sm text-kram-soft">ตัวเลขทุกช่องเป็นจำนวนคน</p>
       <div className={LIST_FRAME}>
         {rows.length > 0 ? (
           <ListTable
-            caption={`สรุปกลุ่มเปราะบางและ 3 หมอ จำแนกตาม${heading}`}
+            caption={`จำนวนคนในกลุ่มเปราะบางและ 3 หมอ จำแนกตาม${heading}`}
             columns={columns}
             rows={rows}
             getKey={(row) => row.key || 'none'}

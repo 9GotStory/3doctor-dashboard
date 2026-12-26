@@ -1,15 +1,41 @@
 import { VOLUNTEER_LOADS } from '@shared/index';
-import { keepWords } from '@/features/overview/format';
+import { formatCount, keepWords } from '@/features/overview/format';
 import { ChoiceButtons } from '@/features/report/unit-picking';
 import type { PersonalDoctorsResponse } from '@/types/api';
-import { describeLoads, getHouseholdHistogram, getPeopleHistogram } from '../doctors';
+import { getHalf, getHouseholdHistogram, getPeopleHistogram } from '../doctors';
 import type { VolunteerView } from '../view';
 import type { ListFilters } from '../vulnerable';
+import { COLUMN_COLORS } from './chart-colors';
+import { ChartKey } from './chart-key';
 import { CountColumns } from './count-columns';
 import { VolunteerList } from './volunteer-list';
 
-const NO_STANDARD =
-  'ข้อมูลนี้ไม่มีเกณฑ์กำหนดว่า อสม. หนึ่งคนควรดูแลกี่คน จึงแสดงเพื่อเปรียบเทียบเท่านั้น ไม่ได้ใช้ประเมิน อสม.';
+/** What the darker columns are, and the most that half of the อสม. have. */
+function LoadKey({
+  volunteers,
+  load,
+  median,
+  counter,
+}: {
+  volunteers: PersonalDoctorsResponse['volunteers'];
+  load: 'people30' | 'households15';
+  median: number | null;
+  counter: string;
+}) {
+  const half = getHalf(median, volunteers);
+  return (
+    <ChartKey
+      items={[
+        {
+          name: `ดูแล ${VOLUNTEER_LOADS[load].from} ${counter}ขึ้นไป (อสม. ${formatCount(volunteers.withLoad[load])} คน)`,
+          color: COLUMN_COLORS.marked,
+        },
+      ]}
+    >
+      {half !== null && keepWords(`อย่างน้อยครึ่งหนึ่งดูแลไม่เกิน ${formatCount(half)} ${counter}`)}
+    </ChartKey>
+  );
+}
 
 /** How many people and households the อสม. look after: all of them, or each by name. */
 export function VolunteerLoadSection({
@@ -24,20 +50,22 @@ export function VolunteerLoadSection({
   onChange: (change: Partial<VolunteerView>) => void;
   onOpenList: (filters: ListFilters) => void;
 }) {
+  const all = `อสม. ${formatCount(volunteers.total)} คน`;
   return (
     <section aria-labelledby="volunteer-load-heading">
       <h2 id="volunteer-load-heading" className="text-balance text-xl font-semibold lg:text-2xl">
-        {keepWords('อสม. แต่ละคนดูแลประชากรกี่คน')}
+        {keepWords('ประชากรในความดูแลของ อสม.')}
       </h2>
-      <p className="mt-1 max-w-[90ch]">{keepWords(describeLoads(volunteers))}</p>
-      {volunteers.total > 0 && (
+      {volunteers.total === 0 ? (
+        <p className="mt-1">{keepWords('ทะเบียนไม่มีชื่อหมอคนที่ 1 (อสม.)')}</p>
+      ) : (
         <>
           <div className="my-3">
             <ChoiceButtons
               label="มุมมองของ อสม."
               options={[
-                ['chart', 'การกระจายของทั้งอำเภอ'],
-                ['list', 'ระบุตัว อสม.'],
+                ['chart', 'ภาพรวม'],
+                ['list', 'รายชื่อ อสม.'],
               ]}
               value={view.show}
               onChange={(show) => onChange({ show })}
@@ -51,27 +79,35 @@ export function VolunteerLoadSection({
               onOpenList={onOpenList}
             />
           ) : (
-            <div className="rounded-xl border border-kram-rule bg-white px-3.5 py-4 sm:px-5">
-              <div className="grid gap-x-8 gap-y-6 lg:grid-cols-2">
-                <CountColumns
-                  title="จำนวนประชากรในทะเบียนที่ อสม. หนึ่งคนดูแล"
-                  axis="ประชากรที่ดูแล"
-                  columns={getPeopleHistogram(volunteers)}
+            <div className="grid gap-x-8 gap-y-6 rounded-xl border border-kram-rule bg-white px-3.5 py-4 sm:px-5 lg:grid-cols-2">
+              <CountColumns
+                title={`${all} จำแนกตามจำนวนประชากรที่ดูแล`}
+                caption="จำนวนประชากรในทะเบียนที่ อสม. หนึ่งคนดูแล"
+                axis="ประชากรที่ดูแล"
+                columns={getPeopleHistogram(volunteers)}
+              >
+                <LoadKey
+                  volunteers={volunteers}
+                  load="people30"
+                  median={volunteers.medianPeople}
+                  counter="คน"
                 />
-                <CountColumns
-                  title="จำนวนหลังคาเรือนในทะเบียนที่ อสม. หนึ่งคนดูแล"
-                  axis="หลังคาเรือนที่ดูแล"
-                  columns={getHouseholdHistogram(volunteers)}
+              </CountColumns>
+              <CountColumns
+                title={`${all} จำแนกตามจำนวนหลังคาเรือนที่ดูแล`}
+                caption="จำนวนหลังคาเรือนในทะเบียนที่ อสม. หนึ่งคนดูแล"
+                axis="หลังคาเรือนที่ดูแล"
+                columns={getHouseholdHistogram(volunteers)}
+              >
+                <LoadKey
+                  volunteers={volunteers}
+                  load="households15"
+                  median={volunteers.medianHouseholds}
+                  counter="หลังคาเรือน"
                 />
-              </div>
-              <p className="mt-3 max-w-[110ch] text-sm text-kram-soft">
-                {keepWords(
-                  `ความสูงของแท่งและตัวเลขบนแท่งคือจำนวน อสม. (คน) แท่งสีเข้มคือ อสม. ที่ดูแลตั้งแต่ ${VOLUNTEER_LOADS.people30.from} คนขึ้นไป หรือตั้งแต่ ${VOLUNTEER_LOADS.households15.from} หลังคาเรือนขึ้นไป หลังคาเรือนนับจากบ้านเลขที่และหมู่ที่ไม่ซ้ำกันในทะเบียน`,
-                )}
-              </p>
+              </CountColumns>
             </div>
           )}
-          <p className="mt-2 max-w-[90ch] text-sm text-kram-soft">{keepWords(NO_STANDARD)}</p>
         </>
       )}
     </section>

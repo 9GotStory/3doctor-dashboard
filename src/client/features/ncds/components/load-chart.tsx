@@ -9,7 +9,7 @@ import {
   YAxis,
 } from 'recharts';
 import { useMediaQuery } from '@/hooks/use-media-query';
-import { formatCount } from '@/features/overview/format';
+import { formatCount, formatShare } from '@/features/overview/format';
 import { LOAD_CHART_HEIGHT, type LoadBand } from '../care';
 
 const INK = '#161f3d';
@@ -31,12 +31,9 @@ function BandTooltip({
       {band.percent === null ? (
         <p>ไม่มี อสม. ในกลุ่มนี้</p>
       ) : (
-        <>
-          <p>
-            เริ่มงาน {formatCount(band.started)} คน จาก {formatCount(band.volunteers)} คน
-          </p>
-          <p>คิดเป็นร้อยละ {band.percent.toFixed(1)}</p>
-        </>
+        <p>
+          {`เริ่มงาน ${formatCount(band.started)} จาก ${formatCount(band.volunteers)} คน (${formatShare(band.percent)})`}
+        </p>
       )}
     </div>
   );
@@ -110,7 +107,7 @@ export function LoadChart({ bands }: { bands: readonly LoadBand[] }) {
           <LabelList
             dataKey="percent"
             position="top"
-            formatter={(v) => (typeof v === 'number' ? v.toFixed(1) : '')}
+            formatter={(v) => (typeof v === 'number' ? formatShare(v) : '')}
             style={{ fontSize: 14, fontWeight: 600, fill: INK }}
           />
         </Bar>

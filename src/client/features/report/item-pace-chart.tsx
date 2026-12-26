@@ -43,7 +43,7 @@ function ItemBar({
       />
       {wide && (
         <text x={x + width + 82} y={y + height / 2} dy={5} fontSize={14} fill={SOFT}>
-          {formatCount(row.done)} คน จาก {formatCount(total)} คน
+          {formatCount(row.done)} จาก {formatCount(total)} คน
         </text>
       )}
     </g>
@@ -67,7 +67,7 @@ function ItemTooltip({
     <div className="rounded-lg border border-kram-control bg-white px-3.5 py-2.5 text-sm text-kram-ink shadow-lg">
       <p className="text-[15px] font-semibold">{keepWords(row.name)}</p>
       <p>
-        อสม. ทำแล้ว {formatCount(row.done)} คน จาก {formatCount(total)} คน
+        อสม. ทำแล้ว {formatCount(row.done)} จาก {formatCount(total)} คน
       </p>
       <p>คิดเป็นร้อยละ {row.percent.toFixed(1)}</p>
       {row.previousPercent !== null && (

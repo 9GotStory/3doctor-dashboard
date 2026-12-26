@@ -16,52 +16,47 @@ const FULL = makeUnitRow('A', {
 });
 
 describe('buildTalkingPoints', () => {
-  it('states the backlog, its rank, the largest village, the least-done item and invitations', () => {
+  it('states the backlog, its rank, the least-done item and the citizens counted', () => {
     const larger = makeUnitRow('B', { elderlyCoveragePercent: 20, elderlyWait: 91 });
     const equal = makeUnitRow('C', { elderlyCoveragePercent: 20, elderlyWait: 90 });
     const noData = makeUnitRow('D', {});
-    expect(buildTalkingPoints(FULL, [equal, FULL, larger, noData], VILLAGES)).toEqual([
-      'มีผู้สูงอายุที่รอคัดกรอง 90 คน มากเป็นอันดับ 2 จากหน่วยบริการ 3 แห่ง หมู่บ้านที่มีผู้รอมากที่สุดคือหมู่ 9 บ้านวังดิน จำนวน 40 คน',
-      'บทบาท NCDs ที่มีผู้ทำน้อยที่สุดคือ “ให้คำแนะนำ” มี อสม. ทำแล้ว 5 จาก 1,200 คน',
-      'มี อสม. ชวนประชาชนนับคาร์บแล้ว 12 จาก 1,200 คน',
+    expect(buildTalkingPoints(FULL, [equal, FULL, larger, noData])).toEqual([
+      'ผู้สูงอายุรอคัดกรอง 90 คน มากเป็นอันดับ 2 จาก 3 แห่ง',
+      'รายการของ NCDs ที่ทำน้อยที่สุดคือ “ให้คำแนะนำ” 5 จาก 1,200 คน',
+      'อสม. นับคาร์บให้ประชาชนแล้ว 12 จาก 1,200 คน',
     ]);
   });
 
-  it('leaves a space before the tambon of a unit that covers several', () => {
-    const row = { ...FULL, coveredTambons: ['บ้านกลาง', 'บ้านหนุน'] };
-    expect(buildTalkingPoints(row, [row], VILLAGES)[0]).toContain('คือ ต.บ้านกลาง หมู่ 9');
-  });
-
-  it('gives no rank to a unit that stands alone, and waits for the villages', () => {
-    expect(buildTalkingPoints(FULL, [FULL], [])[0]).toBe('มีผู้สูงอายุที่รอคัดกรอง 90 คน');
+  it('gives no rank to a unit that stands alone', () => {
+    expect(buildTalkingPoints(FULL, [FULL])[0]).toBe('ผู้สูงอายุรอคัดกรอง 90 คน');
   });
 
   it.each([
-    [[3, 1, 0, 1, 0, 0], 'ยังไม่มีผลงาน NCDs ใน 3 บทบาท ได้แก่ ให้คำแนะนำ เยี่ยมบ้าน และร่วมรณรงค์'],
-    [[3, 1, 1, 1, 0, 1], 'ยังไม่มีผลงาน NCDs ในบทบาท “เยี่ยมบ้าน”'],
-    [[0, 0, 0, 0, 0, 0], 'ยังไม่มีผลงาน NCDs ทั้ง 6 บทบาท'],
+    [[3, 1, 0, 1, 0, 0], 'ยังไม่มีผลงาน NCDs 3 รายการ ได้แก่ ให้คำแนะนำ เยี่ยมบ้าน และร่วมรณรงค์'],
+    [[3, 1, 1, 1, 0, 1], 'ยังไม่มีผลงาน NCDs รายการ “เยี่ยมบ้าน”'],
+    [[0, 0, 0, 0, 0, 0], 'ยังไม่มีผลงาน NCDs ทั้ง 6 รายการ'],
     [
       [2, 2, 3, 3, 3, 3],
-      'บทบาท NCDs ที่มีผู้ทำน้อยที่สุดคือ “คัดกรองตนเอง” และ “คัดกรองประชาชน” มี อสม. ทำแล้วบทบาทละ 2 จาก 4 คน',
+      'รายการของ NCDs ที่ทำน้อยที่สุดคือ “คัดกรองตนเอง” และ “คัดกรองประชาชน” รายการละ 2 จาก 4 คน',
     ],
-    [[2, 2, 2, 2, 2, 2], 'บทบาท NCDs ทั้ง 6 บทบาทมี อสม. ทำแล้วเท่ากัน บทบาทละ 2 จาก 4 คน'],
-    [[4, 4, 4, 4, 4, 4], 'อสม. ทุกคนทำ NCDs ครบทั้ง 6 บทบาทแล้ว'],
+    [[2, 2, 2, 2, 2, 2], 'อสม. ทำ NCDs ทั้ง 6 รายการเท่ากัน รายการละ 2 จาก 4 คน'],
+    [[4, 4, 4, 4, 4, 4], 'อสม. ทุกคนทำ NCDs ครบทั้ง 6 รายการแล้ว'],
   ])('names NCDs items for %j', (ncdsDone, sentence) => {
     const row = makeUnitRow('A', { ncdsTotal: 4, ncdsDone });
-    expect(buildTalkingPoints(row, [row], [])).toEqual([sentence]);
+    expect(buildTalkingPoints(row, [row])).toEqual([sentence]);
   });
 
-  it('says when nobody is waiting and nobody has invited citizens', () => {
+  it('says when nobody is waiting and nobody has counted for citizens', () => {
     const row = makeUnitRow('A', { elderlyCoveragePercent: 100, elderlyScreened: 5, carbTotal: 4 });
-    expect(buildTalkingPoints(row, [row], [])).toEqual([
+    expect(buildTalkingPoints(row, [row])).toEqual([
       'คัดกรองผู้สูงอายุครบทุกคนแล้ว',
-      'ยังไม่มี อสม. คนใดชวนประชาชนนับคาร์บ',
+      'ยังไม่มี อสม. ที่นับคาร์บให้ประชาชน',
     ]);
   });
 
   it('says nothing about jobs without data', () => {
     const row = makeUnitRow('A', {});
-    expect(buildTalkingPoints(row, [row], [])).toEqual([]);
+    expect(buildTalkingPoints(row, [row])).toEqual([]);
   });
 });
 

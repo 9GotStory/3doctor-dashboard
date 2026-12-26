@@ -55,7 +55,7 @@ async function openFromRow(
 }
 
 const openNcdsOf = (user: ReturnType<typeof userEvent.setup>, unitName: string) =>
-  openFromRow(user, unitName, /^เปิดหน้า 5 บทบาท NCDs ของ/);
+  openFromRow(user, unitName, /^หน้า 5 บทบาท NCDs ของ/);
 
 describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
   const superAdmin: AuthUser = {
@@ -245,18 +245,14 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
       await screen.findByRole('heading', { name: 'หน่วยบริการ 2 แห่ง' }, { timeout: 5_000 }),
     ).toBeInTheDocument();
     expect(screen.getAllByText('รพ.สต.บ้านวังดิน').length).toBeGreaterThan(0);
-    expect(screen.getByText(/5 คน ซึ่งยังระบุหน่วยบริการไม่ได้/)).toBeInTheDocument();
+    expect(screen.getByText(/5\sคน.* ที่ยังไม่ทราบหน่วยบริการไว้ด้วย/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /หน่วยบริการ: ทุกหน่วยบริการ/ })).toBeInTheDocument();
 
     await openNcdsOf(user, 'รพ.สต.บ้านวังดิน');
 
     // Switches to NCDs tab filtered strictly to unit 6415 (1 of 2 records)
     expect(
-      await screen.findByRole(
-        'heading',
-        { name: 'ควรติดตามหน่วยบริการนี้ในเรื่องใด' },
-        { timeout: 5_000 },
-      ),
+      await screen.findByRole('heading', { name: 'ผลงานของหน่วยบริการ' }, { timeout: 5_000 }),
     ).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.getByRole('table', { name: /^อสม\. 1 คน/ })).toBeInTheDocument();
@@ -299,11 +295,7 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
     renderDashboard(singleUnitStaff);
 
     expect(
-      await screen.findByRole(
-        'heading',
-        { name: 'ควรติดตามหน่วยบริการนี้ในเรื่องใด' },
-        { timeout: 5_000 },
-      ),
+      await screen.findByRole('heading', { name: 'ผลงานของหน่วยบริการ' }, { timeout: 5_000 }),
     ).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: /ภาพรวมหน่วยบริการ/ })).not.toBeInTheDocument();
     expect(
@@ -432,7 +424,7 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
       const user = userEvent.setup();
       const { router, search } = renderDashboard(superAdmin);
 
-      await openFromRow(user, 'รพ.สต.บ้านวังดิน', /^เปิดรายชื่อผู้สูงอายุที่รอคัดกรอง ของ/);
+      await openFromRow(user, 'รพ.สต.บ้านวังดิน', /^รายชื่อผู้สูงอายุที่รอคัดกรอง ของ/);
       await waitFor(() =>
         expect(search()).toBe('?tab=elderly&units=6415&section=list&group=waiting'),
       );

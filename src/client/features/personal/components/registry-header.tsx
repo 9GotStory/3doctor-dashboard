@@ -1,9 +1,9 @@
 import { Fragment } from 'react';
 import { Search } from 'lucide-react';
 import {
-  describeShare,
   formatCount,
   formatDataDateTime,
+  formatShare,
   keepWords,
 } from '@/features/overview/format';
 import type { PersonalSummaryResponse } from '@/types/api';
@@ -13,12 +13,16 @@ import { describeRegistry } from '../vulnerable';
 const WHITE_FOCUS =
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white';
 
-function describeSync({ syncMeta }: PersonalSummaryResponse): string {
+/** The size of the registry and the day of its data. The list and the details are fetched apart. */
+function describeData({ syncMeta, headline }: PersonalSummaryResponse): string {
   const list = formatDataDateTime(syncMeta.lastListSyncAt);
-  const detail = formatDataDateTime(syncMeta.lastDetailSyncAt);
+  const latest = formatDataDateTime(syncMeta.lastDetailSyncAt) ?? list;
+  const [dayOfList, day] = [list, latest].map((text) => text?.split(' เวลา ')[0]);
   return [
-    ...(list ? [`รายชื่อล่าสุดเมื่อวันที่ ${list}`] : []),
-    ...(detail ? [`รายละเอียดล่าสุดเมื่อวันที่ ${detail}`] : []),
+    // Without homebound or bedridden people, the headline gives the size
+    ...(headline.dependents > 0 ? [`ประชากรในทะเบียน ${formatCount(syncMeta.activeCount)} คน`] : []),
+    ...(latest ? [`ข้อมูลวันที่ ${latest}`] : []),
+    ...(dayOfList && dayOfList !== day ? [`(รายชื่อวันที่ ${dayOfList})`] : []),
   ].join(' ');
 }
 
@@ -30,7 +34,7 @@ function DetailProgress({ syncMeta }: PersonalSummaryResponse) {
     <div className="mt-4 max-w-[640px]">
       <p className="text-[15px]">
         {keepWords(
-          `ดึงรายละเอียดแล้ว ${formatCount(detailSyncedCount)} จาก ${formatCount(activeCount)} คน คิดเป็น${describeShare(percent)} ตัวเลขในหน้านี้นับเฉพาะผู้ที่ดึงรายละเอียดแล้ว`,
+          `ดึงรายละเอียดแล้ว ${formatCount(detailSyncedCount)} จาก ${formatCount(activeCount)} คน (${formatShare(percent)}) ตัวเลขในหน้านี้นับเฉพาะคนกลุ่มนี้`,
         )}
       </p>
       <div aria-hidden="true" className="mt-2 h-2 overflow-hidden rounded-full bg-kram-line">
@@ -69,7 +73,7 @@ export function RegistryHeader({
               </Fragment>
             ))}
           </h2>
-          <p className="mt-1.5 text-[15px] text-kram-pale">{describeSync(summary)}</p>
+          <p className="mt-1.5 text-[15px] text-kram-pale">{keepWords(describeData(summary))}</p>
           <DetailProgress {...summary} />
         </>
       )}

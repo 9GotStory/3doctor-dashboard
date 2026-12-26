@@ -1,4 +1,3 @@
-import { formatCount } from '@/features/overview/format';
 import { SHARE_BANDS, type CoverageBand } from '@/features/report/coverage';
 import { countStarted, type CarbTotal } from './progress';
 
@@ -19,12 +18,11 @@ export interface YearOfCounts {
   counted: number;
   /** อสม. who are done, but whose status states no head count. */
   unstated: number;
-  middleHalf: { from: number; to: number } | null;
 }
 
 const makeYear = (
   budgetYear: string,
-  { bins, middleHalf }: CarbTotal['citizens'],
+  { bins }: CarbTotal['citizens'],
   volunteers: number,
 ): YearOfCounts => {
   const sum = (counts: readonly number[]) => counts.reduce((a, b) => a + b, 0);
@@ -34,7 +32,6 @@ const makeYear = (
     counted: sum(bins.slice(1)),
     // The bins hold every other อสม., those who counted for nobody included
     unstated: volunteers - sum(bins),
-    middleHalf,
   };
 };
 
@@ -49,35 +46,11 @@ export function buildYears(total: CarbTotal, budgetYear: string): YearOfCounts[]
   ];
 }
 
-/** Whom the figures of a year cover: those without a head count are not in them. */
-export const describeCounted = (unstated: number) =>
-  `ที่นับคาร์บให้ประชาชน${unstated > 0 ? 'และระบุจำนวนไว้' : ''}`;
-
-/** `isRunning` is for the year itself, so the year before is never running. */
-function describeYear({ counted, unstated, middleHalf }: YearOfCounts, isRunning: boolean): string {
-  const yet = isRunning ? 'ยัง' : '';
-  if (!middleHalf) {
-    return unstated > 0
-      ? `ไม่มีตัวเลขว่า อสม. แต่ละคนนับคาร์บให้ประชาชนได้กี่คน`
-      : `${yet}ไม่มี อสม. คนใดนับคาร์บให้ประชาชน`;
-  }
-  const { from, to } = middleHalf;
-  const who = describeCounted(unstated);
-  if (counted === 1) return `มี อสม. 1 คน${who} และนับได้ ${formatCount(from)} คน`;
-  const amount = from === to ? formatCount(from) : `${formatCount(from)} ถึง ${formatCount(to)}`;
-  return `อย่างน้อยครึ่งหนึ่งของ อสม. ${who} นับได้คนละ ${amount} คน`;
-}
-
-/** The middle half of each year, the year before first. */
-export function describeYears(years: readonly YearOfCounts[], isRunning: boolean): string {
-  const [now, last] = years;
-  if (!now) return '';
-  const current = isRunning ? `ปีนี้${describeYear(now, true)}` : describeEnded(now);
-  return last ? `${describeEnded(last)} ส่วน${current}` : current;
-}
-
-const describeEnded = (year: YearOfCounts) =>
-  `ปีงบประมาณ ${year.budgetYear} ${describeYear(year, false)}`;
+/** Why a year has no chart. */
+export const explainNoCounts = ({ unstated }: YearOfCounts, isRunning: boolean): string =>
+  unstated > 0
+    ? 'ข้อมูลไม่ได้ระบุว่า อสม. แต่ละคนนับให้ประชาชนกี่คน'
+    : `${isRunning ? 'ยัง' : ''}ไม่มี อสม. ที่นับคาร์บให้ประชาชน`;
 
 /** `null` when no อสม. who counted has both figures. */
 export function buildCoverage(

@@ -9,6 +9,7 @@ import {
   ReportError,
   ReportSkeleton,
 } from '@/features/report/report-states';
+import { DataNotes } from '@/features/report/data-notes';
 import { type DashboardView, type ElderlySection, type ElderlyView } from '@/lib/dashboard-view';
 import { BacklogSection } from './components/backlog-section';
 import { ElderlyHeader } from './components/elderly-header';
@@ -18,7 +19,8 @@ import { PaceSection } from './components/pace-section';
 import { PrioritySection } from './components/priority-section';
 import { ResultsTab } from './components/results-tab';
 import { UnitSection, type BacklogView } from './components/unit-section';
-import { countPeople, getCoverage } from './progress';
+import { buildProgressNotes } from './notes';
+import { countPeople } from './progress';
 import { elderlyResultsQueryOptions, elderlySummaryQueryOptions } from './queries';
 import { buildUnitRisks, describeTopDimension } from './result-units';
 import { buildUnits } from './units';
@@ -150,7 +152,6 @@ export function ElderlyDashboard({
       <div className="font-looped tabular-nums text-kram-ink" aria-busy={isPlaceholderData}>
         <ElderlyHeader
           total={total}
-          unitCount={built.units.length}
           year={year}
           budgetYear={data.budgetYear}
           updatedAt={data.updatedAt}
@@ -197,16 +198,10 @@ export function ElderlyDashboard({
             </TabsList>
             {total && (
               <TabsContent value="progress" className="space-y-8 pt-6">
-                <PaceSection
-                  total={total}
-                  year={year}
-                  budgetYear={data.budgetYear}
-                  unitShares={built.units.map(getCoverage)}
-                />
+                <PaceSection total={total} year={year} budgetYear={data.budgetYear} />
                 <UnitSection
                   units={built}
                   summaryUnits={data.units}
-                  waiting={total.waiting}
                   registryStatus={data.registryStatus}
                   year={year}
                   budgetYear={data.budgetYear}
@@ -234,6 +229,7 @@ export function ElderlyDashboard({
                   onRetry={refetch}
                   isRetrying={isFetching}
                 />
+                <DataNotes notes={buildProgressNotes(total, data, year, built)} />
               </TabsContent>
             )}
             <TabsContent value="results" className="pt-6">
@@ -242,6 +238,7 @@ export function ElderlyDashboard({
                 units={units}
                 budgetYear={budgetYear}
                 isRunning={year.isRunning}
+                summary={total}
                 pick={{ picked: dimension, onPick: setDimension }}
                 onOpenDimension={(number, unitCode) =>
                   openList({

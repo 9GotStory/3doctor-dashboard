@@ -85,7 +85,7 @@ export function RecordShareChart({ bins, height }: { bins: ShareBin[]; height: n
           axisLine={{ stroke: '#bfc8db' }}
           tickLine={false}
           label={{
-            value: keepWords('ผู้ที่บันทึกว่าพบความเสี่ยง (ร้อยละ)'),
+            value: keepWords('ผู้ที่บันทึกว่าพบความเสี่ยง (%)'),
             position: 'bottom',
             offset: 4,
             fontSize: 14,

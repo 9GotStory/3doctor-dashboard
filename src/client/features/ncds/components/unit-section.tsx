@@ -1,16 +1,15 @@
-import { useMemo, useState, type ReactNode } from 'react';
-import { formatCount, joinThaiList, keepWords } from '@/features/overview/format';
-import { compareWithCare, describeVillages, groupByVillage, type CareByRecord } from '../care';
+import { useMemo, useState } from 'react';
+import { formatCount, joinThaiList, keepWords, NO_DATA_LABEL } from '@/features/overview/format';
+import { compareWithCare, groupByVillage, type CareByRecord } from '../care';
 import {
   buildUnitPoints,
-  describeUnits,
   getStageSteps,
   sortByNotStarted,
   sortByProgress,
   type UnitProgress,
 } from '../units';
+import { getStageText } from '../progress';
 import { CareComparisons } from './care-comparisons';
-import { CareNotice } from '@/features/report/care-notice';
 import { StageBars, StageLegend } from '@/features/report/stage-bars';
 import { ChoiceButtons, UnitStageMix } from '@/features/report/unit-picking';
 import { useUnitPick } from '@/features/report/use-unit-pick';
@@ -19,65 +18,64 @@ import { UnitHeatmap } from './unit-heatmap';
 /** The band under the unit card keeps the columns above it. */
 const COLUMNS = 'lg:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]';
 
-function UnitCard({
-  unit,
-  units,
-  isRunning,
-}: {
-  unit: UnitProgress;
-  units: readonly UnitProgress[];
-  isRunning: boolean;
-}) {
-  const yet = isRunning ? 'ยัง' : '';
+function UnitCard({ unit, isRunning }: { unit: UnitProgress; isRunning: boolean }) {
+  const text = getStageText(isRunning);
+  const points = buildUnitPoints(unit, isRunning);
   const facts: Array<[number | null, string]> = [
-    [unit.stages.notStarted, `อสม. ที่${yet}ไม่ได้เริ่มงานรายการใดเลย`],
-    [unit.stages.selfPending, `อสม. ที่คัดกรองประชาชนแล้ว แต่${yet}ไม่ได้คัดกรองตนเอง`],
-    [unit.stages.complete, 'อสม. ที่ทำครบทั้ง 6 รายการแล้ว'],
+    [unit.stages.notStarted, `อสม. ที่${text.notStarted}`],
+    [unit.stages.selfPending, `อสม. ที่คัดกรองประชาชนแล้ว แต่${text.selfPending}`],
+    [unit.stages.complete, `อสม. ที่${text.complete}`],
     [
       unit.citizensScreened,
       unit.citizensScreened !== null && unit.withoutHeadCount > 0
-        ? `ประชาชนที่ได้รับการคัดกรองแล้ว ไม่รวมผลงานของ อสม. ${formatCount(unit.withoutHeadCount)} คนที่ไม่ได้ระบุจำนวน`
-        : 'ประชาชนที่ได้รับการคัดกรองแล้ว',
+        ? `ประชาชนที่ได้รับการคัดกรอง ไม่รวมผลงานของ อสม. ${formatCount(unit.withoutHeadCount)} คนที่ไม่ได้ระบุจำนวน`
+        : 'ประชาชนที่ได้รับการคัดกรอง',
     ],
   ];
   return (
     <>
       <h3 className="text-lg font-semibold">{unit.name}</h3>
       <p className="text-[15px] text-kram-soft">
-        {unit.tambons.length > 0 && `ตำบล${joinThaiList(unit.tambons)} `}
-        มี อสม. {formatCount(unit.total)} คน
+        {keepWords(
+          [
+            ...(unit.tambons.length > 0 ? [joinThaiList(unit.tambons.map((t) => `ต.${t}`))] : []),
+            `อสม. ${formatCount(unit.total)} คน`,
+          ].join(' '),
+        )}
       </p>
       <dl className="mt-3 grid grid-cols-2 gap-x-5 gap-y-3">
         {facts.map(([count, label]) => (
           <div key={label} className="flex flex-col-reverse justify-end">
             <dt className="text-sm leading-snug text-kram-soft">{keepWords(label)}</dt>
             <dd className="text-[22px] font-semibold leading-tight">
-              {count === null ? 'ไม่มีข้อมูล' : `${formatCount(count)} คน`}
+              {count === null ? NO_DATA_LABEL : `${formatCount(count)} คน`}
             </dd>
           </div>
         ))}
       </dl>
-      <h4 className="mt-5 text-[15px] font-semibold">ประเด็นที่ควรหารือกับหน่วยบริการนี้</h4>
-      <ul className="mt-1.5 list-disc space-y-1.5 pl-[18px] text-[15px] marker:text-kram-fill">
-        {buildUnitPoints(unit, units, isRunning).map((point) => (
-          <li key={point}>{keepWords(point)}</li>
-        ))}
-      </ul>
+      {points.length > 0 && (
+        <>
+          <h4 className="mt-5 text-[15px] font-semibold">ประเด็นหารือ</h4>
+          <ul className="mt-1.5 list-disc space-y-1.5 pl-[18px] text-[15px] marker:text-kram-fill">
+            {points.map((point) => (
+              <li key={point}>{keepWords(point)}</li>
+            ))}
+          </ul>
+        </>
+      )}
     </>
   );
 }
 
-/** What ฐานข้อมูล อสม. adds to a unit: its villages and the people in care. */
+/** What ฐานข้อมูล อสม. adds to a unit: its villages and the people in care, if it knows any. */
 function UnitCare({
   unit,
   careOf,
-  careNotice,
   isRunning,
   isOnlyUnit,
 }: {
   unit: UnitProgress;
   careOf: CareByRecord | null;
-  careNotice: ReactNode;
   isRunning: boolean;
   isOnlyUnit: boolean;
 }) {
@@ -89,22 +87,13 @@ function UnitCare({
     () => (careOf ? groupByVillage(unit.records, careOf) : []),
     [unit, careOf],
   );
-  if (!careOf || !comparisons) {
-    return (
-      <div className="border-t border-kram-rule px-3 py-4 sm:px-5">
-        <h3 className="text-[17px] font-semibold">{unit.name} จำแนกตามหมู่บ้าน</h3>
-        {careOf ? <CareNotice problem="unmatched" /> : careNotice}
-      </div>
-    );
-  }
+  if (!comparisons) return null;
   return (
     <div className={`border-t border-kram-rule ${isOnlyUnit ? '' : `lg:grid ${COLUMNS}`}`}>
       <div className="min-w-0 px-3 py-4 sm:px-5">
-        <h3 className="text-[17px] font-semibold">{unit.name} จำแนกตามหมู่บ้าน</h3>
-        <p className="mt-1 text-[15px]">{describeVillages(villages, isRunning)}</p>
-        <p className="mb-3 text-sm text-kram-soft">
-          นับ อสม. ในหมู่บ้านที่ผู้ที่อยู่ในความดูแลส่วนใหญ่อาศัยอยู่ แถบแสดงจำนวน อสม. ในแต่ละขั้น (คน)
-        </p>
+        <h3 className="mb-3 text-[17px] font-semibold">
+          {keepWords(`จำนวน อสม. รายหมู่บ้านของ ${unit.name}`)}
+        </h3>
         <StageLegend steps={getStageSteps(isRunning)} />
         <StageBars
           groups={villages}
@@ -126,15 +115,11 @@ function UnitCare({
 
 export function UnitSection({
   units,
-  withoutUnit,
   isRunning,
   careOf,
-  careNotice,
 }: {
   careOf: CareByRecord | null;
-  careNotice: ReactNode;
   units: readonly UnitProgress[];
-  withoutUnit: number;
   isRunning: boolean;
 }) {
   const [view, setView] = useState<'stages' | 'items'>('stages');
@@ -142,36 +127,23 @@ export function UnitSection({
   const byProgress = useMemo(() => sortByProgress(units), [units]);
   const { unit, select, cardRef } = useUnitPick(units, byNotStarted[0]);
 
-  const note =
-    withoutUnit > 0 ? (
-      <p className="mt-3 text-sm text-kram-soft">
-        มี อสม. {formatCount(withoutUnit)} คนที่ยังระบุหน่วยบริการไม่ได้ จึงไม่อยู่ในส่วนนี้
-      </p>
-    ) : null;
-  if (!unit) return note;
+  if (!unit) return null;
 
-  const card = <UnitCard unit={unit} units={units} isRunning={isRunning} />;
+  const card = <UnitCard unit={unit} isRunning={isRunning} />;
   const care = (isOnlyUnit: boolean) => (
-    <UnitCare
-      unit={unit}
-      careOf={careOf}
-      careNotice={careNotice}
-      isRunning={isRunning}
-      isOnlyUnit={isOnlyUnit}
-    />
+    <UnitCare unit={unit} careOf={careOf} isRunning={isRunning} isOnlyUnit={isOnlyUnit} />
   );
 
   if (units.length === 1) {
     return (
       <section aria-labelledby="ncds-units-heading" tabIndex={-1} className="outline-none">
         <h2 id="ncds-units-heading" className="text-xl font-semibold lg:text-2xl">
-          {isRunning ? 'ควรติดตามหน่วยบริการนี้ในเรื่องใด' : 'ผลงานของหน่วยบริการนี้เป็นอย่างไร'}
+          ผลงานของหน่วยบริการ
         </h2>
         <div className="mt-4 rounded-xl border border-kram-rule bg-white">
           <div className="px-4 py-5 sm:px-6">{card}</div>
           {care(true)}
         </div>
-        {note}
       </section>
     );
   }
@@ -179,16 +151,14 @@ export function UnitSection({
   return (
     <section aria-labelledby="ncds-units-heading" tabIndex={-1} className="outline-none">
       <h2 id="ncds-units-heading" className="text-xl font-semibold lg:text-2xl">
-        {isRunning ? 'ควรติดตามหน่วยบริการใดในเรื่องใด' : 'ผลงานของแต่ละหน่วยบริการเป็นอย่างไร'}
+        ผลงานรายหน่วยบริการ
       </h2>
-      <p className="mt-1 max-w-[90ch]">{describeUnits(units, isRunning)}</p>
-      <p className="text-[15px] text-kram-soft">กดที่ชื่อหน่วยบริการเพื่อดูประเด็นที่ควรหารือ</p>
       <div className="mt-3">
         <ChoiceButtons
           label="มุมมอง"
           options={[
-            ['stages', 'อสม. อยู่ในขั้นใด'],
-            ['items', 'แยกตาม 6 รายการ'],
+            ['stages', 'ความคืบหน้าของ อสม.'],
+            ['items', 'งานทั้ง 6 รายการ'],
           ]}
           value={view}
           onChange={setView}
@@ -201,15 +171,13 @@ export function UnitSection({
               <UnitStageMix
                 units={byNotStarted}
                 steps={getStageSteps(isRunning)}
-                note="แต่ละแถบแทน อสม. ทั้งหมดของหน่วยบริการหนึ่งแห่ง สีที่เข้มขึ้นหมายถึงทำงานคืบหน้าไปมากขึ้น เรียงจากหน่วยบริการที่มีสัดส่วน อสม. ที่ไม่ได้เริ่มงานมากที่สุด"
                 selected={unit.code}
                 onSelect={select}
               />
             ) : (
               <>
-                <p className="mb-3 max-w-[70ch] text-sm text-kram-soft">
-                  ตัวเลขในแต่ละช่องคือร้อยละของ อสม. ในหน่วยบริการนั้นที่ทำรายการนั้นแล้ว สีเข้มหมายถึงร้อยละสูง
-                  เรียงจากหน่วยบริการที่คืบหน้าน้อยที่สุด
+                <p aria-hidden="true" className="mb-3 text-sm text-kram-soft">
+                  สัดส่วน อสม. ที่ทำแล้ว (%)
                 </p>
                 <UnitHeatmap units={byProgress} selected={unit.code} onSelect={select} />
               </>
@@ -225,7 +193,6 @@ export function UnitSection({
         </div>
         {care(false)}
       </div>
-      {note}
     </section>
   );
 }
