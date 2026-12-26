@@ -115,7 +115,7 @@ class Registry {
       fullScan: true,
     });
     expect(res.status).toBe(200);
-    return personalSyncListBatchResponseSchema.parse(await res.json()).scanId;
+    return personalSyncListBatchResponseSchema.parse(await res.json()).syncedAt;
   }
 
   async detailBatch(body: Partial<PersonalSyncDetailBatchRequest>) {
@@ -272,26 +272,24 @@ describe('Personal Registry detail refresh order (#64)', () => {
   it('is complete for a snapshot once nobody waits for details (#118)', async () => {
     const registry = new Registry();
     registry.list = people('1', '2', '3', '4', '5');
-    const snapshot = async (scanId: string, failedCount = 0) =>
-      (await registry.post('/api/sync/personal/snapshot', { scanId, failedCount })).status;
+    const isSaved = async (refreshStartedAt: string) => {
+      const res = await registry.post('/api/sync/personal/snapshot', { refreshStartedAt });
+      return ((await res.json()) as { saved: boolean }).saved;
+    };
 
     const first = await registry.syncList();
     await registry.run(2);
-    expect(await snapshot(first)).toBe(409);
-    registry.broken.add('5');
+    expect(await isSaved(first)).toBe(false);
     await registry.run(10);
-    expect(await snapshot(first)).toBe(409);
-    expect(await snapshot(first, 1)).toBe(200);
+    expect(await isSaved(first)).toBe(true);
 
     // The next week: 1 has left and 2 has changed. The others are seen again without a change
     registry.nowMs += 7 * DAY_MS;
-    registry.broken.clear();
     registry.list = [{ id: '2', status: 'ดำเนินการแล้ว' }, ...people('3', '4', '5')];
     const second = await registry.syncList();
-    expect(await snapshot(second)).toBe(409);
+    expect(await isSaved(second)).toBe(false);
     // The limit leaves older details for another week, and nobody without any
     await registry.run(2, { refreshOlderThanDays: 1 });
-    expect(await snapshot(first)).toBe(409);
-    expect(await snapshot(second)).toBe(200);
+    expect(await isSaved(second)).toBe(true);
   });
 });

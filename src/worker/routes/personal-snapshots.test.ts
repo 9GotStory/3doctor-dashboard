@@ -1,4 +1,5 @@
 import {
+  AGED60_WITHOUT_GROUP_FILTER,
   personalCompletenessResponseSchema,
   personalSnapshotsResponseSchema,
   personalSyncSnapshotResponseSchema,
@@ -9,17 +10,22 @@ import {
 import { env } from 'cloudflare:workers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app';
-import { addPeople, cookieFor, get, seedPlaces, TAMBON } from './personal-test-data';
+import { addPeople, cookieFor, get, list, seedPlaces, TAMBON } from './personal-test-data';
 
 const TOKEN = 'synthetic-snapshot-token';
-const SCAN = 'scan-1';
-/** Sunday 27 December 2026, 04:30 in Thailand. It is still Saturday in UTC. */
+/** The refresh starts on Sunday 27 December 2026 at 04:30 in Thailand, still Saturday in UTC. */
 const SUNDAY = Date.UTC(2026, 11, 26, 21, 30, 0);
-const WEEK_MS = 7 * 86_400_000;
+const HOUR_MS = 3_600_000;
+const WEEK_MS = 7 * 24 * HOUR_MS;
+const iso = (ms: number) => new Date(ms).toISOString();
 
 const capture = (
-  body: Record<string, unknown> = { scanId: SCAN, failedCount: 0 },
-  { nowMs = SUNDAY, token = TOKEN } = {},
+  startedMs = SUNDAY,
+  {
+    nowMs = startedMs + HOUR_MS,
+    token = TOKEN,
+    body = { refreshStartedAt: iso(startedMs) } as object,
+  } = {},
 ) =>
   createApp({ now: () => nowMs }).request(
     '/api/sync/personal/snapshot',
@@ -35,10 +41,10 @@ const snapshots = async () =>
   personalSnapshotsResponseSchema.parse(await (await get('/api/personal/snapshots')).json())
     .snapshots;
 
-/** The list scan has seen everybody who is active. */
-const finishScan = (scanId = SCAN) =>
-  env.DB.prepare('UPDATE personal_records SET last_scan_id = ? WHERE is_active = 1')
-    .bind(scanId)
+/** A list scan sees everybody who is active. */
+const scan = (seenMs = SUNDAY) =>
+  env.DB.prepare('UPDATE personal_records SET list_synced_at = ? WHERE is_active = 1')
+    .bind(iso(seenMs))
     .run();
 
 const run = (sql: string) => env.DB.prepare(sql).run();
@@ -59,7 +65,7 @@ describe('weekly registry snapshots (#118, ADR-0022)', () => {
       nowhere: { address: '7', moo: '09', hospcode: '' },
       gone: { address: '2', active: 0, born: '2480', group: 'กลุ่มติดเตียง' },
     });
-    await finishScan();
+    await scan();
   });
 
   afterEach(() => vi.restoreAllMocks());
@@ -68,6 +74,7 @@ describe('weekly registry snapshots (#118, ADR-0022)', () => {
     const res = await capture();
     expect(res.status).toBe(200);
     expect(personalSyncSnapshotResponseSchema.parse(await res.json())).toEqual({
+      saved: true,
       snapshotDate: '2026-12-27',
       unitCount: 5,
     });
@@ -140,51 +147,93 @@ describe('weekly registry snapshots (#118, ADR-0022)', () => {
         vulnerable.district[field],
       );
     }
+    const { total } = await list({ elderlyGroup: AGED60_WITHOUT_GROUP_FILTER });
+    expect(units.reduce((sum, unit) => sum + unit.aged60WithoutGroup, 0)).toBe(total);
   });
 
-  it('writes nothing for a refresh that did not reach everybody', async () => {
-    const refused = async (body?: Record<string, unknown>) => {
-      const res = await capture(body);
-      expect(res.status).toBe(409);
-      expect(await res.json()).toMatchObject({ error: { code: 'REFRESH_INCOMPLETE' } });
-      expect(await snapshots()).toEqual([]);
-    };
-    // Another scan, or one that stopped before the end of the list
-    await refused({ scanId: 'scan-2', failedCount: 0 });
-    await run(`UPDATE personal_records SET last_scan_id = 'scan-2' WHERE personal_id = 'son'`);
-    await refused();
-    await finishScan();
+  const audits = async () =>
+    (
+      await env.DB.prepare(
+        "SELECT details FROM audit_log WHERE details LIKE 'PERSONAL_SNAPSHOT%' ORDER BY id",
+      ).all<{ details: string }>()
+    ).results.map((row) => row.details);
 
-    // Somebody waits for details and was never asked for
-    await run(`UPDATE personal_records SET detail_synced_at = NULL WHERE personal_id = 'son'`);
-    await refused();
-    // One person who could not be fetched does not hold back the week
-    expect((await capture({ scanId: SCAN, failedCount: 1 })).status).toBe(200);
-    expect((await snapshots())[0]!.units[0]!.people).toBe(2);
+  async function expectNotSaved(res: Response) {
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ saved: false, snapshotDate: '', unitCount: 0 });
+    expect(await snapshots()).toEqual([]);
+    expect((await audits()).at(-1)).toBe('PERSONAL_SNAPSHOT not saved: refresh incomplete');
+  }
+
+  it('writes nothing for a refresh that did not see everybody', async () => {
+    // The scan stopped before the end of the list
+    await run(
+      `UPDATE personal_records SET list_synced_at = '2026-12-20T00:00:00.000Z' WHERE personal_id = 'son'`,
+    );
+    await expectNotSaved(await capture());
+    await scan();
+    // A start that is no start of a refresh
+    await expectNotSaved(await capture(SUNDAY, { nowMs: SUNDAY - 1 }));
+    await expectNotSaved(await capture(SUNDAY, { nowMs: SUNDAY + 25 * HOUR_MS }));
+  });
+
+  it('is not disturbed by a list scan that somebody starts during the refresh', async () => {
+    await run(
+      `UPDATE personal_records SET last_scan_id = 'other', list_synced_at = '${iso(SUNDAY + 60_000)}'
+       WHERE personal_id IN ('son', 'home')`,
+    );
+    expect(await (await capture()).json()).toMatchObject({ saved: true });
+  });
+
+  it('allows one person in a hundred to wait for details', async () => {
+    const many = Array.from({ length: 193 }, (_, i) => [`more${i}`, {}] as const);
+    for (let i = 0; i < many.length; i += 50) {
+      await addPeople(Object.fromEntries(many.slice(i, i + 50)));
+    }
+    await addPeople({ waiting1: { pending: true }, waiting2: { pending: true } });
+    await scan();
+    const res = await capture();
+    expect(await res.json()).toMatchObject({ saved: true });
+    // 200 active people. Those who wait are in no count, as on the page
+    const total = (await snapshots())[0]!.units.reduce((sum, unit) => sum + unit.people, 0);
+    expect(total).toBe(198);
+
+    await run('DELETE FROM personal_unit_snapshots');
+    await run(`UPDATE personal_records SET detail_synced_at = NULL WHERE personal_id = 'more1'`);
+    await expectNotSaved(await capture());
   });
 
   it('writes nothing for an empty registry', async () => {
     await run('DELETE FROM personal_records');
-    expect((await capture()).status).toBe(409);
+    await expectNotSaved(await capture());
+  });
+
+  it('keeps a refresh that ends after midnight under the day it started', async () => {
+    const lateMs = Date.UTC(2026, 11, 27, 16, 30, 0);
+    await scan(lateMs);
+    await capture(lateMs, { nowMs: lateMs + 2 * HOUR_MS });
+    await capture(lateMs, { nowMs: lateMs + 3 * HOUR_MS });
+    expect((await snapshots()).map((s) => s.date)).toEqual(['2026-12-27']);
   });
 
   it('replaces the rows of the same day, and keeps a unit that disappears later', async () => {
     await capture();
     await addPeople({ late: { moo: '02', address: '5' } });
-    await finishScan();
-    await capture(undefined, { nowMs: SUNDAY + 3_600_000 });
+    await scan();
+    await capture();
     expect(await snapshots()).toHaveLength(1);
     expect((await snapshots())[0]!.units.map((unit) => unit.people)).toEqual([3, 2, 0, 0, 1]);
 
     // Unit two closes. Its people are then found by their unit code, or have no unit
     await run(`UPDATE units SET active = 0 WHERE code = '00589'`);
-    await capture(undefined, { nowMs: SUNDAY + 7_200_000 });
+    await capture();
     expect((await snapshots())[0]!.units.map((unit) => unit.label)).not.toContain('หน่วยสอง');
 
     await run(`UPDATE units SET active = 1 WHERE code = '00589'`);
     await capture();
     await run(`DELETE FROM units WHERE code = '00589'`);
-    await capture(undefined, { nowMs: SUNDAY + WEEK_MS });
+    await scan(SUNDAY + WEEK_MS);
+    await capture(SUNDAY + WEEK_MS);
     const [before, after] = await snapshots();
     expect([before!.date, after!.date]).toEqual(['2026-12-27', '2027-01-03']);
     expect(before!.units.map((unit) => unit.label)).toContain('00589');
@@ -208,6 +257,10 @@ describe('weekly registry snapshots (#118, ADR-0022)', () => {
       await run('DROP TRIGGER fail_snapshot');
     }
     expect(logged).toHaveBeenCalledTimes(1);
+    expect((await audits()).slice(-2)).toEqual([
+      'PERSONAL_SNAPSHOT saved date=2026-12-27 units=5',
+      'PERSONAL_SNAPSHOT failed',
+    ]);
     expect(await snapshots()).toEqual(before);
     const people = await env.DB.prepare(
       'SELECT COUNT(*) AS n FROM personal_records WHERE is_active = 1',
@@ -236,8 +289,8 @@ describe('weekly registry snapshots (#118, ADR-0022)', () => {
   });
 
   it('lets only the runner write and only district roles read', async () => {
-    expect((await capture(undefined, { token: 'wrong' })).status).toBe(401);
-    expect((await capture({ scanId: SCAN })).status).toBe(400);
+    expect((await capture(SUNDAY, { token: 'wrong' })).status).toBe(401);
+    expect((await capture(SUNDAY, { body: { refreshStartedAt: 'yesterday' } })).status).toBe(400);
     for (const role of [ROLES.STAFF, ROLES.UNIT_ADMIN]) {
       expect((await get('/api/personal/snapshots', await cookieFor(role))).status).toBe(403);
     }

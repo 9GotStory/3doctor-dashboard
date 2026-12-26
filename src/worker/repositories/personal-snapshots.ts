@@ -1,6 +1,6 @@
 import type { PersonalSnapshotsResponse, RegistrySnapshotCounts } from '@shared/index';
 import { formatBangkokDate } from './dashboard';
-import { groupOfUnit, isAged, loadRegistry, type RegistryPerson } from './personal-people';
+import { groupOfUnit, hasOsk, isAged, loadRegistry, type RegistryPerson } from './personal-people';
 
 /** Weekly aggregates per service unit (`personal_unit_snapshots`, ADR-0022). Head counts only. */
 
@@ -48,33 +48,50 @@ function addPerson(counts: RegistrySnapshotCounts, person: RegistryPerson) {
   add('withDisease', person.disease);
 }
 
+/** A refresh takes one to two hours. An older start would let old scans pass for this one. */
+const MAX_REFRESH_MS = 24 * 60 * 60 * 1000;
+
 /**
- * Whether the refresh with this scan reached everybody: the scan saw every active person, and
- * nobody waits for details except people it asked for in vain (`failedCount`).
+ * Of the active people, how many may wait for details. A few fail for their own reasons each week.
+ * More than this would show as a drop in every count.
  */
-async function isRefreshComplete(db: D1Database, scanId: string, failedCount: number) {
+const MAX_WAITING_SHARE = 0.01;
+
+/**
+ * Whether the refresh that started then reached everybody. Another scan during the refresh does no
+ * harm: it sees people again.
+ */
+async function isRefreshComplete(db: D1Database, startedMs: number, nowMs: number) {
+  if (startedMs > nowMs || nowMs - startedMs > MAX_REFRESH_MS) return false;
   const row = await db
     .prepare(
       `SELECT COUNT(*) AS active,
-              COALESCE(SUM(last_scan_id != ?), 0) AS unseen,
+              COALESCE(SUM(list_synced_at < ?), 0) AS unseen,
               COALESCE(SUM(detail_synced_at IS NULL), 0) AS waiting
        FROM personal_records
        WHERE is_active = 1`,
     )
-    .bind(scanId)
+    // Same format as the stored timestamps, which compare as text
+    .bind(new Date(startedMs).toISOString())
     .first<{ active: number; unseen: number; waiting: number }>();
-  return row !== null && row.active > 0 && row.unseen === 0 && row.waiting <= failedCount;
+  return (
+    row !== null &&
+    row.active > 0 &&
+    row.unseen === 0 &&
+    row.waiting <= row.active * MAX_WAITING_SHARE
+  );
 }
 
 /**
- * Keeps the aggregates of a completed refresh. A second one on the same day replaces that day.
- * `null` when the refresh is not complete: nothing is written.
+ * Keeps the aggregates of a completed refresh under the day on which it started. A second refresh
+ * on the same day replaces that day. `null` when the refresh is not complete: nothing is written.
  */
 export async function captureRegistrySnapshot(
   db: D1Database,
-  { scanId, failedCount, nowMs }: { scanId: string; failedCount: number; nowMs: number },
+  startedMs: number,
+  nowMs: number,
 ): Promise<{ snapshotDate: string; unitCount: number } | null> {
-  if (!(await isRefreshComplete(db, scanId, failedCount))) return null;
+  if (!(await isRefreshComplete(db, startedMs, nowMs))) return null;
 
   const { units, people, households } = await loadRegistry(db, nowMs);
   // Every working unit gets a row, so that a unit without people differs from one not yet there
@@ -89,10 +106,10 @@ export async function captureRegistrySnapshot(
   for (const home of households) {
     const counts = countsOf(home.unit);
     counts.homes += 1;
-    if (home.members.some((m) => m.osk)) counts.homesWithOsk += 1;
+    if (hasOsk(home)) counts.homesWithOsk += 1;
   }
 
-  const snapshotDate = formatBangkokDate(nowMs);
+  const snapshotDate = formatBangkokDate(startedMs);
   const capturedAt = new Date(nowMs).toISOString();
   const insertSql = `
     INSERT INTO personal_unit_snapshots (

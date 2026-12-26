@@ -19,7 +19,7 @@
 ## 2. Prerequisites
 
 - **Node.js 26** (`.nvmrc`) and **pnpm 12+** (`packageManager` in [package.json](../package.json))
-- **Cloudflare account** (Cloudflare Workers + D1 Paid Plan for 17-table schema & Paid read indexes `0007`) authenticated via `pnpm exec wrangler login`
+- **Cloudflare account** (Cloudflare Workers + D1 Paid Plan for 18-table schema & Paid read indexes `0007`) authenticated via `pnpm exec wrangler login`
 - **Google Cloud Console** access to the `3doctor` OAuth 2.0 Client (`Authorized redirect URIs` & `Test users`)
 - **Gitleaks** installed locally (`gitleaks dir . --redact=100` / `gitleaks git . --redact=100`)
 
@@ -222,7 +222,7 @@ Because `https://3doctor.hss.moph.go.th` enforces a Thailand-only Geo-IP firewal
 - A retry is safe: the 4-module sync skips modules that are already up to date, and the Personal Registry refresh continues with the details that are still due.
 - The weekly run fetches details of new and changed people first, then the oldest details. Each attempt stops after 17,000 requests (about one hour), so everyone is refreshed every two weeks. Raise `--detail-limit` before the registry reaches 34,000 people.
 - The weekly run counts as failed when a whole request fails, or when nobody could be fetched in 10 batches in a row. Single registry details that could not be fetched are only counted in the log (`failed=`), and the next run tries them first.
-- After a complete weekly run, the log says `[PERSONAL_SNAPSHOT] Saved totals of … units`. `Not saved` means that this week has no totals per service unit. The refresh itself is not affected, and the run does not count as failed ([ADR-0022](adr/0022-weekly-registry-snapshots.md)). To fill in the week, start `3doctor-personal-sync.service` again on the same day.
+- After the details, the weekly run keeps that day's totals per service unit ([ADR-0022](adr/0022-weekly-registry-snapshots.md)). The log and the audit log (`/admin`) say `PERSONAL_SNAPSHOT` and whether they were saved. `Not saved` means that the refresh did not reach everybody, for example because more than 1% of the people still wait for details. `Failed` means that writing the totals failed. In both cases what was fetched stays, and the run does not count as failed, so no notification appears. Start `3doctor-personal-sync.service` again to keep that week, best on the same day.
 - The units need systemd 254 or later (`RestartMode=direct`).
 - A run missed while the host was off or asleep starts when the host is back.
 

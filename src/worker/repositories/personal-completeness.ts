@@ -1,5 +1,6 @@
 import { PERSONAL_DISEASE_FIELDS, type PersonalCompletenessResponse } from '@shared/index';
 import {
+  hasOsk,
   isAged,
   loadRegistry,
   UnitTable,
@@ -39,11 +40,7 @@ function addPerson(fields: Fields, person: RegistryPerson) {
   if (isAged(person, 65)) addTo(fields.group65Up, person.group !== null);
 }
 
-const addHome = (fields: Fields, { members }: Household) =>
-  addTo(
-    fields.homesWithOsk,
-    members.some((m) => m.osk),
-  );
+const addHome = (fields: Fields, home: Household) => addTo(fields.homesWithOsk, hasOsk(home));
 
 const diseaseLabel = (name: string) =>
   JSON.stringify(PERSONAL_DISEASE_FIELDS.find((d) => d.name === name)!.label);

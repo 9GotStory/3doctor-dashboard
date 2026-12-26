@@ -329,6 +329,7 @@ describe('th-sync-runner.mjs', () => {
         res.end(
           JSON.stringify({
             scanId: 'scan-test-1',
+            syncedAt: `2027-01-09T20:0${listCall}:00.000Z`,
             start: parsed.start,
             nextStart: listCall === 1 ? 500 : 800,
             recordsTotal: 800,
@@ -364,7 +365,7 @@ describe('th-sync-runner.mjs', () => {
 
       if (reqPath === '/api/sync/personal/snapshot') {
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ snapshotDate: '2027-01-10', unitCount: 18 }));
+        res.end(JSON.stringify({ saved: true, snapshotDate: '2027-01-10', unitCount: 18 }));
         return;
       }
 
@@ -403,7 +404,10 @@ describe('th-sync-runner.mjs', () => {
     expect(result.stdout).toContain('Reached --detail-limit=25');
     // The weekly limit is how a refresh normally ends. The Worker decides whether it was complete
     expect(seen.slice(4)).toEqual([
-      { path: '/api/sync/personal/snapshot', body: { scanId: 'scan-test-1', failedCount: 4 } },
+      {
+        path: '/api/sync/personal/snapshot',
+        body: { refreshStartedAt: '2027-01-09T20:01:00.000Z' },
+      },
     ]);
     expect(result.stdout).toContain('Saved totals of 18 units for 2027-01-10');
   });
@@ -428,6 +432,8 @@ describe('th-sync-runner.mjs', () => {
       res.end(
         JSON.stringify({
           scanId: 'scan-small',
+          syncedAt: '2027-01-09T20:01:00.000Z',
+          saved: false,
           nextStart: isDetail ? 0 : 30,
           recordsTotal: 30,
           rowsScanned: 30,
@@ -453,6 +459,13 @@ describe('th-sync-runner.mjs', () => {
     });
     expect(result.status).toBe(0);
     expect(paths).toEqual(['sync-list-batch', 'sync-detail-batch', 'snapshot']);
+    expect(result.stderr).toContain('[PERSONAL_SNAPSHOT] Failed');
+  });
+
+  it('says so when the Worker finds the refresh incomplete', async () => {
+    const { result, paths } = await refreshRegistry(['--module', 'PERSONAL'], {});
+    expect(result.status).toBe(0);
+    expect(paths.filter((path) => path === 'snapshot')).toHaveLength(1);
     expect(result.stderr).toContain('[PERSONAL_SNAPSHOT] Not saved');
   });
 

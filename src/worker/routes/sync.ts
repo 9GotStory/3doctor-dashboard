@@ -741,6 +741,7 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
             rowsWritten,
             rowsSkipped,
             deactivatedCount,
+            syncedAt: new Date(nowMs).toISOString(),
             completed,
             hasMore: !completed,
             colo,
@@ -904,32 +905,40 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
         }
       }),
       async (c) => {
-        // The refresh itself is already committed, whatever happens here
-        try {
-          const captured = await captureRegistrySnapshot(c.env.DB, {
-            ...c.req.valid('json'),
-            nowMs: getNowMs(),
+        // The refresh is already committed. What happens here goes to the audit log, where
+        // administrators can see that a week is missing
+        const nowMs = getNowMs();
+        const report = (result: string) =>
+          appendAudit(c.env.DB, {
+            email: getAuthUser(c).email,
+            scope: 'ALL',
+            action: 'RUN_FETCH',
+            details: `PERSONAL_SNAPSHOT ${result}`,
+            now: new Date(nowMs),
           });
-          if (captured) return c.json(captured, 200);
+        try {
+          const startedMs = Date.parse(c.req.valid('json').refreshStartedAt);
+          const captured = await captureRegistrySnapshot(c.env.DB, startedMs, nowMs);
+          await report(
+            captured
+              ? `saved date=${captured.snapshotDate} units=${captured.unitCount}`
+              : 'not saved: refresh incomplete',
+          );
+          return c.json(
+            { saved: captured !== null, snapshotDate: '', unitCount: 0, ...captured },
+            200,
+          );
         } catch (err) {
           console.error(
             '[sync/personal/snapshot] registry snapshot failed:',
             err instanceof Error ? err.message : 'unknown',
           );
+          await report('failed');
           return c.json(
             { error: { code: 'SNAPSHOT_FAILED', message: 'Registry snapshot was not written' } },
             500,
           );
         }
-        return c.json(
-          {
-            error: {
-              code: 'REFRESH_INCOMPLETE',
-              message: 'The registry refresh is not complete, so no snapshot was written',
-            },
-          },
-          409,
-        );
       },
     );
 }

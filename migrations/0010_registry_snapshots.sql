@@ -1,6 +1,6 @@
 -- 3Doctor Dashboard — Weekly registry aggregates per service unit (#118, ADR-0022)
 --
--- One row per service unit and day on which a full registry refresh completed (Asia/Bangkok date).
+-- One row per service unit and complete registry refresh, by the day it started (Asia/Bangkok date).
 -- `unit_code` is '' for the people whose unit cannot be resolved, so that the rows of a day add up
 -- to the district. Head counts only: no name, national ID, address, phone number or personal key.
 -- What each column counts is defined in ADR-0021, and only people with details fetched count.
