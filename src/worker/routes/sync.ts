@@ -3,6 +3,7 @@ import {
   isValidPersonalPiiKey,
   personalSyncDetailBatchRequestSchema,
   personalSyncListBatchRequestSchema,
+  personalSyncSnapshotRequestSchema,
   ROLES,
   syncAbortRequestSchema,
   syncChunkRequestSchema,
@@ -23,6 +24,7 @@ import {
   upsertPersonalDetailBatch,
   upsertPersonalListBatch,
 } from '../repositories/personal';
+import { captureRegistrySnapshot } from '../repositories/personal-snapshots';
 import { captureDailyProgressSnapshot } from '../repositories/dashboard';
 import {
   abortSyncRun,
@@ -739,6 +741,7 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
             rowsWritten,
             rowsSkipped,
             deactivatedCount,
+            syncedAt: new Date(nowMs).toISOString(),
             completed,
             hasMore: !completed,
             colo,
@@ -891,6 +894,51 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
           },
           200,
         );
+      },
+    )
+    .post(
+      '/personal/snapshot',
+      syncAuth,
+      zValidator('json', personalSyncSnapshotRequestSchema, (result, c) => {
+        if (!result.success) {
+          return badRequest(c, formatZodError(result.error.issues));
+        }
+      }),
+      async (c) => {
+        // The refresh is already committed. What happens here goes to the audit log, where
+        // administrators can see that a week is missing
+        const nowMs = getNowMs();
+        const report = (result: string) =>
+          appendAudit(c.env.DB, {
+            email: getAuthUser(c).email,
+            scope: 'ALL',
+            action: 'RUN_FETCH',
+            details: `PERSONAL_SNAPSHOT ${result}`,
+            now: new Date(nowMs),
+          });
+        try {
+          const startedMs = Date.parse(c.req.valid('json').refreshStartedAt);
+          const captured = await captureRegistrySnapshot(c.env.DB, startedMs, nowMs);
+          await report(
+            captured
+              ? `saved date=${captured.snapshotDate} units=${captured.unitCount}`
+              : 'not saved: refresh incomplete',
+          );
+          return c.json(
+            { saved: captured !== null, snapshotDate: '', unitCount: 0, ...captured },
+            200,
+          );
+        } catch (err) {
+          console.error(
+            '[sync/personal/snapshot] registry snapshot failed:',
+            err instanceof Error ? err.message : 'unknown',
+          );
+          await report('failed');
+          return c.json(
+            { error: { code: 'SNAPSHOT_FAILED', message: 'Registry snapshot was not written' } },
+            500,
+          );
+        }
       },
     );
 }

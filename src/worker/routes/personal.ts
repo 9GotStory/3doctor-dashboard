@@ -24,6 +24,7 @@ import {
 import { queryPersonalCompleteness } from '../repositories/personal-completeness';
 import { queryPersonalDoctors, queryPersonalVolunteers } from '../repositories/personal-doctors';
 import { queryPersonalPopulation } from '../repositories/personal-population';
+import { queryRegistrySnapshots } from '../repositories/personal-snapshots';
 import { queryPersonalTotals } from '../repositories/personal-totals';
 import { queryPersonalVulnerable } from '../repositories/personal-vulnerable';
 import { appendAudit } from '../services/audit';
@@ -171,6 +172,9 @@ export function createPersonalRoutes(options: WorkerAppOptions = {}) {
     )
     .get('/completeness', districtAuth, async (c) =>
       c.json(await queryPersonalCompleteness(c.env.DB, getNowMs()), 200),
+    )
+    .get('/snapshots', districtAuth, async (c) =>
+      c.json(await queryRegistrySnapshots(c.env.DB), 200),
     )
     .get('/volunteers', districtAuth, async (c) => {
       const page = parsePageQuery(c.req.query('page'));

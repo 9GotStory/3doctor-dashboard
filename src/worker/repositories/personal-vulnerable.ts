@@ -11,6 +11,7 @@ import {
   UnitTable,
   type Household,
   type RegistryPerson,
+  hasOsk,
 } from './personal-people';
 
 const emptyCounts = (): RegistryGroupCounts => ({
@@ -39,8 +40,6 @@ const emptyCounts = (): RegistryGroupCounts => ({
   dependentHomesWithoutAdult: 0,
   dependentHomesWithSeveral: 0,
 });
-
-const hasOsk = (home: Household) => home.members.some((m) => m.osk);
 
 function countPerson(person: RegistryPerson): Partial<RegistryGroupCounts> {
   const { household, dependent, group, missingDoctors } = person;

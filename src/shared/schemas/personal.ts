@@ -44,6 +44,8 @@ export const personalSyncListBatchResponseSchema = z.object({
   rowsWritten: z.number().int().nonnegative(),
   rowsSkipped: z.number().int().nonnegative(),
   deactivatedCount: z.number().int().nonnegative(),
+  /** When the Worker stamped the rows of this batch, by its own clock. */
+  syncedAt: z.iso.datetime(),
   completed: z.boolean(),
   hasMore: z.boolean(),
   colo: z.string(),
@@ -71,6 +73,21 @@ export const personalSyncDetailBatchResponseSchema = z.object({
   failedCount: z.number().int().nonnegative(),
   hasMore: z.boolean(),
   colo: z.string(),
+});
+
+/** Sent once, after the last batch of a refresh that scanned the whole list. */
+export const personalSyncSnapshotRequestSchema = z.object({
+  /** `syncedAt` of the first list batch of the refresh. */
+  refreshStartedAt: z.iso.datetime(),
+});
+
+export const personalSyncSnapshotResponseSchema = z.object({
+  /** `false`: the refresh did not reach everybody, so there is no snapshot of it. */
+  saved: z.boolean(),
+  /** Day in Thailand on which the refresh started, or empty. */
+  snapshotDate: z.string(),
+  /** Rows written, with the one for people without a unit. */
+  unitCount: z.number().int().nonnegative(),
 });
 
 export const personalHospcodeOptionSchema = z.object({

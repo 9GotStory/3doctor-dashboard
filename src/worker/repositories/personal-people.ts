@@ -191,6 +191,9 @@ export const ageInYear = (ageYear: number, birthYear: number) =>
 export const isAged = (person: RegistryPerson, from: number, to = Number.POSITIVE_INFINITY) =>
   person.age !== null && person.age >= from && person.age <= to;
 
+/** Somebody of the home is an อสค. member. */
+export const hasOsk = ({ members }: Household) => members.some((m) => m.osk);
+
 /** Nobody of these ages lives there. Not known, so false, while the age of a member is missing. */
 export const hasNobodyAged = ({ members }: Household, from: number, to: number) =>
   members.every((m) => m.age !== null && !isAged(m, from, to));

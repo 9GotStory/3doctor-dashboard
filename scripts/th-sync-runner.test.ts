@@ -329,6 +329,7 @@ describe('th-sync-runner.mjs', () => {
         res.end(
           JSON.stringify({
             scanId: 'scan-test-1',
+            syncedAt: `2027-01-09T20:0${listCall}:00.000Z`,
             start: parsed.start,
             nextStart: listCall === 1 ? 500 : 800,
             recordsTotal: 800,
@@ -362,6 +363,12 @@ describe('th-sync-runner.mjs', () => {
         return;
       }
 
+      if (reqPath === '/api/sync/personal/snapshot') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ saved: true, snapshotDate: '2027-01-10', unitCount: 18 }));
+        return;
+      }
+
       res.writeHead(404).end();
     });
 
@@ -390,11 +397,86 @@ describe('th-sync-runner.mjs', () => {
     // Second list batch carries scanId from first batch
     expect(seen[1]?.body.scanId).toBe('scan-test-1');
     // Failed people count towards the limit too: it caps the upstream requests (25 - 12 - 3 = 10)
-    expect(seen.slice(2).map((call) => call.body)).toEqual([
+    expect(seen.slice(2, 4).map((call) => call.body)).toEqual([
       { start: 0, maxModals: 15, refreshOlderThanDays: 30 },
       { start: 3, maxModals: 10, refreshOlderThanDays: 30 },
     ]);
     expect(result.stdout).toContain('Reached --detail-limit=25');
+    // The weekly limit is how a refresh normally ends. The Worker decides whether it was complete
+    expect(seen.slice(4)).toEqual([
+      {
+        path: '/api/sync/personal/snapshot',
+        body: { refreshStartedAt: '2027-01-09T20:01:00.000Z' },
+      },
+    ]);
+    expect(result.stdout).toContain('Saved totals of 18 units for 2027-01-10');
+  });
+
+  /** A small registry refresh. `snapshot` answers the last request, and `detailStatus` the details. */
+  async function refreshRegistry(
+    args: string[],
+    {
+      snapshotStatus = 200,
+      detailStatus = 200,
+    }: { snapshotStatus?: number; detailStatus?: number },
+  ) {
+    const paths: string[] = [];
+    const url = await startMockServer((req, _body, res) => {
+      const reqPath = req.url ?? '/';
+      paths.push(reqPath.split('/').at(-1)!);
+      const isSnapshot = reqPath.endsWith('/snapshot');
+      const isDetail = reqPath.endsWith('/sync-detail-batch');
+      res.writeHead(isSnapshot ? snapshotStatus : isDetail ? detailStatus : 200, {
+        'Content-Type': 'application/json',
+      });
+      res.end(
+        JSON.stringify({
+          scanId: 'scan-small',
+          syncedAt: '2027-01-09T20:01:00.000Z',
+          saved: false,
+          nextStart: isDetail ? 0 : 30,
+          recordsTotal: 30,
+          rowsScanned: 30,
+          enrichedCount: 2,
+          failedCount: 0,
+          completed: true,
+          hasMore: false,
+          colo: 'BKK',
+          error: { code: 'SYNTHETIC', message: 'synthetic failure' },
+        }),
+      );
+    });
+    const result = await runRunnerCli(
+      [...args, '--batch-delay-ms', '0', '--retry-delay-ms', '0', '--max-retries', '1'],
+      { WORKER_URL: url, SYNC_RUNNER_TOKEN: 'synthetic-snapshot-token' },
+    );
+    return { result, paths };
+  }
+
+  it('does not fail the refresh when the snapshot fails', async () => {
+    const { result, paths } = await refreshRegistry(['--module', 'PERSONAL'], {
+      snapshotStatus: 500,
+    });
+    expect(result.status).toBe(0);
+    expect(paths).toEqual(['sync-list-batch', 'sync-detail-batch', 'snapshot']);
+    expect(result.stderr).toContain('[PERSONAL_SNAPSHOT] Failed');
+  });
+
+  it('says so when the Worker finds the refresh incomplete', async () => {
+    const { result, paths } = await refreshRegistry(['--module', 'PERSONAL'], {});
+    expect(result.status).toBe(0);
+    expect(paths.filter((path) => path === 'snapshot')).toHaveLength(1);
+    expect(result.stderr).toContain('[PERSONAL_SNAPSHOT] Not saved');
+  });
+
+  it.each([
+    ['a refresh that failed', ['--module', 'PERSONAL'], 500],
+    ['the list alone', ['--module', 'PERSONAL_LIST'], 200],
+    ['details alone', ['--module', 'PERSONAL_DETAIL'], 200],
+    ['a part of the list', ['--module', 'PERSONAL', '--list-limit', '30'], 200],
+  ])('asks for no snapshot after %s', async (_name, args, detailStatus) => {
+    const { paths } = await refreshRegistry(args, { detailStatus });
+    expect(paths).not.toContain('snapshot');
   });
 
   it('sends one fixed cut-off for every batch of a --force-refresh run', async () => {

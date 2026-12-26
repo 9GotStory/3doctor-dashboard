@@ -432,6 +432,36 @@ async function postJsonWithRetry({
   throw lastErr;
 }
 
+/** Keeps the weekly totals per service unit. The refresh is committed, so an error never fails it. */
+async function captureRegistrySnapshot({ opts, fetchFn, maskPII, log, payload }) {
+  const moduleKey = 'PERSONAL_SNAPSHOT';
+  try {
+    const res = await postJsonWithRetry({
+      fetchFn,
+      url: `${opts.workerUrl}/api/sync/personal/snapshot`,
+      token: opts.token,
+      payload,
+      maskPII,
+      maxRetries: opts.maxRetries,
+      retryDelayMs: opts.retryDelayMs,
+      log,
+      label: moduleKey,
+    });
+    if (!res.saved) {
+      log.warn(
+        `⚠️ [${moduleKey}] Not saved: too many people were not reached in this refresh. Run it again to keep this week`,
+      );
+      return { moduleKey, status: 'skipped' };
+    }
+    log.info(`✅ [${moduleKey}] Saved totals of ${res.unitCount} units for ${res.snapshotDate}`);
+    return { moduleKey, status: 'committed', rowCount: res.unitCount };
+  } catch (err) {
+    const error = scrubFatalMessage(maskPII(String(err?.message ?? err)), opts.token);
+    log.error(`⚠️ [${moduleKey}] Failed. The registry refresh itself is committed: ${error}`);
+    return { moduleKey, status: 'failed', error };
+  }
+}
+
 async function runPersonalRegistrySync({ opts, fetchFn, shared, log }) {
   const { maskPII } = shared;
   const runStage1 = opts.moduleArg === 'PERSONAL' || opts.moduleArg === 'PERSONAL_LIST';
@@ -445,10 +475,13 @@ async function runPersonalRegistrySync({ opts, fetchFn, shared, log }) {
   }
 
   const results = [];
+  // Set once the whole list is scanned. A snapshot needs it, and the details of the same run
+  let refreshStartedAt;
 
   if (runStage1) {
     let cursor = opts.startOffset;
     let scanId;
+    let firstBatchAt;
     let totalScanned = 0;
     let totalWritten = 0;
     let totalSkipped = 0;
@@ -503,6 +536,7 @@ async function runPersonalRegistrySync({ opts, fetchFn, shared, log }) {
       });
 
       scanId = res.scanId;
+      firstBatchAt ??= res.syncedAt;
       recordsTotal = res.recordsTotal ?? recordsTotal;
       totalScanned += res.rowsScanned ?? 0;
       totalWritten += res.rowsWritten ?? 0;
@@ -514,6 +548,7 @@ async function runPersonalRegistrySync({ opts, fetchFn, shared, log }) {
         `   ↳ [PERSONAL_LIST] batch #${batchNum}: nextStart=${cursor}/${recordsTotal} (+${res.rowsWritten} written, ${res.rowsSkipped} skipped, colo=${res.colo})`,
       );
 
+      if (isFullScan && res.completed) refreshStartedAt = firstBatchAt;
       if (!res.hasMore || res.completed) break;
       if (opts.batchDelayMs > 0) await sleep(opts.batchDelayMs);
     }
@@ -609,6 +644,18 @@ async function runPersonalRegistrySync({ opts, fetchFn, shared, log }) {
       writtenCount: totalWritten,
       failedCount: totalFailed,
     });
+
+    if (refreshStartedAt) {
+      results.push(
+        await captureRegistrySnapshot({
+          opts,
+          fetchFn,
+          maskPII,
+          log,
+          payload: { refreshStartedAt },
+        }),
+      );
+    }
   }
 
   return { ok: true, results };
