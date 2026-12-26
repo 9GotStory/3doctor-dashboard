@@ -5,7 +5,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/card-skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { AdminAreasTab } from '@/features/admin/admin-areas-tab';
 import { AdminAuditTab } from '@/features/admin/admin-audit-tab';
 import { AdminUnitsTab } from '@/features/admin/admin-units-tab';
 import { AdminUsersTab } from '@/features/admin/admin-users-tab';
@@ -23,18 +22,21 @@ export function AdminPage() {
           icon: Users,
         },
         {
-          label: 'หน่วยบริการมีรหัส 9 หลัก',
-          value: `${overview.unitsWithHospcode9.toLocaleString('th-TH')} / ${overview.activeUnits.toLocaleString('th-TH')}`,
+          label: 'หน่วยบริการ',
+          value: overview.activeUnits.toLocaleString('th-TH'),
           sub:
-            overview.unmappedHospcodes.length > 0
-              ? `รอจับคู่ ${overview.unmappedHospcodes.length.toLocaleString('th-TH')} รหัสในทะเบียนประชากร`
-              : 'จับคู่ครบพร้อมใช้บน /personal',
+            overview.unitsWithHospcode9 < overview.activeUnits
+              ? `ไม่มีรหัส 9 หลัก ${(overview.activeUnits - overview.unitsWithHospcode9).toLocaleString('th-TH')} แห่ง`
+              : 'มีรหัส 9 หลักครบทุกแห่ง',
           icon: Building2,
         },
         {
-          label: 'หมู่บ้านที่ผูกหน่วยแล้ว',
-          value: `${overview.mappedVillages.toLocaleString('th-TH')} / ${overview.totalVillages.toLocaleString('th-TH')}`,
-          sub: 'พื้นที่รับผิดชอบ อ.สอง (8 ตำบล)',
+          label: 'หมู่บ้าน',
+          value: overview.totalVillages.toLocaleString('th-TH'),
+          sub:
+            overview.mappedVillages < overview.totalVillages
+              ? `ยังไม่มีหน่วยบริการ ${(overview.totalVillages - overview.mappedVillages).toLocaleString('th-TH')} แห่ง`
+              : 'มีหน่วยบริการครบทุกแห่ง',
           icon: MapPin,
         },
         {
@@ -127,13 +129,6 @@ export function AdminPage() {
                     <span>หน่วยบริการ</span>
                   </TabsTrigger>
                   <TabsTrigger
-                    value="areas"
-                    className="gap-1.5 rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none px-3 py-2.5"
-                  >
-                    <MapPin className="size-4" aria-hidden="true" />
-                    <span>พื้นที่อำเภอสอง</span>
-                  </TabsTrigger>
-                  <TabsTrigger
                     value="audit"
                     className="gap-1.5 rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none px-3 py-2.5"
                   >
@@ -148,9 +143,6 @@ export function AdminPage() {
               </TabsContent>
               <TabsContent value="units" className="p-4 sm:p-6 mt-0">
                 <AdminUnitsTab />
-              </TabsContent>
-              <TabsContent value="areas" className="p-4 sm:p-6 mt-0">
-                <AdminAreasTab />
               </TabsContent>
               <TabsContent value="audit" className="p-4 sm:p-6 mt-0">
                 <AdminAuditTab />

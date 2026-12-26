@@ -4,17 +4,12 @@ import {
   parseUnitCodes,
   type AdminAreasResponse,
   type AdminAuditLogsResponse,
-  type AdminCreateUnitRequest,
   type AdminCreateUserRequest,
   type AdminOverviewResponse,
   type AdminSubdistrict,
   type AdminUnitAreaSummary,
   type AdminUnitItem,
-  type AdminUnitsResponse,
-  type AdminUnmappedHospcode,
-  type AdminUpdateUnitRequest,
   type AdminUpdateUserRequest,
-  type AdminUpdateVillageRequest,
   type AdminUserItem,
   type AdminUsersResponse,
   type AdminVillageItem,
@@ -22,12 +17,11 @@ import {
 } from '@shared/index';
 import {
   computeCoveredTambonsForUnits,
-  refreshActiveElderlyWaitUnitCodesForTambons,
-  refreshActiveUnitDatasetsForUnitChange,
+  DISTRICT_OFFICE_SERVICE_TYPE,
+  SQL_NOT_OFFICE,
 } from '../services/unit-resolution';
 
 export const ADMIN_AUDIT_PAGE_SIZE = 50 as const;
-const IN_CLAUSE_CHUNK_SIZE = 40 as const;
 
 export type AdminRepoResult<T> =
   { ok: true; data: T } | { ok: false; status: 400 | 404 | 409; code: string; message: string };
@@ -106,53 +100,29 @@ function isSqliteUniqueError(err: unknown): boolean {
   return /UNIQUE constraint failed/i.test(msg);
 }
 
-async function queryUnmappedHospcodes(db: D1Database): Promise<AdminUnmappedHospcode[]> {
-  try {
-    const res = await db
-      .prepare(
-        `SELECT pr.hospcode AS hospcode, COUNT(*) AS citizen_count
-         FROM personal_records pr
-         LEFT JOIN units u ON u.hospcode9 = pr.hospcode AND u.active = 1
-         WHERE pr.is_active = 1 AND pr.hospcode != '' AND u.code IS NULL
-         GROUP BY pr.hospcode
-         ORDER BY citizen_count DESC, pr.hospcode ASC
-         LIMIT 50`,
-      )
-      .all<{ hospcode: string; citizen_count: number }>();
-
-    return res.results.map((r) => ({
-      hospcode: r.hospcode,
-      citizenCount: Number(r.citizen_count) || 0,
-    }));
-  } catch {
-    return [];
-  }
-}
-
 export async function queryAdminOverview(db: D1Database): Promise<AdminOverviewResponse> {
-  const [batchResults, unmappedHospcodes] = await Promise.all([
-    db.batch([
-      db.prepare(
-        'SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN active = 1 THEN 1 ELSE 0 END), 0) AS active_cnt FROM users',
-      ),
-      db.prepare(
-        `SELECT
+  const batchResults = await db.batch([
+    db.prepare(
+      'SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN active = 1 THEN 1 ELSE 0 END), 0) AS active_cnt FROM users',
+    ),
+    db.prepare(
+      `SELECT
            COUNT(*) AS total,
            COALESCE(SUM(CASE WHEN active = 1 THEN 1 ELSE 0 END), 0) AS active_cnt,
            COALESCE(SUM(CASE WHEN active = 1 AND hospcode9 != '' THEN 1 ELSE 0 END), 0) AS with_hosp9
-         FROM units`,
-      ),
-      db.prepare(
-        `SELECT
+         FROM units u
+         WHERE ${SQL_NOT_OFFICE}`,
+    ),
+    db.prepare(
+      `SELECT
            COUNT(*) AS total,
-           COALESCE(SUM(CASE WHEN active = 1 AND unit_code != '' THEN 1 ELSE 0 END), 0) AS mapped_cnt
-         FROM villages`,
-      ),
-      db.prepare(
-        "SELECT COUNT(*) AS recent_cnt FROM audit_log WHERE created_at >= strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-7 days')",
-      ),
-    ]),
-    queryUnmappedHospcodes(db),
+           COALESCE(SUM(CASE WHEN unit_code != '' THEN 1 ELSE 0 END), 0) AS mapped_cnt
+         FROM villages
+         WHERE active = 1`,
+    ),
+    db.prepare(
+      "SELECT COUNT(*) AS recent_cnt FROM audit_log WHERE created_at >= strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-7 days')",
+    ),
   ]);
 
   const userStats = (batchResults[0]?.results?.[0] ?? undefined) as
@@ -173,7 +143,6 @@ export async function queryAdminOverview(db: D1Database): Promise<AdminOverviewR
     mappedVillages: Number(villageStats?.mapped_cnt) || 0,
     totalVillages: Number(villageStats?.total) || 0,
     recentAuditCount: Number(auditStats?.recent_cnt) || 0,
-    unmappedHospcodes,
   };
 }
 
@@ -516,322 +485,6 @@ async function queryAdminUnitsCore(db: D1Database): Promise<{
   };
 }
 
-async function querySingleAdminUnit(db: D1Database, code: string): Promise<AdminUnitItem | null> {
-  const [unitRes, countRes] = await db.batch([
-    db
-      .prepare(
-        `SELECT code, name, tambon, subdistrict_code, hospcode9, legacy_5digit_code, service_type, notes, active, updated_at
-         FROM units WHERE code = ?`,
-      )
-      .bind(code),
-    db
-      .prepare('SELECT COUNT(*) AS cnt FROM villages WHERE active = 1 AND unit_code = ?')
-      .bind(code),
-  ]);
-
-  const u = (unitRes?.results?.[0] ?? undefined) as UnitSqlRow | undefined;
-  if (!u) return null;
-  const cnt = Number((countRes?.results?.[0] as { cnt?: number } | undefined)?.cnt) || 0;
-
-  return {
-    code: u.code,
-    name: u.name,
-    tambon: u.tambon,
-    subdistrictCode: u.subdistrict_code ?? '',
-    hospcode9: u.hospcode9 ?? '',
-    legacy5digitCode: u.legacy_5digit_code ?? '',
-    serviceType: u.service_type ?? '',
-    notes: u.notes ?? '',
-    active: u.active === 1,
-    villageCount: cnt,
-    updatedAt: u.updated_at ?? '',
-  };
-}
-
-export async function queryAdminUnits(db: D1Database): Promise<AdminUnitsResponse> {
-  const [{ units, subdistricts }, unmappedHospcodes] = await Promise.all([
-    queryAdminUnitsCore(db),
-    queryUnmappedHospcodes(db),
-  ]);
-
-  return { units, subdistricts, unmappedHospcodes };
-}
-
-/**
- * Syncs `users.tambon` for all `UNIT_ADMIN`/`STAFF` accounts referencing any of `affectedUnitCodes`
- * using 1 batched read + in-memory computation + 1 batched write (zero N+1 D1 queries).
- */
-async function syncAffectedUsersTambons(db: D1Database, affectedUnitCodes: readonly string[]) {
-  const affectedSet = new Set(affectedUnitCodes.filter(Boolean));
-  if (affectedSet.size === 0) return;
-
-  const [usersRes, unitsRes, villagesRes] = await db.batch([
-    db.prepare(
-      "SELECT email, unit_code, tambon FROM users WHERE role IN ('UNIT_ADMIN', 'STAFF') AND unit_code != ''",
-    ),
-    db.prepare("SELECT code, tambon FROM units WHERE active = 1 AND tambon != ''"),
-    db.prepare(
-      `SELECT v.unit_code, v.tambon
-       FROM villages v
-       INNER JOIN units u ON u.code = v.unit_code AND u.active = 1
-       WHERE v.active = 1 AND v.unit_code != '' AND v.tambon != ''`,
-    ),
-  ]);
-
-  const tambonsByUnit = new Map<string, Set<string>>();
-  for (const u of (unitsRes?.results ?? []) as Array<{ code: string; tambon: string }>) {
-    const set = tambonsByUnit.get(u.code) ?? new Set<string>();
-    if (u.tambon?.trim()) set.add(u.tambon.trim());
-    tambonsByUnit.set(u.code, set);
-  }
-  for (const v of (villagesRes?.results ?? []) as Array<{ unit_code: string; tambon: string }>) {
-    const set = tambonsByUnit.get(v.unit_code) ?? new Set<string>();
-    if (v.tambon?.trim()) set.add(v.tambon.trim());
-    tambonsByUnit.set(v.unit_code, set);
-  }
-
-  const updateStmts: D1PreparedStatement[] = [];
-  for (const u of (usersRes?.results ?? []) as Array<{
-    email: string;
-    unit_code: string;
-    tambon: string;
-  }>) {
-    const codes = parseUnitCodes(u.unit_code);
-    if (!codes.some((c) => affectedSet.has(c))) continue;
-
-    const covered = new Set<string>();
-    for (const c of codes) {
-      const unitTambons = tambonsByUnit.get(c);
-      if (unitTambons) {
-        for (const t of unitTambons) covered.add(t);
-      }
-    }
-    const nextTambon = Array.from(covered).sort().join(',');
-    if (nextTambon !== (u.tambon ?? '')) {
-      updateStmts.push(
-        db
-          .prepare(
-            "UPDATE users SET tambon = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE email = ?",
-          )
-          .bind(nextTambon, u.email),
-      );
-    }
-  }
-
-  if (updateStmts.length > 0) {
-    await db.batch(updateStmts);
-  }
-}
-
-export async function createAdminUnit(
-  db: D1Database,
-  input: AdminCreateUnitRequest,
-): Promise<AdminRepoResult<AdminUnitItem>> {
-  const code = input.code.trim();
-  const hospcode9 = (input.hospcode9 ?? '').trim().toUpperCase();
-
-  const [existingUnit, subdistrict] = await db.batch([
-    db.prepare('SELECT code FROM units WHERE code = ?').bind(code),
-    db
-      .prepare('SELECT code, name_th FROM subdistricts WHERE code = ?')
-      .bind(input.subdistrictCode.trim()),
-  ]);
-
-  if ((existingUnit?.results?.length ?? 0) > 0) {
-    return {
-      ok: false,
-      status: 409,
-      code: 'UNIT_ALREADY_EXISTS',
-      message: `มีรหัสหน่วยบริการ ${code} ในระบบแล้ว`,
-    };
-  }
-
-  const sd = (subdistrict?.results?.[0] ?? undefined) as
-    { code: string; name_th: string } | undefined;
-  if (!sd) {
-    return {
-      ok: false,
-      status: 400,
-      code: 'INVALID_SUBDISTRICT',
-      message: 'ไม่พบตำบลที่เลือกในระบบ',
-    };
-  }
-
-  if (hospcode9 && input.active) {
-    const dup = await db
-      .prepare('SELECT code, name FROM units WHERE active = 1 AND hospcode9 = ?')
-      .bind(hospcode9)
-      .first<{ code: string; name: string }>();
-    if (dup) {
-      return {
-        ok: false,
-        status: 409,
-        code: 'DUPLICATE_HOSPCODE9',
-        message: `รหัส 9 หลัก ${hospcode9} ถูกใช้งานโดย ${dup.name} (${dup.code}) อยู่แล้ว`,
-      };
-    }
-  }
-
-  try {
-    await db
-      .prepare(
-        `INSERT INTO units (
-           code, name, tambon, subdistrict_code, hospcode9, legacy_5digit_code, service_type, notes, active, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))`,
-      )
-      .bind(
-        code,
-        input.name.trim(),
-        sd.name_th,
-        sd.code,
-        hospcode9,
-        (input.legacy5digitCode ?? '').trim(),
-        (input.serviceType ?? '').trim(),
-        (input.notes ?? '').trim(),
-        input.active ? 1 : 0,
-      )
-      .run();
-  } catch (err) {
-    if (isSqliteUniqueError(err)) {
-      return {
-        ok: false,
-        status: 409,
-        code: 'DUPLICATE_UNIT_OR_HOSPCODE9',
-        message: 'รหัสหน่วยบริการหรือรหัส 9 หลักซ้ำกับรายการที่เปิดใช้งานอยู่แล้ว',
-      };
-    }
-    throw err;
-  }
-
-  await refreshActiveUnitDatasetsForUnitChange(db, code, input.name.trim(), input.active);
-
-  const created = await querySingleAdminUnit(db, code);
-  if (!created) {
-    return { ok: false, status: 404, code: 'UNIT_NOT_FOUND', message: 'ไม่พบหน่วยบริการที่สร้าง' };
-  }
-  return { ok: true, data: created };
-}
-
-export async function updateAdminUnit(
-  db: D1Database,
-  rawCode: string,
-  input: AdminUpdateUnitRequest,
-): Promise<AdminRepoResult<AdminUnitItem>> {
-  const code = rawCode.trim();
-  const existing = await db
-    .prepare(
-      'SELECT code, name, tambon, subdistrict_code, hospcode9, legacy_5digit_code, service_type, notes, active, updated_at FROM units WHERE code = ?',
-    )
-    .bind(code)
-    .first<UnitSqlRow>();
-
-  if (!existing) {
-    return { ok: false, status: 404, code: 'UNIT_NOT_FOUND', message: 'ไม่พบหน่วยบริการนี้' };
-  }
-
-  let nextTambon = existing.tambon;
-  let nextSubdistrictCode = existing.subdistrict_code ?? '';
-  if (input.subdistrictCode !== undefined) {
-    const sd = await db
-      .prepare('SELECT code, name_th FROM subdistricts WHERE code = ?')
-      .bind(input.subdistrictCode.trim())
-      .first<{ code: string; name_th: string }>();
-    if (!sd) {
-      return {
-        ok: false,
-        status: 400,
-        code: 'INVALID_SUBDISTRICT',
-        message: 'ไม่พบตำบลที่เลือกในระบบ',
-      };
-    }
-    nextSubdistrictCode = sd.code;
-    nextTambon = sd.name_th;
-  }
-
-  const nextName = input.name !== undefined ? input.name.trim() : existing.name;
-  const nextHospcode9 =
-    input.hospcode9 !== undefined ? input.hospcode9.trim().toUpperCase() : existing.hospcode9;
-  const nextLegacy5 =
-    input.legacy5digitCode !== undefined
-      ? input.legacy5digitCode.trim()
-      : existing.legacy_5digit_code;
-  const nextServiceType =
-    input.serviceType !== undefined ? input.serviceType.trim() : existing.service_type;
-  const nextNotes = input.notes !== undefined ? input.notes.trim() : existing.notes;
-  const nextActive = input.active !== undefined ? (input.active ? 1 : 0) : existing.active;
-
-  if (nextHospcode9 && nextActive === 1) {
-    const dup = await db
-      .prepare('SELECT code, name FROM units WHERE active = 1 AND hospcode9 = ? AND code != ?')
-      .bind(nextHospcode9, code)
-      .first<{ code: string; name: string }>();
-    if (dup) {
-      return {
-        ok: false,
-        status: 409,
-        code: 'DUPLICATE_HOSPCODE9',
-        message: `รหัส 9 หลัก ${nextHospcode9} ถูกใช้งานโดย ${dup.name} (${dup.code}) อยู่แล้ว`,
-      };
-    }
-  }
-
-  try {
-    await db
-      .prepare(
-        `UPDATE units
-         SET name = ?, tambon = ?, subdistrict_code = ?, hospcode9 = ?,
-             legacy_5digit_code = ?, service_type = ?, notes = ?, active = ?,
-             updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
-         WHERE code = ?`,
-      )
-      .bind(
-        nextName,
-        nextTambon,
-        nextSubdistrictCode,
-        nextHospcode9,
-        nextLegacy5,
-        nextServiceType,
-        nextNotes,
-        nextActive,
-        code,
-      )
-      .run();
-  } catch (err) {
-    if (isSqliteUniqueError(err)) {
-      return {
-        ok: false,
-        status: 409,
-        code: 'DUPLICATE_HOSPCODE9',
-        message: `รหัส 9 หลัก ${nextHospcode9} ถูกใช้งานโดยหน่วยอื่นอยู่แล้ว`,
-      };
-    }
-    throw err;
-  }
-
-  if (nextName !== existing.name || nextActive !== existing.active) {
-    await refreshActiveUnitDatasetsForUnitChange(db, code, nextName, nextActive === 1);
-  }
-  if (nextTambon !== existing.tambon || nextActive !== existing.active) {
-    await syncAffectedUsersTambons(db, [code]);
-    if (nextActive !== existing.active) {
-      const coveredTambons = await db
-        .prepare('SELECT DISTINCT tambon FROM villages WHERE unit_code = ?')
-        .bind(code)
-        .all<{ tambon: string }>();
-      await refreshActiveElderlyWaitUnitCodesForTambons(
-        db,
-        coveredTambons.results.map((r) => r.tambon),
-      );
-    }
-  }
-
-  const updated = await querySingleAdminUnit(db, code);
-  if (!updated) {
-    return { ok: false, status: 404, code: 'UNIT_NOT_FOUND', message: 'ไม่พบหน่วยบริการนี้' };
-  }
-  return { ok: true, data: updated };
-}
-
 export async function queryAdminAreas(db: D1Database): Promise<AdminAreasResponse> {
   const [{ units, subdistricts }, villagesRes] = await Promise.all([
     queryAdminUnitsCore(db),
@@ -883,7 +536,9 @@ export async function queryAdminAreas(db: D1Database): Promise<AdminAreasRespons
     byTambon.set(v.tambon, list);
   }
 
-  const unitSummaries: AdminUnitAreaSummary[] = units.map((u) => {
+  // สสอ.สอง monitors the work and looks after no village
+  const serviceUnits = units.filter((u) => u.serviceType !== DISTRICT_OFFICE_SERVICE_TYPE);
+  const unitSummaries: AdminUnitAreaSummary[] = serviceUnits.map((u) => {
     const byTambon = villagesByUnit.get(u.code);
     const villageSummary = byTambon
       ? Array.from(byTambon.entries())
@@ -907,211 +562,6 @@ export async function queryAdminAreas(db: D1Database): Promise<AdminAreasRespons
   });
 
   return { subdistricts, units, villages, unitSummaries };
-}
-
-export async function updateAdminVillage(
-  db: D1Database,
-  rawCode: string,
-  input: AdminUpdateVillageRequest,
-): Promise<AdminRepoResult<AdminVillageItem>> {
-  const code = rawCode.trim();
-  const existing = await db
-    .prepare(
-      `SELECT code, village_code_8digit, subdistrict_code, tambon, village_no, name_th,
-              unit_code, is_primary_location, households, notes, active, updated_at
-       FROM villages
-       WHERE code = ?`,
-    )
-    .bind(code)
-    .first<VillageSqlRow>();
-
-  if (!existing) {
-    return { ok: false, status: 404, code: 'VILLAGE_NOT_FOUND', message: 'ไม่พบข้อมูลหมู่บ้านนี้' };
-  }
-
-  let nextUnitCode = existing.unit_code ?? '';
-  if (input.unitCode !== undefined) {
-    const trimmedUnit = input.unitCode.trim();
-    if (trimmedUnit) {
-      const unitRow = await db
-        .prepare('SELECT code FROM units WHERE code = ? AND active = 1')
-        .bind(trimmedUnit)
-        .first<{ code: string }>();
-      if (!unitRow) {
-        return {
-          ok: false,
-          status: 400,
-          code: 'INVALID_UNIT_CODE',
-          message: `ไม่พบหน่วยบริการที่เปิดใช้งานรหัส ${trimmedUnit}`,
-        };
-      }
-    }
-    nextUnitCode = trimmedUnit;
-  }
-
-  const nextPrimary =
-    input.isPrimaryLocation !== undefined
-      ? input.isPrimaryLocation
-        ? 1
-        : 0
-      : existing.is_primary_location;
-  const nextHouseholds =
-    input.households !== undefined
-      ? Math.max(0, Math.trunc(input.households))
-      : existing.households;
-  const nextNotes = input.notes !== undefined ? input.notes.trim() : existing.notes;
-  const nextActive = input.active !== undefined ? (input.active ? 1 : 0) : existing.active;
-
-  await db
-    .prepare(
-      `UPDATE villages
-       SET unit_code = ?, is_primary_location = ?, households = ?, notes = ?, active = ?,
-           updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
-       WHERE code = ?`,
-    )
-    .bind(nextUnitCode, nextPrimary, nextHouseholds, nextNotes, nextActive, code)
-    .run();
-
-  if (nextUnitCode !== existing.unit_code || nextActive !== existing.active) {
-    await refreshActiveElderlyWaitUnitCodesForTambons(db, [existing.tambon]);
-    await syncAffectedUsersTambons(db, [existing.unit_code, nextUnitCode]);
-  }
-
-  const [vRes, uRes] = await db.batch([
-    db
-      .prepare(
-        `SELECT code, village_code_8digit, subdistrict_code, tambon, village_no, name_th,
-                unit_code, is_primary_location, households, notes, active, updated_at
-         FROM villages WHERE code = ?`,
-      )
-      .bind(code),
-    nextUnitCode
-      ? db.prepare('SELECT name, hospcode9 FROM units WHERE code = ?').bind(nextUnitCode)
-      : db.prepare('SELECT NULL AS name, NULL AS hospcode9 WHERE 0'),
-  ]);
-
-  const v = (vRes?.results?.[0] ?? undefined) as VillageSqlRow | undefined;
-  if (!v) {
-    return { ok: false, status: 404, code: 'VILLAGE_NOT_FOUND', message: 'ไม่พบข้อมูลหมู่บ้านนี้' };
-  }
-  const u = (uRes?.results?.[0] ?? undefined) as { name?: string; hospcode9?: string } | undefined;
-
-  return {
-    ok: true,
-    data: {
-      code: v.code,
-      villageCode8digit: v.village_code_8digit ?? '',
-      subdistrictCode: v.subdistrict_code,
-      tambon: v.tambon,
-      villageNo: Number(v.village_no),
-      nameTh: v.name_th,
-      unitCode: v.unit_code ?? '',
-      unitName: u?.name ?? '',
-      hospcode9: u?.hospcode9 ?? '',
-      isPrimaryLocation: v.is_primary_location === 1,
-      households: Number(v.households) || 0,
-      notes: v.notes ?? '',
-      active: v.active === 1,
-      updatedAt: v.updated_at ?? '',
-    },
-  };
-}
-
-export async function bulkAssignAdminVillages(
-  db: D1Database,
-  villageCodes: readonly string[],
-  rawUnitCode: string,
-): Promise<AdminRepoResult<{ updatedCount: number; unitCode: string }>> {
-  const uniqueCodes = Array.from(new Set(villageCodes.map((c) => c.trim()).filter(Boolean)));
-  if (uniqueCodes.length === 0) {
-    return {
-      ok: false,
-      status: 400,
-      code: 'VILLAGES_REQUIRED',
-      message: 'กรุณาเลือกอย่างน้อย 1 หมู่บ้าน',
-    };
-  }
-
-  const unitCode = rawUnitCode.trim();
-  if (unitCode) {
-    const unitRow = await db
-      .prepare('SELECT code FROM units WHERE code = ? AND active = 1')
-      .bind(unitCode)
-      .first<{ code: string }>();
-    if (!unitRow) {
-      return {
-        ok: false,
-        status: 400,
-        code: 'INVALID_UNIT_CODE',
-        message: `ไม่พบหน่วยบริการที่เปิดใช้งานรหัส ${unitCode}`,
-      };
-    }
-  }
-
-  // Chunk IN-clauses to stay safely below D1's 100-bound-parameter ceiling
-  const selectStmts: D1PreparedStatement[] = [];
-  for (let i = 0; i < uniqueCodes.length; i += IN_CLAUSE_CHUNK_SIZE) {
-    const slice = uniqueCodes.slice(i, i + IN_CLAUSE_CHUNK_SIZE);
-    const placeholders = slice.map(() => '?').join(', ');
-    selectStmts.push(
-      db
-        .prepare(
-          `SELECT code, tambon, village_no, unit_code, active FROM villages WHERE code IN (${placeholders})`,
-        )
-        .bind(...slice),
-    );
-  }
-  const selectResults = await db.batch(selectStmts);
-  const existingRows: Array<{
-    code: string;
-    tambon: string;
-    village_no: number;
-    unit_code: string;
-    active: number;
-  }> = [];
-  for (const res of selectResults) {
-    for (const row of (res?.results ?? []) as typeof existingRows) {
-      existingRows.push(row);
-    }
-  }
-
-  if (existingRows.length === 0) {
-    return {
-      ok: false,
-      status: 404,
-      code: 'VILLAGE_NOT_FOUND',
-      message: 'ไม่พบหมู่บ้านที่เลือก',
-    };
-  }
-
-  const foundCodes = existingRows.map((v) => v.code);
-  const updateStmts: D1PreparedStatement[] = [];
-  for (let i = 0; i < foundCodes.length; i += IN_CLAUSE_CHUNK_SIZE) {
-    const slice = foundCodes.slice(i, i + IN_CLAUSE_CHUNK_SIZE);
-    const placeholders = slice.map(() => '?').join(', ');
-    updateStmts.push(
-      db
-        .prepare(
-          `UPDATE villages
-           SET unit_code = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
-           WHERE code IN (${placeholders}) AND unit_code != ?`,
-        )
-        .bind(unitCode, ...slice, unitCode),
-    );
-  }
-  await db.batch(updateStmts);
-
-  await refreshActiveElderlyWaitUnitCodesForTambons(
-    db,
-    existingRows.map((v) => v.tambon),
-  );
-
-  await syncAffectedUsersTambons(db, [...existingRows.map((v) => v.unit_code), unitCode]);
-
-  return {
-    ok: true,
-    data: { updatedCount: existingRows.length, unitCode },
-  };
 }
 
 export interface QueryAdminAuditLogsOptions {

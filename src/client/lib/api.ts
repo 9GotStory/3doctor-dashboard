@@ -15,18 +15,11 @@ import type { ElderlyGroupChoice, ElderlyTrait } from '@/lib/dashboard-view';
 import type {
   AdminAreasResponse,
   AdminAuditLogsResponse,
-  AdminBulkAssignVillagesRequest,
-  AdminCreateUnitRequest,
   AdminCreateUserRequest,
   AdminOverviewResponse,
-  AdminUnitItem,
-  AdminUnitsResponse,
-  AdminUpdateUnitRequest,
   AdminUpdateUserRequest,
-  AdminUpdateVillageRequest,
   AdminUserItem,
   AdminUsersResponse,
-  AdminVillageItem,
   AuthLogoutResponse,
   AuthStartResponse,
   AuthUser,
@@ -454,15 +447,7 @@ export const api = {
   createAdminUser: (body: AdminCreateUserRequest) => apiPost<AdminUserItem>('/admin/users', body),
   updateAdminUser: (email: string, body: AdminUpdateUserRequest) =>
     apiPatch<AdminUserItem>(`/admin/users/${encodeURIComponent(email)}`, body),
-  getAdminUnits: () => apiGet<AdminUnitsResponse>('/admin/units'),
-  createAdminUnit: (body: AdminCreateUnitRequest) => apiPost<AdminUnitItem>('/admin/units', body),
-  updateAdminUnit: (code: string, body: AdminUpdateUnitRequest) =>
-    apiPatch<AdminUnitItem>(`/admin/units/${encodeURIComponent(code)}`, body),
   getAdminAreas: () => apiGet<AdminAreasResponse>('/admin/areas'),
-  updateAdminVillage: (code: string, body: AdminUpdateVillageRequest) =>
-    apiPatch<AdminVillageItem>(`/admin/villages/${encodeURIComponent(code)}`, body),
-  bulkAssignAdminVillages: (body: AdminBulkAssignVillagesRequest) =>
-    apiPost<{ updatedCount: number; unitCode: string }>('/admin/villages/bulk-assign', body),
   getAdminAuditLogs: (params: {
     page?: number;
     action?: string;

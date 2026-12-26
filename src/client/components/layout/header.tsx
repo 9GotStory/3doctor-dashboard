@@ -114,7 +114,7 @@ export function Header() {
           )}
           {onAdminPage && (
             <p className="hidden sm:block text-base text-muted-foreground mt-1">
-              อำเภอสอง จังหวัดแพร่ • จัดการผู้ใช้งาน หน่วยบริการ พื้นที่รับผิดชอบ และบันทึกการใช้งาน
+              อำเภอสอง จังหวัดแพร่ • จัดการบัญชีผู้ใช้งานและดูบันทึกการใช้งาน
             </p>
           )}
         </div>

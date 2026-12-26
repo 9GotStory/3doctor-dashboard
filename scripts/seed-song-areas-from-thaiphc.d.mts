@@ -31,16 +31,16 @@ export interface VillageUnitPairRow {
   osm_cnt?: number;
 }
 
-export interface ExistingUnitRow {
-  code: string;
-}
+/** A stored row of the target, as SQLite returns it. */
+export type StoredRow = Record<string, unknown>;
 
-export interface BuildSeedSqlInput {
+export interface AreaImportInput {
   subdistricts: SubdistrictLookupRow[];
   healthServices: HealthServiceLookupRow[];
   villages: VillageLookupRow[];
   villageUnitPairs: VillageUnitPairRow[];
-  existingUnits: ExistingUnitRow[];
+  existingUnits: StoredRow[];
+  existingVillages: StoredRow[];
 }
 
-export function buildSeedSql(input: BuildSeedSqlInput): string;
+export function planAreaImport(input: AreaImportInput): { sql: string; changes: string[] };

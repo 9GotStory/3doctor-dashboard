@@ -103,12 +103,11 @@ All client-side Excel exports include the active fiscal year in the filename (`<
 - **Elderly Screening Unit-Resolution Boost:** `buildUnitResolverForChunk('ELDERLY_OK')` looks for the unit of a screened person by the screener in NCDs, by the screener as หมอคนที่ 1 in the registry, by the village of the person in the registry, and last by the only unit of the tambon ([ADR-0023](docs/adr/0023-source-data-is-read-only-and-unit-scope-of-screening-results.md)). The village and the tambon count only when a single unit fits; otherwise the row stays without a unit. This reduces unmapped `elderly_ok_records` (`unit_code = ''`).
 
 ### 3.6 Admin Portal (`/admin`, `SUPER_ADMIN` only — [ADR-0009](docs/adr/0009-admin-portal-area-master-data-and-service-unit-scoping.md))
-- **Source data is read-only ([ADR-0023](docs/adr/0023-source-data-is-read-only-and-unit-scope-of-screening-results.md)):** service units and villages come from thaiphc and are corrected there. `/admin` manages accounts and shows the audit log. The edit forms on tabs 2 and 3 are removed with [Issue #126](https://github.com/9GotStory/3doctor-dashboard/issues/126) and must not be used until then.
-- **4 Tabs:**
+- **Source data is read-only ([ADR-0023](docs/adr/0023-source-data-is-read-only-and-unit-scope-of-screening-results.md)):** service units and villages come from thaiphc and are corrected there. `/admin` manages accounts and shows the audit log.
+- **3 Tabs:**
   1. **ผู้ใช้งาน (`users`):** Add/edit Google accounts with `normalizeEmail()`, 4-tier RBAC, multi-unit assignment (`users.unit_code` with live covered-villages preview), soft-disable with instant D1 `sessions` revocation, and fail-closed self-lockout guardrails.
-  2. **หน่วยบริการ (`units`):** The 18 Song District facilities from thaiphc (`code`, `hospcode9`, `legacy_5digit_code`, `service_type`, canonical 8 subdistricts) plus an unmapped `personal_records.hospcode` helper banner.
-  3. **พื้นที่อำเภอสอง (`areas` — 8 ตำบล / 85 หมู่บ้าน):** Per-unit coverage summary cards + 85-village table (1:1 responsible unit mapping from `thaiphc-portal-db-prod`).
-  4. **บันทึกการใช้งาน (`audit_log`):** Read-only, server-paginated (`50/page`) viewer with `action`, search (`email`/`details`), and date-range filters; records every `/admin` mutation without PII.
+  2. **หน่วยบริการ (#126):** Read-only list of the active service units from thaiphc, without สสอ.สอง: type, 9-digit code, tambon, and the villages of each unit by number and name. Search by unit, village or code, and a tambon filter. It names the villages for which thaiphc has no unit, and says that corrections are made in thaiphc.
+  3. **บันทึกการใช้งาน (`audit_log`):** Read-only, server-paginated (`50/page`) viewer with `action`, search (`email`/`details`), and date-range filters; records every `/admin` mutation without PII.
 
 ---
 

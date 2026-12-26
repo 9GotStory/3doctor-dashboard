@@ -1,27 +1,14 @@
 import { zValidator } from '@hono/zod-validator';
-import {
-  adminBulkAssignVillagesRequestSchema,
-  adminCreateUnitRequestSchema,
-  adminCreateUserRequestSchema,
-  adminUpdateUnitRequestSchema,
-  adminUpdateUserRequestSchema,
-  adminUpdateVillageRequestSchema,
-  ROLES,
-} from '@shared/index';
+import { adminCreateUserRequestSchema, adminUpdateUserRequestSchema, ROLES } from '@shared/index';
 import { Hono, type Context } from 'hono';
 import { getAuthUser, requireAuth } from '../middleware/auth';
 import {
-  bulkAssignAdminVillages,
-  createAdminUnit,
   createAdminUser,
   queryAdminAreas,
   queryAdminAuditLogs,
   queryAdminOverview,
-  queryAdminUnits,
   queryAdminUsers,
-  updateAdminUnit,
   updateAdminUser,
-  updateAdminVillage,
 } from '../repositories/admin';
 import { appendAudit } from '../services/audit';
 import type { WorkerAppEnv, WorkerAppOptions } from '../types';
@@ -114,133 +101,10 @@ export function createAdminRoutes(options: WorkerAppOptions = {}) {
         return c.json(updated.data, 200);
       },
     )
-    .get('/units', superAdminAuth, async (c) => {
-      const result = await queryAdminUnits(c.env.DB);
-      return c.json(result, 200);
-    })
-    .post(
-      '/units',
-      superAdminAuth,
-      zValidator('json', adminCreateUnitRequestSchema, (result, c) => {
-        if (!result.success) {
-          return badRequest(c, formatZodError(result.error.issues));
-        }
-      }),
-      async (c) => {
-        const actor = getAuthUser(c);
-        const body = c.req.valid('json');
-        const created = await createAdminUnit(c.env.DB, body);
-        if (!created.ok) {
-          return c.json(
-            { error: { code: created.code, message: created.message } },
-            created.status,
-          );
-        }
-
-        await appendAudit(c.env.DB, {
-          email: actor.email,
-          scope: 'ALL',
-          action: 'ADMIN_UNIT_CREATE',
-          details: `code=${created.data.code} hospcode9=${created.data.hospcode9 || '-'} tambon=${created.data.tambon}`,
-          now: getNow(),
-        });
-
-        return c.json(created.data, 201);
-      },
-    )
-    .patch(
-      '/units/:code',
-      superAdminAuth,
-      zValidator('json', adminUpdateUnitRequestSchema, (result, c) => {
-        if (!result.success) {
-          return badRequest(c, formatZodError(result.error.issues));
-        }
-      }),
-      async (c) => {
-        const actor = getAuthUser(c);
-        const code = c.req.param('code');
-        const body = c.req.valid('json');
-        const updated = await updateAdminUnit(c.env.DB, code, body);
-        if (!updated.ok) {
-          return c.json(
-            { error: { code: updated.code, message: updated.message } },
-            updated.status,
-          );
-        }
-
-        await appendAudit(c.env.DB, {
-          email: actor.email,
-          scope: 'ALL',
-          action: 'ADMIN_UNIT_UPDATE',
-          details: `code=${updated.data.code} hospcode9=${updated.data.hospcode9 || '-'} tambon=${updated.data.tambon} active=${updated.data.active ? 1 : 0}`,
-          now: getNow(),
-        });
-
-        return c.json(updated.data, 200);
-      },
-    )
     .get('/areas', superAdminAuth, async (c) => {
       const result = await queryAdminAreas(c.env.DB);
       return c.json(result, 200);
     })
-    .post(
-      '/villages/bulk-assign',
-      superAdminAuth,
-      zValidator('json', adminBulkAssignVillagesRequestSchema, (result, c) => {
-        if (!result.success) {
-          return badRequest(c, formatZodError(result.error.issues));
-        }
-      }),
-      async (c) => {
-        const actor = getAuthUser(c);
-        const body = c.req.valid('json');
-        const result = await bulkAssignAdminVillages(c.env.DB, body.villageCodes, body.unitCode);
-        if (!result.ok) {
-          return c.json({ error: { code: result.code, message: result.message } }, result.status);
-        }
-
-        await appendAudit(c.env.DB, {
-          email: actor.email,
-          scope: 'ALL',
-          action: 'ADMIN_VILLAGE_BULK_ASSIGN',
-          details: `count=${result.data.updatedCount} unit=${result.data.unitCode || 'UNASSIGNED'}`,
-          now: getNow(),
-        });
-
-        return c.json(result.data, 200);
-      },
-    )
-    .patch(
-      '/villages/:code',
-      superAdminAuth,
-      zValidator('json', adminUpdateVillageRequestSchema, (result, c) => {
-        if (!result.success) {
-          return badRequest(c, formatZodError(result.error.issues));
-        }
-      }),
-      async (c) => {
-        const actor = getAuthUser(c);
-        const code = c.req.param('code');
-        const body = c.req.valid('json');
-        const updated = await updateAdminVillage(c.env.DB, code, body);
-        if (!updated.ok) {
-          return c.json(
-            { error: { code: updated.code, message: updated.message } },
-            updated.status,
-          );
-        }
-
-        await appendAudit(c.env.DB, {
-          email: actor.email,
-          scope: 'ALL',
-          action: 'ADMIN_VILLAGE_UPDATE',
-          details: `village=${updated.data.code} (${updated.data.tambon} m.${updated.data.villageNo}) unit=${updated.data.unitCode || 'UNASSIGNED'} active=${updated.data.active ? 1 : 0}`,
-          now: getNow(),
-        });
-
-        return c.json(updated.data, 200);
-      },
-    )
     .get('/audit-logs', superAdminAuth, async (c) => {
       const rawPage = c.req.query('page')?.trim() ?? '1';
       if (rawPage && !/^[1-9]\d*$/.test(rawPage)) {
