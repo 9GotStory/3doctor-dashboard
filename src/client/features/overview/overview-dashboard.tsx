@@ -10,12 +10,14 @@ import type { DashboardOverviewUnitRow } from '@/types/api';
 import { PaceHeader } from './components/pace-header';
 import { UnitDetail, type DrilldownModuleTab } from './components/unit-detail';
 import { UnitRoster } from './components/unit-roster';
+import { VillageWaitSection } from './components/village-wait-section';
 import { VolunteerStartSection } from './components/volunteer-start-section';
 import { WorkByPeriodCard } from './components/work-by-period-card';
 import { buildOverviewExportRows } from './export-rows';
 import { buildNotes } from './notes';
 import { getFiscalYearProgress } from './pace';
 import { dashboardOverviewQueryOptions } from './queries';
+import { getOnlyUnit } from './roster';
 
 export type { DrilldownModuleTab };
 
@@ -92,7 +94,7 @@ export function OverviewDashboard({
       await downloadExcel(
         buildOverviewExportRows(rows, previousByCode, previousYear),
         `overview_${data.budgetYear}_${comparePart}${formatLocalDate()}.xlsx`,
-        'ภาพรวมหน่วยบริการ',
+        'ภาพรวม',
       );
     } catch (err) {
       toast.error(`ดาวน์โหลดไฟล์ไม่สำเร็จ: ${err instanceof Error ? err.message : 'ไม่ทราบสาเหตุ'}`);
@@ -114,6 +116,7 @@ export function OverviewDashboard({
 
   const progress = getFiscalYearProgress(data.budgetYear);
   const unmappedRows = data.units.filter((row) => row.isUnmapped);
+  const onlyUnit = getOnlyUnit(data.units);
 
   return (
     <>
@@ -122,6 +125,9 @@ export function OverviewDashboard({
         <PaceHeader
           data={data}
           progress={progress}
+          onlyUnit={onlyUnit}
+          // The filter bar names a chosen unit, but not the only one of a chosen tambon
+          namesUnit={units.length === 0 && tambons.length > 0}
           previous={previous?.totals}
           previousYear={activeCompareYear}
           controls={
@@ -170,46 +176,56 @@ export function OverviewDashboard({
             units={units}
             onOpenVolunteers={onOpenVolunteers}
           />
-          <UnitRoster
-            units={data.units}
-            previousByCode={previousByCode}
-            previousYear={previousYear}
-            progress={progress}
-            renderDetail={(row, rows) => (
-              <UnitDetail
-                row={row}
-                rows={rows}
-                previous={previousByCode.get(row.unitCode)}
-                previousYear={previousYear}
-                budgetYear={data.budgetYear}
-                tambons={tambons}
-                ready={!isPlaceholderData}
-                onDrillDown={onDrillDown}
-              />
-            )}
-            actions={(shown) => (
-              <button
-                type="button"
-                // The unmapped row keeps the sheet's sums equal to the totals on the page
-                onClick={() =>
-                  void handleExport(
-                    shown.length === data.units.length - unmappedRows.length
-                      ? [...shown, ...unmappedRows]
-                      : shown,
-                  )
-                }
-                disabled={exporting || isPlaceholderData || shown.length === 0}
-                className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-kram-control bg-white px-3.5 text-[15px] font-semibold text-kram-fill hover:border-kram-fill focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kram-fill disabled:opacity-60"
-              >
-                {exporting ? (
-                  <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden="true" />
-                ) : (
-                  <Download className="size-4" aria-hidden="true" />
-                )}
-                {exporting ? 'กำลังดาวน์โหลด…' : 'ดาวน์โหลด Excel'}
-              </button>
-            )}
-          />
+          {onlyUnit ? (
+            <VillageWaitSection
+              row={onlyUnit}
+              budgetYear={data.budgetYear}
+              tambons={tambons}
+              isRunning={progress.isRunning}
+              ready={!isPlaceholderData}
+            />
+          ) : (
+            <UnitRoster
+              units={data.units}
+              previousByCode={previousByCode}
+              previousYear={previousYear}
+              progress={progress}
+              renderDetail={(row, rows) => (
+                <UnitDetail
+                  row={row}
+                  rows={rows}
+                  previous={previousByCode.get(row.unitCode)}
+                  previousYear={previousYear}
+                  budgetYear={data.budgetYear}
+                  tambons={tambons}
+                  ready={!isPlaceholderData}
+                  onDrillDown={onDrillDown}
+                />
+              )}
+              actions={(shown) => (
+                <button
+                  type="button"
+                  // The unmapped row keeps the sheet's sums equal to the totals on the page
+                  onClick={() =>
+                    void handleExport(
+                      shown.length === data.units.length - unmappedRows.length
+                        ? [...shown, ...unmappedRows]
+                        : shown,
+                    )
+                  }
+                  disabled={exporting || isPlaceholderData || shown.length === 0}
+                  className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-kram-control bg-white px-3.5 text-[15px] font-semibold text-kram-fill hover:border-kram-fill focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kram-fill disabled:opacity-60"
+                >
+                  {exporting ? (
+                    <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Download className="size-4" aria-hidden="true" />
+                  )}
+                  {exporting ? 'กำลังดาวน์โหลด…' : 'ดาวน์โหลด Excel'}
+                </button>
+              )}
+            />
+          )}
           <WorkByPeriodCard
             budgetYear={budgetYear}
             tambons={tambons}

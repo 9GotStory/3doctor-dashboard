@@ -17,6 +17,9 @@ import { normalizeBudgetYear } from '@/lib/budget-year';
 const DASHBOARD_TABS = ['overview', 'ncds', 'carb', 'elderly'] as const;
 export type DashboardTab = (typeof DASHBOARD_TABS)[number];
 
+/** Where `/` opens for every reader (ADR-0026). A link leaves it out. */
+export const DEFAULT_TAB: DashboardTab = 'overview';
+
 /** Parts of the elderly tab besides ความคืบหน้า, where it opens. */
 const ELDERLY_SECTIONS = ['results', 'list'] as const;
 export type ElderlySection = (typeof ELDERLY_SECTIONS)[number];
@@ -72,7 +75,7 @@ export const NO_ELDERLY_VIEW: ElderlyView = {
 export interface DashboardView extends ElderlyView {
   /** `null` = not chosen, so the default fiscal year on the day of opening applies. */
   year: string | null;
-  /** `null` = the user's default tab. */
+  /** `null` = `DEFAULT_TAB`. */
   tab: DashboardTab | null;
   tambons: string[];
   units: string[];
@@ -87,8 +90,6 @@ export interface DashboardViewContext {
   defaultYear: string;
   tambons: readonly string[] | null;
   unitCodes: readonly string[] | null;
-  defaultTab: DashboardTab;
-  canViewOverview: boolean;
 }
 
 export interface DashboardViewResult {
@@ -187,14 +188,13 @@ export function resolveDashboardView(
 ): DashboardViewResult {
   const { view } = parsed;
   const year = resolveLinkedYear(view, context.years);
-  const tab = view.tab === 'overview' && !context.canViewOverview ? null : view.tab;
   const tambons = view.tambons
     .filter((name) => isAllowed(name, context.tambons))
     .slice(0, MAX_TAMBON_FILTER_COUNT);
   const units = view.units
     .filter((code) => isAllowed(code, context.unitCodes))
     .slice(0, MAX_UNIT_FILTER_COUNT);
-  const openTab = tab ?? context.defaultTab;
+  const openTab = view.tab ?? DEFAULT_TAB;
   const elderly =
     openTab === 'elderly' ? resolveElderlyView(view, units, context) : NO_ELDERLY_VIEW;
   const canCompare =
@@ -206,7 +206,7 @@ export function resolveDashboardView(
   return {
     view: {
       year,
-      tab: tab === context.defaultTab ? null : tab,
+      tab: openTab === DEFAULT_TAB ? null : openTab,
       tambons,
       units,
       compare: canCompare ? view.compare : null,

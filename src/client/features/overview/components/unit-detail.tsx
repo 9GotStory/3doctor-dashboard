@@ -1,11 +1,10 @@
-import { useRef, type ReactNode } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
 import type { DashboardOverviewUnitRow } from '@/types/api';
 import { formatUnitName } from '@/lib/unit';
 import { formatCount, formatShortPercent, keepWords, NO_DATA_LABEL } from '../format';
-import { dashboardUnitDetailQueryOptions } from '../queries';
 import { CARB_ITEM_LABELS, NCDS_ITEM_LABELS } from '../roster';
-import { buildTalkingPoints, formatVillage } from '../talking-points';
+import { buildTalkingPoints, formatVillage, splitWaitVillages } from '../talking-points';
+import { useUnitDetail } from '../use-unit-detail';
 import { Meter } from './meter';
 
 export type DrilldownModuleTab = 'ncds' | 'carb' | 'elderly';
@@ -100,26 +99,11 @@ export function UnitDetail({
   ready: boolean;
   onDrillDown?: (unitCode: string, tab: DrilldownModuleTab) => void;
 }) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const query = useQuery({
-    ...dashboardUnitDetailQueryOptions(budgetYear, row.unitCode, tambons),
-    enabled: ready,
-  });
-  const detail = query.data && !query.data.error ? query.data : undefined;
-  // Counted, not `isError`: a retry sets the query back to pending and would unmount its own button
-  const failed = !detail && (query.errorUpdateCount > 0 || Boolean(query.data?.error));
+  const { containerRef, detail, failed, isPending, isFetching, retry } =
+    useUnitDetail<HTMLDivElement>(budgetYear, row.unitCode, tambons, ready);
   const waitVillages = detail?.waitVillages ?? [];
-  const villages = waitVillages.filter((v) => v.villageNo !== null);
-  const waitingWithoutVillage = waitVillages
-    .filter((v) => v.villageNo === null)
-    .reduce((sum, v) => sum + v.count, 0);
+  const { villages, withoutVillage, most } = splitWaitVillages(waitVillages);
   const withTambon = row.coveredTambons.length > 1;
-  const mostWaiting = Math.max(1, ...villages.map((v) => v.count));
-
-  async function retry() {
-    const result = await query.refetch();
-    if (result.isSuccess && !result.data.error) containerRef.current?.focus();
-  }
 
   const points = buildTalkingPoints(row, rows);
   const unitName = formatUnitName(row.unitName);
@@ -140,13 +124,11 @@ export function UnitDetail({
           โหลดยอดรายหมู่บ้านและจำนวนประชาชนไม่สำเร็จ{' '}
           <button
             type="button"
-            aria-disabled={query.isFetching}
-            onClick={() => {
-              if (!query.isFetching) void retry();
-            }}
+            aria-disabled={isFetching}
+            onClick={() => void retry()}
             className={`min-h-10 rounded-sm text-kram-fill underline underline-offset-4 ${FOCUS_RING}`}
           >
-            {query.isFetching ? 'กำลังโหลด…' : 'ลองใหม่'}
+            {isFetching ? 'กำลังโหลด…' : 'ลองใหม่'}
           </button>
         </p>
       )}
@@ -187,7 +169,7 @@ export function UnitDetail({
         ) : (
           <>
             <div role="status">
-              {query.isPending && <p className="text-sm text-kram-soft">กำลังโหลดยอดรายหมู่บ้าน…</p>}
+              {isPending && <p className="text-sm text-kram-soft">กำลังโหลดยอดรายหมู่บ้าน…</p>}
               {detail && waitVillages.length === 0 && (
                 <p className="text-sm text-kram-soft">{keepWords('ไม่มีผู้สูงอายุที่รอคัดกรอง')}</p>
               )}
@@ -196,16 +178,16 @@ export function UnitDetail({
               previousYear={null}
               bars={villages.slice(0, VILLAGES_SHOWN).map((village) => ({
                 name: formatVillage(village, withTambon),
-                percent: (village.count / mostWaiting) * 100,
+                percent: (village.count / most) * 100,
                 value: formatCount(village.count),
               }))}
             />
             {villages.length > VILLAGES_SHOWN && (
               <Note>และอีก {formatCount(villages.length - VILLAGES_SHOWN)} หมู่บ้าน</Note>
             )}
-            {waitingWithoutVillage > 0 && (
+            {withoutVillage > 0 && (
               <Note>
-                ไม่ระบุหมู่บ้าน <b>{formatCount(waitingWithoutVillage)}</b> คน
+                ไม่ระบุหมู่บ้าน <b>{formatCount(withoutVillage)}</b> คน
               </Note>
             )}
             <Note>

@@ -9,12 +9,12 @@ import { keepWords } from './format';
 import { OverviewDashboard } from './overview-dashboard';
 import { makeUnitRow } from './test-fixtures';
 
-function OverviewHarness({ budgetYear }: { budgetYear: string }) {
+function OverviewHarness({ budgetYear, tambons = [] }: { budgetYear: string; tambons?: string[] }) {
   const [compareYear, setCompareYear] = useState<string | null>(null);
   return (
     <OverviewDashboard
       budgetYear={budgetYear}
-      tambons={[]}
+      tambons={tambons}
       units={[]}
       compareYear={compareYear}
       onCompareYearChange={setCompareYear}
@@ -22,13 +22,13 @@ function OverviewHarness({ budgetYear }: { budgetYear: string }) {
   );
 }
 
-function renderOverview(budgetYear = '2570') {
+function renderOverview(budgetYear = '2570', tambons: string[] = []) {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   const rendered = render(
     <QueryClientProvider client={qc}>
-      <OverviewHarness budgetYear={budgetYear} />
+      <OverviewHarness budgetYear={budgetYear} tambons={tambons} />
     </QueryClientProvider>,
   );
   return { ...rendered, qc };
@@ -155,6 +155,7 @@ describe('OverviewDashboard Phase 4B YoY & Trends (#34, ADR-0012)', () => {
             elderlyCoveragePercent: 60,
             elderlyRiskPercent: 15,
           },
+          makeUnitRow('6411', { unitName: 'หน่วยไม่มีข้อมูล' }),
         ],
       };
     });
@@ -178,7 +179,7 @@ describe('OverviewDashboard Phase 4B YoY & Trends (#34, ADR-0012)', () => {
     const { rerender, qc } = renderOverview('2570');
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'หน่วยบริการ 1 แห่ง' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'หน่วยบริการ 2 แห่ง' })).toBeInTheDocument();
     });
 
     // Zero extra queries on initial load
@@ -455,6 +456,147 @@ describe('Pace header and unit roster (#82, ADR-0016)', () => {
     await user.click(exportButton);
     await waitFor(() => expect(downloadSpy).toHaveBeenCalledTimes(2));
     expect(downloadSpy.mock.calls[1]![0]).toHaveLength(1);
+  });
+});
+
+describe('Overview of one service unit (#173, ADR-0026)', () => {
+  const only = makeUnitRow('S', {
+    unitName: 'หน่วยหนึ่ง',
+    coveredTambons: ['บ้านกลาง', 'บ้านหนุน'],
+    elderlyScreened: 10,
+    elderlyWait: 90,
+    elderlyCoveragePercent: 10,
+    ncdsTotal: 20,
+    ncdsAvgPercent: 5,
+    ncdsDone: [4, 2, 0, 0, 0, 0],
+    ncdsNotStarted: 15,
+    carbTotal: 20,
+    carbAvgPercent: 2.5,
+    carbDone: [1, 0],
+    carbNotStarted: 19,
+  });
+  const showUnits = (budgetYear: string, units = [only]) =>
+    vi.spyOn(api, 'getDashboardOverview').mockResolvedValue({
+      budgetYear,
+      updatedAt: '24/12/2569 08:04',
+      moduleUpdatedAt: {
+        ncds: '24/12/2569 08:01',
+        carb: '24/12/2569 08:02',
+        elderlyWait: '24/12/2569 08:03',
+        elderlyOk: '24/12/2569 08:04',
+      },
+      totals: { ...only, unitCount: 1, villageCount: 10 },
+      units,
+    });
+  const villagesOf = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({
+      tambon: 'บ้านกลาง',
+      villageNo: i + 1,
+      villageName: 'ตัวอย่าง',
+      count: 20 - i,
+    }));
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-24T09:00:00+07:00') });
+    vi.spyOn(api, 'getBudgetYears').mockResolvedValue({
+      currentBudgetYear: '2570',
+      defaultBudgetYear: '2570',
+      availableYears: ['2570', '2569'],
+      syncedYears: ['2570', '2569'],
+    });
+    vi.spyOn(api, 'getDashboardUnitDetail').mockResolvedValue({
+      budgetYear: '2570',
+      unitCode: 'S',
+      waitVillages: [
+        ...villagesOf(10),
+        { tambon: 'บ้านกลาง', villageNo: null, villageName: '', count: 5 },
+      ],
+      citizensScreened: null,
+      citizensInvited: null,
+    });
+    showUnits('2570');
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('shows its sections in the agreed order, and nothing that compares units', async () => {
+    const { container } = renderOverview('2570');
+    await screen.findByText('ต.บ้านกลาง หมู่ 1 ตัวอย่าง');
+
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
+      expect.stringContaining('ผ่านไปแล้ว 85 จาก 365 วัน'),
+      'การเริ่มงานของ อสม.',
+      keepWords('ผู้รอคัดกรองรายหมู่บ้าน'),
+    ]);
+    expect(screen.getByRole('button', { name: /ผลงานตามช่วงเวลา/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /ดาวน์โหลด Excel/ })).not.toBeInTheDocument();
+    expect(container).not.toHaveTextContent(/อันดับ|ประเด็นหารือ|รอคัดกรองมากที่สุด|รายการหน่วยบริการ/);
+  });
+
+  it('lists every village, and the people whose village is not known', async () => {
+    renderOverview('2570');
+    const list = await screen.findByRole('list', { name: keepWords('ผู้รอคัดกรองรายหมู่บ้าน') });
+    const rows = within(list).getAllByRole('listitem');
+    expect(rows).toHaveLength(10);
+    expect(rows[0]).toHaveTextContent(/หมู่ 1 ตัวอย่าง\s*20 คน/);
+    expect(screen.getByText(/ยังระบุหมู่บ้านไม่ได้/)).toHaveTextContent('5 คน');
+    expect(api.getDashboardUnitDetail).toHaveBeenCalledWith({
+      budgetYear: '2570',
+      unitCode: 'S',
+      tambons: [],
+    });
+  });
+
+  it('keeps the rest of the page when the villages fail, and offers a retry', async () => {
+    vi.spyOn(api, 'getDashboardUnitDetail').mockRejectedValue(new Error('เครือข่ายขัดข้อง'));
+    const user = userEvent.setup();
+    renderOverview('2570');
+    expect(await screen.findByRole('alert')).toHaveTextContent('โหลดยอดรายหมู่บ้านไม่สำเร็จ');
+    expect(screen.getByRole('heading', { name: /ผ่านไปแล้ว/ })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'ลองใหม่' }));
+    await waitFor(() => expect(api.getDashboardUnitDetail).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole('button', { name: 'ลองใหม่' })).toHaveFocus();
+  });
+
+  it('says that nobody waits', async () => {
+    vi.spyOn(api, 'getDashboardUnitDetail').mockResolvedValue({
+      budgetYear: '2570',
+      unitCode: 'S',
+      waitVillages: [],
+      citizensScreened: null,
+      citizensInvited: null,
+    });
+    renderOverview('2570');
+    expect(await screen.findByText(keepWords('คัดกรองผู้สูงอายุครบทุกคนแล้ว'))).toBeInTheDocument();
+  });
+
+  it('speaks of a past year as ended', async () => {
+    showUnits('2569');
+    const { container } = renderOverview('2569');
+    expect(
+      await screen.findByRole('heading', { name: keepWords('ผู้ที่ไม่ได้คัดกรองของแต่ละหมู่บ้าน') }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /ไม่ได้คัดกรอง 90 คน/ })).toHaveAccessibleName(
+      /อสม\. ที่ไม่ได้เริ่ม 15 คน/,
+    );
+    expect(container.textContent?.replaceAll('\u2060', '')).not.toMatch(/ยังไม่เริ่ม|รอคัดกรอง/);
+  });
+
+  it('names the only unit of a chosen tambon, which the filter bar does not', async () => {
+    renderOverview('2570', ['บ้านกลาง']);
+    expect(await screen.findByText(/ตำบลที่เลือกมีหน่วยบริการแห่งเดียวคือ หน่วยหนึ่ง/)).toBeInTheDocument();
+  });
+
+  it('counts one unit where the rows without a unit come along', async () => {
+    showUnits('2570', [only, makeUnitRow('', { isUnmapped: true, elderlyScreened: 7 })]);
+    renderOverview('2570');
+    expect(
+      await screen.findByRole('heading', { name: keepWords('ผู้รอคัดกรองรายหมู่บ้าน') }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/7 คน ที่ยังไม่ทราบหน่วยบริการ/)).toBeInTheDocument();
   });
 });
 

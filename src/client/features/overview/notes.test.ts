@@ -25,6 +25,15 @@ describe('buildNotes of the Overview tab (#162)', () => {
     expect(notes).toContain('ผู้สูงอายุที่รอคัดกรอง 7 คน และ อสม. ในงาน NCDs 2 คน ที่ยังไม่ทราบหน่วยบริการ');
   });
 
+  it('leaves out what only explains several units when one is on view (#173)', () => {
+    const several = notesOf('2570', [makeUnitRow('A', {}), makeUnitRow('B', {})]);
+    const one = notesOf('2570', [makeUnitRow('A', {}), unmapped]);
+    expect(several).toMatch(/รอคัดกรองมากที่สุด[^]*สสอ\.สอง/);
+    expect(one).not.toMatch(/รอคัดกรองมากที่สุด|สสอ\.สอง/);
+    expect(one).toContain('ที่ยังไม่ทราบหน่วยบริการ');
+    expect(notesOf('2569', [makeUnitRow('A', {}), unmapped])).toContain('ผู้สูงอายุที่ไม่ได้คัดกรอง 7 คน');
+  });
+
   it('says nothing of today in a past year, or of rows that all have a unit', () => {
     expect(notesOf('2569', [])).not.toMatch(/วันนี้|ยังไม่ทราบ/);
   });

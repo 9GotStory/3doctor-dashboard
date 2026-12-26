@@ -12,8 +12,6 @@ const DISTRICT: DashboardViewContext = {
   defaultYear: '2570',
   tambons: ['บ้านกลาง', 'บ้านหนุน'],
   unitCodes: ['00588', '00589'],
-  defaultTab: 'overview',
-  canViewOverview: true,
 };
 
 /** What a recipient ends up with: the cleaned query string and whether to show the notice. */
@@ -49,7 +47,7 @@ describe('dashboard View Link (ADR-0014)', () => {
 
   it('omits the default tab but keeps a chosen year that equals the default year', () => {
     expect(open('year=2570&tab=overview').search).toBe('year=2570');
-    expect(open('tab=ncds', { defaultTab: 'ncds', canViewOverview: false }).search).toBe('');
+    expect(open('tab=ncds').search).toBe('tab=ncds');
   });
 
   it('treats empty parameters as absent and collapses blanks and duplicates without a notice', () => {
@@ -95,12 +93,6 @@ describe('dashboard View Link (ADR-0014)', () => {
     const result = open(search);
     expect(result.hasRejectedFilters).toBe(false);
     expect(result.search).not.toMatch(/compare|secret/);
-  });
-
-  it('falls back silently when the recipient has no overview tab', () => {
-    expect(
-      open('tab=overview&compare=2569', { defaultTab: 'ncds', canViewOverview: false }),
-    ).toEqual({ search: '', hasRejectedFilters: false });
   });
 
   it('caps lists at 50 tambons and 25 units, reporting the overflow', () => {

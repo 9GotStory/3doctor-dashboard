@@ -46,6 +46,7 @@ However, the `/` Dashboard UI and dashboard query endpoints still reflected the 
 2. **Executive Overview Tab (`ภาพรวมหน่วยบริการ` — 4th Tab):**
    - Shown as the **default first tab** for district roles (`SUPER_ADMIN`, `ADMIN`) and multi-unit users (`>= 2` accessible units).
    - Hidden for single-unit `UNIT_ADMIN`/`STAFF`, who land directly on `5 บทบาท NCDs`.
+     _Amended by [ADR-0026](0026-overview-of-one-service-unit.md):_ the tab is called `ภาพรวม` and is the first page for everyone.
    - Displays 4 KPI summary cards, a sortable/searchable sticky-column Executive Summary Matrix with clinical intensity heatmap cells (no pass/fail grades, consistent with `DESIGN.md`), mobile-responsive `MobileCardList` (`<768px`), click-to-drill-down from any unit row directly into `NCDs` / `CARB` / `Elderly` pre-filtered to that unit, and aggregate-only `.xlsx` export (`overview_<budgetYear>_YYYY-MM-DD.xlsx`, zero PII).
 3. **`คัดกรองผู้สูงอายุ` (`ElderlyDashboard`) Upgrades:**
    - Adds `ElderlyUnitPerformanceChart` (sorted low-to-high coverage %, includes `คัดกรองแล้ว`, `ปกติ`, `เสี่ยง (% เสี่ยง)`, `รอคัดกรอง`, `% ความก้าวหน้า`, trailing `ยังไม่ระบุหน่วยบริการ` row if non-zero, and aggregate-only `.xlsx` export `elderly_units_<budgetYear>_YYYY-MM-DD.xlsx`).

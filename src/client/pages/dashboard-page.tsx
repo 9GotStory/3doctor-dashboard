@@ -13,6 +13,7 @@ import { UnitMultiSelect } from '@/components/unit-multi-select';
 import { useAuth } from '@/hooks/use-auth';
 import { useLatestSearchParams } from '@/hooks/use-latest-search-params';
 import {
+  DEFAULT_TAB,
   NO_ELDERLY_VIEW,
   parseDashboardView,
   resolveDashboardView,
@@ -195,6 +196,16 @@ function GlobalFilterBar({
   );
 }
 
+function NoUnitNotice() {
+  return (
+    <div className={`${SHELL} py-8 font-looped text-kram-ink`}>
+      <p className="rounded-xl border border-kram-rule bg-white px-4 py-6 text-[15px] sm:px-[22px]">
+        บัญชีนี้ไม่มีหน่วยบริการที่ใช้ได้ จึงไม่มีข้อมูลให้แสดง โปรดติดต่อผู้ดูแลระบบของ สสอ.สอง
+      </p>
+    </div>
+  );
+}
+
 /** Same wording for "no access" and "does not exist", and never names the rejected value. */
 function RejectedFiltersNotice({ onDismiss }: { onDismiss: () => void }) {
   return (
@@ -266,13 +277,13 @@ export function DashboardPage() {
   const tambonOptions = unitsData?.tambons ?? EMPTY_STRINGS;
   const unitOptions = unitsData?.units ?? EMPTY_UNIT_OPTIONS;
 
-  // Use synchronous `user.unitNames` fallback while `/api/dashboard/units` is loading so
-  // multi-unit UNIT_ADMIN/STAFF users immediately land on `overview` without flashing `ncds`.
+  // `user.unitNames` stands in while `/api/dashboard/units` loads, so the filter bar does not change
   const canSelectMultipleUnits =
     isDistrictRole(user) ||
     (unitsData ? unitOptions.length >= 2 : (user?.unitNames?.length ?? 0) >= 2);
-  const showOverviewTab = canSelectMultipleUnits;
-  const defaultTab: DashboardTab = showOverviewTab ? 'overview' : 'ncds';
+  // An account of a service unit without an active one: the API answers it with no rows
+  const seesNoUnit =
+    !isDistrictRole(user) && (unitsData ? unitsData.units : user?.unitNames)?.length === 0;
 
   const { view, hasRejectedFilters } = useMemo(
     () =>
@@ -283,8 +294,6 @@ export function DashboardPage() {
         defaultYear: defaultBudgetYear,
         tambons: unitsData?.tambons ?? null,
         unitCodes: unitsData ? [...unitsData.units.map((u) => u.code), ...drilledUnits] : null,
-        defaultTab,
-        canViewOverview: showOverviewTab,
       }),
     [
       linkedView,
@@ -294,11 +303,9 @@ export function DashboardPage() {
       defaultBudgetYear,
       unitsData,
       drilledUnits,
-      defaultTab,
-      showOverviewTab,
     ],
   );
-  const activeTab = view.tab ?? defaultTab;
+  const activeTab = view.tab ?? DEFAULT_TAB;
   const { tambons: globalTambons, units: globalUnits } = view;
 
   const isViewSettled = Boolean(user) && !isBudgetYearsPending && !isUnitsPending;
@@ -332,7 +339,7 @@ export function DashboardPage() {
     const patch = typeof change === 'function' ? change(latest) : change;
     // The view inside the elderly tab goes with the tab
     const next = { ...latest, ...(patch.tab && NO_ELDERLY_VIEW), ...patch };
-    if (next.tab === defaultTab) next.tab = null;
+    if (next.tab === DEFAULT_TAB) next.tab = null;
     // A comparison belongs to one fiscal year on the overview tab.
     if (patch.tab || patch.year) next.compare = null;
     setSearchParams(serializeDashboardView(next), { replace: history === 'replace' });
@@ -382,11 +389,9 @@ export function DashboardPage() {
               className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 border-b border-kram-line pb-3"
             >
               <TabsList className="-mx-1 h-auto w-auto max-w-full justify-start gap-1 overflow-x-auto rounded-none bg-transparent p-1">
-                {showOverviewTab && (
-                  <TabsTrigger value="overview" className={TAB_TRIGGER}>
-                    ภาพรวมหน่วยบริการ
-                  </TabsTrigger>
-                )}
+                <TabsTrigger value="overview" className={TAB_TRIGGER}>
+                  ภาพรวม
+                </TabsTrigger>
                 <TabsTrigger value="ncds" className={TAB_TRIGGER}>
                   5 บทบาท NCDs
                 </TabsTrigger>
@@ -431,39 +436,39 @@ export function DashboardPage() {
           <RejectedFiltersNotice onDismiss={() => setShowRejectedNotice(false)} />
         )}
         <main id="main-content">
-          {showOverviewTab && (
-            <TabsContent value="overview" className="mt-0">
-              <ChunkErrorBoundary>
-                {isModuleDataBlocked ? (
-                  <DashboardSkeleton />
-                ) : (
-                  <Suspense fallback={<DashboardSkeleton />}>
-                    <OverviewDashboard
-                      budgetYear={activeBudgetYear}
-                      tambons={globalTambons}
-                      units={globalUnits}
-                      compareYear={view.compare}
-                      onCompareYearChange={(compare) => updateView({ compare }, 'replace')}
-                      onDrillDown={(unitCode, tab) =>
-                        openUnit(unitCode, {
-                          tab,
-                          ...(tab === 'elderly' && { section: 'list', group: 'waiting' }),
-                        })
-                      }
-                      onOpenVolunteers={(unitCode) =>
-                        openUnit(unitCode, {
-                          tab: 'elderly',
-                          section: 'list',
-                          sheets: 'volunteers',
-                          state: 'notStarted',
-                        })
-                      }
-                    />
-                  </Suspense>
-                )}
-              </ChunkErrorBoundary>
-            </TabsContent>
-          )}
+          <TabsContent value="overview" className="mt-0">
+            <ChunkErrorBoundary>
+              {isModuleDataBlocked ? (
+                <DashboardSkeleton />
+              ) : seesNoUnit ? (
+                <NoUnitNotice />
+              ) : (
+                <Suspense fallback={<DashboardSkeleton />}>
+                  <OverviewDashboard
+                    budgetYear={activeBudgetYear}
+                    tambons={globalTambons}
+                    units={globalUnits}
+                    compareYear={view.compare}
+                    onCompareYearChange={(compare) => updateView({ compare }, 'replace')}
+                    onDrillDown={(unitCode, tab) =>
+                      openUnit(unitCode, {
+                        tab,
+                        ...(tab === 'elderly' && { section: 'list', group: 'waiting' }),
+                      })
+                    }
+                    onOpenVolunteers={(unitCode) =>
+                      openUnit(unitCode, {
+                        tab: 'elderly',
+                        section: 'list',
+                        sheets: 'volunteers',
+                        state: 'notStarted',
+                      })
+                    }
+                  />
+                </Suspense>
+              )}
+            </ChunkErrorBoundary>
+          </TabsContent>
           <TabsContent value="ncds" className="mt-0">
             <ChunkErrorBoundary>
               {isModuleDataBlocked ? (
