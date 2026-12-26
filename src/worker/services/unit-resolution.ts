@@ -244,8 +244,13 @@ function stripThaiPersonPrefix(normalizedName: string): string {
   return stripped && stripped !== normalizedName ? stripped : '';
 }
 
-const personInTambon = (tambon: string, fullName: string) =>
+/** What two rows about one person have in common: the tambon, and the name without spaces. */
+export const personInTambon = (tambon: string, fullName: string) =>
   `${tambon.trim()}|${fullName.replace(/\s+/g, '')}`;
+
+/** `personInTambon` of a registry row `pr`. The characters are tab and no-break space. */
+const SQL_PERSON_IN_TAMBON = `trim(pr.tambon) || '|' || replace(replace(replace(
+  pr.first_name || pr.last_name, ' ', ''), char(9), ''), char(160), '')`;
 
 /**
  * The unit that looks after the village of each person in the registry, by `personInTambon`. Only
@@ -258,7 +263,7 @@ async function loadUnitsByPerson(
   if (rows.length === 0) return new Map();
   const { results } = await db
     .prepare(
-      `SELECT pr.tambon || '|' || replace(pr.first_name || pr.last_name, ' ', '') AS person,
+      `SELECT ${SQL_PERSON_IN_TAMBON} AS person,
               MIN(COALESCE(home.unit_code, '')) AS unit_code
        FROM personal_records pr
        LEFT JOIN (
@@ -266,10 +271,9 @@ async function loadUnitsByPerson(
          FROM villages v
          INNER JOIN units u ON u.code = v.unit_code AND u.active = 1 AND ${SQL_NOT_OFFICE}
          WHERE v.active = 1
-       ) home ON home.tambon = pr.tambon AND home.village_no = CAST(pr.moo AS INTEGER)
+       ) home ON home.tambon = trim(pr.tambon) AND home.village_no = CAST(pr.moo AS INTEGER)
        WHERE pr.is_active = 1
-         AND pr.tambon || '|' || replace(pr.first_name || pr.last_name, ' ', '')
-           IN (SELECT value FROM json_each(?))
+         AND ${SQL_PERSON_IN_TAMBON} IN (SELECT value FROM json_each(?))
        GROUP BY 1
        HAVING COUNT(DISTINCT COALESCE(home.unit_code, '')) = 1 AND MIN(COALESCE(home.unit_code, '')) != ''`,
     )
@@ -294,7 +298,7 @@ export async function buildUnitResolverForChunk(
   db: D1Database,
   budgetYear: string,
   moduleKey: DatasetModuleKey,
-  screenedRows: readonly SyncElderlyOkChunkRow[] = [],
+  screenedRows: readonly SyncElderlyOkChunkRow[],
 ): Promise<ChunkUnitResolvers> {
   if (moduleKey === 'NCDS' || moduleKey === 'CARB') {
     const units = await db.prepare(NAMED_UNITS_SQL).all<NamedUnitRow>();

@@ -12,6 +12,7 @@ import { latestSyncDateTime } from '../lib/thai-datetime';
 import {
   DISTRICT_OFFICE_SERVICE_TYPE,
   NAMED_UNITS_SQL,
+  personInTambon,
   type NamedUnitRow,
 } from '../services/unit-resolution';
 import {
@@ -187,7 +188,7 @@ function identifyVolunteers(
  * at most one apart, where an equal year beats a year apart. A row without a birth year fits any.
  */
 function indexPeople<T extends Identity>(people: readonly T[]): (person: Identity) => T[] {
-  const keyOf = (p: Identity) => `${p.tambon}|${withoutSpaces(p.name)}`;
+  const keyOf = (p: Identity) => personInTambon(p.tambon, p.name);
   const byKey = new Map<string, T[]>();
   for (const person of people) {
     if (person.name.trim() === '') continue;

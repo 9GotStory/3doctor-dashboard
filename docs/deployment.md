@@ -262,7 +262,7 @@ The runner automatically computes the current Thai fiscal year (`Asia/Bangkok`, 
 
 `ELDERLY_OK` service units are resolved while rows are ingested, so the Content-Hash Skip keeps the old mapping when only the unit or registry data has improved. `--force` skips `/api/sync/touch` and ingests the unchanged dataset again.
 
-1. In `/admin` → `หน่วยบริการ`, resolve every unmapped `hospcode` banner first. The step that finds a screener in the registry joins through `units.hospcode9`. The script does not enforce this.
+1. Look at `/admin` → `หน่วยบริการ` for units without `hospcode9`. The step that finds a screener in the registry joins through it. Correct a missing code in thaiphc and import the areas again; do not edit it here. The script does not check this.
 2. Note the current `ยังไม่ระบุหน่วยบริการ` count for the year.
 3. Run on Staging, check the result, then run on Production, one fiscal year at a time:
 

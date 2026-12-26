@@ -2636,7 +2636,7 @@ export async function queryElderlyActionPlan(
 
 /**
  * Pure SQL pagination (`LIMIT 50 OFFSET ?`) over active `elderly_ok_records`
- * with Tambon + Service-Unit scoping, optional multi-tambon / multi-unit & result filters,
+ * with Service-Unit scoping (ADR-0023), optional multi-tambon / multi-unit & result filters,
  * page clamping, unit name enrichment, and server-side PDPA `maskName()` on `name` and
  * `screener` when `maskNames` is true.
  */

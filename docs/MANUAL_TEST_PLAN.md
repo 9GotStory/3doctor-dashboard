@@ -41,7 +41,7 @@ gitleaks git . --redact=100
 | `pnpm lint` | ESLint 10 + React 19 hooks rules + `no-restricted-imports` guardrails preventing Worker/shared modules from pulling SheetJS (`xlsx`) or React |
 | `pnpm format:check` | Prettier code style compliance |
 | `pnpm test:client` | Client SPA suites (`App`, `dashboard-page`, `personal-page`, `admin-page`, `sync-console-page`, `overview`, `ncds`, `carb`, `elderly`, `api`, `auth`, `sync-client`), shared domain suites (`auth`, `budget-year`, `pdpa`, `excel-parser`, `personal-parser`, Zod v4 `schemas`), and CLI script suites (`deployment-preflight`, `deploy-worker`, `th-sync-runner`, `systemd-units`, `import-legacy-sheets`) |
-| `pnpm test:worker` | Real Miniflare + D1 (`migrations/0001_init.sql` – `0010_registry_snapshots.sql`) integration tests covering `/api/health`, Google OAuth PKCE + HttpOnly cookies + instant revocation + CSRF, 4-Tier RBAC, Service-Unit Scoping + name visibility, Executive Overview + YoY + Daily Snapshots, Lazy Elderly Wait & Action Plan, `/personal` list/detail/figures + AES-256-GCM/HMAC + Tier 2.5 `elderly_ok` unit resolution, `/admin` CRUD + Bulk Assign, and Worker Sync Proxy + `moph_upstream_session` cache + atomic ingest/abort |
+| `pnpm test:worker` | Real Miniflare + D1 (`migrations/0001_init.sql` – `0010_registry_snapshots.sql`) integration tests covering `/api/health`, Google OAuth PKCE + HttpOnly cookies + instant revocation + CSRF, 4-Tier RBAC, Service-Unit Scoping + name visibility, Executive Overview + YoY + Daily Snapshots, Lazy Elderly Wait & Action Plan, `/personal` list/detail/figures + AES-256-GCM/HMAC + the unit of screened rows (ADR-0023), `/admin` CRUD + Bulk Assign, and Worker Sync Proxy + `moph_upstream_session` cache + atomic ingest/abort |
 | `pnpm build` | Dual Vite 8 production build (`dist/3doctor_dashboard_local/` Worker bundle without SheetJS + code-split `dist/client/` SPA chunks with lazy SheetJS & lazy charts) |
 
 ---
@@ -99,7 +99,7 @@ Opening one person's details in `/personal` also needs a `PERSONAL_PII_KEY` in `
 | --- | --- | --- | --- |
 | C1 | Role gate | Open `/admin` as `ADMIN` / `UNIT_ADMIN` / `STAFF` | Redirected to `/`; `/api/admin/*` returns `403` |
 | C2 | Users & Instant Revocation | Add/edit user with `unit_code`, then disable (`active = 0`) | Disabled user's next request immediately returns `401`; self-lockout blocked |
-| C3 | Units, Areas (85 villages) & Audit Log | Edit unit `hospcode9`, Bulk Assign villages, inspect `บันทึกการใช้งาน` | Active `elderly_wait_records.unit_code` updates immediately; audit log records non-PII mutation events |
+| C3 | Units, Areas (85 villages) & Audit Log | Open both tabs, edit nothing (ADR-0023), inspect `บันทึกการใช้งาน` | Units and villages match thaiphc; the audit log shows account changes without PII |
 
 ### D — Sync Console (`/sync`, `SUPER_ADMIN` only) & Deploy Guard
 

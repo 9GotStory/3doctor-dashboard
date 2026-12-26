@@ -680,6 +680,10 @@ describe('Service-Unit Scoping & Inline unit_code Resolution (ADR-0009, #28)', (
       env.DB.prepare('DELETE FROM personal_records'),
       // The village decides, not the unit code of the registry (ADR-0021)
       person.bind('v1', 'หนึ่งหมู่', 'ตัวอย่าง', 'บ้านกลาง', '09', 'EA0011170', '', 1, synced),
+      // A no-break space in one namesake must not hide that there are two
+      person.bind('n1', 'เว้นวรรค', 'ตัวอย่าง', 'บ้านกลาง', '1', '', '', 1, synced),
+      person.bind('n2', 'เว้นวรรค\u00a0', 'ตัวอย่าง', 'บ้านกลาง', '9', '', '', 1, synced),
+      person.bind('t1', 'หมู่ไม่ชัด', 'ตัวอย่าง', 'ทุ่งน้าว', '77', '', '', 1, synced),
       person.bind('v2', 'ลำดับ', 'ตัวอย่าง', 'บ้านกลาง', '9', 'GA0006415', '', 1, synced),
       person.bind('v3', 'ซ้ำชื่อ', 'ตัวอย่าง', 'บ้านกลาง', '1', '', '', 1, synced),
       person.bind('v4', 'ซ้ำชื่อ', 'ตัวอย่าง', 'บ้านกลาง', '9', '', '', 1, synced),
@@ -713,11 +717,13 @@ describe('Service-Unit Scoping & Inline unit_code Resolution (ADR-0009, #28)', (
       // Namesakes in two units, or one without a known village
       ['ซ้ำชื่อ ตัวอย่าง', 'บ้านกลาง', 'ไม่รู้จัก ตัวอย่าง', ''],
       ['บางหมู่ ตัวอย่าง', 'บ้านกลาง', 'ไม่รู้จัก ตัวอย่าง', ''],
+      ['เว้นวรรค ตัวอย่าง', 'บ้านกลาง', 'ไม่รู้จัก ตัวอย่าง', ''],
       ['ย้ายแล้ว ตัวอย่าง', 'บ้านกลาง', 'ไม่รู้จัก ตัวอย่าง', ''],
       ['คนละตำบล ตัวอย่าง', 'บ้านกลาง', 'ไม่รู้จัก ตัวอย่าง', ''],
       ['ไม่มีในทะเบียน ตัวอย่าง', 'บ้านกลาง', 'ไม่รู้จัก ตัวอย่าง', ''],
       // The only unit of a tambon takes an unknown screener, never one known in two units
       ['ไม่มีในทะเบียน ตัวอย่าง', 'ทุ่งน้าว', 'ไม่รู้จัก ตัวอย่าง', '6414'],
+      ['หมู่ไม่ชัด ตัวอย่าง', 'ทุ่งน้าว', 'ไม่รู้จัก ตัวอย่าง', '6414'],
       ['ไม่มีในทะเบียน ตัวอย่าง', 'ทุ่งน้าว', 'อสม สองหน่วย', ''],
       ['คนละตำบล ตัวอย่าง', 'ทุ่งน้าว', 'อสม สองหน่วย', '6414'],
     ];

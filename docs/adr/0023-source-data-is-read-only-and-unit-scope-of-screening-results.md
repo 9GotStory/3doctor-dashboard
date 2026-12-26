@@ -49,7 +49,7 @@ The first step that gives a unit wins:
 
 1. The screener as an อสม. in NCDs: name and tambon, then the name if only one unit of the district has it.
 2. The screener as หมอคนที่ 1 in the registry, by the same two rules.
-3. **The village of the screened person in the registry (new):** the unit of the village, for the same name without spaces in the same tambon, and only when everyone of that name there has the same unit. A match in a village without a unit counts as a different unit.
+3. **The village of the screened person in the registry (new):** the unit of the village, for the same name without spaces in the same tambon, and only when everyone of that name there has the same unit. Someone of that name in a village without a unit makes the step give nothing.
 4. The only unit of the tambon.
 
 Otherwise the unit stays blank. A screener known in two units is ambiguous. NCDs decides this before the registry is asked, because the registry can hold only one of the two. An ambiguous screener goes to step 3 and never to step 4, which would be a guess.
@@ -68,11 +68,12 @@ Otherwise the unit stays blank. A screener known in two units is ambiguous. NCDs
 - By the count of 2026-12-25, 4 rows of 2570, 3 of 2569 and 7 of 2568 would still have no unit.
 
 ### Negative / Trade-offs
-- Stored rows keep their unit until a Forced Re-Resolve (`docs/deployment.md`, section 7.1). A rule for years before 2569 is not decided: the registry shows present addresses.
+- Stored rows keep their unit until a Forced Re-Resolve (`docs/deployment.md`, section 7.1). The runbook leaves out years before 2569, because the registry shows present affiliations. Their rows gain from part 2 without it. The PO decides whether to include them.
 - Matching people within one tambon (ADR-0020) misses a person whose tambon differs between the list and the registry. Such a person is in every total, but without village, dependency group or sex, and the registry counts them as on neither list.
-- A read of screened rows for a unit user covers the whole run, about 7,000 rows for one year, where it covered one or two tambons.
+- A read of screened rows for a unit user can cover the whole run, about 7,000 rows for one year, where it covered one or two tambons. On a synthetic database of similar size this took 2.2 ms in place of 0.5 ms. The final counts of past years read only the rows of the unit, from an index.
+- Step 3 reads the registry once for each chunk of 250 rows that has a screener without a match, about 0.1 s each on the same database. Step 2 already did so. No request of a reader pays for it.
 - The import script still fills the unit of stored screened rows by the older, shorter order. After an area import, run a Forced Re-Resolve for `ELDERLY_OK`.
-- Counting screened rows under the tambon that only they name shows no อสม. and nobody waiting.
+- Under a tambon that only screened rows name, the other figures are empty. The trend is empty too, because a snapshot holds whole units.
 
 ### Invariants & Guardrails
 - Never add a form that changes data of thaiphc or the 3-doctor system.
