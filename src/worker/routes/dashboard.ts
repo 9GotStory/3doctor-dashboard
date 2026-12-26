@@ -38,7 +38,7 @@ import {
 import { queryElderlyResults } from '../repositories/elderly-results';
 import { queryElderlySummary } from '../repositories/elderly-summary';
 import { queryElderlyScreeners, queryElderlyVolunteers } from '../repositories/elderly-volunteers';
-import { queryWorkByPeriod } from '../repositories/work-by-period';
+import { queryWorkByPeriod } from '../repositories/progress-snapshots';
 import { resolveUserAccessScope } from '../services/unit-resolution';
 import type { WorkerAppEnv, WorkerAppOptions } from '../types';
 import {

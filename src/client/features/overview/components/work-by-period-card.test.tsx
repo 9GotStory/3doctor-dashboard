@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '@/lib/api';
@@ -82,8 +82,10 @@ describe('WorkByPeriodCard (#166)', () => {
 
     await open();
 
-    expect(await screen.findByRole('img', { name: /รายวัน \(คน\) 7 วันที่ผ่านมา/ })).toBeVisible();
-    expect(recharts.loaded).toBe(true);
+    expect(await screen.findByRole('table', { name: /รายวัน \(คน\)/ })).toHaveTextContent(
+      '26 ธ.ค. 2569เพิ่ม 20 คน นับจากการซิงก์วันที่ 25 ธ.ค.',
+    );
+    await waitFor(() => expect(recharts.loaded).toBe(true));
     expect(api.getDashboardTrends).toHaveBeenCalledWith(expect.objectContaining({ days: 7 }));
   });
 
@@ -101,7 +103,7 @@ describe('WorkByPeriodCard (#166)', () => {
     expect(
       await screen.findByText(hasText('ตั้งแต่ต้นปีงบประมาณ คัดกรองผู้สูงอายุแล้ว 230 คน')),
     ).toBeVisible();
-    expect(screen.getByRole('img', { name: /รายสัปดาห์/ })).toBeVisible();
+    expect(screen.getByRole('table', { name: /รายสัปดาห์/ })).toBeInTheDocument();
     expect(within(screen.getByRole('list')).getByText('130 คน')).toBeVisible();
   });
 
@@ -116,7 +118,7 @@ describe('WorkByPeriodCard (#166)', () => {
 
     await user.click(screen.getByRole('button', { name: '5 บทบาท NCDs' }));
     expect(screen.getByText(/ยังไม่มีข้อมูลรายวันของงานนี้/)).toBeVisible();
-    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
     expect(api.getDashboardTrends).toHaveBeenCalledTimes(1);
   });
 

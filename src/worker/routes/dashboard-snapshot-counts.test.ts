@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { captureDailyProgressSnapshot } from '../repositories/dashboard';
-import { queryWorkByPeriod } from '../repositories/work-by-period';
+import { queryWorkByPeriod } from '../repositories/progress-snapshots';
 
 const NOW_MS = Date.parse('2026-12-25T02:00:00Z'); // 09:00 in Bangkok
 const DONE = 'ดำเนินการสำเร็จ';

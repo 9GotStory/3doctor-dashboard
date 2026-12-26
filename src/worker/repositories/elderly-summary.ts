@@ -26,7 +26,7 @@ import {
   type Village,
 } from './elderly-people';
 import { add, collectVolunteers, emptyCoverage, type Coverage } from './elderly-volunteers';
-import { queryElderlyDays } from './work-by-period';
+import { queryElderlyDays } from './progress-snapshots';
 
 type Area = Omit<ElderlySummaryUnit, 'unitCode' | 'unitName' | 'villages' | 'withoutVillage'>;
 type VillageWork = ElderlySummaryUnit['withoutVillage'];

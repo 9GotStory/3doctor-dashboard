@@ -11,7 +11,7 @@ import {
 } from 'recharts';
 import { useIsMobile } from '@/hooks/use-media-query';
 import { formatCount, keepWords } from '../format';
-import { addDays, formatDay, formatFullDay, type WorkColumn } from '../work-by-period';
+import { describeColumn, type WorkColumn } from '../work-by-period';
 
 const SOFT = '#525d7a';
 
@@ -24,25 +24,15 @@ function WorkTooltip({
 }) {
   const column = payload?.[0]?.payload;
   if (!active || !column) return null;
+  const { date, result, source } = describeColumn(column);
   return (
     <div className="rounded-lg border border-kram-control bg-white px-3.5 py-2.5 text-sm text-kram-ink shadow-lg">
-      <p className="text-[15px] font-semibold">{describeColumn(column)}</p>
-      <p>
-        {keepWords(
-          column.added === null
-            ? column.isUnrecorded
-              ? 'ยังไม่มีข้อมูลรายวัน'
-              : 'ไม่มีการซิงก์ข้อมูล'
-            : `เพิ่ม ${formatCount(column.added)} คน`,
-        )}
-      </p>
-      {column.countsFrom && <p>นับจากการซิงก์วันที่ {formatDay(column.countsFrom)}</p>}
+      <p className="text-[15px] font-semibold">{date}</p>
+      <p>{keepWords(result)}</p>
+      {source && <p>{source}</p>}
     </div>
   );
 }
-
-const describeColumn = ({ day, isWeek }: WorkColumn) =>
-  isWeek ? `${formatDay(addDays(day, -6))} ถึง ${formatFullDay(day)}` : formatFullDay(day);
 
 /** Work added per day or week. Days from before daily figures were kept are shaded. */
 export function WorkColumns({ columns, height }: { columns: WorkColumn[]; height: number }) {

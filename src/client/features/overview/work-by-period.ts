@@ -1,11 +1,10 @@
+import { WHOLE_YEAR } from '@shared/index';
 import type { DashboardTrendsResponse, JobWork } from '@/types/api';
-import { BUDDHIST_ERA_OFFSET, formatCount, THAI_SHORT_MONTHS } from './format';
+import { BUDDHIST_ERA_OFFSET, formatCount, padStart, THAI_SHORT_MONTHS } from './format';
 
 /** The words and rows of the ผลงานตามช่วงเวลา card (ADR-0024). */
 
 export type WorkJob = keyof DashboardTrendsResponse['jobs'];
-
-export const WHOLE_YEAR = 365;
 
 interface JobWords {
   name: string;
@@ -15,19 +14,20 @@ interface JobWords {
   none: string;
   /** What is counted, as a noun. */
   people: string;
-  verb: string;
   axis: string;
-  left: (count: string) => string;
+  /** The people left, while the year runs and after it has ended. */
+  left: string;
+  leftOut: string;
 }
 
 const volunteersOf = (job: string): Omit<JobWords, 'name'> => ({
   added: (n) => `มี อสม. เริ่ม${job}เพิ่ม ${n} คน`,
   total: (n) => `มี อสม. เริ่ม${job}แล้ว ${n} คน`,
   none: `ไม่มี อสม. เริ่ม${job}เพิ่ม`,
-  people: ` อสม. ที่เริ่ม${job}แล้ว`,
-  verb: 'เริ่มงาน',
+  people: `อสม. ที่เริ่ม${job}`,
   axis: 'จำนวน อสม. ที่เริ่มงานเพิ่ม',
-  left: (n) => `ยังไม่เริ่ม ${n} คน`,
+  left: 'ยังไม่เริ่ม',
+  leftOut: 'ไม่ได้เริ่ม',
 });
 
 export const JOB_WORDS: Record<WorkJob, JobWords> = {
@@ -36,12 +36,12 @@ export const JOB_WORDS: Record<WorkJob, JobWords> = {
     added: (n) => `คัดกรองผู้สูงอายุเพิ่ม ${n} คน`,
     total: (n) => `คัดกรองผู้สูงอายุแล้ว ${n} คน`,
     none: 'ไม่มีผู้สูงอายุที่คัดกรองเพิ่ม',
-    people: 'ผู้สูงอายุที่คัดกรองแล้ว',
-    verb: 'คัดกรอง',
+    people: 'ผู้สูงอายุที่ได้รับการคัดกรอง',
     axis: 'จำนวนผู้สูงอายุที่คัดกรองเพิ่ม',
-    left: (n) => `รอ ${n} คน`,
+    left: 'รอ',
+    leftOut: 'ไม่ได้คัดกรอง',
   },
-  ncds: { name: '5 บทบาท NCDs', ...volunteersOf('งาน 5 บทบาท NCDs ') },
+  ncds: { name: '5 บทบาท NCDs', ...volunteersOf('งาน 5\u00a0บทบาท NCDs ') },
   carb: { name: 'นับคาร์บ', ...volunteersOf('งานนับคาร์บ') },
 };
 
@@ -63,6 +63,8 @@ export const formatFullDay = (day: string) =>
 export interface WorkColumn {
   /** The day, or the last day of the week. */
   day: string;
+  /** The same day, or the first day of the week inside the period. */
+  start: string;
   label: string;
   isWeek: boolean;
   /** `null` = no sync in this column. */
@@ -81,15 +83,17 @@ export function buildColumns(
   const width = days > 30 ? 7 : 1;
   const columns: WorkColumn[] = [];
   for (let day = to; day >= from; day = addDays(day, -width)) {
-    const start = addDays(day, 1 - width);
+    const weekStart = addDays(day, 1 - width);
+    const start = weekStart > from ? weekStart : from;
     const isInside = ({ date }: { date: string }) => date >= start && date <= day;
     const recorded = work.days.filter(isInside);
     const firstIndex = work.days.findIndex(isInside);
     columns.push({
       day,
+      start,
       label: formatDay(day),
       isWeek: width > 1,
-      added: recorded.length > 0 ? recorded.reduce((sum, { added }) => sum + added, 0) : null,
+      added: recorded.length > 0 ? sumAdded(recorded) : null,
       countsFrom: firstIndex < 0 ? null : (work.days[firstIndex - 1]?.date ?? work.since),
       isUnrecorded: day <= work.since,
     });
@@ -97,29 +101,30 @@ export function buildColumns(
   return columns.reverse();
 }
 
-const sumAdded = ({ days }: Pick<JobWork, 'days'>) =>
-  days.reduce((sum, { added }) => sum + added, 0);
+const sumAdded = (days: JobWork['days']) => days.reduce((sum, { added }) => sum + added, 0);
 
 /** The finding, and the dates behind it. */
 export function describeWork(
-  { days, from, to }: Pick<DashboardTrendsResponse, 'days' | 'from' | 'to'>,
+  { budgetYear, days, from }: Pick<DashboardTrendsResponse, 'budgetYear' | 'days' | 'from'>,
   work: JobWork,
   job: WorkJob,
   isRunning: boolean,
 ): { headline: string; dates: string } {
   const words = JOB_WORDS[job];
-  const added = sumAdded(work);
+  const added = sumAdded(work.days);
   const since = formatFullDay(work.since);
-  const isCutShort = work.since >= from && work.since > `${from.slice(0, 4)}-10-01`;
+  const until = formatFullDay(work.until);
 
   if (days === WHOLE_YEAR) {
     const before = work.total - added;
     return {
       headline: `ตั้งแต่ต้นปีงบประมาณ ${words.total(formatCount(work.total))}`,
       dates:
-        isCutShort && before > 0
-          ? `ในจำนวนนี้ ${formatCount(before)} คน${words.verb}ภายในวันที่ ${since} ซึ่งยังไม่มีข้อมูลรายวัน จึงไม่อยู่ในกราฟ`
-          : `ข้อมูลวันที่ ${formatFullDay(work.until)}`,
+        work.days.length === 0
+          ? `ข้อมูลวันที่ ${until} ซึ่งเป็นวันเดียวที่มีข้อมูลรายวัน จึงไม่มีกราฟ`
+          : before > 0
+            ? `ข้อมูลวันที่ ${until} กราฟไม่รวม ${formatCount(before)} คนที่นับได้ถึงวันที่ ${since} เพราะช่วงนั้นไม่มีข้อมูลรายวัน`
+            : `ข้อมูลวันที่ ${until}`,
     };
   }
 
@@ -129,12 +134,12 @@ export function describeWork(
       ? words.added(formatCount(added))
       : added === 0
         ? words.none
-        : `จำนวน${words.people}ลดลง ${formatCount(-added)} คน`;
+        : `จำนวน${padStart(words.people)}ลดลง ${formatCount(-added)} คน`;
+  const isFromYearStart = work.since === `${Number(budgetYear) - BUDDHIST_ERA_OFFSET - 1}-10-01`;
+  const isCutShort = work.since >= from && !isFromYearStart;
   return {
     headline: `${period} ${finding}`,
-    dates: isCutShort
-      ? `นับตั้งแต่วันที่ ${since} เพราะก่อนหน้านั้นยังไม่มีข้อมูลรายวัน`
-      : `นับตั้งแต่วันที่ ${since} ถึงวันที่ ${formatFullDay(work.until < to ? work.until : to)}`,
+    dates: `นับตั้งแต่วันที่ ${since} ถึงวันที่ ${until}${isCutShort ? ' ก่อนหน้านั้นไม่มีข้อมูลรายวัน' : ''}`,
   };
 }
 
@@ -169,6 +174,7 @@ export function buildUnitWork(
   days: DashboardTrendsResponse['days'],
   { units }: Pick<JobWork, 'units'>,
   job: WorkJob,
+  isRunning: boolean,
 ): { title: string; rows: UnitWorkRow[] } {
   const words = JOB_WORDS[job];
   const isWholeYear = days === WHOLE_YEAR;
@@ -177,24 +183,49 @@ export function buildUnitWork(
   const most = Math.max(1, ...units.map(count));
 
   const describe = (unit: JobWork['units'][number]) => {
-    if (isWholeYear) return `${formatCount(unit.total)} คน`;
-    if (unit.added > 0) return `+${formatCount(unit.added)} คน`;
-    if (unit.added < 0) return `ลดลง ${formatCount(-unit.added)} คน`;
-    return unit.remaining > 0 ? words.left(formatCount(unit.remaining)) : 'ครบแล้ว';
+    const done = count(unit);
+    if (done > 0) return `${isWholeYear ? '' : '+'}${formatCount(done)} คน`;
+    if (done < 0) return `ลดลง ${formatCount(-done)} คน`;
+    return unit.remaining > 0
+      ? `${isRunning ? words.left : words.leftOut} ${formatCount(unit.remaining)} คน`
+      : 'ครบแล้ว';
   };
 
-  const still = units.filter(({ added, remaining }) => added <= 0 && remaining > 0).length;
+  const withoutWork = units.filter((unit) => count(unit) <= 0 && unit.remaining > 0).length;
+  const share = `${withoutWork} จาก ${units.length} แห่ง`;
   return {
-    title: isWholeYear
-      ? `จำนวน${words.people}ของแต่ละหน่วยบริการ`
-      : still === 0
-        ? 'ผลงานที่เพิ่มของแต่ละหน่วยบริการ'
-        : `หน่วยบริการที่ไม่มีผลงานเพิ่ม ${still} จาก ${units.length} แห่ง`,
+    title:
+      withoutWork > 0
+        ? `หน่วยบริการที่ไม่มีผลงาน${isWholeYear ? '' : 'เพิ่ม'} ${share}`
+        : isWholeYear
+          ? `จำนวน${padStart(words.people)}ของแต่ละหน่วยบริการ`
+          : 'ผลงานที่เพิ่มของแต่ละหน่วยบริการ',
     rows: sorted.map((unit) => ({
       code: unit.unitCode,
       name: unit.unitName,
       percent: (Math.max(0, count(unit)) / most) * 100,
       text: describe(unit),
     })),
+  };
+}
+
+/** One column in words, for its tooltip and for screen readers. */
+export function describeColumn({
+  day,
+  start,
+  isWeek,
+  added,
+  countsFrom,
+  isUnrecorded,
+}: WorkColumn) {
+  return {
+    date: isWeek ? `${formatDay(start)} ถึง ${formatFullDay(day)}` : formatFullDay(day),
+    result:
+      added !== null
+        ? `${added < 0 ? 'ลดลง' : 'เพิ่ม'} ${formatCount(Math.abs(added))} คน`
+        : isUnrecorded
+          ? 'ไม่มีข้อมูลรายวัน'
+          : 'ไม่มีการซิงก์ข้อมูล',
+    source: countsFrom && `นับจากการซิงก์วันที่ ${formatDay(countsFrom)}`,
   };
 }

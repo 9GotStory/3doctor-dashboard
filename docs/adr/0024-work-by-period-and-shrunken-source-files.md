@@ -39,3 +39,5 @@ Daily figures also depend on the source. It once sent a file with a small part o
 - A file that lost less than half of its rows still passes.
 - When syncs stop for a long time and the list really halves meanwhile, an operator has to accept the first file.
 - Days from before the first snapshot cannot be filled in.
+- One snapshot holds all jobs. When the file of one job was refused or failed and another job was synced on the same day, that job shows 0 for the day, and its work appears on the day of its next sync.
+- Matching rows to a unit again moves their work to that unit, which then shows as added there. The total of the district does not change.

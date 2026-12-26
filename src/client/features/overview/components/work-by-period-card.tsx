@@ -13,10 +13,12 @@ import { dashboardTrendsQueryOptions } from '../queries';
 import {
   buildColumns,
   buildUnitWork,
+  describeColumn,
   describeMissingWork,
   describeWork,
   JOB_WORDS,
   type UnitWorkRow,
+  type WorkColumn,
   type WorkJob,
 } from '../work-by-period';
 
@@ -64,6 +66,30 @@ function UnitWorkList({ title, rows }: { title: string; rows: UnitWorkRow[] }) {
   );
 }
 
+/** The chart for screen readers, without the columns that hold no figure. */
+function ColumnTable({ caption, columns }: { caption: string; columns: WorkColumn[] }) {
+  return (
+    <div className="sr-only">
+      <table>
+        <caption>{caption}</caption>
+        <tbody>
+          {columns
+            .filter(({ added }) => added !== null)
+            .map((column) => {
+              const { date, result, source } = describeColumn(column);
+              return (
+                <tr key={column.day}>
+                  <th scope="row">{date}</th>
+                  <td>{`${result} ${source ?? ''}`}</td>
+                </tr>
+              );
+            })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function WorkResult({
   data,
   job,
@@ -78,10 +104,19 @@ function WorkResult({
   const work = data.jobs[job];
   const columns = useMemo(() => (work ? buildColumns(data, work) : []), [data, work]);
   const missing = describeMissingWork(data, work, isRunning);
-  if (!work || missing) return <p className="py-6 text-[15px]">{keepWords(missing ?? '')}</p>;
+  // Stays in place between jobs and periods, so that a change of its text is announced
+  if (!work || missing) {
+    return (
+      <div className="space-y-5">
+        <div aria-live="polite">
+          <p className="py-6 text-[15px]">{keepWords(missing ?? '')}</p>
+        </div>
+      </div>
+    );
+  }
 
   const { headline, dates } = describeWork(data, work, job, isRunning);
-  const units = buildUnitWork(data.days, work, job);
+  const units = buildUnitWork(data.days, work, job, isRunning);
   const isWeekly = columns.some(({ isWeek }) => isWeek);
   const axis = `${JOB_WORDS[job].axis}${isWeekly ? 'รายสัปดาห์' : 'รายวัน'} (คน)`;
   return (
@@ -103,15 +138,16 @@ function WorkResult({
             {columns.some(({ isUnrecorded }) => isUnrecorded) && (
               <span className="inline-flex items-center gap-1.5">
                 <span aria-hidden="true" className="size-3 bg-kram-track" />
-                ยังไม่มีข้อมูลรายวัน
+                ไม่มีข้อมูลรายวัน
               </span>
             )}
           </figcaption>
-          <div role="img" aria-label={`กราฟ${axis} ${headline}`}>
-            <LazyChart height={CHART_HEIGHT}>
+          <LazyChart height={CHART_HEIGHT}>
+            <div aria-hidden="true">
               <WorkColumns columns={columns} height={CHART_HEIGHT} />
-            </LazyChart>
-          </div>
+            </div>
+          </LazyChart>
+          <ColumnTable caption={axis} columns={columns} />
         </figure>
       )}
       {units.rows.length > 1 && <UnitWorkList {...units} />}

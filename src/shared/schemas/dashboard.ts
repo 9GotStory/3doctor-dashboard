@@ -357,8 +357,9 @@ export const dashboardUnitDetailResponseSchema = z.object({
 
 const isoDaySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
-/** `365` is the whole fiscal year. */
-export const WORK_PERIODS = [7, 30, 90, 365] as const;
+/** The period that is the whole fiscal year, whatever its length. */
+export const WHOLE_YEAR = 365;
+export const WORK_PERIODS = [7, 30, 90, WHOLE_YEAR] as const;
 export const workPeriodSchema = z.literal(WORK_PERIODS);
 
 /** Work of one job, in people (elderly screened) or volunteers who have started (NCDs, CARB). */

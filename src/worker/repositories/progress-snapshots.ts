@@ -1,4 +1,10 @@
-import type { DashboardTrendsResponse, JobWork, WorkPeriod } from '@shared/index';
+import {
+  WHOLE_YEAR,
+  type DashboardTrendsResponse,
+  type JobWork,
+  type WorkPeriod,
+} from '@shared/index';
+import { DISTRICT_OFFICE_SERVICE_TYPE } from '../services/unit-resolution';
 import { buildUnitWhereClause, formatBangkokDate, resolveSnapshotUnits } from './dashboard';
 
 const DAY_MS = 86_400_000;
@@ -29,7 +35,7 @@ function getPeriodDays(budgetYear: string, days: WorkPeriod, nowMs: number) {
   const yearEnd = `${endYear}-09-30`;
   const today = formatBangkokDate(nowMs);
   const to = today < yearEnd ? today : yearEnd;
-  if (days === 365) return { from: yearStart, to };
+  if (days === WHOLE_YEAR) return { from: yearStart, to };
   const start = new Date(Date.parse(to) - (days - 1) * DAY_MS).toISOString().slice(0, 10);
   return { from: start > yearStart ? start : yearStart, to };
 }
@@ -98,7 +104,9 @@ export async function queryWorkByPeriod(
       `SELECT
          snapshot_date,
          unit_code,
-         (SELECT name FROM units WHERE code = unit_progress_snapshots.unit_code) AS unit_name,
+         (SELECT name FROM units
+          WHERE code = unit_progress_snapshots.unit_code
+            AND service_type != '${DISTRICT_OFFICE_SERVICE_TYPE}') AS unit_name,
          CASE WHEN elderly_screened + elderly_wait > 0 THEN elderly_screened END AS elderly_done,
          CASE WHEN elderly_screened + elderly_wait > 0 THEN elderly_wait END AS elderly_left,
          MAX(ncds_total - ncds_not_started, 0) AS ncds_done,
