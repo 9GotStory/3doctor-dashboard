@@ -34,6 +34,14 @@ function renderOverview(budgetYear = '2570') {
   return { ...rendered, qc };
 }
 
+beforeEach(() => {
+  vi.spyOn(api, 'getVolunteersStarted').mockResolvedValue({
+    budgetYear: '2570',
+    total: null,
+    units: [],
+  });
+});
+
 describe('OverviewDashboard Phase 4B YoY & Trends (#34, ADR-0012)', () => {
   beforeEach(() => {
     vi.spyOn(api, 'getBudgetYears').mockResolvedValue({

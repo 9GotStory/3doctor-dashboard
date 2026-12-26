@@ -477,6 +477,28 @@ export const elderlyWaitListResponseSchema = z.object({
   error: z.string().optional(),
 });
 
+/** One value per number of jobs started, from none to all three. */
+const perJobsStarted = z.tuple([count, count, count, count]);
+
+const volunteersStartedSchema = z.object({
+  volunteers: perJobsStarted,
+  /** Elderly people waiting to be screened, by the jobs that their อสม. has started. */
+  waiting: perJobsStarted,
+  /**
+   * People waiting without a known อสม.: no name, a name that is not on the reports of the area, or
+   * one that several อสม. share.
+   */
+  waitingUnmatched: count,
+});
+
+/** `GET /api/dashboard/volunteers-started` (ADR-0025): counts only, never a name. */
+export const volunteersStartedResponseSchema = z.object({
+  budgetYear: budgetYearSchema,
+  /** With rows of no service unit; `null` when one of the three jobs has no data for the year. */
+  total: volunteersStartedSchema.nullable(),
+  units: z.array(volunteersStartedSchema.extend({ unitCode: z.string(), unitName: z.string() })),
+});
+
 const elderlyCoverageSchema = z.object({ screened: count, waiting: count });
 
 const elderlyVillageSchema = elderlyCoverageSchema.extend({
@@ -835,6 +857,8 @@ export type DashboardUnitDetailResponse = z.infer<typeof dashboardUnitDetailResp
 export type WorkPeriod = z.infer<typeof workPeriodSchema>;
 export type JobWork = z.infer<typeof jobWorkSchema>;
 export type DashboardTrendsResponse = z.infer<typeof dashboardTrendsResponseSchema>;
+export type VolunteersStarted = z.infer<typeof volunteersStartedSchema>;
+export type VolunteersStartedResponse = z.infer<typeof volunteersStartedResponseSchema>;
 export type VolunteerCare = z.infer<typeof volunteerCareSchema>;
 export type VolunteerCareSummary = z.infer<typeof volunteerCareSummarySchema>;
 export type NcdsCare = z.infer<typeof ncdsCareSchema>;

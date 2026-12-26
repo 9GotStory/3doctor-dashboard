@@ -39,6 +39,7 @@ import { queryElderlyResults } from '../repositories/elderly-results';
 import { queryElderlySummary } from '../repositories/elderly-summary';
 import { queryElderlyScreeners, queryElderlyVolunteers } from '../repositories/elderly-volunteers';
 import { queryWorkByPeriod } from '../repositories/progress-snapshots';
+import { queryVolunteersStarted } from '../repositories/volunteers-started';
 import { resolveUserAccessScope } from '../services/unit-resolution';
 import type { WorkerAppEnv, WorkerAppOptions } from '../types';
 import {
@@ -291,6 +292,35 @@ export function createDashboardRoutes(options: WorkerAppOptions = {}) {
 
       const access = await resolveUserAccessScope(c.env.DB, user);
       const result = await queryDashboardOverview(c.env.DB, budgetYear, access.tambonScope, {
+        tambonFilter: parsedTambons.value,
+        unitScope: access.unitScope,
+        unitFilter: parsedUnits.value,
+      });
+      return c.json(result, 200);
+    })
+    .get('/dashboard/volunteers-started', staffAuth, async (c) => {
+      const user = getAuthUser(c);
+      const budgetYear = await resolveTargetBudgetYear(
+        c.env.DB,
+        c.req.query('budgetYear'),
+        getNowMs(),
+      );
+      if (!budgetYear) {
+        return badRequest(c, 'budgetYear must be a 4-digit Thai fiscal year in 2565..2650');
+      }
+
+      const parsedTambons = parseTambonQuery(c.req.queries('tambon'));
+      if (!parsedTambons.ok) {
+        return badRequest(c, parsedTambons.message);
+      }
+
+      const parsedUnits = parseUnitQuery(c.req.queries('unit'));
+      if (!parsedUnits.ok) {
+        return badRequest(c, parsedUnits.message);
+      }
+
+      const access = await resolveUserAccessScope(c.env.DB, user);
+      const result = await queryVolunteersStarted(c.env.DB, budgetYear, access.tambonScope, {
         tambonFilter: parsedTambons.value,
         unitScope: access.unitScope,
         unitFilter: parsedUnits.value,

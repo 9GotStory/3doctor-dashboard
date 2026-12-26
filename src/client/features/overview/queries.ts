@@ -64,3 +64,19 @@ export const dashboardTrendsQueryOptions = (
       }),
     staleTime: 5 * 60 * 1000,
   });
+
+export const volunteersStartedQueryOptions = (
+  budgetYear?: string,
+  tambons: string[] = [],
+  units: string[] = [],
+) =>
+  queryOptions({
+    queryKey: [
+      'volunteersStarted',
+      budgetYear ?? '',
+      [...tambons].sort(),
+      [...units].sort(),
+    ] as const,
+    queryFn: () => api.getVolunteersStarted({ budgetYear, tambons, units }),
+    staleTime: 5 * 60 * 1000,
+  });

@@ -28,6 +28,7 @@ import type {
   DashboardOverviewResponse,
   DashboardUnitDetailResponse,
   DashboardTrendsResponse,
+  VolunteersStartedResponse,
   WorkPeriod,
   DashboardUnitsResponse,
   ElderlySummaryResponse,
@@ -362,6 +363,8 @@ export const api = {
       ...(params?.tambons && params.tambons.length > 0 ? { tambon: params.tambons.join(',') } : {}),
       ...(params?.units && params.units.length > 0 ? { unit: params.units.join(',') } : {}),
     }),
+  getVolunteersStarted: (area: AreaParams) =>
+    apiGet<VolunteersStartedResponse>('/dashboard/volunteers-started', toAreaQuery(area)),
   getDashboardUnitDetail: (params: { budgetYear: string; unitCode: string; tambons: string[] }) =>
     apiGet<DashboardUnitDetailResponse>('/dashboard/unit-detail', {
       budgetYear: params.budgetYear,
