@@ -10,7 +10,6 @@ import {
 } from '@shared/index';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../app';
-import { refreshActiveUnitDatasetsForUnitChange } from '../services/unit-resolution';
 import { createSession, HTTPS_SESSION_COOKIE_NAME } from '../services/session';
 import type { WorkerBindings } from '../types';
 
@@ -159,21 +158,6 @@ describe('District office is not a service-unit row (#79)', () => {
     expect(unmapped.every((r) => r.unit_code === undefined)).toBe(true);
   });
 
-  it('gives the rows back to the hospital when the hospital is switched off and on again', async () => {
-    const rowsOf = async (code: string) =>
-      (
-        await env.DB.prepare('SELECT COUNT(*) AS n FROM carb_records WHERE unit_code = ?')
-          .bind(code)
-          .first<{ n: number }>()
-      )?.n;
-    await env.DB.prepare("UPDATE units SET active = 0 WHERE code = '11170'").run();
-    await refreshActiveUnitDatasetsForUnitChange(env.DB, '11170', HOSPITAL, false);
-    expect(await rowsOf('11170')).toBe(0);
-    await env.DB.prepare("UPDATE units SET active = 1 WHERE code = '11170'").run();
-    await refreshActiveUnitDatasetsForUnitChange(env.DB, '11170', HOSPITAL, true);
-    expect(await rowsOf('11170')).toBe(3);
-  });
-
   it('still counts the volunteers at the hospital when the office is inactive', async () => {
     await env.DB.prepare("UPDATE units SET active = 0 WHERE code = '00001'").run();
     await syncVolunteers('NCDS', '2567', 'd', [OFFICE, HOSPITAL]);
@@ -264,17 +248,6 @@ describe('District office is not a service-unit row (#79)', () => {
     } finally {
       cookie = superCookie;
     }
-  });
-
-  it('does not hand rows back to the office when the office is edited in /admin', async () => {
-    await env.DB.prepare(
-      "UPDATE carb_records SET unit_code = '11170' WHERE budget_year = '2569' AND row_index < 2",
-    ).run();
-    await refreshActiveUnitDatasetsForUnitChange(env.DB, '00001', OFFICE, true);
-    const row = await env.DB.prepare(
-      "SELECT COUNT(*) AS n FROM carb_records WHERE unit_code = '00001'",
-    ).first<{ n: number }>();
-    expect(row?.n).toBe(0);
   });
 
   it('leaves the rows unmapped when no single district hospital exists', async () => {

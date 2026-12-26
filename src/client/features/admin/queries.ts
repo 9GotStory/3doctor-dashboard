@@ -15,12 +15,6 @@ export const adminUsersQueryOptions = queryOptions({
   staleTime: 30_000,
 });
 
-export const adminUnitsQueryOptions = queryOptions({
-  queryKey: [...ADMIN_QUERY_ROOT, 'units'] as const,
-  queryFn: () => api.getAdminUnits(),
-  staleTime: 30_000,
-});
-
 export const adminAreasQueryOptions = queryOptions({
   queryKey: [...ADMIN_QUERY_ROOT, 'areas'] as const,
   queryFn: () => api.getAdminAreas(),

@@ -29,7 +29,7 @@ function renderAdminPage() {
   );
 }
 
-describe('AdminPage (/admin — 4 tabs, Tier 2 UI)', () => {
+describe('AdminPage (/admin — 3 tabs, Tier 2 UI)', () => {
   beforeEach(() => {
     vi.spyOn(api, 'getMe').mockResolvedValue({
       authorized: true,
@@ -48,7 +48,6 @@ describe('AdminPage (/admin — 4 tabs, Tier 2 UI)', () => {
       mappedVillages: 2,
       totalVillages: 2,
       recentAuditCount: 12,
-      unmappedHospcodes: [{ hospcode: 'GA0099999', citizenCount: 5 }],
     });
 
     vi.spyOn(api, 'getAdminUsers').mockResolvedValue({
@@ -78,28 +77,6 @@ describe('AdminPage (/admin — 4 tabs, Tier 2 UI)', () => {
       ],
     });
 
-    vi.spyOn(api, 'getAdminUnits').mockResolvedValue({
-      units: [
-        {
-          code: '6415',
-          name: 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านวังดิน',
-          tambon: 'บ้านกลาง',
-          subdistrictCode: '540602',
-          hospcode9: 'GA0006415',
-          legacy5digitCode: '06415',
-          serviceType: 'ศูนย์บริการสาธารณสุข อปท.',
-          notes: '',
-          active: true,
-          villageCount: 2,
-          updatedAt: '2026-12-23T00:00:00Z',
-        },
-      ],
-      subdistricts: [
-        { code: '540602', nameTh: 'บ้านกลาง', nameEn: 'Ban Klang', postalCode: '54120' },
-      ],
-      unmappedHospcodes: [{ hospcode: 'GA0099999', citizenCount: 5 }],
-    });
-
     vi.spyOn(api, 'getAdminAreas').mockResolvedValue({
       subdistricts: [
         { code: '540602', nameTh: 'บ้านกลาง', nameEn: 'Ban Klang', postalCode: '54120' },
@@ -109,46 +86,23 @@ describe('AdminPage (/admin — 4 tabs, Tier 2 UI)', () => {
           code: '6415',
           name: 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านวังดิน',
           tambon: 'บ้านกลาง',
-          subdistrictCode: '540602',
           hospcode9: 'GA0006415',
-          legacy5digitCode: '06415',
           serviceType: 'ศูนย์บริการสาธารณสุข อปท.',
-          notes: '',
           active: true,
-          villageCount: 2,
-          updatedAt: '2026-12-23T00:00:00Z',
         },
       ],
       villages: [
         {
           code: '540602009',
           villageCode8digit: '54060209',
-          subdistrictCode: '540602',
           tambon: 'บ้านกลาง',
           villageNo: 9,
           nameTh: 'บ้านวังดิน',
           unitCode: '6415',
-          unitName: 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านวังดิน',
-          hospcode9: 'GA0006415',
           isPrimaryLocation: true,
-          households: 120,
-          notes: '',
-          active: true,
-          updatedAt: '2026-12-23T00:00:00Z',
         },
       ],
-      unitSummaries: [
-        {
-          unitCode: '6415',
-          unitName: 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านวังดิน',
-          hospcode9: 'GA0006415',
-          serviceType: 'ศูนย์บริการสาธารณสุข อปท.',
-          active: true,
-          villageCount: 1,
-          tambons: ['บ้านกลาง'],
-          villageSummary: [{ tambon: 'บ้านกลาง', villageNos: [9] }],
-        },
-      ],
+      unitSummaries: [{ unitCode: '6415', active: true, villageCount: 1, tambons: ['บ้านกลาง'] }],
     });
 
     vi.spyOn(api, 'getAdminAuditLogs').mockResolvedValue({
@@ -175,7 +129,7 @@ describe('AdminPage (/admin — 4 tabs, Tier 2 UI)', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders KPI cards, protects self-edit in Users modal, and switches across all 4 admin tabs', async () => {
+  it('renders KPI cards, protects self-edit in Users modal, and switches across all 3 admin tabs', async () => {
     const user = userEvent.setup();
     renderAdminPage();
 
@@ -195,17 +149,11 @@ describe('AdminPage (/admin — 4 tabs, Tier 2 UI)', () => {
     expect(within(dialog).getByLabelText('บทบาท (RBAC Role)')).toBeDisabled();
     await user.click(within(dialog).getByRole('button', { name: 'ยกเลิก' }));
 
-    // Switch to Units tab -> unmapped hospcode helper banner is shown
+    // Service units and their villages are one list without a control that changes them
     await user.click(screen.getByRole('tab', { name: 'หน่วยบริการ' }));
-    await waitFor(() => {
-      expect(screen.getByText('GA0099999')).toBeInTheDocument();
-    });
-
-    // Switch to Areas tab -> shows unit coverage summary & village row
-    await user.click(screen.getByRole('tab', { name: 'พื้นที่อำเภอสอง' }));
-    await waitFor(() => {
-      expect(screen.getAllByText('บ้านวังดิน').length).toBeGreaterThan(0);
-    });
+    expect(await screen.findByText(/รพ\.สต\.บ้านวังดิน/)).toBeInTheDocument();
+    expect(screen.getByText('(ที่ตั้งหน่วยบริการ)')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /แก้ไข|เพิ่ม/ })).not.toBeInTheDocument();
 
     // Switch to Audit Log tab -> shows audit record
     await user.click(screen.getByRole('tab', { name: 'บันทึกการใช้งาน' }));

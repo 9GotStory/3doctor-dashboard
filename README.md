@@ -6,7 +6,7 @@ Single Cloudflare Worker (React 19 Static Assets + Hono API) + Cloudflare D1 (**
 
 ### คู่มือใช้งาน, ผู้ดูแล และปฏิบัติการ
 - **[docs/USER_GUIDE.md](docs/USER_GUIDE.md)** — คู่มือสำหรับเจ้าหน้าที่ทุกคน (เข้าสู่ระบบ, ภาพรวมหน่วยบริการ, YoY, NCDs, CARB, ผู้สูงอายุ, ทะเบียนประชากร `/personal` และการแก้ปัญหาเบื้องต้น)
-- **[docs/ADMIN_GUIDE.md](docs/ADMIN_GUIDE.md)** — คู่มือสำหรับ `SUPER_ADMIN` (หน้า `/admin` 4 แท็บ, 4-Tier RBAC, Service-Unit Scoping, `/sync`, Auto-Sync รายวัน/รายสัปดาห์ และฐานข้อมูล D1)
+- **[docs/ADMIN_GUIDE.md](docs/ADMIN_GUIDE.md)** — คู่มือสำหรับ `SUPER_ADMIN` (หน้า `/admin` 3 แท็บ, 4-Tier RBAC, Service-Unit Scoping, `/sync`, Auto-Sync รายวัน/รายสัปดาห์ และฐานข้อมูล D1)
 - **[docs/deployment.md](docs/deployment.md)** — คู่มือ Provision D1, Worker Secrets, Remote Migrations, Legacy Import, Deploy (`pnpm deploy:staging` / `pnpm deploy:production`), Systemd Timers และ Rollback
 - **[docs/MANUAL_TEST_PLAN.md](docs/MANUAL_TEST_PLAN.md)** — แผนการทดสอบอัตโนมัติ (`pnpm verify`), offline browser QA และ live staging/production verification
 
@@ -34,7 +34,7 @@ Single Cloudflare Worker (React 19 Static Assets + Hono API) + Cloudflare D1 (**
 | --- | --- | --- |
 | `/` | ทุก Role ที่ `active = 1` | Dashboard หลายปีงบประมาณ: **ภาพรวมหน่วยบริการ** (+ YoY & แนวโน้มรายวัน), **5 บทบาท NCDs**, **นับคาร์บ**, **คัดกรองผู้สูงอายุ** (ความคืบหน้า + ผลการคัดกรอง + รายชื่อและใบงาน) |
 | `/personal` | `SUPER_ADMIN`, `ADMIN` | **ทะเบียนประชากร 3 หมอ** (Read-Only): แท็บ `กลุ่มเปราะบาง` (ผู้ดูแลของผู้ที่ติดบ้านหรือติดเตียง จำนวนรายหน่วยบริการและหมู่บ้าน + ส่งออก Excel เฉพาะยอดรวม), แท็บ `ประชากรในทะเบียน` (โครงสร้างอายุ และผู้สูงอายุที่ยังไม่ได้จัดกลุ่ม), แท็บ `3 หมอและ อสม.` (หน่วยบริการที่ประชากรยังมีหมอไม่ครบ จำนวนประชากรที่ อสม. แต่ละคนดูแล และอายุของ อสม.), แท็บ `ความครบถ้วน` (ช่องข้อมูลที่ยังบันทึกไม่ครบ จำแนกตามหน่วยบริการ และข้อควรระวังเมื่ออ่านข้อมูล) และแท็บ `ทะเบียนรายชื่อ` (ตัวกรอง + สรุปยอด Excel เฉพาะยอดรวม + Detail Modal ถอดรหัส CID พร้อม audit log) |
-| `/admin` | `SUPER_ADMIN` เท่านั้น | **Admin Portal** 4 แท็บ: จัดการผู้ใช้งาน (`users`), ดูหน่วยบริการ 18 แห่ง (`units`) และพื้นที่อำเภอสอง 8 ตำบล / 85 หมู่บ้าน (`areas`) ซึ่งแก้ไขที่ `thaiphc` และดูบันทึกการใช้งาน (`audit_log`) |
+| `/admin` | `SUPER_ADMIN` เท่านั้น | **Admin Portal** 3 แท็บ: จัดการผู้ใช้งาน (`users`), ดูหน่วยบริการและหมู่บ้านที่รับผิดชอบ ซึ่งแก้ไขที่ `thaiphc` และดูบันทึกการใช้งาน (`audit_log`) |
 | `/sync` | `SUPER_ADMIN` เท่านั้น | **Sync Console** (Dark operational surface): ดึงข้อมูลผ่าน Worker Proxy-Fetch (`colo: "BKK"`), แปลง `.xlsx` นอก Worker, `content_hash` skip, atomic `sync_run_id` swap และ 2-Stage `PERSONAL` sync |
 
 > **Legacy Rollback Baseline:** ระบบ Apps Script `@160` + Google Sheets + Cloudflare Pages (`https://3doctor-dashboard.pages.dev`) ถูกเก็บไว้ใน git tag `gas-deployed/v5.7.0`
@@ -190,7 +190,7 @@ gitleaks git . --redact=100
 
 - ✅ **v5.x (`gas-deployed/v5.7.0`)** — OAuth PKCE, React mobile responsive UI, Multi-year fiscal year partitioning & CI4 sync (archived baseline)
 - ✅ **v6.0 (Phase 1)** — Single Cloudflare Worker + Static Assets + D1 migration, Hybrid `colo: "BKK"` sync, `PERSONAL` registry + 4-Tier RBAC + AES-256-GCM + encrypted `moph_upstream_session` cache
-- ✅ **v6.x (Phase 2)** — `/admin` Portal (4 tabs), Song District 8 ตำบล / 85 หมู่บ้าน master data & Service-Unit Scoping
+- ✅ **v6.x (Phase 2)** — `/admin` Portal, Song District 8 ตำบล / 85 หมู่บ้าน master data & Service-Unit Scoping
 - ✅ **v6.x (Phase 3)** — `ภาพรวมหน่วยบริการ` Executive Overview tab, cascading `ตำบล` + `หน่วยบริการ` filters & per-unit analytics heatmaps
 - ✅ **v6.x (Phase 4A–4C)** — Paid D1 read indexes, Lazy Elderly Wait & Village/อสม. Action Plan, opt-in YoY comparison + Daily Progress Snapshots, `/personal` Vulnerable-Group & 3-Doctor Analytics tab + `elderly_ok` Tier 2.5 unit-resolution boost
 - ✅ **v6.x (Ops Hardening)** — Fail-closed `pnpm deploy:staging` / `pnpm deploy:production` deploy guard scripts & weekly `PERSONAL` incremental refresh systemd timer

@@ -113,7 +113,7 @@ pnpm deploy:staging
    # Expected: {"ok":true,"env":"staging","database":"connected","colo":"BKK"}
    ```
 2. **OAuth PKCE & Four-Tier RBAC:**
-   - Login as `SUPER_ADMIN` → verify `/` (Executive Overview + YoY + Trends + all modules), `/personal` (5 tabs), `/admin` (4 tabs), and `/sync`.
+   - Login as `SUPER_ADMIN` → verify `/` (Executive Overview + YoY + Trends + all modules), `/personal` (5 tabs), `/admin` (3 tabs), and `/sync`.
    - Login as `ADMIN` → verify district-wide unmasked `/` and `/personal`; confirm `/admin` and `/sync` return `403` / redirect to `/`.
    - Login as `UNIT_ADMIN` / `STAFF` → verify Service-Unit Scoping (`users.unit_code`), full names inside the assigned units only ([ADR-0019](adr/0019-unit-users-read-names-of-their-own-unit.md)), and `/personal`, `/admin`, `/sync` redirect back to `/`. A Test Session (below) can replace the Google login for these two roles.
 3. **SPA security headers (`public/_headers`):** `curl -fsSI https://<staging-worker-domain>/personal` must show `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin` and `Permissions-Policy`. While logged in, confirm that fonts, charts, toasts and Excel export work. One `script-src eval` console report from Zod's feature probe is expected and harmless.
@@ -282,15 +282,33 @@ The runner automatically computes the current Thai fiscal year (`Asia/Bangkok`, 
 - Always pass `--year`: auto-detection selects only the current fiscal year.
 - Do not re-resolve years before 2569: the registry reflects current affiliation and could assign the wrong unit to older data.
 - The last-updated time and that day's progress snapshot change even though the source data did not. The audit log does not mark the run as forced.
-- Run it also after an area import: `scripts/seed-song-areas-from-thaiphc.mjs` fills the unit of stored screened rows by an older, shorter order than [ADR-0023](adr/0023-source-data-is-read-only-and-unit-scope-of-screening-results.md).
+- Run it also after an area import that changed something ([§7.2](#72-นำเข้าหน่วยบริการและหมู่บ้านจาก-thaiphc)).
 - Never add `--force` to the systemd units above.
 - `--force` accepts only `NCDS`, `CARB`, `ELDERLY_WAIT`, `ELDERLY_OK` or `ELDERLY`. To fetch registry details again, use `--force-refresh` with `--module PERSONAL_DETAIL`.
+
+### 7.2 นำเข้าหน่วยบริการและหมู่บ้านจาก thaiphc
+
+Service units, villages and the unit of each village belong to thaiphc ([ADR-0023](adr/0023-source-data-is-read-only-and-unit-scope-of-screening-results.md)). Correct them there first, then import. The import always follows thaiphc, also over a stored value. Applying it to Staging or Production needs the PO's confirmation each time, with the dry run shown first.
+
+1. Dry run. It reads both databases, writes nothing to them, and lists every subdistrict, unit and village value that would change. The list is also at the top of the file:
+
+   ```bash
+   node scripts/seed-song-areas-from-thaiphc.mjs --env staging --remote --out /tmp/areas-staging.sql
+   ```
+
+2. Read the list. Stop if it switches off a unit, removes a village or takes the unit from one, and nobody expected it: accounts of that unit then see less or nothing.
+3. Before the first import to Production, check that nobody edited a unit or a village by hand: no `ADMIN_UNIT_CREATE`, `ADMIN_UNIT_UPDATE`, `ADMIN_VILLAGE_UPDATE` or `ADMIN_VILLAGE_BULK_ASSIGN` in the audit log.
+4. Run the same command with the same `--out` and `--apply`, away from the daily sync. It compares again and refuses when the result is not the approved file. The unit of the waiting list and the tambons stored on accounts are refreshed in the same step, also when the list was empty; the dry run does not count them.
+5. If the list was not empty, run a Forced Re-Resolve ([§7.1](#71-จับคู่หน่วยบริการใหม่-forced-re-resolve)): `NCDS` and `CARB` for every kept year when a unit is new, renamed, switched on or switched off, because their rows name the unit; and `ELDERLY_OK` for any change, with the limit on years of §7.1.
+6. Do the same for Production with `--env production`.
+
+The script stops without a change when thaiphc returns an empty list.
 
 ---
 
 ## 8. Emergency Admin CLI Operations (Fallback to `/admin` Portal)
 
-Routine management of `users`, `units`, Song District `areas` (8 subdistricts / 85 villages), and `audit_log` is performed through the live `SUPER_ADMIN` **`/admin`** Portal ([ADR-0009](adr/0009-admin-portal-area-master-data-and-service-unit-scoping.md)). Retain these Wrangler CLI commands for initial bootstrap or emergency recovery:
+Accounts are managed and the audit log is read in the live `SUPER_ADMIN` **`/admin`** Portal ([ADR-0009](adr/0009-admin-portal-area-master-data-and-service-unit-scoping.md)). Service units and villages follow thaiphc ([§7.2](#72-นำเข้าหน่วยบริการและหมู่บ้านจาก-thaiphc)); do not change them with SQL. Retain these Wrangler CLI commands for initial bootstrap or emergency recovery:
 
 ```bash
 # List active users

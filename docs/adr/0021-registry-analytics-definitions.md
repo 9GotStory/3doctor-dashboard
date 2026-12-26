@@ -97,7 +97,7 @@ Each is for one tab, read when that tab opens. กลุ่มเปราะบ
 - An old link with `hospcode` can show more or fewer people than on the day it was shared.
 - Two อสม. with the same name in one tambon count as one.
 - An อสม. who works in two tambons counts as two.
-- Unit codes that no unit has are no longer in the unit filter. `/admin` lists them.
+- Unit codes that no unit has are no longer in the unit filter. No page lists them since [Issue #126](https://github.com/9GotStory/3doctor-dashboard/issues/126).
 
 ### Invariants & Guardrails
 - Never return the name of a citizen or any national ID from an endpoint under `/api/personal` that returns figures. Only the list and the detail dialog have them.

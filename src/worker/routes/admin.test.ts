@@ -3,7 +3,6 @@ import {
   adminAreasResponseSchema,
   adminAuditLogsResponseSchema,
   adminOverviewResponseSchema,
-  adminUnitsResponseSchema,
   adminUsersResponseSchema,
 } from '@shared/index';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -43,10 +42,6 @@ describe('Admin API routes (/api/admin/*) — ADR-0009 (#28)', () => {
   beforeAll(async () => {
     await env.DB.batch([
       env.DB.prepare('DELETE FROM audit_log'),
-      env.DB.prepare('DELETE FROM sync_meta'),
-      env.DB.prepare('DELETE FROM elderly_wait_records'),
-      env.DB.prepare('DELETE FROM sync_runs'),
-      env.DB.prepare('DELETE FROM personal_records'),
       env.DB.prepare('DELETE FROM villages'),
       env.DB.prepare('DELETE FROM units'),
       env.DB.prepare('DELETE FROM sessions'),
@@ -60,26 +55,14 @@ describe('Admin API routes (/api/admin/*) — ADR-0009 (#28)', () => {
       ),
 
       env.DB.prepare(
+        "INSERT INTO units (code, name, tambon, service_type, subdistrict_code, active) VALUES ('00001', 'สำนักงานสาธารณสุขอำเภอสอง', 'บ้านกลาง', 'สำนักงานสาธารณสุขอำเภอ', '540602', 1)",
+      ),
+
+      env.DB.prepare(
         "INSERT INTO villages (code, village_code_8digit, subdistrict_code, tambon, village_no, name_th, unit_code, is_primary_location, active) VALUES ('540602009', '54060209', '540602', 'บ้านกลาง', 9, 'บ้านวังดิน', '6415', 1, 1)",
       ),
       env.DB.prepare(
         "INSERT INTO villages (code, village_code_8digit, subdistrict_code, tambon, village_no, name_th, unit_code, is_primary_location, active) VALUES ('540602001', '54060201', '540602', 'บ้านกลาง', 1, 'บ้านกลาง', '11170', 0, 1)",
-      ),
-
-      // Seed an unmapped hospcode in personal_records to verify unmappedHospcodes helper
-      env.DB.prepare(
-        "INSERT INTO personal_records (personal_id, hospcode, tambon, is_active) VALUES ('p-unmapped-1', 'GA0099999', 'บ้านกลาง', 1)",
-      ),
-
-      // Seed active ELDERLY_WAIT run to test immediate unit_code refresh on village reassignment
-      env.DB.prepare(
-        "INSERT INTO sync_runs (run_id, budget_year, module_key, status, content_hash, expected_rows, received_rows) VALUES ('r-wait-adm', '2570', 'ELDERLY_WAIT', 'committed', 'h', 1, 1)",
-      ),
-      env.DB.prepare(
-        "INSERT INTO sync_meta (budget_year, module_key, active_run_id, content_hash, row_count) VALUES ('2570', 'ELDERLY_WAIT', 'r-wait-adm', 'h', 1)",
-      ),
-      env.DB.prepare(
-        `INSERT INTO elderly_wait_records (budget_year, sync_run_id, row_index, tambon, unit_code, record_json) VALUES ('2570', 'r-wait-adm', 0, 'บ้านกลาง', '11170', '{"หมู่ที่":"''01","ตำบล":"บ้านกลาง"}')`,
       ),
 
       env.DB.prepare(
@@ -139,7 +122,7 @@ describe('Admin API routes (/api/admin/*) — ADR-0009 (#28)', () => {
     expect(noCsrf.status).toBe(403);
   });
 
-  it('returns KPI overview with unmapped hospcodes and enforces user CRUD, self-lockout guards & instant session revocation', async () => {
+  it('returns the overview without the district office and enforces user CRUD, self-lockout guards & instant session revocation', async () => {
     const ovRes = await app.request(
       `${HTTPS_ORIGIN}/api/admin/overview`,
       { headers: authHeaders(superCookie) },
@@ -149,8 +132,8 @@ describe('Admin API routes (/api/admin/*) — ADR-0009 (#28)', () => {
     const ov = adminOverviewResponseSchema.parse(await ovRes.json());
     expect(ov.activeUsers).toBe(4);
     expect(ov.activeUnits).toBe(2);
-    expect(ov.mappedVillages).toBe(2);
-    expect(ov.unmappedHospcodes).toEqual([{ hospcode: 'GA0099999', citizenCount: 1 }]);
+    expect(ov.unitsWithHospcode9).toBe(2);
+    expect([ov.mappedVillages, ov.totalVillages]).toEqual([2, 2]);
 
     // Creating UNIT_ADMIN without unitCodes fails closed (400)
     const missingUnit = await app.request(
@@ -238,96 +221,67 @@ describe('Admin API routes (/api/admin/*) — ADR-0009 (#28)', () => {
     expect(revokedMe.status).toBe(401);
   });
 
-  it('manages units (with unique hospcode9 check), reassigns villages with live ELDERLY_WAIT refresh, and serves paginated audit_log', async () => {
-    // Duplicate active hospcode9 rejected with 409
-    const dupHosp = await app.request(
-      `${HTTPS_ORIGIN}/api/admin/units`,
-      {
-        method: 'POST',
-        headers: authHeaders(superCookie, true),
-        body: JSON.stringify({
-          code: '6499',
-          name: 'รพ.สต.ทดสอบซ้ำ',
-          subdistrictCode: '540602',
-          hospcode9: 'GA0006415',
-        }),
-      },
-      testEnv,
-    );
-    expect(dupHosp.status).toBe(409);
+  it('has no route that changes a service unit or a village (ADR-0023, #126)', async () => {
+    const stored = () =>
+      env.DB.batch([
+        env.DB.prepare('SELECT * FROM units ORDER BY code'),
+        env.DB.prepare('SELECT * FROM villages ORDER BY code'),
+      ]).then((results) => results.map((r) => r.results));
+    const before = await stored();
+    for (const [method, path, body] of [
+      ['POST', 'units', { code: '6499', name: 'หน่วยใหม่', subdistrictCode: '540602' }],
+      ['PATCH', 'units/6415', { name: 'ชื่ออื่น' }],
+      ['POST', 'villages/bulk-assign', { villageCodes: ['540602001'], unitCode: '6415' }],
+      ['PATCH', 'villages/540602001', { unitCode: '6415' }],
+    ] as const) {
+      const res = await app.request(
+        `${HTTPS_ORIGIN}/api/admin/${path}`,
+        { method, headers: authHeaders(superCookie, true), body: JSON.stringify(body) },
+        testEnv,
+      );
+      expect([path, res.status]).toEqual([path, 404]);
+    }
+    expect(await stored()).toEqual(before);
+  });
 
-    // Create valid unit mapping previously unmapped GA0099999
-    const createUnit = await app.request(
-      `${HTTPS_ORIGIN}/api/admin/units`,
-      {
-        method: 'POST',
-        headers: authHeaders(superCookie, true),
-        body: JSON.stringify({
-          code: '6499',
-          name: 'รพ.สต.ทดสอบใหม่',
-          subdistrictCode: '540608',
-          hospcode9: 'ga0099999',
-          serviceType: 'ศูนย์บริการสาธารณสุข อปท.',
-        }),
-      },
-      testEnv,
-    );
-    expect(createUnit.status).toBe(201);
-
-    const unitsRes = await app.request(
-      `${HTTPS_ORIGIN}/api/admin/units`,
-      { headers: authHeaders(superCookie) },
-      testEnv,
-    );
-    const unitsData = adminUnitsResponseSchema.parse(await unitsRes.json());
-    expect(unitsData.unmappedHospcodes).toEqual([]);
-    expect(unitsData.units.find((u) => u.code === '6499')?.tambon).toBe('ทุ่งน้าว');
-
-    // Bulk-assign village 540602001 (บ้านกลาง หมู่ 1) from 11170 -> 6415 -> immediately refreshes elderly_wait_records!
-    const bulkRes = await app.request(
-      `${HTTPS_ORIGIN}/api/admin/villages/bulk-assign`,
-      {
-        method: 'POST',
-        headers: authHeaders(superCookie, true),
-        body: JSON.stringify({ villageCodes: ['540602001'], unitCode: '6415' }),
-      },
-      testEnv,
-    );
-    expect(bulkRes.status).toBe(200);
-
-    const refreshedWait = await env.DB.prepare(
-      "SELECT unit_code FROM elderly_wait_records WHERE sync_run_id = 'r-wait-adm' AND row_index = 0",
-    ).first<{ unit_code: string }>();
-    expect(refreshedWait?.unit_code).toBe('6415');
-
-    const areasRes = await app.request(
+  it('lists the villages of each unit, and never the district office as a unit', async () => {
+    const res = await app.request(
       `${HTTPS_ORIGIN}/api/admin/areas`,
       { headers: authHeaders(superCookie) },
       testEnv,
     );
-    const areas = adminAreasResponseSchema.parse(await areasRes.json());
-    expect(areas.villages.find((v) => v.code === '540602001')?.unitCode).toBe('6415');
+    const areas = adminAreasResponseSchema.parse(await res.json());
+    expect(areas.unitSummaries.map((u) => [u.unitCode, u.villageCount, u.tambons])).toEqual([
+      ['6415', 1, ['บ้านกลาง']],
+      ['11170', 1, ['บ้านกลาง']],
+    ]);
+    expect(areas.villages.map((v) => v.unitCode)).toEqual(['11170', '6415']);
+  });
 
-    // Audit log records all admin mutations and supports action filter
-    const auditRes = await app.request(
-      `${HTTPS_ORIGIN}/api/admin/audit-logs?page=1&action=ADMIN_VILLAGE_BULK_ASSIGN`,
+  it('keeps old entries about units and villages readable in the audit log', async () => {
+    await env.DB.prepare(
+      "INSERT INTO audit_log (timestamp_ict, email, action, details) VALUES ('2026-12-22 09:00:00', 'super@example.test', 'ADMIN_VILLAGE_BULK_ASSIGN', 'count=1 unit=6415')",
+    ).run();
+    const res = await app.request(
+      `${HTTPS_ORIGIN}/api/admin/audit-logs?action=ADMIN_VILLAGE_BULK_ASSIGN`,
       { headers: authHeaders(superCookie) },
       testEnv,
     );
-    expect(auditRes.status).toBe(200);
-    const auditData = adminAuditLogsResponseSchema.parse(await auditRes.json());
-    expect(auditData.total).toBe(1);
-    expect(auditData.records[0]?.action).toBe('ADMIN_VILLAGE_BULK_ASSIGN');
+    const { records, actions } = adminAuditLogsResponseSchema.parse(await res.json());
+    expect(records.map((r) => r.details)).toEqual(['count=1 unit=6415']);
+    expect(actions).toContain('ADMIN_VILLAGE_BULK_ASSIGN');
+  });
 
-    // Deactivating a user whose assigned unit was already deactivated must NOT deadlock (200)
-    await env.DB.prepare(
-      "INSERT INTO units (code, name, tambon, active) VALUES ('6488', 'หน่วยปิดทดสอบ', 'บ้านกลาง', 0)",
-    ).run();
-    await env.DB.prepare(
-      "INSERT INTO users (email, tambon, unit_code, role, active) VALUES ('deadlock-staff@example.test', 'บ้านกลาง', '6488', 'STAFF', 1)",
-    ).run();
-
-    const disableDeadlockUser = await app.request(
+  it('switches off an account whose unit is no longer active', async () => {
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO units (code, name, tambon, active) VALUES ('6488', 'หน่วยปิดทดสอบ', 'บ้านกลาง', 0)",
+      ),
+      env.DB.prepare(
+        "INSERT INTO users (email, tambon, unit_code, role, active) VALUES ('deadlock-staff@example.test', 'บ้านกลาง', '6488', 'STAFF', 1)",
+      ),
+    ]);
+    const res = await app.request(
       `${HTTPS_ORIGIN}/api/admin/users/${encodeURIComponent('deadlock-staff@example.test')}`,
       {
         method: 'PATCH',
@@ -336,7 +290,7 @@ describe('Admin API routes (/api/admin/*) — ADR-0009 (#28)', () => {
       },
       testEnv,
     );
-    expect(disableDeadlockUser.status).toBe(200);
+    expect(res.status).toBe(200);
   });
 
   it('hides sync rows from the audit log only when asked, and says how many it hid (#75)', async () => {

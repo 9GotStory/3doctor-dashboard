@@ -34,7 +34,11 @@ On 2026-12-25 this hid 152 of 7,358 screened rows of fiscal year 2570 from every
 2. A page may say that data is missing or does not match, and in which system to correct it. It offers no field to correct it here.
 3. An import from thaiphc always wins, including the unit of a village.
 
-The edit forms, their endpoints and the import that keeps an edited unit are removed with [Issue #126](https://github.com/9GotStory/3doctor-dashboard/issues/126). Until then nobody should use the forms.
+[Issue #126](https://github.com/9GotStory/3doctor-dashboard/issues/126) removed the edit forms and their endpoints. Two rules of the import follow from this:
+
+- A unit that thaiphc no longer has is switched off, not deleted, because stored rows and accounts name it. It is switched on again when thaiphc has it again. A village is removed, because only its number and tambon are used and thaiphc may give them to another one.
+- `--apply` runs only the SQL file of a dry run, and only if a new comparison gives the same file.
+- The import never writes the unit of a stored NCDs, นับคาร์บ or screening row. The sync decides that, by one set of rules. A second copy of them in the import had already drifted: it would have given rows back to สสอ.สอง (#79).
 
 ### 2. Unit scope of screening results
 
@@ -72,7 +76,8 @@ Otherwise the unit stays blank. A screener known in two units is ambiguous. NCDs
 - Matching people within one tambon (ADR-0020) misses a person whose tambon differs between the list and the registry. Such a person is in every total, but without village, dependency group or sex, and the registry counts them as on neither list.
 - A read of screened rows for a unit user can cover the whole run, about 7,000 rows for one year, where it covered one or two tambons. On a synthetic database of similar size this took 2.2 ms in place of 0.5 ms. The final counts of past years read only the rows of the unit, from an index.
 - Step 3 reads the registry once for each chunk of 250 rows that has a screener without a match, about 0.1 s each on the same database. Step 2 already did so. No request of a reader pays for it.
-- The import script still fills the unit of stored screened rows by the older, shorter order. After an area import, run a Forced Re-Resolve for `ELDERLY_OK`.
+- After an area import that changed something, stored rows keep their unit until a Forced Re-Resolve (`docs/deployment.md`, section 7.2). Only the waiting list and the tambons of accounts follow at once.
+- The unit of a village comes from its active อสม. in thaiphc, so a village without one loses its unit. The dry run lists it.
 - Under a tambon that only screened rows name, the other figures are empty. The trend is empty too, because a snapshot holds whole units.
 
 ### Invariants & Guardrails

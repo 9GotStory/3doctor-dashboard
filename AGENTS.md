@@ -1,6 +1,6 @@
 # Project Agent Guide
 
-This repository is **`9GotStory/3doctor-dashboard`** — a live production public health dashboard for สำนักงานสาธารณสุขอำเภอสอง (สสอ.สอง, จังหวัดแพร่) displaying multi-year Executive Overview, NCDs, CARB, and Elderly screening dashboards plus `/personal` (Personal Registry & Vulnerable-Group Analytics), `/admin` (Users, Units, Song District Areas & Audit Logs), and `/sync` (Sync Console).
+This repository is **`9GotStory/3doctor-dashboard`** — a live production public health dashboard for สำนักงานสาธารณสุขอำเภอสอง (สสอ.สอง, จังหวัดแพร่) displaying multi-year Executive Overview, NCDs, CARB, and Elderly screening dashboards plus `/personal` (Personal Registry & Vulnerable-Group Analytics), `/admin` (Users, read-only Service Units with their Villages & Audit Logs), and `/sync` (Sync Console).
 
 - **Production Architecture (`v6.x`, [ADR-0007](docs/adr/0007-cloudflare-workers-d1-single-worker-migration.md) – [ADR-0013](docs/adr/0013-personal-analytics-and-elderly-unit-resolution.md)):** Single Cloudflare Worker with Static Assets + Cloudflare D1 (**18 tables**, `migrations/0001_init.sql` – `0010_registry_snapshots.sql`) on Cloudflare Workers + D1 Paid plan. Legacy Google Apps Script `@160` + Sheets baseline is preserved strictly in git tag `gas-deployed/v5.7.0`.
 
