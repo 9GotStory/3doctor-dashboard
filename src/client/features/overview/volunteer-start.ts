@@ -1,0 +1,54 @@
+import type { VolunteersStarted, VolunteersStartedResponse } from '@/types/api';
+import { describeShare, formatCount } from './format';
+
+export type StartUnit = VolunteersStartedResponse['units'][number];
+
+/** Service units listed before the rest is asked for. */
+export const UNITS_SHOWN = 8;
+
+const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
+
+export const countVolunteers = ({ volunteers }: VolunteersStarted) => sum(volunteers);
+export const countWaiting = ({ waiting, waitingUnmatched }: VolunteersStarted) =>
+  sum(waiting) + waitingUnmatched;
+
+/** Words that change once the fiscal year has ended. */
+export const startWords = (isRunning: boolean) => ({
+  notStarted: isRunning ? 'ยังไม่เริ่ม' : 'ไม่ได้เริ่ม',
+  waiting: isRunning ? 'ผู้สูงอายุที่รอคัดกรอง' : 'ผู้สูงอายุที่ไม่ได้คัดกรอง',
+});
+
+/** Parts of both bars, by the number of jobs started; the last one is of the people waiting only. */
+export const startSteps = (isRunning: boolean) => [
+  { key: 'none', short: startWords(isRunning).notStarted, color: '#2b3f86' },
+  { key: 'one', short: 'เริ่มแล้ว 1 งาน', color: '#8798d6' },
+  { key: 'two', short: 'เริ่มแล้ว 2 งาน', color: '#b4c0e6' },
+  { key: 'three', short: 'เริ่มครบ 3 งาน', color: '#d5dcf1' },
+  {
+    key: 'unmatched',
+    short: 'ระบุ อสม. ไม่ได้',
+    color: 'repeating-linear-gradient(135deg, #fff 0 4px, #bfc8db 4px 6px)',
+  },
+];
+
+export function describeStart(figures: VolunteersStarted, isRunning: boolean): string {
+  const { notStarted, waiting } = startWords(isRunning);
+  const all = countVolunteers(figures);
+  const [none, , , allThree] = figures.volunteers as [number, number, number, number];
+  if (none === 0) {
+    return `อสม. ทั้ง ${formatCount(all)} คนเริ่ม${allThree === all ? 'ครบ 3 งานแล้ว' : 'แล้วอย่างน้อย 1 งาน'}`;
+  }
+  const who =
+    none === all ? `ทั้ง ${formatCount(all)}` : `${formatCount(none)} จาก ${formatCount(all)}`;
+  const held = figures.waiting[0] ?? 0;
+  const share =
+    held > 0 ? ` และดูแล${describeShare((held / countWaiting(figures)) * 100)} ของ${waiting}` : '';
+  return `อสม. ${who} คน${notStarted}ทั้ง 3 งาน${share}`;
+}
+
+/** Units with อสม. who have started none, most people waiting with them first. */
+export function sortStartUnits(units: readonly StartUnit[]): StartUnit[] {
+  return units
+    .filter(({ volunteers, waiting }) => volunteers[0]! + waiting[0]! > 0)
+    .toSorted((a, b) => b.waiting[0]! - a.waiting[0]! || b.volunteers[0]! - a.volunteers[0]!);
+}

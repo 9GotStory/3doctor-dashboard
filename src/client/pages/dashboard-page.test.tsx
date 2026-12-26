@@ -110,6 +110,19 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
         },
       ],
     });
+    vi.spyOn(api, 'getVolunteersStarted').mockResolvedValue({
+      budgetYear: '2570',
+      total: { volunteers: [4, 0, 6, 0], waiting: [9, 0, 1, 0], waitingUnmatched: 0 },
+      units: [
+        {
+          unitCode: '6415',
+          unitName: 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านวังดิน',
+          volunteers: [4, 0, 6, 0],
+          waiting: [9, 0, 1, 0],
+          waitingUnmatched: 0,
+        },
+      ],
+    });
     vi.spyOn(api, 'getDashboardOverview').mockResolvedValue({
       budgetYear: '2570',
       updatedAt: '15/10/2569 08:04',
@@ -406,6 +419,34 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
 
       await act(() => router.navigate(-1));
       await waitFor(() => expect(search()).toBe('?tambons=บ้านกลาง&compare=2569'));
+    });
+
+    it('opens the อสม. of a unit who have not started, on the elderly tab', async () => {
+      vi.spyOn(api, 'getMe').mockResolvedValue(superAdmin);
+      vi.spyOn(api, 'getElderlySummary').mockResolvedValue(makeSummary());
+      const volunteers = vi.spyOn(api, 'getElderlyVolunteers').mockResolvedValue({
+        budgetYear: '2570',
+        updatedAt: '-',
+        volunteers: [],
+        withoutVolunteer: [],
+        registryStatus: 'ok',
+      });
+      const user = userEvent.setup();
+      const { search } = renderDashboard(superAdmin);
+
+      await user.click(
+        await screen.findByRole('button', {
+          name: 'รายชื่อ อสม. ที่ยังไม่เริ่มคัดกรองผู้สูงอายุ ของ รพ.สต.บ้านวังดิน',
+        }),
+      );
+      await waitFor(() =>
+        expect(search()).toBe(
+          '?tab=elderly&units=6415&section=list&sheets=volunteers&state=notStarted',
+        ),
+      );
+      await waitFor(() =>
+        expect(volunteers).toHaveBeenCalledWith(expect.objectContaining({ units: ['6415'] })),
+      );
     });
 
     it("opens the unit's waiting list, and the elderly tab itself still starts on its progress", async () => {

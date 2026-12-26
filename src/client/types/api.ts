@@ -24,6 +24,8 @@ export type {
   JobWork,
   WorkPeriod,
   DashboardTrendsResponse,
+  VolunteersStarted,
+  VolunteersStartedResponse,
   DashboardUnitDetailResponse,
   DashboardUnitOption,
   DashboardUnitsResponse,

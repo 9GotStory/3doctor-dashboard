@@ -16,7 +16,7 @@ Single Cloudflare Worker (React 19 Static Assets + Hono API) + Cloudflare D1 (**
 - **[PRODUCT.md](PRODUCT.md)** — As-Is Product Truth & Core Modules (v6.x)
 - **[DESIGN.md](DESIGN.md)** — As-Is Design System Snapshot (Open `DESIGN.md` Spec — Mandatory PO Design Approval Gate)
 - **[GLOSSARY.md](GLOSSARY.md)** — Canonical Domain Vocabulary & 18-Table D1 Entity Mapping
-- **[docs/adr/](docs/adr/)** — Architecture Decision Records (`0001`–`0024`)
+- **[docs/adr/](docs/adr/)** — Architecture Decision Records (`0001`–`0025`)
 - **[docs/agents/](docs/agents/)** — Issue Tracker (`issue-tracker.md`), Triage Labels (`triage-labels.md`), Domain Metadata (`domain.md`)
 - **[docs/archive/README.md](docs/archive/README.md)** — ดัชนีเอกสารประวัติศาสตร์ v4.x–v5.x และไฟล์ legacy HTML
 
@@ -130,7 +130,7 @@ Timers รันจาก sync checkout แยกที่มีเฉพาะ 
 ├── docs/
 │   ├── USER_GUIDE.md, ADMIN_GUIDE.md, deployment.md, MANUAL_TEST_PLAN.md
 │   ├── agent-workflow.md
-│   ├── adr/                 ← Architecture Decision Records (`0001`–`0024`)
+│   ├── adr/                 ← Architecture Decision Records (`0001`–`0025`)
 │   ├── agents/              ← issue-tracker, triage-labels, domain metadata
 │   └── archive/             ← legacy-index.html + historical v4.x–v5.x plans
 └── README.md

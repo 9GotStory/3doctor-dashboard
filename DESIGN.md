@@ -98,6 +98,7 @@ Used by the redesigned Overview tab and by each later page as its own issue repl
 | `today` | `#D97706` (on white), `#F5A524` (on `kram`) | The "today" line and tick, and nothing else |
 
 - **Pace chart:** Recharts horizontal bars on a month axis from ต.ค. to ก.ย. with one vertical "today" line. Each bar ends with its percentage and one count. The chart has a text alternative that states the same figures.
+- **Jobs started per อสม. (`การเริ่มงานของ อสม.`):** two 38px bars on one 0–100% scale, อสม. above the people waiting with them. None started is `kram-fill`, then `#8798D6`, `#B4C0E6` and `#D5DCF1`; people without a known อสม. are hatched. This is the one place where the darkest part is the least done, because the section is about that part. A count stands inside a part that has room for it, and every part has a tooltip. Unit rows reuse `kram-fill` for the same group and `#D5DCF1` for the rest, on one scale of people.
 - **Meter with a "today" tick:** a 10px bar on `kram-track`, filled with `kram-fill`, with a 2px `today` tick that extends past the bar. The percentage stands beside it and one count stands under it.
 - **Question chip:** a rounded filter button whose label is a question or finding in plain Thai, followed by the number of units that match. `aria-pressed` marks the selected one.
 - **Expandable row:** the whole row is one button with `aria-expanded`; the detail opens in place on `kram-wash` and moves no focus. Its columns line up with the row: talking points and links, then one list of counts per job, with bars without a "today" tick.

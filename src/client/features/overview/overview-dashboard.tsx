@@ -10,6 +10,7 @@ import type { DashboardOverviewUnitRow } from '@/types/api';
 import { PaceHeader } from './components/pace-header';
 import { UnitDetail, type DrilldownModuleTab } from './components/unit-detail';
 import { UnitRoster } from './components/unit-roster';
+import { VolunteerStartSection } from './components/volunteer-start-section';
 import { WorkByPeriodCard } from './components/work-by-period-card';
 import { buildOverviewExportRows } from './export-rows';
 import { buildNotes } from './notes';
@@ -43,6 +44,7 @@ export function OverviewDashboard({
   compareYear,
   onCompareYearChange,
   onDrillDown,
+  onOpenVolunteers,
 }: {
   budgetYear?: string;
   tambons: string[];
@@ -50,6 +52,8 @@ export function OverviewDashboard({
   compareYear: string | null;
   onCompareYearChange: (year: string | null) => void;
   onDrillDown?: (unitCode: string, targetTab: DrilldownModuleTab) => void;
+  /** Opens the อสม. of a unit who have not started, on the elderly tab. */
+  onOpenVolunteers?: (unitCode: string) => void;
 }) {
   const { data, isLoading, isPlaceholderData, error, refetch } = useQuery({
     ...dashboardOverviewQueryOptions(budgetYear, tambons, units),
@@ -160,6 +164,13 @@ export function OverviewDashboard({
         />
 
         <div className={`${REPORT_CONTENT} space-y-8 pb-16 pt-7`}>
+          <VolunteerStartSection
+            budgetYear={budgetYear}
+            tambons={tambons}
+            units={units}
+            isRunning={progress.isRunning}
+            onOpenVolunteers={onOpenVolunteers}
+          />
           <UnitRoster
             units={data.units}
             previousByCode={previousByCode}

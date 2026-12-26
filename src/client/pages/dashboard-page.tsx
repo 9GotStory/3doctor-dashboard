@@ -29,7 +29,6 @@ import {
 } from '@/lib/budget-year';
 import { budgetYearsQueryOptions } from '@/features/sync/queries';
 import { dashboardUnitsQueryOptions } from '@/features/overview/queries';
-import type { DrilldownModuleTab } from '@/features/overview/overview-dashboard';
 import type { DashboardUnitOption } from '@/types/api';
 
 const OverviewDashboard = lazy(() =>
@@ -343,17 +342,9 @@ export function DashboardPage() {
   const allowUnit = (code: string) =>
     setDrilledUnits((codes) => (codes.includes(code) ? codes : [...codes, code]));
 
-  function handleDrillDown(unitCode: string, targetTab: DrilldownModuleTab) {
+  function openUnit(unitCode: string, change: Partial<DashboardView>) {
     allowUnit(unitCode);
-    updateView(
-      {
-        tambons: [],
-        units: [unitCode],
-        tab: targetTab,
-        ...(targetTab === 'elderly' && { section: 'list', group: 'waiting' }),
-      },
-      'push',
-    );
+    updateView({ tambons: [], units: [unitCode], ...change }, 'push');
     if (tabsRef.current && typeof tabsRef.current.scrollIntoView === 'function') {
       const reduceMotion =
         typeof window !== 'undefined' &&
@@ -453,7 +444,20 @@ export function DashboardPage() {
                       units={globalUnits}
                       compareYear={view.compare}
                       onCompareYearChange={(compare) => updateView({ compare }, 'replace')}
-                      onDrillDown={handleDrillDown}
+                      onDrillDown={(unitCode, tab) =>
+                        openUnit(unitCode, {
+                          tab,
+                          ...(tab === 'elderly' && { section: 'list', group: 'waiting' }),
+                        })
+                      }
+                      onOpenVolunteers={(unitCode) =>
+                        openUnit(unitCode, {
+                          tab: 'elderly',
+                          section: 'list',
+                          sheets: 'volunteers',
+                          state: 'notStarted',
+                        })
+                      }
                     />
                   </Suspense>
                 )}

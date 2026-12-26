@@ -400,7 +400,7 @@ function sqlColumnIsDone(alias: string): string {
   return `(${alias} LIKE 'ดำเนินการสำเร็จ%' OR ${alias} IN ('ผ่าน', 'done', 'true', '1'))`;
 }
 
-function sqlNoneDone(aliases: readonly string[]): string {
+export function sqlNoneDone(aliases: readonly string[]): string {
   return `NOT (${aliases.map(sqlColumnIsDone).join(' OR ')})`;
 }
 
