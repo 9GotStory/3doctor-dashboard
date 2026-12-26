@@ -33,15 +33,23 @@ export function describeAges(data: Population): string {
   ].join(' ');
 }
 
+export const countChildren = (data: Population) => ({
+  under5: countAges(data, 0, 0),
+  aged5To9: countAges(data, 5, 5),
+  aged10To14: countAges(data, 10, 10),
+});
+
 /** Children under 5 count as missing when an older band of children has more than twice as many. */
-export function describeChildren(data: Population): string {
-  const under5 = countAges(data, 0, 0);
-  const [aged5, aged10] = [countAges(data, 5, 5), countAges(data, 10, 10)];
-  const older = Math.max(aged5, aged10);
+export function describeChildren({
+  under5,
+  aged5To9,
+  aged10To14,
+}: ReturnType<typeof countChildren>): string {
+  const older = Math.max(aged5To9, aged10To14);
   if (under5 * 2 >= older) return 'ทะเบียนอาจมีเด็กไม่ครบทุกคน จึงไม่ควรใช้แทนจำนวนเด็กของอำเภอ';
   const few =
     under5 === 0 ? 'ไม่มีเด็กอายุต่ำกว่า 5 ปีเลย' : `มีเด็กอายุต่ำกว่า 5 ปีเพียง ${formatCount(under5)} คน`;
-  return `เด็กเล็กส่วนใหญ่น่าจะยังไม่มีชื่อในทะเบียน เพราะ${few} ขณะที่มีเด็กอายุ ${aged5 === older ? '5 ถึง 9' : '10 ถึง 14'} ปี ${formatCount(older)} คน จึงไม่ควรใช้ทะเบียนนี้แทนจำนวนเด็กเล็กของอำเภอ`;
+  return `เด็กเล็กส่วนใหญ่น่าจะยังไม่มีชื่อในทะเบียน เพราะ${few} ขณะที่มีเด็กอายุ ${aged5To9 === older ? '5 ถึง 9' : '10 ถึง 14'} ปี ${formatCount(older)} คน จึงไม่ควรใช้ทะเบียนนี้แทนจำนวนเด็กเล็กของอำเภอ`;
 }
 
 /** One row of the pyramid. */

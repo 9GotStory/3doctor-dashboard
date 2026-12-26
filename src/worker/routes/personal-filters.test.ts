@@ -1,5 +1,5 @@
 import {
-  personalAnalyticsResponseSchema,
+  personalCompletenessResponseSchema,
   personalDetailResponseSchema,
   personalSummaryResponseSchema,
   ROLES,
@@ -109,25 +109,23 @@ describe('service unit of a person in the registry (ADR-0021)', () => {
     expect(summary.unassignedHospcodeCount).toBe(4);
   });
 
-  it('groups the analytics by the resolved unit, with everybody else in the last row', async () => {
-    const { byUnit, byTambon, totals } = personalAnalyticsResponseSchema.parse(
-      await (await get('/api/personal/analytics')).json(),
+  it('groups the figures by the resolved unit, with everybody else in the last row', async () => {
+    const { units: all, people } = personalCompletenessResponseSchema.parse(
+      await (await get('/api/personal/completeness')).json(),
     );
+    const units = all.filter((unit) => unit.people > 0);
 
-    expect(byUnit.map((u) => [u.key, u.total])).toEqual([
+    expect(units.map((u) => [u.key, u.people])).toEqual([
       ['GA0000588', 3],
       ['GA0000589', 2],
       ['00590', 1],
       [UNASSIGNED_HOSPCODE_FILTER, 3],
     ]);
-    expect(byUnit.at(-1)).toMatchObject({ isUnassigned: true, label: 'ยังระบุหน่วยบริการไม่ได้' });
-    expect(byTambon.map((t) => [t.key, t.total])).toEqual([
-      [TAMBON, 7],
-      [OTHER_TAMBON, 2],
-    ]);
-    expect(totals).toMatchObject({ activeTotal: 10, detailSyncedTotal: 9, detailPendingTotal: 1 });
-    for (const unit of byUnit) {
-      expect((await list({ hospcode: unit.key, detailState: 'synced' })).total).toBe(unit.total);
+    expect(units.at(-1)).toMatchObject({ isUnassigned: true, label: 'ยังระบุหน่วยบริการไม่ได้' });
+    // One of the ten waits for the details
+    expect(people).toBe(9);
+    for (const unit of units) {
+      expect((await list({ hospcode: unit.key, detailState: 'synced' })).total).toBe(unit.people);
     }
   });
 
@@ -362,7 +360,6 @@ it('keeps every registry route closed to unit users', async () => {
     for (const path of [
       '',
       '/summary',
-      '/analytics',
       '/vulnerable',
       '/population',
       '/doctors',

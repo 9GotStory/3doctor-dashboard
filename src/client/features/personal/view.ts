@@ -3,7 +3,7 @@ import { MEASURE_KEYS, type MeasureKey } from './vulnerable';
 
 /** What the URL of `/personal` holds (ADR-0014). Names and values never change once released. */
 
-const TABS = ['vulnerable', 'population', 'doctors', 'analytics', 'list'] as const;
+const TABS = ['vulnerable', 'population', 'doctors', 'completeness', 'list'] as const;
 export type PersonalTab = (typeof TABS)[number];
 
 /** Filters of `GET /api/personal`; a blank value means no filter. */
@@ -96,6 +96,8 @@ export function setFilters(params: URLSearchParams, change: Partial<PersonalUrlF
 
 /** Links from before the tabs had names of their own carry the filters of the list and no `tab`. */
 export function parseTab(params: URLSearchParams): PersonalTab {
+  // A tab of the past, whose figures now stand on several tabs
+  if (params.get('tab') === 'analytics') return 'vulnerable';
   const tab = TABS.find((name) => name === params.get('tab'));
   if (tab) return tab;
   return FILTER_NAMES.some((name) => params.has(name)) ? 'list' : 'vulnerable';

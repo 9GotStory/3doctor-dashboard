@@ -8,9 +8,9 @@ export const personalSummaryQueryOptions = queryOptions({
   staleTime: 60_000,
 });
 
-export const personalAnalyticsQueryOptions = queryOptions({
-  queryKey: ['personalAnalytics'] as const,
-  queryFn: () => api.getPersonalAnalytics(),
+export const personalCompletenessQueryOptions = queryOptions({
+  queryKey: ['personalCompleteness'] as const,
+  queryFn: () => api.getPersonalCompleteness(),
   staleTime: 60_000,
 });
 

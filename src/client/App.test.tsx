@@ -305,17 +305,17 @@ describe('App routing, cookie auth guard, and OAuth callback', () => {
     });
 
     it('strips personal search text from the remembered link', async () => {
-      const { router } = renderAtPath('/personal?search=1234567890123&tab=analytics');
+      const { router } = renderAtPath('/personal?search=1234567890123&tab=completeness');
       await expectPath(router, '/login');
       expect(JSON.stringify({ ...sessionStorage })).not.toContain('1234567890123');
 
       await router.navigate('/auth/callback?code=c3&state=s3');
-      await expectPath(router, '/personal?tab=analytics');
+      await expectPath(router, '/personal?tab=completeness');
     });
 
     it('returns to the open view when the session expires during use', async () => {
       signedInAs = 'SUPER_ADMIN';
-      const { router } = renderAtPath('/personal?tab=analytics&doctorGap=missing_any');
+      const { router } = renderAtPath('/personal?tab=completeness&doctorGap=missing_any');
       await screen.findByRole('heading', { name: /ทะเบียนประชากร 3 หมอ/ });
 
       signedInAs = null;
@@ -323,7 +323,7 @@ describe('App routing, cookie auth guard, and OAuth callback', () => {
       await expectPath(router, '/login');
 
       await router.navigate('/auth/callback?code=c4&state=s4');
-      await expectPath(router, '/personal?tab=analytics&doctorGap=missing_any');
+      await expectPath(router, '/personal?tab=completeness&doctorGap=missing_any');
     });
 
     it('still enforces the role of the user who signs in', async () => {
@@ -349,7 +349,7 @@ describe('App routing, cookie auth guard, and OAuth callback', () => {
     it('forgets the destination on explicit logout', async () => {
       signedInAs = 'SUPER_ADMIN';
       const user = userEvent.setup();
-      const { router } = renderAtPath('/personal?tab=analytics');
+      const { router } = renderAtPath('/personal?tab=completeness');
       await user.click(await screen.findByRole('button', { name: /ออกจากระบบ/ }));
       await expectPath(router, '/login');
 

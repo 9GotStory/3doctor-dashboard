@@ -396,12 +396,21 @@ describe('GET /api/personal/completeness (ADR-0021)', () => {
       // Their unit has no 9-digit code to compare with, but the code is that of another unit
       movedToo: { address: '', hospcode: 'GA0000588', tambon: OTHER_TAMBON },
       unclear: { address: '', hospcode: 'GA0000999', tambon: OTHER_TAMBON },
+      // Has something in the phone field that nobody can call
+      child: { address: '', born: '2566', telephone: '1234' },
+      sibling: { address: '', born: '2561', group: 'กลุ่มติดเตียง' },
     });
-    const { cautions } = await completeness();
+    const { cautions, district, units } = await completeness();
 
     expect(cautions).toEqual({
+      under5: 1,
+      aged5To9: 1,
+      aged10To14: 0,
       diabetes: 2,
       hypertension: 1,
+      dependents: 2,
+      dependentsWithoutDisease: 1,
+      phonesOnRecord: 15,
       repeatedIds: 3,
       repeatedIdsInSeveralVillages: 1,
       // `old`, `moved` and `movedToo`
@@ -410,6 +419,10 @@ describe('GET /api/personal/completeness (ADR-0021)', () => {
       withoutUnitCodeResolved: 1,
     });
     expect(await totalOf({ disease: 'โรคเบาหวาน' })).toBe(cautions.diabetes);
+    expect(district.phone.recorded).toBe(14);
+    // `full`, `bare` and `old`, but not the child with a dependency group
+    expect(units.reduce((sum, u) => sum + u.aged60, 0)).toBe(3);
+    expect(units.reduce((sum, u) => sum + u.aged60Dependents, 0)).toBe(1);
   });
 });
 

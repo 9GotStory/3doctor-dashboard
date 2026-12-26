@@ -1,7 +1,6 @@
 import { env } from 'cloudflare:workers';
 import {
   apiErrorEnvelopeSchema,
-  personalAnalyticsResponseSchema,
   personalDetailResponseSchema,
   personalListResponseSchema,
   personalSummaryResponseSchema,
@@ -641,7 +640,7 @@ describe('Personal Registry sync & read-only routes + 4-tier RBAC (ADR-0008)', (
     expect(noKeyRes.status).toBe(503);
   });
 
-  it('serves GET /api/personal/analytics (detail-synced denominator, zero PII, 4-tier RBAC) and GET /api/personal?doctorGap=...', async () => {
+  it('answers the figures and GET /api/personal?doctorGap=... to district roles only', async () => {
     const cookies = await seedRolesAndUnits();
     await env.DB.batch([
       env.DB.prepare(
@@ -672,110 +671,16 @@ describe('Personal Registry sync & read-only routes + 4-tier RBAC (ADR-0008)', (
     const app = createApp({ now: () => FIXED_NOW_MS });
     const testEnv = buildPersonalEnv();
 
-    // RBAC: UNIT_ADMIN / STAFF -> 403; runner -> 401; SUPER_ADMIN & ADMIN -> 200
-    expect(
-      (
-        await app.request(
-          '/api/personal/analytics',
-          { headers: { Cookie: cookies.superCookie } },
-          testEnv,
-        )
-      ).status,
-    ).toBe(200);
-    expect(
-      (
-        await app.request(
-          '/api/personal/analytics',
-          { headers: { Cookie: cookies.unitCookie } },
-          testEnv,
-        )
-      ).status,
-    ).toBe(403);
-    expect(
-      (
-        await app.request(
-          '/api/personal/analytics',
-          { headers: { Cookie: cookies.staffCookie } },
-          testEnv,
-        )
-      ).status,
-    ).toBe(403);
-    expect(
-      (
-        await app.request(
-          '/api/personal/analytics',
-          { headers: { Authorization: `Bearer ${TEST_RUNNER_TOKEN}` } },
-          testEnv,
-        )
-      ).status,
-    ).toBe(401);
-
-    const analyticsRes = await app.request(
-      '/api/personal/analytics',
-      { headers: { Cookie: cookies.adminCookie } },
-      testEnv,
-    );
-    expect(analyticsRes.status).toBe(200);
-    const rawText = await analyticsRes.text();
-    // Zero citizen names or masked CIDs in analytics JSON
-    expect(rawText).not.toContain('ติดเตียง');
-    expect(rawText).not.toContain('รอรายละเอียด');
-    expect(rawText).not.toContain('1-1111-1111X-XX-X');
-
-    const analytics = personalAnalyticsResponseSchema.parse(JSON.parse(rawText));
-    expect(analytics.totals).toEqual({
-      activeTotal: 5,
-      detailSyncedTotal: 4,
-      detailPendingTotal: 1,
-      detailCoveragePercent: 80,
-      elderlySocial: 1,
-      elderlyHome: 1,
-      elderlyBedridden: 1,
-      elderlyUnspecified: 1,
-      oskMember: 2,
-      oskNonMember: 2,
-      withChronicDisease: 2,
-      missingDoctor1: 1,
-      missingDoctor2: 1,
-      missingDoctor3: 1,
-      missingAnyDoctor: 3,
-    });
-
-    const diabetesRow = analytics.diseases.find((d) => d.label === 'โรคเบาหวาน');
-    const htRow = analytics.diseases.find((d) => d.label === 'โรคความดันโลหิตสูง');
-    expect(diabetesRow).toMatchObject({ count: 2, percent: 50 });
-    expect(htRow).toMatchObject({ count: 1, percent: 25 });
-
-    const unit588 = analytics.byUnit.find((u) => u.key === 'GA0000588');
-    expect(unit588).toMatchObject({
-      key: 'GA0000588',
-      label: 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านกลาง',
-      total: 2,
-      elderlyBedridden: 1,
-      elderlyHome: 1,
-      oskMember: 1,
-      withChronicDisease: 2,
-      missingDoctor1: 1,
-      missingDoctor2: 1,
-      missingDoctor3: 0,
-      missingAnyDoctor: 2,
-    });
-    // Trailing unassigned hospcode row appears last in byUnit
-    const lastUnit = analytics.byUnit[analytics.byUnit.length - 1];
-    expect(lastUnit).toMatchObject({
-      key: '__UNASSIGNED__',
-      isUnassigned: true,
-      total: 1,
-    });
-
-    const tambonHuamuang = analytics.byTambon.find((t) => t.key === 'หัวเมือง');
-    expect(tambonHuamuang).toMatchObject({
-      key: 'หัวเมือง',
-      total: 2,
-      elderlySocial: 1,
-      missingDoctor3: 1,
-      missingAnyDoctor: 1,
-    });
+    for (const [headers, status] of [
+      [{ Cookie: cookies.superCookie }, 200],
+      [{ Cookie: cookies.adminCookie }, 200],
+      [{ Cookie: cookies.unitCookie }, 403],
+      [{ Cookie: cookies.staffCookie }, 403],
+      [{ Authorization: `Bearer ${TEST_RUNNER_TOKEN}` }, 401],
+    ] as const) {
+      const res = await app.request('/api/personal/completeness', { headers }, testEnv);
+      expect(res.status).toBe(status);
+    }
 
     // doctorGap filters exclude pending row (800004) and filter each doctor tier accurately
     const d1Res = await app.request(

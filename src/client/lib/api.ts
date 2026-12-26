@@ -44,7 +44,7 @@ import type {
   ElderlyWaitListResponse,
   NcdsLastYearResponse,
   NcdsResponse,
-  PersonalAnalyticsResponse,
+  PersonalCompletenessResponse,
   PersonalDetailResponse,
   PersonalDoctorsResponse,
   PersonalListResponse,
@@ -434,7 +434,7 @@ export const api = {
 
   // Personal Registry (SUPER_ADMIN / ADMIN read-only)
   getPersonalSummary: () => apiGet<PersonalSummaryResponse>('/personal/summary'),
-  getPersonalAnalytics: () => apiGet<PersonalAnalyticsResponse>('/personal/analytics'),
+  getPersonalCompleteness: () => apiGet<PersonalCompletenessResponse>('/personal/completeness'),
   getPersonalVulnerable: () => apiGet<PersonalVulnerableResponse>('/personal/vulnerable'),
   getPersonalPopulation: () => apiGet<PersonalPopulationResponse>('/personal/population'),
   getPersonalDoctors: () => apiGet<PersonalDoctorsResponse>('/personal/doctors'),

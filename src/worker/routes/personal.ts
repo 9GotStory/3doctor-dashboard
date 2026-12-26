@@ -12,7 +12,6 @@ import { Hono } from 'hono';
 import { getAuthUser, requireAuth } from '../middleware/auth';
 import { parseVillageFilterKey } from '../repositories/dashboard';
 import {
-  queryPersonalAnalytics,
   queryPersonalDetailById,
   queryPersonalListPage,
   queryPersonalSummary,
@@ -129,10 +128,6 @@ export function createPersonalRoutes(options: WorkerAppOptions = {}) {
     .get('/summary', districtAuth, async (c) => {
       const summary = await queryPersonalSummary(c.env.DB);
       return c.json(summary, 200);
-    })
-    .get('/analytics', districtAuth, async (c) => {
-      const analytics = await queryPersonalAnalytics(c.env.DB);
-      return c.json(analytics, 200);
     })
     .get('/vulnerable', districtAuth, async (c) =>
       c.json(await queryPersonalVulnerable(c.env.DB, getNowMs()), 200),

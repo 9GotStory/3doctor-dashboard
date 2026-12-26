@@ -208,12 +208,30 @@ const completenessFields = {
 };
 
 export const personalCompletenessResponseSchema = z.object({
+  ageYear: z.number().int(),
   people: count,
   district: z.object(completenessFields),
-  units: z.array(z.object({ ...unitFields, people: count, fields: z.object(completenessFields) })),
+  units: z.array(
+    z.object({
+      ...unitFields,
+      people: count,
+      fields: z.object(completenessFields),
+      aged60: count,
+      /** Of those, the homebound and bedridden people. */
+      aged60Dependents: count,
+    }),
+  ),
   cautions: z.object({
+    under5: count,
+    aged5To9: count,
+    aged10To14: count,
     diabetes: count,
     hypertension: count,
+    /** Homebound and bedridden people of any age. */
+    dependents: count,
+    dependentsWithoutDisease: count,
+    /** People with anything in the phone field. `fields.phone` counts the usable numbers. */
+    phonesOnRecord: count,
     /** National IDs that more than one person carries. */
     repeatedIds: count,
     repeatedIdsInSeveralVillages: count,

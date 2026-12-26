@@ -196,61 +196,7 @@ export const PERSONAL_DOCTOR_GAP_FILTERS = [
 
 export const personalDoctorGapFilterSchema = z.enum(PERSONAL_DOCTOR_GAP_FILTERS);
 
-export const personalAnalyticsTotalsSchema = z.object({
-  activeTotal: z.number().int().nonnegative(),
-  detailSyncedTotal: z.number().int().nonnegative(),
-  detailPendingTotal: z.number().int().nonnegative(),
-  detailCoveragePercent: z.number().min(0).max(100),
-  elderlySocial: z.number().int().nonnegative(),
-  elderlyHome: z.number().int().nonnegative(),
-  elderlyBedridden: z.number().int().nonnegative(),
-  elderlyUnspecified: z.number().int().nonnegative(),
-  oskMember: z.number().int().nonnegative(),
-  oskNonMember: z.number().int().nonnegative(),
-  withChronicDisease: z.number().int().nonnegative(),
-  missingDoctor1: z.number().int().nonnegative(),
-  missingDoctor2: z.number().int().nonnegative(),
-  missingDoctor3: z.number().int().nonnegative(),
-  missingAnyDoctor: z.number().int().nonnegative(),
-});
-
-export const personalAnalyticsDiseaseRowSchema = z.object({
-  code: z.string(),
-  label: z.string(),
-  count: z.number().int().nonnegative(),
-  percent: z.number().min(0).max(100),
-});
-
-export const personalAnalyticsGroupRowSchema = z.object({
-  /** Value of the `hospcode` or `tambon` filter that lists the people of this row. */
-  key: z.string(),
-  label: z.string(),
-  hospcode: z.string().optional(),
-  total: z.number().int().nonnegative(),
-  elderlySocial: z.number().int().nonnegative(),
-  elderlyHome: z.number().int().nonnegative(),
-  elderlyBedridden: z.number().int().nonnegative(),
-  oskMember: z.number().int().nonnegative(),
-  withChronicDisease: z.number().int().nonnegative(),
-  missingDoctor1: z.number().int().nonnegative(),
-  missingDoctor2: z.number().int().nonnegative(),
-  missingDoctor3: z.number().int().nonnegative(),
-  missingAnyDoctor: z.number().int().nonnegative(),
-  isUnassigned: z.boolean().optional(),
-});
-
-export const personalAnalyticsResponseSchema = z.object({
-  totals: personalAnalyticsTotalsSchema,
-  diseases: z.array(personalAnalyticsDiseaseRowSchema),
-  byUnit: z.array(personalAnalyticsGroupRowSchema),
-  byTambon: z.array(personalAnalyticsGroupRowSchema),
-});
-
 export type PersonalDoctorGapFilter = z.infer<typeof personalDoctorGapFilterSchema>;
-export type PersonalAnalyticsTotals = z.infer<typeof personalAnalyticsTotalsSchema>;
-export type PersonalAnalyticsDiseaseRow = z.infer<typeof personalAnalyticsDiseaseRowSchema>;
-export type PersonalAnalyticsGroupRow = z.infer<typeof personalAnalyticsGroupRowSchema>;
-export type PersonalAnalyticsResponse = z.infer<typeof personalAnalyticsResponseSchema>;
 export type PersonalSyncStatusResponse = z.infer<typeof personalSyncStatusResponseSchema>;
 export type PersonalSyncListBatchRequest = z.infer<typeof personalSyncListBatchRequestSchema>;
 export type PersonalSyncListBatchResponse = z.infer<typeof personalSyncListBatchResponseSchema>;
