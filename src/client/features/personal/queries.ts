@@ -20,6 +20,12 @@ export const personalVulnerableQueryOptions = queryOptions({
   staleTime: 60_000,
 });
 
+export const personalPopulationQueryOptions = queryOptions({
+  queryKey: ['personalPopulation'] as const,
+  queryFn: () => api.getPersonalPopulation(),
+  staleTime: 60_000,
+});
+
 export const personalListQueryOptions = (filters: PersonalFilters) =>
   queryOptions({
     queryKey: ['personalList', filters] as const,

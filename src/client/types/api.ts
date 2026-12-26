@@ -55,6 +55,7 @@ export type {
   PersonalHospcodeOption,
   PersonalListItem,
   PersonalListResponse,
+  PersonalPopulationResponse,
   PersonalSummaryResponse,
   PersonalSyncDetailBatchRequest,
   PersonalVulnerableResponse,

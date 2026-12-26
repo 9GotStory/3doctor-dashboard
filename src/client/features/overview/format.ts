@@ -53,6 +53,7 @@ export function keepWords(text: string): string {
     .replaceAll('ผู้ป่วย', 'ผู้\u2060ป่วย')
     .replaceAll('เบาหวาน', 'เบา\u2060หวาน')
     .replaceAll('ผู้สูงอายุ', 'ผู้\u2060สูง\u2060อายุ')
+    .replaceAll('ต่ำกว่า', 'ต่ำ\u2060กว่า')
     .replaceAll('ผู้ดูแล', 'ผู้\u2060ดูแล')
     .replaceAll('ใกล้เคียง', 'ใกล้\u2060เคียง')
     .replaceAll('อย่างไรก็ตาม', 'อย่าง\u2060ไร\u2060ก็\u2060ตาม')

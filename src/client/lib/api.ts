@@ -47,6 +47,7 @@ import type {
   PersonalAnalyticsResponse,
   PersonalDetailResponse,
   PersonalListResponse,
+  PersonalPopulationResponse,
   PersonalSummaryResponse,
   PersonalSyncDetailBatchRequest,
   PersonalSyncDetailBatchResponse,
@@ -433,6 +434,7 @@ export const api = {
   getPersonalSummary: () => apiGet<PersonalSummaryResponse>('/personal/summary'),
   getPersonalAnalytics: () => apiGet<PersonalAnalyticsResponse>('/personal/analytics'),
   getPersonalVulnerable: () => apiGet<PersonalVulnerableResponse>('/personal/vulnerable'),
+  getPersonalPopulation: () => apiGet<PersonalPopulationResponse>('/personal/population'),
   getPersonalList: (params: Record<string, string>) =>
     apiGet<PersonalListResponse>('/personal', params),
   getPersonalDetail: (personalId: string) =>

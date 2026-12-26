@@ -19,6 +19,7 @@ describe('URL of /personal (ADR-0014)', () => {
     expect(parseTab(params('hospcode=GA0000588'))).toBe('list');
     expect(parseTab(params('page=3'))).toBe('list');
     expect(parseTab(params('tab=analytics&doctorGap=missing_any'))).toBe('analytics');
+    expect(parseTab(params('tab=population'))).toBe('population');
     expect(parseTab(params('tab=vulnerable&tambon=บ้านกลาง'))).toBe('vulnerable');
     expect(parseTab(params('tab=unknown'))).toBe('vulnerable');
   });
