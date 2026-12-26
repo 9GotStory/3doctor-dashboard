@@ -8,6 +8,7 @@ import {
   describeCare,
   describeFewOsk,
   getCareRows,
+  MEASURES,
   SMALLEST_SHARE_BASE,
   type Counts,
   type ListFilters,
@@ -99,7 +100,7 @@ export function CareSection({
                 <ListButton
                   people={district.dependentsWithoutThreeDoctors}
                   who="ผู้ที่ยังมีหมอไม่ครบ 3 คน"
-                  onClick={() => onOpenList({ ...DEPENDENT_FILTERS, doctorGap: 'missing_any' })}
+                  onClick={() => onOpenList(MEASURES.incomplete.filters)}
                 />
               )}
               {district.dependentsAlone > 0 && (
@@ -132,7 +133,7 @@ export function CareSection({
                 <ListButton
                   people={district.dependentsInHomesWithoutOsk}
                   who="ผู้ที่อยู่ในบ้านซึ่งไม่มีบันทึกสมาชิก อสค."
-                  onClick={() => onOpenList({ ...DEPENDENT_FILTERS, homeWithoutOsk: '1' })}
+                  onClick={() => onOpenList(MEASURES.noOsk.filters)}
                 />
               </div>
             )}

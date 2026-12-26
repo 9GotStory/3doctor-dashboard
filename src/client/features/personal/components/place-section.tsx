@@ -1,3 +1,4 @@
+import { UNASSIGNED_HOSPCODE_FILTER } from '@shared/index';
 import { useEffect, useRef, useState } from 'react';
 import { formatCount, keepWords } from '@/features/overview/format';
 import { ListButton } from '@/features/report/list-button';
@@ -34,9 +35,10 @@ function VillageRanking({
   const { who, filters } = MEASURES[measure];
   const villages = rankVillages(measure, data, unit);
   const picked = rankUnits(measure, data).find((u) => u.code === unit);
-  if (villages.length === 0) {
-    return <p className="py-6 text-center">{keepWords(`ไม่พบ${who.trimEnd()}ในพื้นที่ที่เลือก`)}</p>;
+  if (villages.length === 0 && !picked?.count) {
+    return <p className="py-6 text-center">{keepWords(`ไม่พบ${who}ในพื้นที่ที่เลือก`)}</p>;
   }
+  const withoutVillage = picked ? picked.count - villages.reduce((n, v) => n + v.count, 0) : 0;
   return (
     <>
       <RankedBars
@@ -48,7 +50,9 @@ function VillageRanking({
           if (village.filters) onOpenList(village.filters);
         }}
       />
-      <p className="mt-2 text-sm text-kram-soft">กดที่แถบเพื่อเปิดรายชื่อของหมู่บ้านนั้น</p>
+      {villages.length > 0 && (
+        <p className="mt-2 text-sm text-kram-soft">กดที่แถบเพื่อเปิดรายชื่อของหมู่บ้านนั้น</p>
+      )}
       {villages.length > FIRST_VILLAGES && (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-kram-rule pt-3">
           <p className="text-sm text-kram-soft">
@@ -63,7 +67,14 @@ function VillageRanking({
           </button>
         </div>
       )}
-      {picked && (
+      {withoutVillage > 0 && (
+        <p className="mt-2 max-w-[90ch] text-sm text-kram-soft">
+          {keepWords(
+            `${villages.length > 0 ? 'อีก ' : ''}${formatCount(withoutVillage)} คนมีที่อยู่ในทะเบียนไม่ตรงกับหมู่บ้านใดที่มีหน่วยบริการดูแล จึงมีเฉพาะในรายชื่อทั้งหมดของหน่วยบริการ`,
+          )}
+        </p>
+      )}
+      {picked && picked.count > 0 && (
         <div className="mt-4">
           <ListButton
             people={picked.count}
@@ -131,7 +142,11 @@ function PlaceChart({
               onChange={(value) => onChange({ unit: value }, 'replace')}
             >
               <option value="">ทุกหน่วยบริการ</option>
-              {!isKnownUnit && <option value={unit}>รหัส {unit}</option>}
+              {!isKnownUnit && (
+                <option value={unit}>
+                  {unit === UNASSIGNED_HOSPCODE_FILTER ? 'ยังระบุหน่วยบริการไม่ได้' : `รหัส ${unit}`}
+                </option>
+              )}
               {units
                 .toSorted((a, b) => a.name.localeCompare(b.name, 'th'))
                 .map(({ code, name }) => (

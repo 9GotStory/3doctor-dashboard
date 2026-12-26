@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/table';
 import { keepWords } from '@/features/overview/format';
 import { BUTTON } from '@/features/report/list-parts';
+import { ApiError } from '@/lib/api';
 import { formatUnitName } from '@/lib/unit';
 import type { PersonalListItem, PersonalSummaryResponse } from '@/types/api';
 import { describeResult } from './filters';
@@ -237,7 +238,11 @@ export function PersonalListTab({
       <div className="p-4 sm:p-6">
         {error && !data ? (
           <div role="alert" className="py-6 text-center">
-            <p>{error.message || 'โหลดรายชื่อไม่สำเร็จ'}</p>
+            {error instanceof ApiError && error.status === 400 ? (
+              <p>{keepWords('ลิงก์นี้มีตัวกรองที่ระบบไม่รู้จัก กรุณากด “ล้างตัวกรอง” แล้วเลือกใหม่')}</p>
+            ) : (
+              <p>{error.message || 'โหลดรายชื่อไม่สำเร็จ'}</p>
+            )}
             <button type="button" onClick={() => void refetch()} className={`mt-3 ${BUTTON}`}>
               ลองใหม่
             </button>

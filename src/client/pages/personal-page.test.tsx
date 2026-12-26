@@ -638,8 +638,39 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
           : answer(input, init),
       );
       renderPersonal('/personal?ageBand=wrong');
-      expect(await screen.findByRole('alert', {}, LAZY_LOAD)).toHaveTextContent('ลองใหม่');
+      const alert = await screen.findByRole('alert', {}, LAZY_LOAD);
+      expect(alert).toHaveTextContent(/ลิงก์นี้มีตัวกรองที่ระบบไม่รู้จัก.*ลองใหม่/);
       expect(screen.queryByText(/ไม่พบผู้ที่/)).not.toBeInTheDocument();
+    });
+
+    it('shows how the registry loads, fails and waits for its details', async () => {
+      const answer = fetchMock.getMockImplementation()!;
+      const summary = makeRegistrySummary();
+      const { activeCount } = summary.syncMeta;
+      let fail: (() => void) | undefined;
+      let attempts = 0;
+      fetchMock.mockImplementation((input, init) => {
+        if (String(input) !== '/api/personal/summary') return answer(input, init);
+        attempts += 1;
+        if (attempts > 1) {
+          const syncMeta = { ...summary.syncMeta, detailSyncedCount: activeCount / 2 };
+          return Promise.resolve(jsonResponse({ ...summary, syncMeta }));
+        }
+        return new Promise((resolve) => {
+          fail = () => resolve(jsonResponse({ error: 'x' }, 500));
+        });
+      });
+      const user = userEvent.setup();
+      renderPersonal('/personal');
+
+      const header = within(
+        await screen.findByRole('region', { name: 'ภาพรวมของทะเบียน' }, LAZY_LOAD),
+      );
+      expect(header.getByRole('status')).toHaveTextContent('กำลังโหลดภาพรวมของทะเบียน');
+      act(() => fail?.());
+      expect(await header.findByRole('alert')).toHaveTextContent('โหลดภาพรวมของทะเบียนไม่สำเร็จ');
+      await user.click(header.getByRole('button', { name: 'ลองใหม่' }));
+      expect(await header.findByText(/ดึงรายละเอียดแล้ว 2,500 จาก 5,000 คน/)).toBeInTheDocument();
     });
 
     it('removes `search` from an old link without applying it', async () => {

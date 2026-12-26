@@ -143,6 +143,31 @@ describe('VulnerableTab', () => {
     expect(screen.getByText(/ผู้ที่ติดบ้านหรือติดเตียงซึ่งยังมีหมอไม่ครบ 3 คนมี 40 คน/)).toBeInTheDocument();
   });
 
+  it('keeps the list of a unit whose people are in no village, also in the view of villages', async () => {
+    const user = await open();
+    await user.selectOptions(screen.getByRole('combobox', { name: 'กลุ่มที่แสดง' }), 'incomplete');
+    await user.click(screen.getByRole('button', { name: 'รายหมู่บ้าน' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'หน่วยบริการ' }), 'GA3');
+    expect(screen.getByText(/^3 คนมีที่อยู่ในทะเบียนไม่ตรงกับหมู่บ้านใด/)).toBeInTheDocument();
+    expect(screen.queryByText(/ในพื้นที่ที่เลือก/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^ดูรายชื่อ.*ของ รพ\.สอง 3 คน$/ }));
+    expect(onOpenList).toHaveBeenLastCalledWith({
+      ...DEPENDENT,
+      doctorGap: 'missing_any',
+      hospcode: 'GA3',
+    });
+  });
+
+  it('names the group without a unit when a measure finds nobody in it', async () => {
+    const user = await open();
+    await user.click(screen.getByRole('button', { name: 'รายหมู่บ้าน' }));
+    const unit = screen.getByRole('combobox', { name: 'หน่วยบริการ' });
+    await user.selectOptions(unit, '__UNASSIGNED__');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'กลุ่มที่แสดง' }), 'noOsk');
+    expect(unit).toHaveDisplayValue('ยังระบุหน่วยบริการไม่ได้');
+    expect(screen.getByText(/^ไม่พบ.*ในพื้นที่ที่เลือก$/)).toBeInTheDocument();
+  });
+
   it('gives the totals per unit and per tambon, with a file that holds nothing else', async () => {
     const user = await open();
     await user.click(screen.getByRole('button', { name: 'ตารางสรุป' }));

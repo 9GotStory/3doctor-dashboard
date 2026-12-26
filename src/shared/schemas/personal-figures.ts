@@ -23,6 +23,8 @@ export const registryGroupCountsSchema = z.object({
   aged80Alone: count,
   homebound: count,
   bedridden: count,
+  /** Homebound or bedridden and aged 60 and over, the part that is a share of `aged60`. */
+  aged60Dependents: count,
   oskMembers: count,
   missingDoctor1: count,
   missingDoctor2: count,

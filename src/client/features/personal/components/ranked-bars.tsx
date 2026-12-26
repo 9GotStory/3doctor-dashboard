@@ -3,7 +3,7 @@ import { formatCount, keepWords } from '@/features/overview/format';
 import type { RankedRow } from '../vulnerable';
 
 const ROW =
-  'grid w-full gap-x-4 gap-y-1 px-2 py-2 text-left text-[15px] lg:grid-cols-[210px_minmax(0,1fr)] lg:items-center lg:py-1.5';
+  'grid min-h-10 w-full gap-x-4 gap-y-1 px-2 py-2 text-left text-[15px] lg:grid-cols-[210px_minmax(0,1fr)] lg:items-center lg:py-1.5';
 
 /** The bar with its figures: behind its end where there is room, else above and below it. */
 function Row({ row, most }: { row: RankedRow; most: number }) {

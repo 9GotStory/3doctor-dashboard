@@ -160,7 +160,7 @@ One colour means waiting (`#8798D6`) and one means screened (`#1E2E5C`), everywh
 | Question | Chart |
 | --- | --- |
 | What do homebound and bedridden people have? | Track bars (HTML) on one 0 to 100 scale in `kram-fill`, with the share and the head count beside each. Under 10 people, head counts and no bars |
-| Which units and villages have the most? | Ranked horizontal bars (HTML) in `kram`, `RankedBars`: each row is one button with the name, the bar, the count and its share of a named group. Below `lg` the name and count stand above the bar. Villages start with the first fifteen |
+| Which units and villages have the most? | Ranked horizontal bars (HTML) in `kram`, `RankedBars`: each row that has a list is one button with the name, the bar, the count and its share of a named group. Below `lg` the name and count stand above the bar. Villages start with the first fifteen |
 | Whom do older people live with? | One segmented bar (HTML): alone according to the registry `#1E2E5C`, only with older people `#6C80C9`, with younger people `#C9D3F0`. The meaning of "ตามทะเบียน" always stands under it |
 | How old are the people in the registry? | Population pyramid: horizontal bars per five-year band, men on the left and women on the right, on one scale that starts at 0 in the middle. The axis shows no minus sign |
 | How many people or households does each อสม. have? | Histogram of a count: equal bins that start at 0, an open last bin, and the median in words. No line marks a "right" number, because there is no standard |

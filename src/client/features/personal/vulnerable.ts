@@ -55,11 +55,15 @@ export function describeRegistry({ syncMeta, headline }: PersonalSummaryResponse
 export const getUnitName = (row: GroupRow) =>
   row.isUnassigned ? row.label : formatUnitName(row.label);
 
+/** From the largest down. The sentence and the chart name units with equal counts in one order. */
+const byCount = (countOf: (row: Counts) => number) => (a: GroupRow, b: GroupRow) =>
+  countOf(b) - countOf(a) || getUnitName(a).localeCompare(getUnitName(b), 'th');
+
 /** The names of units and their total, leaving out people without a unit. */
 function getTopUnits(units: readonly GroupRow[], countOf: (row: Counts) => number) {
   const ranked = units
     .filter((unit) => !unit.isUnassigned && countOf(unit) > 0)
-    .toSorted((a, b) => countOf(b) - countOf(a));
+    .toSorted(byCount(countOf));
   const top = ranked.slice(0, 3);
   return {
     isAll: ranked.length === top.length && !units.some((u) => u.isUnassigned && countOf(u) > 0),
@@ -136,8 +140,8 @@ interface Measure {
   /** Who is counted, at the start of a sentence. */
   who: string;
   count: (counts: Counts) => number;
-  /** The people that `count` is a part of. */
-  base: { name: string; count: (counts: Counts) => number };
+  /** The people to compare with, and how many of them are in this group. */
+  base: { name: string; count: (counts: Counts) => number; part: (counts: Counts) => number };
   filters: ListFilters;
 }
 
@@ -146,28 +150,32 @@ export const MEASURES = {
     label: DEPENDENTS,
     who: DEPENDENTS,
     count: countDependents,
-    base: { name: 'ผู้สูงอายุ', count: (c) => c.aged60 },
+    base: { name: 'ผู้สูงอายุ', count: (c) => c.aged60, part: (c) => c.aged60Dependents },
     filters: DEPENDENT_FILTERS,
   },
   incomplete: {
     label: `${DEPENDENTS}ซึ่งยังมีหมอไม่ครบ 3 คน`,
     who: `${DEPENDENTS}ซึ่งยังมีหมอไม่ครบ 3 คน`,
     count: (c) => c.dependentsWithoutThreeDoctors,
-    base: { name: DEPENDENTS, count: countDependents },
+    base: {
+      name: DEPENDENTS,
+      count: countDependents,
+      part: (c) => c.dependentsWithoutThreeDoctors,
+    },
     filters: { ...DEPENDENT_FILTERS, doctorGap: 'missing_any' },
   },
   noOsk: {
     label: `${DEPENDENTS}ในบ้านที่ไม่มีบันทึกสมาชิก อสค.`,
     who: `${DEPENDENTS}ซึ่งอยู่ในบ้านที่ไม่มีบันทึกสมาชิก อสค. `,
     count: (c) => c.dependentsInHomesWithoutOsk,
-    base: { name: DEPENDENTS, count: countDependents },
+    base: { name: DEPENDENTS, count: countDependents, part: (c) => c.dependentsInHomesWithoutOsk },
     filters: { ...DEPENDENT_FILTERS, homeWithoutOsk: '1' },
   },
   aged80Alone: {
     label: 'ผู้ที่มีอายุ 80 ปีขึ้นไปและอยู่คนเดียวตามทะเบียน',
     who: 'ผู้ที่มีอายุ 80 ปีขึ้นไปและอยู่คนเดียวตามทะเบียน',
     count: (c) => c.aged80Alone,
-    base: { name: 'ผู้ที่มีอายุ 80 ปีขึ้นไป', count: (c) => c.aged80 },
+    base: { name: 'ผู้ที่มีอายุ 80 ปีขึ้นไป', count: (c) => c.aged80, part: (c) => c.aged80Alone },
     filters: { ...COUNTED, ageBand: '80-up', livingAlone: '1' },
   },
 } as const satisfies Record<string, Measure>;
@@ -181,10 +189,10 @@ const getMeasure = (key: MeasureKey): Measure => MEASURES[key];
 function describeSpread(measure: Measure, units: readonly GroupRow[]): string {
   const shares = units
     .filter((unit) => !unit.isUnassigned && measure.base.count(unit) >= SMALLEST_SHARE_BASE)
-    .map((unit) => (measure.count(unit) / measure.base.count(unit)) * 100);
+    .map((unit) => (measure.base.part(unit) / measure.base.count(unit)) * 100);
   const [least, most] = [Math.min(...shares), Math.max(...shares)];
   if (shares.length < 2 || least.toFixed(1) === most.toFixed(1)) return '';
-  return ` เมื่อเทียบกับจำนวนผู้สูงอายุในพื้นที่ แต่ละหน่วยบริการมีสัดส่วนต่างกันตั้งแต่${padStart(describeShare(least))} ถึง${padStart(describeShare(most))} จึงควรตรวจสอบว่าหน่วยบริการที่มีสัดส่วนต่ำประเมินผู้สูงอายุครบแล้วหรือไม่`;
+  return ` สัดส่วนของผู้ที่ติดบ้านหรือติดเตียงในกลุ่มผู้สูงอายุตามทะเบียนต่างกันไปในแต่ละหน่วยบริการ ตั้งแต่${padStart(describeShare(least))} ถึง${padStart(describeShare(most))} จึงควรตรวจสอบว่าหน่วยบริการที่มีสัดส่วนต่ำประเมินผู้สูงอายุครบแล้วหรือไม่`;
 }
 
 export function describePlaces(
@@ -229,14 +237,14 @@ export interface RankedUnit extends RankedRow {
 }
 
 export interface RankedVillage extends RankedRow {
-  /** `null`: people without a หมู่ cannot be listed by village. */
+  /** `null`: the API has no village filter for these people. */
   filters: ListFilters | null;
 }
 
 function describeBase(measure: Measure, counts: Counts): string {
   const base = measure.base.count(counts);
   if (base < SMALLEST_SHARE_BASE) return '';
-  const share = describeShare((measure.count(counts) / base) * 100);
+  const share = describeShare((measure.base.part(counts) / base) * 100);
   return `${share} ของ${measure.base.name} ${formatCount(base)} คน`;
 }
 
@@ -246,6 +254,7 @@ export function rankUnits(
 ): RankedUnit[] {
   const measure = getMeasure(key);
   return units
+    .toSorted(byCount(measure.count))
     .map((unit) => ({
       code: unit.key,
       name: getUnitName(unit),
@@ -255,13 +264,11 @@ export function rankUnits(
       hasVillages: villages.some((v) => v.unitKey === unit.key && measure.count(v) > 0),
     }))
     .filter((unit) => !unit.isUnassigned || unit.count > 0)
-    .toSorted(
-      (a, b) =>
-        Number(a.isUnassigned) - Number(b.isUnassigned) ||
-        b.count - a.count ||
-        a.name.localeCompare(b.name, 'th'),
-    );
+    .toSorted((a, b) => Number(a.isUnassigned) - Number(b.isUnassigned));
 }
+
+/** The API reads two digits, as `normalizeVillageNo` does. */
+const LAST_VILLAGE_NO = 99;
 
 /** Villages with somebody to count, of one unit or of the district. */
 export function rankVillages(
@@ -283,7 +290,9 @@ export function rankVillages(
       count: measure.count(village),
       note: describeBase(measure, village),
       filters:
-        village.villageNo > 0 ? { ...measure.filters, village: getVillageCode(village) } : null,
+        village.tambon !== '' && village.villageNo > 0 && village.villageNo <= LAST_VILLAGE_NO
+          ? { ...measure.filters, village: getVillageCode(village) }
+          : null,
     }))
     .toSorted(
       (a, b) =>
@@ -295,13 +304,16 @@ export function rankVillages(
 
 export function describeLiving({
   district,
-  aged60Living: { alone, onlyAged60 },
+  aged60Living: { alone, onlyAged60, withOthers },
   aged60HomesWithChildrenOnly: homes,
 }: PersonalVulnerableResponse): string {
+  if (alone + onlyAged60 + withOthers === 0) {
+    return 'ทะเบียนไม่มีบ้านเลขที่ที่ใช้ได้ของผู้สูงอายุ จึงยังบอกไม่ได้ว่าผู้สูงอายุอยู่กับผู้ใด';
+  }
   const parts = [
     alone > 0
-      ? `ผู้สูงอายุ ${formatCount(alone)} คนเป็นคนเดียวในทะเบียนที่อยู่บ้านเลขที่นั้น${district.aged80Alone > 0 ? ` ในจำนวนนี้ ${formatCount(district.aged80Alone)} คนมีอายุ 80 ปีขึ้นไป` : ''}`
-      : 'ผู้สูงอายุทุกคนที่มีบ้านเลขที่ในทะเบียนมีผู้อื่นอยู่บ้านเลขที่เดียวกัน',
+      ? `ตามทะเบียน ผู้สูงอายุ ${formatCount(alone)} คนเป็นคนเดียวที่อยู่บ้านเลขที่นั้น${district.aged80Alone > 0 ? ` ในจำนวนนี้ ${formatCount(district.aged80Alone)} คนมีอายุ 80 ปีขึ้นไป` : ''}`
+      : 'ตามทะเบียน ผู้สูงอายุทุกคนที่มีบ้านเลขที่มีผู้อื่นอยู่บ้านเลขที่เดียวกัน',
   ];
   if (onlyAged60 > 0) {
     parts.push(`${alone > 0 ? 'อีก' : 'โดย'} ${formatCount(onlyAged60)} คนอยู่กับผู้สูงอายุด้วยกันเท่านั้น`);

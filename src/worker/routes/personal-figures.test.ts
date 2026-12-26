@@ -69,6 +69,7 @@ describe('GET /api/personal/vulnerable (ADR-0021)', () => {
       aged80Alone: 3,
       homebound: 3,
       bedridden: 4,
+      aged60Dependents: 7,
       oskMembers: 1,
       missingDoctor1: 1,
       missingDoctor2: 1,
@@ -87,6 +88,12 @@ describe('GET /api/personal/vulnerable (ADR-0021)', () => {
       dependentHomesWithoutAdult: 3,
       dependentHomesWithSeveral: 1,
     } satisfies RegistryGroupCounts);
+  });
+
+  it('counts only older people in the share of older people', async () => {
+    await addPeople({ young: { address: '1', born: '2540', group: HOME } });
+    const { district } = await vulnerable();
+    expect([district.homebound + district.bedridden, district.aged60Dependents]).toEqual([8, 7]);
   });
 
   it('gives the headline of the page the same numbers', async () => {

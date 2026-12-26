@@ -18,17 +18,17 @@ export function LivingSection({
   return (
     <section aria-labelledby="living-heading">
       <h2 id="living-heading" className="text-balance text-xl font-semibold lg:text-2xl">
-        ผู้สูงอายุอยู่กับผู้ใด
+        ผู้สูงอายุอยู่กับผู้ใดตามทะเบียน
       </h2>
       <p className="mt-1 max-w-[90ch]">{keepWords(describeLiving(data))}</p>
       <div className="mt-4 rounded-xl border border-kram-rule bg-white px-3.5 py-4 sm:px-5">
         {known > 0 && (
           <SegmentedBar
-            title={`ผู้สูงอายุ ${formatCount(known)} คนที่มีบ้านเลขที่ในทะเบียน`}
+            title={`ผู้สูงอายุ ${formatCount(known)} คนที่มีบ้านเลขที่ แบ่งตามผู้ที่อยู่บ้านเดียวกันในทะเบียน`}
             segments={[
               { label: 'อยู่คนเดียวตามทะเบียน', count: alone, color: '#1e2e5c' },
               { label: 'อยู่กับผู้สูงอายุด้วยกันเท่านั้น', count: onlyAged60, color: '#6c80c9' },
-              { label: 'อยู่กับผู้ที่มีอายุน้อยกว่า 60 ปี', count: withOthers, color: '#c9d3f0' },
+              { label: 'อยู่กับผู้ที่มีอายุต่ำกว่า 60 ปีหรือไม่ทราบอายุ', count: withOthers, color: '#c9d3f0' },
             ]}
           />
         )}
