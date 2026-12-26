@@ -26,6 +26,7 @@ export type {
   DashboardTrendsResponse,
   VolunteersStarted,
   VolunteersStartedResponse,
+  UnitVolunteersResponse,
   DashboardUnitDetailResponse,
   DashboardUnitOption,
   DashboardUnitsResponse,

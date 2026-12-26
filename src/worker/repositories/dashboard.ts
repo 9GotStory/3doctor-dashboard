@@ -396,11 +396,11 @@ function averageOfAvailable(row: DashboardOverviewUnitRow): number | null {
 }
 
 /** The same rule as `isStatusDone`, for a column already read in SQL. */
-function sqlColumnIsDone(alias: string): string {
+export function sqlColumnIsDone(alias: string): string {
   return `(${alias} LIKE 'ดำเนินการสำเร็จ%' OR ${alias} IN ('ผ่าน', 'done', 'true', '1'))`;
 }
 
-export function sqlNoneDone(aliases: readonly string[]): string {
+function sqlNoneDone(aliases: readonly string[]): string {
   return `NOT (${aliases.map(sqlColumnIsDone).join(' OR ')})`;
 }
 

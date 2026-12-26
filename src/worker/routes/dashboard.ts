@@ -39,8 +39,8 @@ import { queryElderlyResults } from '../repositories/elderly-results';
 import { queryElderlySummary } from '../repositories/elderly-summary';
 import { queryElderlyScreeners, queryElderlyVolunteers } from '../repositories/elderly-volunteers';
 import { queryWorkByPeriod } from '../repositories/progress-snapshots';
-import { queryVolunteersStarted } from '../repositories/volunteers-started';
-import { resolveUserAccessScope } from '../services/unit-resolution';
+import { queryUnitVolunteers, queryVolunteersStarted } from '../repositories/volunteers-started';
+import { isServiceUnitInScope, resolveUserAccessScope } from '../services/unit-resolution';
 import type { WorkerAppEnv, WorkerAppOptions } from '../types';
 import {
   badRequest,
@@ -324,6 +324,43 @@ export function createDashboardRoutes(options: WorkerAppOptions = {}) {
         tambonFilter: parsedTambons.value,
         unitScope: access.unitScope,
         unitFilter: parsedUnits.value,
+      });
+      return c.json(result, 200);
+    })
+    .get('/dashboard/unit-volunteers', staffAuth, async (c) => {
+      const user = getAuthUser(c);
+      const budgetYear = await resolveTargetBudgetYear(
+        c.env.DB,
+        c.req.query('budgetYear'),
+        getNowMs(),
+      );
+      if (!budgetYear) {
+        return badRequest(c, 'budgetYear must be a 4-digit Thai fiscal year in 2565..2650');
+      }
+
+      const parsedTambons = parseTambonQuery(c.req.queries('tambon'));
+      if (!parsedTambons.ok) {
+        return badRequest(c, parsedTambons.message);
+      }
+
+      const parsedUnits = parseUnitQuery(c.req.queries('unit'));
+      const unitCode = parsedUnits.ok && parsedUnits.value.length === 1 ? parsedUnits.value[0] : '';
+      if (!unitCode) {
+        return badRequest(c, 'unit must be exactly one unit code');
+      }
+
+      const access = await resolveUserAccessScope(c.env.DB, user);
+      // The answer names people, so a unit out of scope is refused and not only left empty
+      if (!(await isServiceUnitInScope(c.env.DB, unitCode, access))) {
+        return c.json(
+          { error: { code: 'FORBIDDEN', message: 'unit is not a service unit in your scope' } },
+          403,
+        );
+      }
+      const result = await queryUnitVolunteers(c.env.DB, budgetYear, unitCode, access.tambonScope, {
+        tambonFilter: parsedTambons.value,
+        unitScope: access.unitScope,
+        maskNames: masksReportNames(user),
       });
       return c.json(result, 200);
     })

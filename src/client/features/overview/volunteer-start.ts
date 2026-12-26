@@ -1,7 +1,12 @@
-import type { VolunteersStarted, VolunteersStartedResponse } from '@/types/api';
+import type {
+  UnitVolunteersResponse,
+  VolunteersStarted,
+  VolunteersStartedResponse,
+} from '@/types/api';
 import { describeShare, formatCount } from './format';
 
 export type StartUnit = VolunteersStartedResponse['units'][number];
+export type UnitVolunteer = NonNullable<UnitVolunteersResponse['volunteers']>[number];
 
 /** Service units listed before the rest is asked for. */
 export const UNITS_SHOWN = 8;
@@ -11,6 +16,9 @@ const sum = (values: readonly number[]) => values.reduce((total, value) => total
 export const countVolunteers = ({ volunteers }: VolunteersStarted) => sum(volunteers);
 export const countWaiting = ({ waiting, waitingUnmatched }: VolunteersStarted) =>
   sum(waiting) + waitingUnmatched;
+
+export const countJobsStarted = ({ ncdsDone, carbDone, screened }: UnitVolunteer) =>
+  [ncdsDone, carbDone, screened].filter((done) => done > 0).length;
 
 /** Words that change once the fiscal year has ended. */
 export function startWords(isRunning: boolean) {

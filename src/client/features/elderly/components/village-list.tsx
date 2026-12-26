@@ -11,7 +11,7 @@ import { formatUnitName } from '@/lib/unit';
 import { countPeople, getGroupName } from '../progress';
 import type { ElderlySummaryUnit } from '../units';
 import { useDownload } from '@/features/report/use-download';
-import { takePage, usePage } from '../use-page';
+import { takePage, usePage } from '@/features/report/use-page';
 import { downloadVillageSheet } from '../work-sheets';
 import {
   BUTTON,

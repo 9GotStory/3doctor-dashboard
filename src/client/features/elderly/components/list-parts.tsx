@@ -70,15 +70,3 @@ export function PriorityNote({ status }: { status: ElderlySummaryResponse['regis
     </p>
   );
 }
-
-/** An empty cell of a list: a grey dash, with the words for screen readers. */
-export function Blank({ children }: { children: string }) {
-  return (
-    <>
-      <span aria-hidden="true" className="text-kram-soft">
-        –
-      </span>
-      <span className="sr-only">{children}</span>
-    </>
-  );
-}

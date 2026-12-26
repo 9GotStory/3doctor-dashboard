@@ -167,6 +167,20 @@ export async function resolveUserAccessScope(
   };
 }
 
+/** Whether one service unit may be shown to a reader. The district office is not one (ADR-0016). */
+export async function isServiceUnitInScope(
+  db: D1Database,
+  unitCode: string,
+  { unitScope }: ResolvedUserAccessScope,
+): Promise<boolean> {
+  if (unitScope !== null) return unitScope.includes(unitCode);
+  const unit = await db
+    .prepare(`SELECT 1 FROM units u WHERE u.code = ? AND ${SQL_NOT_OFFICE}`)
+    .bind(unitCode)
+    .first();
+  return unit !== null;
+}
+
 /**
  * Resolves active Thai service unit names for `/api/auth/me` and `/api/auth/exchange`.
  */

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CARB_COVERAGE_BANDS } from '../carb-stage';
+import { CARB_COVERAGE_BANDS, CARB_STATUS_COLUMNS } from '../carb-stage';
 import {
   ELDERLY_AGE_BANDS,
   ELDERLY_DIMENSIONS,
@@ -8,7 +8,7 @@ import {
   SCREENER_STATES,
   UNIFORM_RESULTS,
 } from '../elderly-screening';
-import { TOP_CITIZENS_BIN } from '../ncds-stage';
+import { NCDS_STATUS_COLUMNS, TOP_CITIZENS_BIN } from '../ncds-stage';
 import { budgetYearSchema, genericRecordSchema } from './common';
 
 export const metaInfoSchema = z.object({
@@ -499,6 +499,39 @@ export const volunteersStartedResponseSchema = z.object({
   units: z.array(volunteersStartedSchema.extend({ unitCode: z.string(), unitName: z.string() })),
 });
 
+/** One อสม. of a service unit, or several of one name whose work cannot be told apart. */
+const unitVolunteerSchema = z.object({
+  /** Prefix and name as the reports write them; empty for a row without a name. */
+  name: z.string(),
+  /** How many อสม. of the unit have this name. */
+  sharedBy: z.number().int().positive(),
+  /** Their main village today, from the registry; `null` when not matched safely (ADR-0017). */
+  village: volunteerCareSchema.shape.village.nullable(),
+  /** Of the six NCDs items. */
+  ncdsDone: z.number().int().min(0).max(NCDS_STATUS_COLUMNS.length),
+  /** Of the two นับคาร์บ items. */
+  carbDone: z.number().int().min(0).max(CARB_STATUS_COLUMNS.length),
+  /** Elderly people they screened, also in tambons that are not chosen. */
+  screened: count,
+  /** Elderly people waiting with them. Those of a shared name are in `waitingUnmatched`. */
+  waiting: count,
+});
+
+/** `GET /api/dashboard/unit-volunteers` (ADR-0026). Names follow ADR-0019. */
+export const unitVolunteersResponseSchema = z.object({
+  budgetYear: budgetYearSchema,
+  unitCode: z.string(),
+  /**
+   * Fewest jobs started first, then most people waiting; `null` when one of the three jobs has no
+   * data for the year.
+   */
+  volunteers: z.array(unitVolunteerSchema).nullable(),
+  /** People waiting without a known อสม., as in `volunteersStartedResponseSchema`. */
+  waitingUnmatched: count,
+  /** `null` when the registry was not read, because `volunteers` is `null`. */
+  registryStatus: z.enum(['ok', 'empty', 'failed']).nullable(),
+});
+
 const elderlyCoverageSchema = z.object({ screened: count, waiting: count });
 
 const elderlyVillageSchema = elderlyCoverageSchema.extend({
@@ -859,6 +892,7 @@ export type JobWork = z.infer<typeof jobWorkSchema>;
 export type DashboardTrendsResponse = z.infer<typeof dashboardTrendsResponseSchema>;
 export type VolunteersStarted = z.infer<typeof volunteersStartedSchema>;
 export type VolunteersStartedResponse = z.infer<typeof volunteersStartedResponseSchema>;
+export type UnitVolunteersResponse = z.infer<typeof unitVolunteersResponseSchema>;
 export type VolunteerCare = z.infer<typeof volunteerCareSchema>;
 export type VolunteerCareSummary = z.infer<typeof volunteerCareSummarySchema>;
 export type NcdsCare = z.infer<typeof ncdsCareSchema>;

@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ChevronDown } from 'lucide-react';
 import { StageLegend } from '@/features/report/stage-bars';
 import { formatUnitName } from '@/lib/unit';
-import type { VolunteersStarted } from '@/types/api';
+import type { DashboardOverviewUnitRow, VolunteersStarted } from '@/types/api';
 import { formatCount, formatShare, keepWords } from '../format';
 import { getFiscalYearProgress } from '../pace';
 import { volunteersStartedQueryOptions } from '../queries';
@@ -18,6 +18,8 @@ import {
   UNITS_SHOWN,
   type StartUnit,
 } from '../volunteer-start';
+import { LoadFailed } from './load-failed';
+import { UnitVolunteerList } from './unit-volunteer-list';
 
 const FOCUS_RING =
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kram-fill';
@@ -277,16 +279,25 @@ function UnitList({
   );
 }
 
-/** การเริ่มงานของ อสม.: the jobs each อสม. has started, and the people waiting with them (ADR-0025). */
+/**
+ * การเริ่มงานของ อสม.: the jobs each อสม. has started, and the people waiting with them (ADR-0025).
+ * The service units follow, or with one unit on view its อสม. by name (ADR-0026).
+ */
 export function VolunteerStartSection({
   budgetYear,
   tambons,
   units,
+  onlyUnit,
+  ready,
   onOpenVolunteers,
 }: {
   budgetYear?: string;
   tambons: string[];
   units: string[];
+  /** The one service unit on view, if there is one. */
+  onlyUnit?: DashboardOverviewUnitRow;
+  /** `false` while the page still shows the previous area or year. */
+  ready: boolean;
   /** Opens the อสม. of a unit who have not started, on the elderly tab. */
   onOpenVolunteers?: OpenVolunteers;
 }) {
@@ -298,57 +309,54 @@ export function VolunteerStartSection({
   // Counted, not `isError`: a retry sets the query back to pending and would unmount its own button
   const failed = !data && errorUpdateCount > 0;
   const isRunning = data !== undefined && getFiscalYearProgress(data.budgetYear).isRunning;
-  const total = data?.total;
-  const [onlyUnit] = data?.units.length === 1 ? data.units : [];
+  // The list of one unit adds up to its own figures; people of no unit are in the notes of the page
+  const figures =
+    data?.total && onlyUnit
+      ? data.units.find(({ unitCode }) => unitCode === onlyUnit.unitCode)
+      : data?.total;
 
   return (
-    <section aria-labelledby={headingId}>
+    <section tabIndex={-1} aria-labelledby={headingId} className="outline-none">
       <h2 id={headingId} className="mb-3 text-[21px] font-semibold leading-snug lg:text-2xl">
         การเริ่มงานของ อสม.
       </h2>
       <div className="overflow-hidden rounded-xl border border-kram-rule bg-white">
         {failed ? (
-          <p role="alert" className="px-4 py-6 text-[15px] sm:px-[22px]">
-            โหลดการเริ่มงานของ อสม. ไม่สำเร็จ{' '}
-            <button
-              type="button"
-              aria-disabled={isFetching}
-              onClick={() => {
-                if (!isFetching) void refetch();
-              }}
-              className={`min-h-10 rounded-sm text-kram-fill underline underline-offset-4 ${FOCUS_RING}`}
-            >
-              {isFetching ? 'กำลังโหลด…' : 'ลองใหม่'}
-            </button>
-          </p>
-        ) : !data ? (
-          <div
-            role="status"
-            className={units.length === 1 ? 'h-[260px]' : 'h-[1110px] lg:h-[726px]'}
-          >
+          <LoadFailed isRetrying={isFetching} onRetry={refetch}>
+            โหลดการเริ่มงานของ อสม. ไม่สำเร็จ
+          </LoadFailed>
+        ) : !data || !ready ? (
+          <div role="status" className="h-[1110px] lg:h-[726px]">
             <span className="sr-only">กำลังโหลดการเริ่มงานของ อสม.…</span>
           </div>
-        ) : !total || countVolunteers(total) === 0 ? (
+        ) : !figures || countVolunteers(figures) === 0 ? (
           <p className="px-4 py-6 text-[15px] text-kram-soft sm:px-[22px]">
             {keepWords(
-              total
+              data.total
                 ? 'ไม่มี อสม. ในพื้นที่ที่เลือก'
-                : 'ปีงบประมาณนี้มีข้อมูลไม่ครบทั้ง 3 งาน จึงเทียบการเริ่มงานของ อสม. ไม่ได้',
+                : `ปีงบประมาณนี้มีข้อมูลไม่ครบทั้ง 3 งาน จึง${onlyUnit ? 'ไม่แสดงรายชื่อ อสม.' : 'เทียบการเริ่มงานของ อสม. ไม่ได้'}`,
             )}
           </p>
         ) : (
           <>
             <div className="px-4 pb-5 pt-5 sm:px-[22px]">
               <p className="mb-3.5 text-balance text-lg font-semibold leading-snug lg:text-xl">
-                {keepWords(describeStart(total, isRunning))}
+                {keepWords(describeStart(figures, isRunning))}
               </p>
-              <StartBars figures={total} isRunning={isRunning} />
-              {onlyUnit && (
-                <VolunteersButton unit={onlyUnit} isRunning={isRunning} onOpen={onOpenVolunteers} />
-              )}
+              <StartBars figures={figures} isRunning={isRunning} />
             </div>
-            {data.units.length > 1 && (
-              <UnitList units={data.units} isRunning={isRunning} onOpen={onOpenVolunteers} />
+            {onlyUnit ? (
+              <UnitVolunteerList
+                key={`${data.budgetYear}|${onlyUnit.unitCode}|${tambons.join()}`}
+                unit={onlyUnit}
+                budgetYear={data.budgetYear}
+                tambons={tambons}
+                isRunning={isRunning}
+              />
+            ) : (
+              data.units.length > 0 && (
+                <UnitList units={data.units} isRunning={isRunning} onOpen={onOpenVolunteers} />
+              )
             )}
           </>
         )}

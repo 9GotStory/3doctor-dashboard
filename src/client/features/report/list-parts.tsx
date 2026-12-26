@@ -253,6 +253,18 @@ export function RowTitle({ name, note }: { name: ReactNode; note?: string }) {
   );
 }
 
+/** An empty cell of a list: a grey dash, with the words for screen readers. */
+export function Blank({ children }: { children: string }) {
+  return (
+    <>
+      <span aria-hidden="true" className="text-kram-soft">
+        –
+      </span>
+      <span className="sr-only">{children}</span>
+    </>
+  );
+}
+
 export const LIST_FRAME = 'overflow-hidden rounded-xl border border-kram-rule bg-white';
 export const FILTER_FRAME = 'rounded-xl border border-kram-rule bg-white px-3 py-4 sm:px-5';
 export const FILTER_GRID = 'grid gap-3 sm:grid-cols-2 lg:grid-cols-3';
