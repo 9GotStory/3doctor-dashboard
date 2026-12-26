@@ -23,6 +23,7 @@ import {
   type VolunteerView,
 } from '@/features/personal/view';
 import { VulnerableTab } from '@/features/personal/vulnerable-tab';
+import { PAGE_TAB, PAGE_TABS } from '@/features/report/page-tabs';
 import { REPORT_CONTENT } from '@/features/report/report-states';
 import { useLatestSearchParams } from '@/hooks/use-latest-search-params';
 
@@ -34,9 +35,6 @@ const TABS: ReadonlyArray<readonly [PersonalTab, string, string]> = [
   ['completeness', 'ความครบถ้วน', 'ครบถ้วน'],
   ['list', 'ทะเบียนรายชื่อ', 'รายชื่อ'],
 ];
-
-const TAB_TRIGGER =
-  'scroll-mt-4 h-auto min-h-11 flex-none rounded-none border-0 border-b-2 border-transparent px-2 py-2 text-[15px] font-medium text-kram-soft hover:text-kram-ink data-[state=active]:border-kram-fill data-[state=active]:bg-transparent data-[state=active]:font-semibold data-[state=active]:text-kram-ink data-[state=active]:shadow-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-kram-fill focus-visible:outline-none sm:px-4 sm:text-[17px]';
 
 export function PersonalPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -152,16 +150,13 @@ export function PersonalPage() {
           onValueChange={changeTab}
           className={`${REPORT_CONTENT} gap-0 pb-16 pt-4`}
         >
-          <TabsList
-            aria-label="ส่วนของหน้าทะเบียนประชากร"
-            className="h-auto w-full justify-start overflow-x-auto rounded-none border-b border-kram-control bg-transparent p-0"
-          >
+          <TabsList aria-label="ส่วนของหน้าทะเบียนประชากร" className={PAGE_TABS}>
             {TABS.map(([key, name, shortName]) => (
               <TabsTrigger
                 key={key}
                 value={key}
                 ref={key === 'list' ? listTabRef : undefined}
-                className={TAB_TRIGGER}
+                className={PAGE_TAB}
               >
                 <span className="sm:hidden">{shortName}</span>
                 <span className="hidden sm:inline">{name}</span>

@@ -213,7 +213,8 @@ export async function queryAdminUsers(db: D1Database): Promise<AdminUsersRespons
   return { users };
 }
 
-async function validateActiveUnitCodes(
+/** The units an account may have: active, and never สสอ.สอง, which looks after nobody (#79). */
+async function validateAccountUnitCodes(
   db: D1Database,
   unitCodes: readonly string[],
 ): Promise<{ ok: true; codes: string[] } | { ok: false; message: string }> {
@@ -223,7 +224,9 @@ async function validateActiveUnitCodes(
   }
   const placeholders = deduped.map(() => '?').join(', ');
   const res = await db
-    .prepare(`SELECT code FROM units WHERE active = 1 AND code IN (${placeholders})`)
+    .prepare(
+      `SELECT u.code FROM units u WHERE u.active = 1 AND ${SQL_NOT_OFFICE} AND u.code IN (${placeholders})`,
+    )
     .bind(...deduped)
     .all<{ code: string }>();
 
@@ -232,7 +235,7 @@ async function validateActiveUnitCodes(
   if (missing.length > 0) {
     return {
       ok: false,
-      message: `ไม่พบหน่วยบริการที่เปิดใช้งาน: ${missing.join(', ')}`,
+      message: `ใช้หน่วยบริการรหัส ${missing.join(', ')} กับบัญชีไม่ได้`,
     };
   }
   return { ok: true, codes: deduped };
@@ -250,7 +253,7 @@ export async function createAdminUser(
   let unitCodeStr = '';
   let tambonStr = '';
   if (!isDistrictRole({ role: input.role })) {
-    const validated = await validateActiveUnitCodes(db, input.unitCodes);
+    const validated = await validateAccountUnitCodes(db, input.unitCodes);
     if (!validated.ok) {
       return { ok: false, status: 400, code: 'INVALID_UNIT_CODES', message: validated.message };
     }
@@ -259,7 +262,7 @@ export async function createAdminUser(
         ok: false,
         status: 400,
         code: 'UNIT_REQUIRED',
-        message: 'บทบาท หัวหน้า / เจ้าหน้าที่ ต้องระบุหน่วยบริการที่รับผิดชอบอย่างน้อย 1 แห่ง',
+        message: 'บัญชีของหน่วยบริการต้องมีหน่วยบริการอย่างน้อย 1 แห่ง',
       };
     }
     unitCodeStr = validated.codes.join(',');
@@ -360,7 +363,7 @@ export async function updateAdminUser(
   } else {
     const rawUnitCodes =
       input.unitCodes !== undefined ? input.unitCodes : parseUnitCodes(existing.unit_code);
-    const validated = await validateActiveUnitCodes(db, rawUnitCodes);
+    const validated = await validateAccountUnitCodes(db, rawUnitCodes);
     if (!validated.ok) {
       return { ok: false, status: 400, code: 'INVALID_UNIT_CODES', message: validated.message };
     }
@@ -369,7 +372,7 @@ export async function updateAdminUser(
         ok: false,
         status: 400,
         code: 'UNIT_REQUIRED',
-        message: 'บทบาท หัวหน้า / เจ้าหน้าที่ ต้องระบุหน่วยบริการที่รับผิดชอบอย่างน้อย 1 แห่ง',
+        message: 'บัญชีของหน่วยบริการต้องมีหน่วยบริการอย่างน้อย 1 แห่ง',
       };
     }
     nextUnitCode = validated.codes.join(',');
@@ -422,7 +425,7 @@ export async function updateAdminUser(
       ok: false,
       status: 400,
       code: 'LAST_SUPER_ADMIN_FORBIDDEN',
-      message: 'ไม่สามารถลดสิทธิ์หรือปิดการใช้งาน Super Admin คนสุดท้ายในระบบได้',
+      message: 'เปลี่ยนบทบาทหรือปิดใช้งานผู้ดูแลระบบบัญชีสุดท้ายไม่ได้',
     };
   }
 

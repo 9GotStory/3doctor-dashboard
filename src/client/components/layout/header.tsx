@@ -50,7 +50,7 @@ const PAGE_NAMES: Record<string, { heading: string; tabTitle: string }> = {
   '/sync': { heading: 'Sync Console', tabTitle: 'Sync Console' },
 };
 
-/** Controls on the dark masthead of `/` and `/personal` (DESIGN.md §2.5). */
+/** Controls on the dark masthead of `/`, `/personal` and `/admin` (DESIGN.md §2.5). */
 const MASTHEAD_BUTTON =
   'border border-kram-edge bg-kram-line text-white shadow-none hover:bg-white hover:text-kram focus-visible:border-white focus-visible:ring-white/60';
 const MASTHEAD_BADGE = 'bg-kram-line text-white hover:bg-kram-line text-sm font-medium';
@@ -68,7 +68,7 @@ export function Header() {
   const onSyncPage = location.pathname === '/sync';
   const onPersonalPage = location.pathname === '/personal';
   const onAdminPage = location.pathname === '/admin';
-  const isMasthead = location.pathname === '/' || onPersonalPage;
+  const isMasthead = location.pathname === '/' || onPersonalPage || onAdminPage;
   const page = PAGE_NAMES[location.pathname] ?? DASHBOARD_NAMES;
   const navButtonClass = cn('gap-1.5 h-10 sm:h-8', isMasthead && [MASTHEAD_BUTTON, 'sm:h-9']);
 
@@ -111,11 +111,6 @@ export function Header() {
                 {page.heading}
               </h1>
             </>
-          )}
-          {onAdminPage && (
-            <p className="hidden sm:block text-base text-muted-foreground mt-1">
-              อำเภอสอง จังหวัดแพร่ • จัดการบัญชีผู้ใช้งานและดูบันทึกการใช้งาน
-            </p>
           )}
         </div>
 

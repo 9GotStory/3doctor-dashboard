@@ -1,4 +1,4 @@
-import { queryOptions, type QueryClient } from '@tanstack/react-query';
+import { keepPreviousData, queryOptions, type QueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 
 export const ADMIN_QUERY_ROOT = ['admin'] as const;
@@ -33,6 +33,8 @@ export function adminAuditLogsQueryOptions(params: {
     queryKey: [...ADMIN_QUERY_ROOT, 'audit-logs', params] as const,
     queryFn: () => api.getAdminAuditLogs(params),
     staleTime: 15_000,
+    // The list and its pager stay, so that a button in use keeps the focus
+    placeholderData: keepPreviousData,
   });
 }
 

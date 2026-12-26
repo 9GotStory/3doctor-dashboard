@@ -10,7 +10,7 @@
 
 3Doctor Dashboard uses a dual-surface clinical design language tailored for Thai public health staff (สำนักงานสาธารณสุขอำเภอสอง — สสอ.สอง):
 
-- **Light Clinical Theme (Default — `/`, `/personal`, `/admin`, `/login`, `/auth/callback`, `*`):** Cool clinical slate canvas (`oklch(0.98 0.01 240)`) paired with crisp white cards (`oklch(1 0 0)`), subtle 1px slate borders (`oklch(0.90 0.01 240)`), and a restrained teal primary accent (`oklch(0.45 0.10 200)`). High legibility for dense Thai tables, KPI progress bars, and multi-module health charts on both desktop monitors and mobile screens.
+- **Light Clinical Theme (`/login`, `/auth/callback`, `*`; `/`, `/personal` and `/admin` follow §2.5):** Cool clinical slate canvas (`oklch(0.98 0.01 240)`) paired with crisp white cards (`oklch(1 0 0)`), subtle 1px slate borders (`oklch(0.90 0.01 240)`), and a restrained teal primary accent (`oklch(0.45 0.10 200)`). High legibility for dense Thai tables, KPI progress bars, and multi-module health charts on both desktop monitors and mobile screens.
 - **Dark Operational Surface (Exception — `/sync` Sync Console):** Scoped via the `.dark` wrapper (`@custom-variant dark (&:is(.dark *))`) using `bg-zinc-900`, `border-zinc-800`, and a pure-black `bg-black` monospace `Terminal` log viewer to clearly distinguish privileged `SUPER_ADMIN` ingestion operations from routine analytics views.
 
 ---
@@ -199,7 +199,7 @@ Loaded via Google Fonts in `index.html` (`<html lang="th">`) and mapped in `src/
 
 ## 4. Layout, Spacing & Elevation
 
-- **Page Shell (`sync-console-page.tsx`, `admin-page.tsx`):** `min-h-screen bg-muted/30` (light) or `dark min-h-screen bg-background` (sync), centered container `max-w-screen-xl mx-auto px-3 py-4 sm:px-4 sm:py-6`.
+- **Page Shell (`sync-console-page.tsx`):** `dark min-h-screen bg-background`, centered container `max-w-screen-xl mx-auto px-3 py-4 sm:px-4 sm:py-6`.
 - **Auth Shell (`login-page.tsx`, `auth-callback-page.tsx`):** Centered `min-h-screen flex items-center justify-center bg-muted/30 p-4` with `Card className="max-w-md w-full"`.
 - **Dashboard Shell (`dashboard-page.tsx`, §2.5):** `bg-kram-ground` page with a full-width `bg-kram` masthead and content at `max-w-[1240px]`:
   1. Masthead: `Header` (brand, role, links), then the four module tabs (`ภาพรวมหน่วยบริการ` is the default for district and multi-unit users) beside `GlobalFilterBar` (fiscal year, tambon and unit multi-selects, or a scoped-unit badge for single-unit users, and `ล้างตัวกรอง`)
@@ -207,13 +207,13 @@ Loaded via Google Fonts in `index.html` (`<html lang="th">`) and mapped in `src/
   3. The other tabs: a report header that continues the masthead, then white panels on the light ground
 - **Additional Light Workspaces (`/personal` & `/admin`):**
   - **`/personal` (`SUPER_ADMIN` / `ADMIN`, Read-Only, §2.5):** `bg-kram-ground` page with the `bg-kram` masthead of the dashboard shell: `Header`, one computed sentence, the sync times and the search for a person. Under it, underlined tabs with a short name on a phone: `กลุ่มเปราะบาง` (default), `ประชากรในทะเบียน`, `3 หมอและ อสม.`, `ความครบถ้วน` and `ทะเบียนรายชื่อ` (50 per page: filters of daily use in view and the others behind `ตัวกรองเพิ่มเติม`, which says how many are in use; then one sentence, `ListTable` and `Pager`). A list opened from a figure moves the focus to its tab.
-  - **`/admin` (`SUPER_ADMIN` only):** 3-tab light clinical workspace: `ผู้ใช้งาน`, `หน่วยบริการ` (read-only `ListTable` of units with their villages, in the style of §2.5) and `บันทึกการใช้งาน` (server-paginated audit viewer).
+  - **`/admin` (`SUPER_ADMIN` only, §2.5):** The shell of `/personal`: `Header`, one sentence on the accounts and a line on areas and log, then underlined tabs (`page-tabs.ts`): `ผู้ใช้งาน`, `หน่วยบริการ` (read-only, with the villages) and `บันทึกการใช้งาน`. Each is a filter panel, a count and a `ListTable`. The account form is a dialog of `max-w-2xl` with radio buttons that explain each role, checkboxes for units, a body that scrolls, and the problem and the buttons always in view below it. It keeps the focus inside, closes with Escape and gives the focus back.
 - **Border Radius Scale (`--radius: 0.75rem`):**
   - `--radius-sm`: `calc(var(--radius) - 4px)` (`8px`)
   - `--radius-md`: `calc(var(--radius) - 2px)` (`10px`)
   - `--radius-lg`: `var(--radius)` (`12px`, `rounded-lg` heatmap/terminal frames)
   - `--radius-xl`: `calc(var(--radius) + 4px)` (`16px`, `rounded-xl` `Card` / `Skeleton` / mobile cards; main dashboard frame uses Tailwind's default `rounded-2xl` / `1rem`)
-- **Elevation:** `Card` uses `border` + `shadow-sm`; the main `Tabs` shell and `MobileCardList` cards use flat 1px `border` separation; `shadow-xs` on interactive buttons/inputs/selects; `shadow-lg` reserved for floating popovers (`TambonMultiSelect` dropdown) and chart tooltips.
+- **Elevation:** `Card` uses `border` + `shadow-sm`; lists and panels use flat 1px `border` separation; `shadow-xs` on interactive buttons/inputs/selects; `shadow-lg` reserved for floating popovers (`TambonMultiSelect` dropdown) and chart tooltips.
 
 ---
 
@@ -223,9 +223,8 @@ Configured in `components.json`: **shadcn/ui `new-york`** (`rsc: false`, `baseCo
 
 ### 5.1 Core Primitives (`src/client/components/ui/`)
 - `Button` (`default`, `destructive`, `outline`, `secondary`, `ghost`, `link`; sizes `default` `h-9`, `sm` `h-8`, `lg` `h-10`, `icon` `size-9`).
-- `Input` (`h-9`, `text-base md:text-sm`, focus-visible 3px ring).
-- `Card`, `Badge`, `Label`, `Progress`, `Table`, `Tabs`, `Skeleton` (`card-skeleton.tsx`).
-- Custom project components: `MobileCardList`, `Terminal`, `TambonMultiSelect`, `UnitMultiSelect`, `Header`, `ChunkErrorBoundary`.
+- `Card`, `Badge`, `Progress`, `Tabs`, `Skeleton` (`card-skeleton.tsx`).
+- Custom project components: `Terminal`, `TambonMultiSelect`, `UnitMultiSelect`, `Header`, `ChunkErrorBoundary`.
 
 ### 5.2 Data Visualization & Executive Heatmaps
 - **Recharts 3 Charts:** Wrapped in `<ResponsiveContainer width="100%" height={...}>` with mobile/desktop height adaptation via `useIsMobile()`:
@@ -241,12 +240,11 @@ Configured in `components.json`: **shadcn/ui `new-york`** (`rsc: false`, `baseCo
 
 Primary mobile breakpoint: **`useIsMobile()` → `(max-width: 767px)`** (`src/client/hooks/use-media-query.ts`, lazy `matchMedia` initialization to avoid first-render layout flash).
 
-- **Wide Tables → Card List (`MobileCardList`, `md:hidden`):** Used by the accounts and the audit log on `/admin`. Below `768px`, rows swap to stacked `bg-card border rounded-xl p-3` cards, plus a centered touch-friendly pagination footer. The other lists use `ListTable` instead.
 - **Filter Bar Mobile Grid:** `grid grid-cols-2 sm:flex gap-2 sm:gap-3` with full-width search input (`col-span-2 sm:flex-1`) and full-width controls below.
 - **Touch Targets & iOS Zoom Prevention:**
   - Native `<select>` controls — including Dashboard `เลือกปีงบประมาณ`, Sync Console `เลือกปีงบประมาณสำหรับ Sync`, and table status/result filters — use **`h-10 sm:h-9`** (`40px` mobile touch target) and **`text-base sm:text-sm`** (`16px` mobile font size preventing iOS Safari focus zoom).
-  - `Input` uses `text-base md:text-sm`; primary `Button size="lg"` is `h-10` (`40px`); interactive filter pills and toggles maintain `min-h-10` (`40px`); heatmap cells are `min-h-12` (`48px`).
-- **Compact Mobile Header & Tabs:** Long button labels (`กลับหน้าแรก`, `ทะเบียนประชากร`, `ผู้ดูแลระบบ`, `Sync Console`, `ออกจากระบบ`, `Excel`) collapse to icon-only on `<640px` (`hidden sm:inline`). The three sections of คัดกรองผู้สูงอายุ (`ความคืบหน้า`, `ผลการคัดกรอง`, `รายชื่อและใบงาน`) are underlined tabs that fit `390px` and scroll sideways below that.
+  - Primary `Button size="lg"` is `h-10` (`40px`); interactive filter pills and toggles maintain `min-h-10` (`40px`); heatmap cells are `min-h-12` (`48px`).
+- **Compact Mobile Header & Tabs:** Long button labels (`กลับหน้าแรก`, `ข้อมูลประชากร`, `จัดการระบบ`, `Sync Console`, `ออกจากระบบ`, `Excel`) collapse to icon-only on `<640px` (`hidden sm:inline`). The three sections of คัดกรองผู้สูงอายุ (`ความคืบหน้า`, `ผลการคัดกรอง`, `รายชื่อและใบงาน`) are underlined tabs that fit `390px` and scroll sideways below that.
 - **Lists of people and work sheets (`features/report/list-parts.tsx`):** A white filter panel with labelled fields (`min-h-10`), then the filters in use as removable chips and the count (on `/personal` one sentence that names both, with a clear button), and the list. A table from `1024px`, one card per row below that; never a table that scrolls sideways. The nine dimension results are numbered squares, dark for at risk and dashed for unknown, with the same result in words above them. A button that cannot be used for a moment gets `aria-disabled`, so that it keeps the keyboard focus.
 
 ---

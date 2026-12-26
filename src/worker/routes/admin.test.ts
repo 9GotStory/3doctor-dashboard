@@ -272,6 +272,24 @@ describe('Admin API routes (/api/admin/*) — ADR-0009 (#28)', () => {
     expect(actions).toContain('ADMIN_VILLAGE_BULK_ASSIGN');
   });
 
+  it('refuses the district office as the unit of an account (#79)', async () => {
+    const res = await app.request(
+      `${HTTPS_ORIGIN}/api/admin/users`,
+      {
+        method: 'POST',
+        headers: authHeaders(superCookie, true),
+        body: JSON.stringify({
+          email: 'office-staff@example.test',
+          role: 'STAFF',
+          unitCodes: ['6415', '00001'],
+        }),
+      },
+      testEnv,
+    );
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: { code: 'INVALID_UNIT_CODES' } });
+  });
+
   it('switches off an account whose unit is no longer active', async () => {
     await env.DB.batch([
       env.DB.prepare(
