@@ -139,7 +139,7 @@ function explainEmpty(
   if (only.includes('homebound') && registryStatus !== 'ok') {
     return `${explainRegistry(registryStatus)} จึงยังแสดงรายชื่อนี้ไม่ได้ โปรดเลิกเลือก${TRAIT_NAMES.homebound}`;
   }
-  return 'ไม่พบผู้สูงอายุที่ตรงกับเงื่อนไข โปรดเลิกกรองบางข้อที่ป้ายเหนือรายชื่อ หรือตรวจสอบคำค้นหา';
+  return 'ไม่พบผู้สูงอายุที่ตรงกับเงื่อนไข โปรดเปลี่ยนตัวกรองหรือคำค้นหา';
 }
 
 /** What the reader types, a moment after the last key. */
@@ -413,9 +413,7 @@ export function PeopleList({
               <>
                 {data.records.some((person) => person.results) && (
                   <p className="border-b border-kram-rule px-4 py-2.5 text-sm text-kram-soft">
-                    {keepWords(
-                      'เลข 1 ถึง 9 คือลำดับของด้านที่คัดกรองตามตัวเลือก “ด้านที่พบความเสี่ยง” ช่องสีเข้มคือด้านที่พบความเสี่ยง ช่องเส้นประคือด้านที่ไม่ทราบผล',
-                    )}
+                    {keepWords('เลข 1 ถึง 9 คือลำดับของด้าน ช่องสีเข้มพบความเสี่ยง ช่องเส้นประไม่ทราบผล')}
                   </p>
                 )}
                 <ListTable

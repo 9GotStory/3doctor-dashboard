@@ -4,16 +4,15 @@ import { formatCount, keepWords } from '@/features/overview/format';
 import { StageBars, StageLegend } from '@/features/report/stage-bars';
 import type { StageGroup } from '@/features/report/stage-groups';
 import type { ElderlyTrait } from '@/lib/dashboard-view';
-import { countUnknownResults } from '../group-coverage';
 import {
   buildLastYearGroups,
   buildPriorityGroups,
-  describePriority,
+  describeEstimate,
   getOutcomeSteps,
   hasLastYearResults,
   type PriorityGroup,
 } from '../priority';
-import { getGroupName, type ElderlyTotal } from '../progress';
+import { type ElderlyTotal } from '../progress';
 import { WAITING_COLOR } from '../units';
 
 const ROW_HEIGHT = 64;
@@ -28,7 +27,7 @@ function GroupName({ group }: { group: StageGroup }) {
 }
 
 function PriorityRow({
-  group: { trait, name, people, reason },
+  group: { trait, name, people, detail },
   waiting,
   onOpen,
 }: {
@@ -51,7 +50,7 @@ function PriorityRow({
             <span className="font-semibold">{formatCount(people)} คน</span>
           </button>
         ) : (
-          people === 0 && <p className="text-[15px] text-kram-soft">ไม่มีผู้ใดในกลุ่มนี้</p>
+          people === 0 && <p className="text-[15px] text-kram-soft">0 คน</p>
         )}
       </div>
       {people !== null && people > 0 && (
@@ -62,7 +61,7 @@ function PriorityRow({
           />
         </span>
       )}
-      {people !== 0 && <p className="text-sm text-kram-soft">{keepWords(reason)}</p>}
+      {people !== 0 && detail && <p className="text-sm text-kram-soft">{keepWords(detail)}</p>}
     </li>
   );
 }
@@ -88,24 +87,24 @@ export function PrioritySection({
   );
   const steps = useMemo(() => getOutcomeSteps(isRunning), [isRunning]);
   const lastYear = Number(budgetYear) - 1;
-  const unknown = countUnknownResults(total);
+  const estimate = describeEstimate(total, isRunning);
   const hasChart = groups.length > 0;
   if (!hasChart && waiting === 0) return null;
   return (
     <section aria-labelledby="elderly-priority-heading">
       <h2 id="elderly-priority-heading" className="text-xl font-semibold lg:text-2xl">
-        {keepWords(isRunning ? 'ควรคัดกรองผู้ใดก่อน' : 'ผู้ที่ไม่ได้รับการคัดกรองอยู่ในกลุ่มใด')}
+        {keepWords(
+          waiting === 0 ? 'ผลเทียบกับปีก่อน' : isRunning ? 'กลุ่มที่ควรคัดกรองก่อน' : 'กลุ่มที่ไม่ได้รับการคัดกรอง',
+        )}
       </h2>
-      <p className="mt-1 max-w-[90ch]">{keepWords(describePriority(total, isRunning))}</p>
+      {estimate && <p className="mt-1 max-w-[90ch]">{keepWords(estimate)}</p>}
       <div
         className={`mt-4 rounded-xl border border-kram-rule bg-white ${hasChart && waiting > 0 ? 'lg:grid lg:grid-cols-2' : ''}`}
       >
         {hasChart && (
           <div className="min-w-0 px-3 py-4 sm:px-5">
             <h3 className="text-[17px] font-semibold">
-              {keepWords(
-                `ผู้สูงอายุแต่ละกลุ่มตามผลของปีงบประมาณ ${lastYear} อยู่ในสถานะใดในปีงบประมาณ ${budgetYear}`,
-              )}
+              {keepWords(`ผู้สูงอายุตามผลของปีงบประมาณ ${lastYear}`)}
             </h3>
             <div className="mt-3">
               <StageLegend steps={steps} />
@@ -120,27 +119,19 @@ export function PrioritySection({
                 renderName={(group) => <GroupName group={group} />}
               />
             </div>
-            <p className="mt-3 text-sm text-kram-soft">
-              {keepWords(
-                `เทียบจากชื่อ ปีเกิด และตำบลของผู้สูงอายุระหว่างสองปีงบประมาณ ผู้ที่เปลี่ยนชื่อหรือย้ายตำบลจึงนับเป็นผู้ที่ไม่มีผลของปีก่อน${unknown > 0 ? ` และไม่รวมผู้ที่คัดกรองแล้วแต่ยังไม่ทราบผล ${formatCount(unknown)} คน` : ''}`,
-              )}
-            </p>
           </div>
         )}
         {waiting > 0 && (
           <div
             className={`min-w-0 px-3 py-4 sm:px-5 ${hasChart ? 'border-t border-kram-rule lg:border-l lg:border-t-0' : ''}`}
           >
-            <h3 className="text-[17px] font-semibold">
-              {keepWords(isRunning ? 'กลุ่มที่ควรได้รับการคัดกรองก่อน' : 'กลุ่มที่ควรได้รับการคัดกรองก่อนแต่ไม่ได้รับ')}
-            </h3>
-            <p className="mb-4 mt-1 text-sm text-kram-soft">
+            <h3 className="mb-4 text-[17px] font-semibold">
               {keepWords(
-                `แถบเทียบกับผู้ที่${getGroupName('waiting', isRunning)}ทั้งหมด ${formatCount(waiting)} คน ผู้สูงอายุหนึ่งคนอาจอยู่ได้หลายกลุ่ม เมื่อไม่นับซ้ำมี ${formatCount(total.priority.inAnyGroup)} คน`,
+                `ควรคัดกรองก่อน ${formatCount(total.priority.inAnyGroup)} จาก ${formatCount(waiting)} คน`,
               )}
-            </p>
+            </h3>
             <ul className="divide-y divide-kram-rule">
-              {buildPriorityGroups(total, registryStatus, isRunning).map((group) => (
+              {buildPriorityGroups(total, registryStatus).map((group) => (
                 <PriorityRow
                   key={group.trait}
                   group={group}

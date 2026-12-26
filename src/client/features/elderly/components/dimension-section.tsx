@@ -6,7 +6,6 @@ import { UnitTracks } from '@/features/report/unit-tracks';
 import { useUnitPick, type UnitPick } from '@/features/report/use-unit-pick';
 import {
   countWithResult,
-  describeResults,
   getShareScale,
   rankDimensions,
   type DimensionRow,
@@ -23,7 +22,7 @@ const RISK_COUNT_SEGMENTS = [
   ['none', 'ผลปกติทุกด้าน', '#6c80c9'],
   ['one', 'พบ 1 ด้าน', '#5268b8'],
   ['two', 'พบ 2 ด้าน', '#3a4f9e'],
-  ['threeOrMore', 'พบตั้งแต่ 3 ด้านขึ้นไป', SCREENED_COLOR],
+  ['threeOrMore', 'พบ 3 ด้านขึ้นไป', SCREENED_COLOR],
 ] as const;
 
 /** The chart in figures, for screen readers. */
@@ -50,19 +49,22 @@ export function DimensionSection({
   total,
   registryStatus,
   budgetYear,
-  isRunning,
   pick,
   onOpenDimension,
   onOpenManyRisks,
+  onRetry,
+  isRetrying,
 }: {
   total: ResultsTotal;
   registryStatus: ElderlyResultsResponse['registryStatus'];
   budgetYear: string;
-  isRunning: boolean;
   /** The dimension whose detail is open, by its number. */
   pick: UnitPick;
   onOpenDimension: (dimension: number) => void;
   onOpenManyRisks: () => void;
+  /** Loads the results again, for a registry that could not be read. */
+  onRetry: () => unknown;
+  isRetrying: boolean;
 }) {
   const rows = useMemo(() => rankDimensions(total, budgetYear), [total, budgetYear]);
   const scale = useMemo(
@@ -70,28 +72,21 @@ export function DimensionSection({
     [rows],
   );
   const { unit: picked, select, cardRef } = useUnitPick(rows, rows[0], pick);
-  const { riskCounts, screened } = total;
+  const { riskCounts } = total;
   const people = countWithResult(riskCounts);
   return (
-    <section aria-labelledby="elderly-dimensions-heading">
+    <section aria-labelledby="elderly-dimensions-heading" tabIndex={-1} className="outline-none">
       <h2 id="elderly-dimensions-heading" className="text-xl font-semibold lg:text-2xl">
-        {keepWords('การคัดกรองพบความเสี่ยงด้านใด และพบในผู้ใด')}
+        ความเสี่ยงที่พบ
       </h2>
-      <p className="mt-1 max-w-[90ch]">{keepWords(describeResults(total, rows, isRunning))}</p>
       <div className="mt-4 rounded-xl border border-kram-rule bg-white lg:grid lg:grid-cols-2">
         <div className="min-w-0 px-3 py-4 sm:px-5">
-          <h3 className="text-[17px] font-semibold">
-            {keepWords('ผู้ที่คัดกรองแล้วพบความเสี่ยงด้านใดบ้าง')}
-          </h3>
-          <p className="mb-3 mt-1 text-sm text-kram-soft">
-            {keepWords('กดที่ด้านใดด้านหนึ่งเพื่อดูรายละเอียดของด้านนั้น')}
-          </p>
+          <h3 className="mb-3 text-[17px] font-semibold">{keepWords('สัดส่วนที่พบความเสี่ยงรายด้าน')}</h3>
           <UnitTracks
             units={rows}
-            done="ร้อยละของผู้ที่คัดกรองแล้ว"
+            done="พบความเสี่ยง"
             year={null}
             previousYear={String(Number(budgetYear) - 1)}
-            marker="ผล"
             scale={scale}
             rowHeight={ROW_HEIGHT}
             fill={SCREENED_COLOR}
@@ -99,30 +94,19 @@ export function DimensionSection({
             onSelect={select}
           />
           <DimensionTable rows={rows} />
-          <p className="mt-2 text-sm text-kram-soft">
-            {keepWords('ข้อมูลต้นทางระบุเพียงด้านที่ 1 ถึงด้านที่ 9 ชื่อด้านในหน้านี้เป็นชื่อที่ สสอ.สอง กำหนด')}
-          </p>
           <div className="mt-6 space-y-3">
             <SegmentedBar
-              title={`ผู้ที่คัดกรองแล้ว ${formatCount(people)} คน จำแนกตามจำนวนด้านที่พบความเสี่ยง`}
+              title={`ผู้ที่ทราบผล ${formatCount(people)} คน ตามจำนวนด้านที่พบความเสี่ยง`}
               segments={RISK_COUNT_SEGMENTS.map(([key, label, color]) => ({
                 label,
                 color,
                 count: riskCounts[key],
               }))}
-            >
-              {screened > people && (
-                <p className="mt-2 text-sm text-kram-soft">
-                  {keepWords(
-                    `ไม่รวมผู้ที่คัดกรองแล้วอีก ${formatCount(screened - people)} คน ซึ่งไม่พบความเสี่ยงในด้านที่ทราบผล แต่ยังทราบผลไม่ครบทุกด้าน`,
-                  )}
-                </p>
-              )}
-            </SegmentedBar>
+            />
             {riskCounts.threeOrMore > 0 && (
               <ListButton
                 people={riskCounts.threeOrMore}
-                who="ผู้ที่พบความเสี่ยงตั้งแต่ 3 ด้านขึ้นไป"
+                who="ผู้ที่พบความเสี่ยง 3 ด้านขึ้นไป"
                 onClick={onOpenManyRisks}
               />
             )}
@@ -138,8 +122,9 @@ export function DimensionSection({
               row={picked}
               total={total}
               registryStatus={registryStatus}
-              budgetYear={budgetYear}
               onOpenList={() => onOpenDimension(picked.index + 1)}
+              onRetry={onRetry}
+              isRetrying={isRetrying}
             />
           </article>
         )}

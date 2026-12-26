@@ -156,7 +156,7 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
   Everyone on the lists is in exactly one, except screened people whose results are not known: ยังรอคัดกรอง; คัดกรองแล้ว ผลปกติทุกด้าน; พบความเสี่ยง 1 ถึง 2 ด้าน; พบความเสี่ยงตั้งแต่ 3 ด้านขึ้นไป.
 
 - **ความคืบหน้าของ อสม. (`ScreenerState`)**
-  Read from the people an อสม. has screened and is still responsible for: คัดกรองครบแล้ว (nobody left waiting), คัดกรองแล้วบางส่วน (both), ยังไม่ได้คัดกรองผู้ใด (nobody screened).
+  Read from the people an อสม. has screened and is still responsible for: คัดกรองครบแล้ว (nobody left waiting), คัดกรองแล้วบางส่วน (both), ยังไม่เริ่ม (nobody screened; ไม่ได้เริ่ม for a year that has ended).
   - _Avoid_: judging words such as `ล่าช้า` or `ไม่ทำงาน`.
 
 - **ผู้ที่ควรได้รับการคัดกรองก่อน (`Priority groups`)**

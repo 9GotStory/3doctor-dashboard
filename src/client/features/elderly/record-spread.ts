@@ -1,11 +1,9 @@
-import { MIN_COMPARED_PEOPLE, RISK_SHARE_BINS } from '@shared/index';
-import { describeShare, formatCount } from '@/features/overview/format';
+import { RISK_SHARE_BINS } from '@shared/index';
+import { formatCount } from '@/features/overview/format';
 import type { StageGroup, StageStep } from '@/features/report/stage-groups';
 import { formatUnitName } from '@/lib/unit';
-import type { ResultsTotal, ResultsUnit } from './results';
+import type { ResultsUnit } from './results';
 import { NORMAL_COLOR, SCREENED_COLOR } from './units';
-
-type Screeners = ResultsTotal['screeners'];
 
 const LAST_BIN = RISK_SHARE_BINS - 1;
 
@@ -24,10 +22,10 @@ function nameBin(bin: number): Pick<ShareBin, 'name' | 'longName'> {
   if (bin === LAST_BIN) return { name: '100', longName: 'ทุกคนพบความเสี่ยง' };
   const to = bin * 10;
   const from = to - 10;
-  if (bin === 1) return { name: '1–10', longName: 'พบความเสี่ยงไม่เกินร้อยละ 10' };
+  if (bin === 1) return { name: '1–10', longName: 'พบความเสี่ยงไม่เกิน 10%' };
   return bin === LAST_BIN - 1
-    ? { name: '91–99', longName: `พบความเสี่ยงมากกว่าร้อยละ ${from} แต่ไม่ถึงร้อยละ 100` }
-    : { name: `${from + 1}–${to}`, longName: `พบความเสี่ยงมากกว่าร้อยละ ${from} ถึงร้อยละ ${to}` };
+    ? { name: '91–99', longName: `พบความเสี่ยงมากกว่า ${from}% แต่ไม่ถึง 100%` }
+    : { name: `${from + 1}–${to}`, longName: `พบความเสี่ยงมากกว่า ${from}% ถึง ${to}%` };
 }
 
 export const buildShareBins = (riskShares: readonly number[]): ShareBin[] =>
@@ -36,21 +34,6 @@ export const buildShareBins = (riskShares: readonly number[]): ShareBin[] =>
     volunteers,
     isUniform: bin === 0 || bin === LAST_BIN,
   }));
-
-/** How many อสม. recorded one result for everyone, and why that is only a reason to look again. */
-export function describeRecords({ compared, uniform: { normal, risk } }: Screeners): string {
-  const who = `อสม. ที่คัดกรองตั้งแต่ ${MIN_COMPARED_PEOPLE} คนขึ้นไป`;
-  if (compared === 0) return `ไม่มี ${who} จึงดูการกระจายตัวไม่ได้`;
-  const count = normal.volunteers + risk.volunteers;
-  const all = `${who}มี ${formatCount(compared)} คน`;
-  if (count === 0) return `${all} และไม่มีคนใดบันทึกผลเหมือนกันให้ผู้สูงอายุทุกคน`;
-  const kinds = [
-    ...(normal.volunteers > 0 ? [`${formatCount(normal.volunteers)} คนบันทึกว่าทุกคนมีผลปกติ`] : []),
-    ...(risk.volunteers > 0 ? [`${formatCount(risk.volunteers)} คนบันทึกว่าทุกคนพบความเสี่ยง`] : []),
-  ];
-  const share = `${kinds.length > 1 ? 'รวม' : ''}คิดเป็น${describeShare((count / compared) * 100)}`;
-  return `${all} ในจำนวนนี้ ${kinds.join(' และ ')} ${share} และครอบคลุมผู้สูงอายุ ${formatCount(normal.people + risk.people)} คน ผลที่เหมือนกันทุกคนอาจตรงกับสภาพจริงของผู้สูงอายุกลุ่มนั้น หรืออาจเกิดจากวิธีคัดกรองและวิธีบันทึก จึงควรทบทวนร่วมกับหน่วยบริการก่อนนำผลของแต่ละหน่วยบริการมาเปรียบเทียบกัน`;
-}
 
 /** อสม. who recorded both results. */
 export const MIXED_COLOR = '#6c80c9';

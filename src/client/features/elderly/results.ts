@@ -1,6 +1,6 @@
 import { ELDERLY_AGE_BANDS, ELDERLY_DIMENSIONS } from '@shared/index';
 import type { ElderlyResultsResponse } from '@/types/api';
-import { describeShare, formatCount, joinThaiList } from '@/features/overview/format';
+import { formatCount, formatShare } from '@/features/overview/format';
 import type { TrackedUnit } from '@/features/report/tracked-units';
 import { MIN_GROUP, nameAge } from './group-coverage';
 
@@ -36,6 +36,13 @@ export interface DimensionRow extends TrackedUnit {
   risk: number;
 }
 
+/** `พบความเสี่ยง 20 จาก 100 คน (20.0%)`; `ไม่ทราบผล` when nobody has a known result. */
+export function describeRisk(counts: Counts): string {
+  const share = getRiskShare(counts);
+  if (share === null) return 'ไม่ทราบผล';
+  return `พบความเสี่ยง ${formatCount(counts.risk)} จาก ${formatCount(countKnown(counts))} คน (${formatShare(share)})`;
+}
+
 /** The dimension with the highest share at risk first. */
 export function rankDimensions(total: ResultsTotal, budgetYear: string): DimensionRow[] {
   const lastYear = Number(budgetYear) - 1;
@@ -52,58 +59,23 @@ export function rankDimensions(total: ResultsTotal, budgetYear: string): Dimensi
       percent,
       previousPercent,
       lines: [
-        `พบความเสี่ยง ${formatCount(counts.risk)} คน จาก ${formatCount(countKnown(counts))} คน`,
-        ...(percent === null ? [] : [`คิดเป็น${describeShare(percent)}`]),
+        describeRisk(counts),
         ...(previousPercent === null
           ? []
-          : [`ตลอดปีงบประมาณ ${lastYear} พบ${describeShare(previousPercent)}`]),
+          : [`สิ้นปีงบประมาณ ${lastYear} พบ ${formatShare(previousPercent)}`]),
       ],
     };
   }).toSorted((a, b) => (b.percent ?? -1) - (a.percent ?? -1) || a.index - b.index);
 }
 
-/** Up to three, and none that ties with one left out. */
-function pickMostCommon(rows: readonly DimensionRow[]) {
-  const found = rows.filter((row) => row.risk > 0);
-  const next = found[3];
-  return found.slice(0, 3).filter((row) => row.percent !== next?.percent);
-}
-
-/** How many people are at risk, and in which dimensions most often. */
-export function describeResults(
-  { riskCounts }: Pick<ResultsTotal, 'riskCounts'>,
-  rows: readonly DimensionRow[],
-  isRunning: boolean,
-): string {
-  const people = countWithResult(riskCounts);
-  if (people === 0) return 'ยังไม่ทราบผลของผู้ที่คัดกรองแล้ว';
-  const atRisk = countAtRisk(riskCounts);
-  if (atRisk === 0) return `ผู้ที่คัดกรองแล้ว ${formatCount(people)} คนมีผลปกติทุกด้าน`;
-  const top = pickMostCommon(rows).map((row) => `${row.name} (${describeShare(row.percent ?? 0)})`);
-  const most =
-    top.length > 0 ? ` ด้านที่พบมากที่สุด ${top.length > 1 ? 'ได้แก่ ' : 'คือ'}${joinThaiList(top)}` : '';
-  const many =
-    riskCounts.threeOrMore > 0
-      ? ` มีผู้สูงอายุ ${formatCount(riskCounts.threeOrMore)} คนที่พบความเสี่ยงตั้งแต่ 3 ด้านขึ้นไป${isRunning ? ' ซึ่งควรได้รับการประเมินซ้ำที่หน่วยบริการก่อนผู้อื่น' : ''}`
-      : '';
-  return `ผู้ที่คัดกรองแล้ว${describeShare((atRisk / people) * 100)} พบความเสี่ยงอย่างน้อย 1 ด้าน${most}${many}`;
-}
-
-/** How many people are at risk in one dimension, and whether women or men more often. */
-export function describeDimension(total: ResultsTotal, index: number): string {
-  const counts = total.dimensions[index] ?? NOBODY;
-  const share = getRiskShare(counts);
-  if (share === null) return 'ยังไม่ทราบผลของผู้ใดในด้านนี้';
-  const people = formatCount(countKnown(counts));
-  if (counts.risk === 0) return `ไม่พบความเสี่ยงด้านนี้ในผู้ที่คัดกรองแล้ว ${people} คน`;
+/** Women against men in one dimension; `null` when either are too few to compare. */
+export function describeSexes(total: ResultsTotal, index: number): string | null {
   const sex = total.details[index]?.sex;
   const women = sex ? getLargeShare(sex.female) : null;
   const men = sex ? getLargeShare(sex.male) : null;
-  const bySex =
-    women === null || men === null
-      ? ''
-      : ` โดยพบในเพศหญิง${describeShare(women)} และในเพศชาย${describeShare(men)}`;
-  return `พบความเสี่ยง ${formatCount(counts.risk)} คน จาก ${people} คน คิดเป็น${describeShare(share)}${bySex}`;
+  return women === null || men === null
+    ? null
+    : `เพศหญิง ${formatShare(women)} และเพศชาย ${formatShare(men)}`;
 }
 
 export interface AgeRisk {
@@ -127,17 +99,6 @@ export const buildAgeRisks = (total: ResultsTotal, index: number): AgeRisk[] =>
       percent: getLargeShare(counts),
     };
   });
-
-/** The youngest band against the oldest one, of those with enough people. */
-export function describeAges(ages: readonly AgeRisk[]): string {
-  const large = ages.filter((age) => age.percent !== null);
-  const [first, last] = [large[0], large.at(-1)];
-  if (!first || !last || first === last) {
-    return `มีช่วงอายุที่มีตั้งแต่ ${MIN_GROUP} คนขึ้นไปไม่ถึง 2 ช่วง จึงเทียบกันไม่ได้`;
-  }
-  const small = large.length < ages.filter((age) => age.people > 0).length;
-  return `${first.longName} พบ${describeShare(first.percent ?? 0)} ส่วน${last.longName} พบ${describeShare(last.percent ?? 0)}${small ? ` ช่วงอายุที่มีไม่ถึง ${MIN_GROUP} คนไม่แสดงร้อยละ` : ''}`;
-}
 
 export interface JointRisk {
   name: string;

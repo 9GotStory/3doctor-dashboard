@@ -165,10 +165,9 @@ export function VolunteerList({ state, ...area }: ListArea & { state: ScreenerSt
             ) : (
               <>
                 พบ อสม. <b className="font-semibold">{formatCount(volunteers)}</b> คน
-                {volunteers > 1 && keepWords(' เรียงจากผู้ที่มีผู้สูงอายุซึ่งควรได้รับการคัดกรองก่อนมากที่สุด')}
                 {unnamed > 0 &&
                   keepWords(
-                    ` และมี${nameWaitingPeople(isRunning)}ที่ไม่มีชื่อ อสม. ผู้รับผิดชอบหรือยังระบุหน่วยบริการไม่ได้ ${formatCount(unnamed)} คน อยู่ท้ายรายการ`,
+                    ` และ${nameWaitingPeople(isRunning)}ที่ไม่มีชื่อ อสม. หรือหน่วยบริการ ${formatCount(unnamed)} คน`,
                   )}
               </>
             )}
@@ -181,7 +180,7 @@ export function VolunteerList({ state, ...area }: ListArea & { state: ScreenerSt
             <PriorityNote status={data.registryStatus} />
             {found.length === 0 ? (
               <p className="px-4 py-10 text-center text-kram-soft">
-                ไม่พบ อสม. ที่ตรงกับเงื่อนไข โปรดเลือกหน่วยบริการหรือสถานะอื่น หรือตรวจสอบคำค้นหา
+                ไม่พบ อสม. ที่ตรงกับเงื่อนไข โปรดเปลี่ยนตัวกรองหรือคำค้นหา
               </p>
             ) : (
               <ListTable

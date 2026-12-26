@@ -1,7 +1,7 @@
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import {
-  describeShare,
   formatCount,
+  formatShare,
   formatShortPercent,
   keepWords,
 } from '@/features/overview/format';
@@ -75,10 +75,9 @@ function AgeTooltip({
         {keepWords(
           age.people === 0
             ? 'ไม่มีผู้ที่คัดกรองแล้ว'
-            : `พบความเสี่ยง ${formatCount(age.risk)} คน จาก ${formatCount(age.people)} คน`,
+            : `พบความเสี่ยง ${formatCount(age.risk)} จาก ${formatCount(age.people)} คน${age.percent === null ? '' : ` (${formatShare(age.percent)})`}`,
         )}
       </p>
-      {age.percent !== null && <p>{keepWords(`คิดเป็น${describeShare(age.percent)}`)}</p>}
     </div>
   );
 }

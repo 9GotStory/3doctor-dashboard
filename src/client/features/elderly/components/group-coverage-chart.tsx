@@ -1,5 +1,5 @@
 import { Bar, BarChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { describeShare, formatCount, keepWords } from '@/features/overview/format';
+import { formatCount, formatShare, keepWords } from '@/features/overview/format';
 import { STAGE_AXIS_HEIGHT } from '@/features/report/stage-groups';
 import { TrackBar } from '@/features/report/track-bar';
 import type { CoverageGroup } from '../group-coverage';
@@ -62,10 +62,9 @@ function GroupTooltip({
       <p className="text-[15px] font-semibold">{keepWords(group.longName)}</p>
       <p>
         {keepWords(
-          `คัดกรองแล้ว ${formatCount(group.screened)} คน จาก ${formatCount(countPeople(group))} คน`,
+          `คัดกรองแล้ว ${formatCount(group.screened)} จาก ${formatCount(countPeople(group))} คน${group.percent === null ? '' : ` (${formatShare(group.percent)})`}`,
         )}
       </p>
-      {group.percent !== null && <p>{keepWords(`คิดเป็น${describeShare(group.percent)}`)}</p>}
     </div>
   );
 }

@@ -1,7 +1,6 @@
 import { SCREENER_STATES } from '@shared/index';
 import type { DashboardUnitOption, ElderlySummaryResponse } from '@/types/api';
-import { describeShare, formatCount } from '@/features/overview/format';
-import type { FiscalYearProgress } from '@/features/overview/pace';
+import { formatCount, formatShare } from '@/features/overview/format';
 import type { StageGroup, StageStep } from '@/features/report/stage-groups';
 import type { TrackedUnit } from '@/features/report/tracked-units';
 import {
@@ -65,7 +64,7 @@ const getLastYear = ({ finals }: ElderlyUnit, budgetYear: string) =>
   finals.find((final) => final.budgetYear === String(Number(budgetYear) - 1));
 
 const describeWork = (work: Coverage, isRunning: boolean) =>
-  `คัดกรอง${isRunning ? 'แล้ว' : 'ได้'} ${formatCount(work.screened)} คน จาก ${formatCount(countPeople(work))} คน`;
+  `คัดกรอง${isRunning ? 'แล้ว' : 'ได้'} ${formatCount(work.screened)} จาก ${formatCount(countPeople(work))} คน (${formatShare(getCoverage(work))})`;
 
 /** Short enough for the end of a bar. */
 const noteWaiting = ({ waiting }: Coverage, isRunning: boolean) =>
@@ -86,10 +85,9 @@ export function buildUnitTracks(
       note: noteWaiting(unit, isRunning),
       lines: [
         describeWork(unit, isRunning),
-        `คิดเป็น${describeShare(getCoverage(unit))}`,
         `${getGroupName('waiting', isRunning)} ${formatCount(unit.waiting)} คน`,
         ...(lastYear
-          ? [`ตลอดปีงบประมาณ ${lastYear.budgetYear} คัดกรองได้${describeShare(getCoverage(lastYear))}`]
+          ? [`สิ้นปีงบประมาณ ${lastYear.budgetYear} คัดกรองได้ ${formatShare(getCoverage(lastYear))}`]
           : []),
       ],
     };
@@ -103,7 +101,7 @@ export const getVolunteerSteps = (
   { key: 'partWay', short: 'คัดกรองแล้วบางส่วน', color: '#6c80c9' },
   {
     key: 'notStarted',
-    short: `${isRunning ? 'ยัง' : ''}ไม่ได้คัดกรองผู้ใด`,
+    short: isRunning ? 'ยังไม่เริ่ม' : 'ไม่ได้เริ่ม',
     color: '#c9d3f0',
   },
 ];
@@ -203,84 +201,12 @@ export const sumWithoutVillage = (summary: readonly ElderlySummaryUnit[]): Cover
     { screened: 0, waiting: 0 },
   );
 
-/** Where the backlog is. For two units or more. */
-export function describeUnits(
-  units: readonly ElderlyUnit[],
-  { isRunning, hasScreened }: VillageOptions,
-): string {
-  const yet = isRunning ? 'ยัง' : '';
-  const shares = units.map(getCoverage);
-  const lowest = describeShare(Math.min(...shares));
-  const highest = describeShare(Math.max(...shares));
-  const parts = [
-    lowest === highest
-      ? `ทุกหน่วยบริการคัดกรองได้${lowest}`
-      : `หน่วยบริการคัดกรองได้ตั้งแต่${lowest} ถึง${highest}`,
-  ];
-  const idle = units.filter(
-    (unit) => unit.volunteers.notStarted.volunteers > countVolunteers(unit) / 2,
-  ).length;
-  if (idle > 0) {
-    parts.push(
-      `${idle === units.length ? 'ทุกหน่วยบริการ' : `หน่วยบริการ ${formatCount(idle)} แห่ง`}มี อสม. เกินครึ่งที่${yet}ไม่ได้คัดกรองผู้ใด`,
-    );
-  }
-  const villages = units.flatMap((unit) => unit.villages).filter((v) => countPeople(v) > 0);
-  const empty = villages.filter((v) => v.screened === 0).length;
-  if (hasScreened && empty > 0) {
-    const unknown = units.some((unit) => unit.withoutVillage.screened > 0);
-    parts.push(
-      `หมู่บ้าน ${formatCount(empty)} แห่ง จาก ${formatCount(villages.length)} แห่ง ${yet}ไม่มีผู้ใดได้รับการคัดกรอง${unknown ? ' โดยไม่รวมผู้ที่ยังระบุหมู่บ้านไม่ได้' : ''}`,
-    );
-  }
-  return parts.join(' ');
-}
-
-function describeCoverage(unit: ElderlyUnit, year: FiscalYearProgress, budgetYear: string): string {
-  const { isRunning, elapsedPercent } = year;
-  const last = getLastYear(unit, budgetYear);
-  const before = last
-    ? ` ขณะที่ตลอดปีงบประมาณ ${last.budgetYear} คัดกรองได้${describeShare(getCoverage(last))}`
-    : '';
-  const people = formatCount(countPeople(unit));
-  if (unit.waiting === 0) return `คัดกรองผู้สูงอายุครบทั้ง ${people} คนแล้ว${before}`;
-  if (unit.screened === 0) {
-    return `${isRunning ? 'ยัง' : ''}ไม่มีผู้สูงอายุได้รับการคัดกรอง จากทั้งหมด ${people} คน${before}`;
-  }
-  const share = getCoverage(unit);
-  const pace = isRunning ? ` ซึ่ง${share >= elapsedPercent ? 'เร็ว' : 'ช้า'}กว่าเวลาที่ผ่านไป` : '';
-  return `${describeWork(unit, isRunning)} คิดเป็น${describeShare(share)}${pace}${before}`;
-}
-
-function describeVolunteers(unit: ElderlyUnit, isRunning: boolean): string[] {
-  const total = countVolunteers(unit);
-  const { finished, partWay, notStarted } = unit.volunteers;
-  if (total === 0) return [];
-  if (finished.volunteers === total) return ['อสม. ทุกคนคัดกรองครบแล้ว'];
-  const yet = isRunning ? 'ยัง' : '';
-  if (notStarted.volunteers === 0) {
-    return [`อสม. ทุกคนเริ่มคัดกรองแล้ว โดยมี ${formatCount(partWay.volunteers)} คนที่${yet}คัดกรองไม่ครบ`];
-  }
-  const all = notStarted.volunteers === total;
-  const who = all
-    ? `${yet}ไม่มี อสม. คนใดเริ่มคัดกรอง จากทั้งหมด ${formatCount(total)} คน`
-    : `อสม. ${formatCount(notStarted.volunteers)} คน จาก ${formatCount(total)} คน ${yet}ไม่ได้คัดกรองผู้ใด`;
-  if (all || !isRunning) return [who];
+/** How much of the waiting is with the อสม. who have not started. */
+function describeIdleShare({ volunteers: { notStarted }, waiting }: ElderlyUnit): string[] {
+  if (notStarted.waiting === 0 || notStarted.waiting === waiting) return [];
   return [
-    `${who} และมีผู้รอคัดกรองอยู่กับ อสม. กลุ่มนี้ ${formatCount(notStarted.waiting)} คน จากผู้ที่รอทั้งหมด ${formatCount(unit.waiting)} คน`,
+    `ผู้รอคัดกรอง ${formatCount(notStarted.waiting)} จาก ${formatCount(waiting)} คน อยู่กับ อสม. ที่ยังไม่เริ่ม`,
   ];
-}
-
-function describePriority({ priority }: ElderlyUnit): string[] {
-  const groups = [
-    ...(priority.riskLastYear && priority.riskLastYear.people > 0
-      ? [`${formatCount(priority.riskLastYear.people)} คนที่ปีก่อนพบความเสี่ยง`]
-      : []),
-    ...(priority.aged80.people > 0
-      ? [`${formatCount(priority.aged80.people)} คนที่มีอายุ 80 ปีขึ้นไป`]
-      : []),
-  ];
-  return groups.length > 0 ? [`ผู้ที่ยังรอคัดกรองมี ${groups.join(' และ ')}`] : [];
 }
 
 function describeTopVillage({ villages, withoutVillage }: ElderlyUnit): string[] {
@@ -290,21 +216,13 @@ function describeTopVillage({ villages, withoutVillage }: ElderlyUnit): string[]
   if (!top || others.length > 0 || villages.length < 2 || most <= withoutVillage.waiting) return [];
   const name = formatVillageName(top, areInManyTambons(villages));
   return [
-    `หมู่บ้านที่มีผู้รอคัดกรองมากที่สุด คือ ${name} จำนวน ${formatCount(top.waiting)} คน${top.volunteers > 0 ? ` ซึ่งมี อสม. ผู้รับผิดชอบ ${formatCount(top.volunteers)} คน` : ''}`,
+    `${name} มีผู้รอคัดกรองมากที่สุด ${formatCount(top.waiting)} คน${top.volunteers > 0 ? ` โดยมี อสม. ผู้รับผิดชอบ ${formatCount(top.volunteers)} คน` : ''}`,
   ];
 }
 
-/** What to raise with a unit, from the lists of the two years only. */
-export const buildUnitPoints = (
-  unit: ElderlyUnit,
-  year: FiscalYearProgress,
-  budgetYear: string,
-): string[] => [
-  describeCoverage(unit, year, budgetYear),
-  ...describeVolunteers(unit, year.isRunning),
-  // In a year that has ended nobody is left to be screened first
-  ...(year.isRunning ? [...describePriority(unit), ...describeTopVillage(unit)] : []),
-];
+/** What to raise with a unit beside its facts. In a year that has ended nobody waits any more. */
+export const buildUnitPoints = (unit: ElderlyUnit, isRunning: boolean): string[] =>
+  isRunning ? [...describeIdleShare(unit), ...describeTopVillage(unit)] : [];
 
 export const getFacts = (unit: ElderlyUnit, isRunning: boolean): Array<[number | null, string]> => {
   const waits = getGroupName('waiting', isRunning);
@@ -312,12 +230,9 @@ export const getFacts = (unit: ElderlyUnit, isRunning: boolean): Array<[number |
     [unit.waiting, waits],
     [
       unit.volunteers.notStarted.volunteers,
-      `อสม. ที่${isRunning ? 'ยัง' : ''}ไม่ได้คัดกรองผู้ใด จาก ${formatCount(countVolunteers(unit))} คน`,
+      `อสม. ที่${isRunning ? 'ยังไม่เริ่ม' : 'ไม่ได้เริ่ม'} จาก ${formatCount(countVolunteers(unit))} คน`,
     ],
-    [
-      unit.priority.riskLastYear?.people ?? null,
-      `${waits} และปีก่อน${isRunning ? '' : 'หน้า'}พบความเสี่ยง`,
-    ],
+    [unit.priority.riskLastYear?.people ?? null, `${waits} และปีก่อนพบความเสี่ยง`],
     [unit.priority.aged80.people, `${waits} และมีอายุ 80 ปีขึ้นไป`],
   ];
 };

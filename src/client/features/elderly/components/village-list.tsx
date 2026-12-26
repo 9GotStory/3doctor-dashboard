@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { ElderlySummaryResponse } from '@/types/api';
-import { formatCount, keepWords } from '@/features/overview/format';
+import { formatCount } from '@/features/overview/format';
 import {
   formatVillageName,
   getVillageCode,
@@ -173,8 +173,6 @@ export function VillageList({
         ) : (
           <>
             พบหมู่บ้าน <b className="font-semibold">{formatCount(villages)}</b> แห่ง
-            {villages > 1 &&
-              keepWords(` เรียงจากแห่งที่มีผู้${isRunning ? 'รอคัดกรอง' : 'ไม่ได้รับการคัดกรอง'}มากที่สุด`)}
           </>
         )}
       </p>
@@ -183,7 +181,7 @@ export function VillageList({
         <PriorityNote status={registryStatus} />
         {found.length === 0 ? (
           <p className="px-4 py-10 text-center text-kram-soft">
-            ไม่พบหมู่บ้านที่ตรงกับเงื่อนไข โปรดเลือกหน่วยบริการอื่นหรือตรวจสอบคำค้นหา
+            ไม่พบหมู่บ้านที่ตรงกับเงื่อนไข โปรดเปลี่ยนตัวกรองหรือคำค้นหา
           </p>
         ) : (
           <ListTable

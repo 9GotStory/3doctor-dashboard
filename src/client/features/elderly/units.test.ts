@@ -1,22 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { DashboardUnitOption } from '@/types/api';
-import { getFiscalYearProgress } from '@/features/overview/pace';
 import { makeUnit, makeVillage } from './test-fixtures';
 import {
   buildUnitPoints,
   buildUnits,
   buildUnitTracks,
-  describeUnits,
   groupVillages,
   groupVolunteers,
   sortByCoverage,
   sumWithoutVillage,
   type ElderlySummaryUnit,
 } from './units';
-
-const NOW = new Date('2026-12-24T05:00:00Z');
-const running = getFiscalYearProgress('2570', NOW);
-const past = getFiscalYearProgress('2569', NOW);
 
 const OPTIONS: DashboardUnitOption[] = [
   {
@@ -34,8 +28,8 @@ const state = (volunteers: number, screened: number, waiting: number) => ({
   waiting,
 });
 const build = (...units: ElderlySummaryUnit[]) => buildUnits(units, OPTIONS, []).units;
-const points = (overrides: Partial<ElderlySummaryUnit>, year = running, budgetYear = '2570') =>
-  build(makeUnit(overrides)).flatMap((unit) => buildUnitPoints(unit, year, budgetYear));
+const points = (overrides: Partial<ElderlySummaryUnit>, isRunning = true) =>
+  build(makeUnit(overrides)).flatMap((unit) => buildUnitPoints(unit, isRunning));
 
 describe('buildUnits (#104)', () => {
   it('keeps units with people, and says who is left out', () => {
@@ -126,77 +120,24 @@ describe('groupVillages (#104)', () => {
   });
 });
 
-describe('describeUnits (#104)', () => {
-  const idle = makeUnit({
-    unitCode: '90002',
-    screened: 0,
-    waiting: 50,
-    volunteers: { finished: state(0, 0, 0), partWay: state(0, 0, 0), notStarted: state(9, 0, 50) },
-    villages: [makeVillage({ waiting: 50, volunteers: 9 }), makeVillage({ villageNo: 3 })],
-  });
-
-  it('says how far apart the units are, and where nobody has started', () => {
-    expect(describeUnits(build(makeUnit(), idle), { isRunning: true, hasScreened: true })).toBe(
-      'หน่วยบริการคัดกรองได้ตั้งแต่ร้อยละ 0.0 ถึงร้อยละ 60.0 หน่วยบริการ 1 แห่งมี อสม. เกินครึ่งที่ยังไม่ได้คัดกรองผู้ใด หมู่บ้าน 1 แห่ง จาก 3 แห่ง ยังไม่มีผู้ใดได้รับการคัดกรอง',
-    );
-  });
-
-  it('says nothing about empty villages without the registry', () => {
-    expect(
-      describeUnits(build(makeUnit(), idle), { isRunning: true, hasScreened: false }),
-    ).not.toContain('หมู่บ้าน');
-  });
-});
-
 describe('buildUnitPoints (#104)', () => {
-  it('raises the share, the idle อสม., who comes first and the village', () => {
+  it('raises what the facts do not say: the idle อสม. and the village', () => {
     expect(points({})).toEqual([
-      'คัดกรองแล้ว 60 คน จาก 100 คน คิดเป็นร้อยละ 60.0 ซึ่งเร็วกว่าเวลาที่ผ่านไป ขณะที่ตลอดปีงบประมาณ 2569 คัดกรองได้ร้อยละ 94.0',
-      'อสม. 5 คน จาก 10 คน ยังไม่ได้คัดกรองผู้ใด และมีผู้รอคัดกรองอยู่กับ อสม. กลุ่มนี้ 30 คน จากผู้ที่รอทั้งหมด 40 คน',
-      'ผู้ที่ยังรอคัดกรองมี 12 คนที่ปีก่อนพบความเสี่ยง และ 9 คนที่มีอายุ 80 ปีขึ้นไป',
-      'หมู่บ้านที่มีผู้รอคัดกรองมากที่สุด คือ หมู่ที่ 2 บ้านสมมติ จำนวน 30 คน ซึ่งมี อสม. ผู้รับผิดชอบ 4 คน',
+      'ผู้รอคัดกรอง 30 จาก 40 คน อยู่กับ อสม. ที่ยังไม่เริ่ม',
+      'หมู่ที่ 2 บ้านสมมติ มีผู้รอคัดกรองมากที่สุด 30 คน โดยมี อสม. ผู้รับผิดชอบ 4 คน',
     ]);
   });
 
-  it('a unit with nobody screened', () => {
-    const result = points({
-      screened: 0,
-      waiting: 100,
-      finals: [],
-      volunteers: {
-        finished: state(0, 0, 0),
-        partWay: state(0, 0, 0),
-        notStarted: state(8, 0, 100),
-      },
-    });
-    expect(result.slice(0, 2)).toEqual([
-      'ยังไม่มีผู้สูงอายุได้รับการคัดกรอง จากทั้งหมด 100 คน',
-      'ยังไม่มี อสม. คนใดเริ่มคัดกรอง จากทั้งหมด 8 คน',
-    ]);
-  });
-
-  it('a unit that has finished', () => {
-    expect(
-      points({
-        screened: 100,
-        waiting: 0,
-        volunteers: {
-          finished: state(8, 100, 0),
-          partWay: state(0, 0, 0),
-          notStarted: state(0, 0, 0),
-        },
-        priority: {
-          riskLastYear: { people: 0, threeOrMore: 0 },
-          aged80: { people: 0, riskLastYear: 0 },
-          homebound: 0,
-          inAnyGroup: 0,
-        },
-        villages: [makeVillage({ screened: 60 }), makeVillage({ villageNo: 2, screened: 40 })],
-      }),
-    ).toEqual([
-      'คัดกรองผู้สูงอายุครบทั้ง 100 คนแล้ว ขณะที่ตลอดปีงบประมาณ 2569 คัดกรองได้ร้อยละ 94.0',
-      'อสม. ทุกคนคัดกรองครบแล้ว',
-    ]);
+  it('is silent when nobody has started, and when everybody has finished', () => {
+    const volunteers = {
+      finished: state(0, 0, 0),
+      partWay: state(0, 0, 0),
+      notStarted: state(8, 0, 40),
+    };
+    expect(points({ volunteers, villages: [] })).toEqual([]);
+    const done = { ...volunteers, finished: state(8, 100, 0), notStarted: state(0, 0, 0) };
+    const villages = [makeVillage({ screened: 60 }), makeVillage({ villageNo: 2, screened: 40 })];
+    expect(points({ screened: 100, waiting: 0, volunteers: done, villages })).toEqual([]);
   });
 
   it('names no village when two share the first place or more people have none known', () => {
@@ -206,8 +147,7 @@ describe('buildUnitPoints (#104)', () => {
     expect(points({ withoutVillage }).join(' ')).not.toContain('หมู่บ้าน');
   });
 
-  it('has nothing "not yet" done in a year that has ended', () => {
-    const text = points({}, past, '2569').join(' ');
-    expect(text).not.toMatch(/ยัง|เวลาที่ผ่านไป|ผู้รอ/);
+  it('has nothing left to raise in a year that has ended', () => {
+    expect(points({}, false)).toEqual([]);
   });
 });
