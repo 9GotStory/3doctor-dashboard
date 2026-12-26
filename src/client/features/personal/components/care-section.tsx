@@ -1,12 +1,10 @@
-import { describeShare, formatCount, keepWords } from '@/features/overview/format';
-import { ListButton } from '@/features/report/list-button';
+import { formatCount, formatShare, keepWords } from '@/features/overview/format';
+import { BUTTON } from '@/features/report/list-parts';
 import type { PersonalVulnerableResponse } from '@/types/api';
 import {
   countDependents,
   DEPENDENT_FILTERS,
   DEPENDENTS,
-  describeCare,
-  describeFewOsk,
   getCareRows,
   MEASURES,
   SMALLEST_SHARE_BASE,
@@ -14,6 +12,7 @@ import {
   type ListFilters,
 } from '../vulnerable';
 import { Fact } from './fact';
+import { PeopleButton } from './people-button';
 
 const ROW = 'sm:grid sm:grid-cols-[190px_minmax(0,1fr)_150px] sm:items-center sm:gap-x-4';
 
@@ -39,14 +38,10 @@ function CareBars({ counts }: { counts: Counts }) {
               </span>
             )}
             <span className="whitespace-nowrap">
+              <span className="font-semibold">{formatCount(count)} คน</span>
               {hasShares && (
-                <span className="font-semibold">
-                  {keepWords(describeShare((count / all) * 100))}
-                </span>
-              )}{' '}
-              <span className={hasShares ? 'text-kram-soft' : 'font-semibold'}>
-                {formatCount(count)} คน
-              </span>
+                <span className="text-kram-soft"> {formatShare((count / all) * 100)}</span>
+              )}
             </span>
           </li>
         ))}
@@ -66,73 +61,85 @@ function CareBars({ counts }: { counts: Counts }) {
 
 /** Who homebound and bedridden people have to look after them. */
 export function CareSection({
-  data,
+  district,
   onOpenList,
 }: {
-  data: PersonalVulnerableResponse;
+  district: PersonalVulnerableResponse['district'];
   onOpenList: (filters: ListFilters) => void;
 }) {
-  const { district, unitsWithFewOsk } = data;
   const all = countDependents(district);
+  const { dependentHomes } = district;
   return (
     <section aria-labelledby="care-heading">
       <h2 id="care-heading" className="text-balance text-xl font-semibold lg:text-2xl">
-        {keepWords(`${DEPENDENTS}มีผู้ดูแลครบหรือไม่`)}
+        {keepWords(`การดูแล${DEPENDENTS}`)}
       </h2>
-      <p className="mt-1 max-w-[90ch]">{keepWords(describeCare(data))}</p>
-      {all > 0 && (
-        <div className="mt-4 rounded-xl border border-kram-rule bg-white lg:grid lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+      {all === 0 ? (
+        <p className="mt-1">{keepWords(`ไม่พบ${DEPENDENTS}ในทะเบียน`)}</p>
+      ) : (
+        <div
+          className={`mt-4 rounded-xl border border-kram-rule bg-white ${dependentHomes > 0 ? 'lg:grid lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]' : ''}`}
+        >
           <div className="min-w-0 px-3.5 py-4 sm:px-5">
             <h3 id="care-bars-heading" className="mb-3 text-[17px] font-semibold">
-              {keepWords(`${DEPENDENTS} ${formatCount(all)} คนมีสิ่งต่อไปนี้กี่คน`)}
+              {keepWords(`${DEPENDENTS} ${formatCount(all)} คน`)}
             </h3>
             <CareBars counts={district} />
             <div className="mt-5 flex flex-wrap gap-2">
               {district.dependentsWithoutThreeDoctors > 0 && (
-                <ListButton
+                <PeopleButton
                   people={district.dependentsWithoutThreeDoctors}
-                  who="ผู้ที่ยังมีหมอไม่ครบ 3 คน"
+                  label="หมอไม่ครบ 3 คน"
+                  who={MEASURES.incomplete.who}
                   onClick={() => onOpenList(MEASURES.incomplete.filters)}
                 />
               )}
               {district.dependentsAlone > 0 && (
-                <ListButton
+                <PeopleButton
                   people={district.dependentsAlone}
-                  who="ผู้ที่อยู่คนเดียวตามทะเบียน"
+                  label="อยู่คนเดียวตามทะเบียน"
+                  who={`${DEPENDENTS}ซึ่งอยู่คนเดียวตามทะเบียน`}
                   onClick={() => onOpenList({ ...DEPENDENT_FILTERS, livingAlone: '1' })}
                 />
               )}
-              <ListButton people={all} who="ทั้งหมด" onClick={() => onOpenList(DEPENDENT_FILTERS)} />
+              <button
+                type="button"
+                aria-label={`ดูรายชื่อทั้งหมด ${DEPENDENTS} ${formatCount(all)} คน`}
+                className={BUTTON}
+                onClick={() => onOpenList(DEPENDENT_FILTERS)}
+              >
+                ดูรายชื่อทั้งหมด
+              </button>
             </div>
           </div>
-          <div className="min-w-0 border-t border-kram-rule px-3.5 py-4 sm:px-5 lg:border-l lg:border-t-0">
-            <h3 className="mb-3 text-[17px] font-semibold">
-              {keepWords(`บ้านของ${DEPENDENTS} ${formatCount(district.dependentHomes)} หลัง`)}
-            </h3>
-            <ul className="space-y-3">
-              <Fact count={district.dependentHomesWithoutOsk} unit="หลัง">
-                ไม่มีบันทึกว่ามีสมาชิก อสค. อยู่ในบ้าน
-              </Fact>
-              <Fact count={district.dependentHomesWithoutAdult} unit="หลัง">
-                มีเฉพาะผู้สูงอายุหรือเด็กตามทะเบียน ไม่มีผู้ที่มีอายุ 15 ถึง 59 ปี
-              </Fact>
-              <Fact count={district.dependentHomesWithSeveral} unit="หลัง">
-                {`มี${DEPENDENTS}ตั้งแต่ 2 คนขึ้นไป`}
-              </Fact>
-            </ul>
-            {district.dependentsInHomesWithoutOsk > 0 && (
-              <div className="mt-4">
-                <ListButton
-                  people={district.dependentsInHomesWithoutOsk}
-                  who="ผู้ที่อยู่ในบ้านซึ่งไม่มีบันทึกสมาชิก อสค."
-                  onClick={() => onOpenList(MEASURES.noOsk.filters)}
-                />
-              </div>
-            )}
-            <p className="mt-3 text-sm text-kram-soft">
-              {keepWords(describeFewOsk(unitsWithFewOsk))}
-            </p>
-          </div>
+          {dependentHomes > 0 && (
+            <div className="min-w-0 border-t border-kram-rule px-3.5 py-4 sm:px-5 lg:border-l lg:border-t-0">
+              <h3 className="mb-3 text-[17px] font-semibold">
+                {keepWords(`บ้านที่อยู่อาศัย ${formatCount(dependentHomes)} หลัง`)}
+              </h3>
+              <ul className="space-y-3">
+                <Fact count={district.dependentHomesWithoutOsk} unit="หลัง">
+                  ไม่มีบันทึกสมาชิก อสค.
+                </Fact>
+                <Fact count={district.dependentHomesWithoutAdult} unit="หลัง">
+                  มีเฉพาะผู้สูงอายุหรือเด็ก
+                </Fact>
+                <Fact count={district.dependentHomesWithSeveral} unit="หลัง">
+                  {`มี${DEPENDENTS} 2 คนขึ้นไป`}
+                </Fact>
+              </ul>
+              {district.dependentsInHomesWithoutOsk > 0 && (
+                <div className="mt-4">
+                  <PeopleButton
+                    people={district.dependentsInHomesWithoutOsk}
+                    label="ดูรายชื่อในบ้านที่ไม่มี อสค."
+                    who={MEASURES.noOsk.who.trimEnd()}
+                    onClick={() => onOpenList(MEASURES.noOsk.filters)}
+                  />
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
     </section>

@@ -71,42 +71,21 @@ function findGapUnits({ units }: Doctors, { missing }: Doctor) {
   };
 }
 
-export function describeDoctors(data: Doctors): string {
-  const { people } = data;
-  const { complete } = countDoctorGaps(data);
-  if (complete === people) {
-    return `ประชากรในทะเบียน ${formatCount(people)} คนมีหมอครบ 3 คน${people > 1 ? 'ทุกคน' : ''}`;
-  }
-  const missingOf = ({ missing }: Doctor) => sum(data.units.map((unit) => unit[missing]));
-  const gaps = DOCTORS.filter((doctor) => missingOf(doctor) > 0);
-  const hasShare = people >= SMALLEST_SHARE_BASE;
-  const parts = [
-    complete === 0
-      ? `ประชากรในทะเบียน${people > 1 ? 'ทั้ง' : ''} ${formatCount(people)} คนยังมีหมอไม่ครบ 3 คน`
-      : `ประชากรในทะเบียน ${formatCount(complete)} คน${hasShare ? ` หรือ${padStart(describeShare((complete / people) * 100))}` : ''} มีหมอครบ 3 คน`,
-    joinThaiList(
-      gaps.map((doctor) => `ผู้ที่ยังไม่มีหมอคนที่ ${doctor.no} มี ${formatCount(missingOf(doctor))} คน`),
-    ),
-  ];
-  const concentrated = gaps
-    .filter(
-      (doctor) =>
-        missingOf(doctor) >= SMALLEST_SHARE_BASE &&
-        (missingOf(doctor) / people) * 100 >= NOTABLE_GAP,
-    )
+/** Blank unless the gap of a doctor sits in a few units (ADR-0021, decision 7). */
+export function describeConcentration(data: Doctors): string {
+  const { people, units } = data;
+  const where = DOCTORS.filter(({ missing }) => {
+    const total = sum(units.map((unit) => unit[missing]));
+    return total >= SMALLEST_SHARE_BASE && (total / people) * 100 >= NOTABLE_GAP;
+  })
     .map((doctor) => ({ no: doctor.no, ...findGapUnits(data, doctor) }))
-    .filter((gap) => gap.isConcentrated);
-  if (concentrated.length > 0) {
-    const where = concentrated.map(
-      ({ no, units, share, name }) =>
-        `ผู้ที่ยังไม่มีหมอคนที่ ${no} ${share === 1 ? 'ทั้งหมด' : `${describeShare(share * 100)} `}อยู่ใน${name ? ` ${name} เพียงแห่งเดียว` : `หน่วยบริการ ${formatCount(units)} แห่ง`}`,
+    .filter((gap) => gap.isConcentrated)
+    .map(
+      ({ no, units: held, share, name }) =>
+        `ผู้ที่ยังไม่มีหมอคนที่ ${no} ${share === 1 ? 'ทั้งหมด' : describeShare(share * 100)} อยู่ใน${name ? ` ${name} เพียงแห่งเดียว` : `หน่วยบริการ ${formatCount(held)} แห่ง`}`,
     );
-    parts.push(
-      `ช่องว่างนี้กระจุกอยู่ในบางหน่วยบริการ กล่าวคือ ${joinThaiList(where)}`,
-      'จึงควรแก้ไขการบันทึกในระบบ 3 หมอของหน่วยบริการนั้นทั้งหน่วย มากกว่าตามแก้ทีละคน',
-    );
-  }
-  return parts.join(' ');
+  if (where.length === 0) return '';
+  return `${joinThaiList(where)} จึงควรแก้ไขการบันทึกในระบบ 3 หมอทั้งหน่วยบริการ มากกว่าแก้ทีละคน`;
 }
 
 export interface GapCell {
@@ -214,24 +193,11 @@ export const LOAD_NAMES: Record<VolunteerLoad, string> = {
   dependents2: `ดูแล${DEPENDENTS}ตั้งแต่ ${VOLUNTEER_LOADS.dependents2.from} คนขึ้นไป`,
 };
 
-export function describeLoads(volunteers: Volunteers): string {
-  const { total, medianPeople, medianHouseholds, withLoad } = volunteers;
-  if (total === 0) {
-    return 'ทะเบียนไม่มีชื่อหมอคนที่ 1 จึงยังบอกไม่ได้ว่า อสม. แต่ละคนดูแลประชากรกี่คน';
-  }
-  const parts = [`ทะเบียนมี อสม. ที่เป็นหมอคนที่ 1 จำนวน ${formatCount(total)} คน`];
+/** The most that half of the volunteers have. `null` for a few of them, or for less than one. */
+export function getHalf(median: number | null, { total }: Volunteers): number | null {
   // At least half of the volunteers have no more than the whole number under the median
-  const [people, households] = [Math.floor(medianPeople ?? 0), Math.floor(medianHouseholds ?? 0)];
-  if (total >= SMALLEST_SHARE_BASE && people > 0) {
-    parts.push(
-      `อย่างน้อยครึ่งหนึ่งดูแลประชากรไม่เกิน ${formatCount(people)} คน${households > 0 ? ` และอย่างน้อยครึ่งหนึ่งดูแลไม่เกิน ${formatCount(households)} หลังคาเรือน` : ''}`,
-    );
-  }
-  const loads = (['people30', 'households15', 'dependents2'] as const)
-    .filter((load) => withLoad[load] > 0)
-    .map((load) => `อสม. ${formatCount(withLoad[load])} คน${LOAD_NAMES[load]}`);
-  if (loads.length > 0) parts.push(joinThaiList(loads));
-  return parts.join(' ');
+  const half = Math.floor(median ?? 0);
+  return total >= SMALLEST_SHARE_BASE && half > 0 ? half : null;
 }
 
 const YOUNGEST_OLDER = 60;
@@ -249,36 +215,20 @@ export function getAgeColumns({ ageBands }: Volunteers): CountColumn[] {
   });
 }
 
-const countFrom = ({ ageBands }: Volunteers, from: number) =>
-  sum(ageBands.filter((band) => band.from >= from).map((band) => band.volunteers));
-
-export function describeVolunteerAges({ volunteers, people }: Doctors): string {
-  const { total, unknownAge, peopleOfAged60 } = volunteers;
+/** The volunteers of known age, and those of them aged 60 and over with their share. */
+export function countOlderVolunteers({ total, unknownAge, ageBands }: Volunteers) {
   const known = total - unknownAge;
-  if (known === 0) {
-    return 'ยังจับคู่ชื่อ อสม. กับประชากรในทะเบียนได้ไม่แน่ชัด จึงยังไม่ทราบอายุของ อสม.';
-  }
-  const share = (part: number, all: number) =>
-    all >= SMALLEST_SHARE_BASE ? ` หรือ${padStart(describeShare((part / all) * 100))}` : '';
-  const [aged60, aged70, under40] = [
-    countFrom(volunteers, 60),
-    countFrom(volunteers, 70),
-    known - countFrom(volunteers, 40),
-  ];
-  const parts = [
-    unknownAge === 0
-      ? `อสม. ${formatCount(total)} คนมีชื่ออยู่ในกลุ่มประชากรของทะเบียนด้วย จึงทราบอายุครบ${total > 1 ? 'ทุกคน' : ''}`
-      : `อสม. ${formatCount(known)} คนจาก ${formatCount(total)} คนมีชื่ออยู่ในกลุ่มประชากรของทะเบียนด้วย จึงทราบอายุ`,
-  ];
-  if (aged60 === 0) parts.push('ในจำนวนนี้ไม่มีผู้ที่มีอายุ 60 ปีขึ้นไป');
-  else {
-    parts.push(
-      `ในจำนวนนี้ ${formatCount(aged60)} คน${share(aged60, known)} มีอายุ 60 ปีขึ้นไป${aged70 > 0 ? ` และ ${formatCount(aged70)} คนมีอายุ 70 ปีขึ้นไป` : ''}`,
-      `อสม. ที่มีอายุ 60 ปีขึ้นไปดูแลประชากรรวม ${formatCount(peopleOfAged60)} คน${share(peopleOfAged60, people)}${people >= SMALLEST_SHARE_BASE ? ' ของทะเบียน' : ''}`,
-    );
-  }
-  if (under40 > 0) parts.push(`ส่วน อสม. ที่มีอายุต่ำกว่า 40 ปีมี ${formatCount(under40)} คน`);
-  return parts.join(' ');
+  const aged60 = sum(
+    ageBands.filter((band) => band.from >= YOUNGEST_OLDER).map((band) => band.volunteers),
+  );
+  return { known, aged60, percent: getShare(aged60, known) };
+}
+
+/** What the columns cannot show. Blank when no volunteer is known to be that old. */
+export function describePeopleOfOlder({ volunteers, people }: Doctors): string {
+  if (countOlderVolunteers(volunteers).aged60 === 0) return '';
+  const percent = getShare(volunteers.peopleOfAged60, people);
+  return `อสม. ที่มีอายุ ${YOUNGEST_OLDER} ปีขึ้นไปดูแลประชากร ${formatCount(volunteers.peopleOfAged60)} คน${percent === null ? '' : ` หรือ${padStart(describeShare(percent))} ของทะเบียน`}`;
 }
 
 export interface UnitVolunteerAges {
@@ -319,35 +269,27 @@ type Staff = Doctors['doctor2'][number];
 /** Without the group of people whose unit is not known. */
 const getUnits = ({ units }: Staff) => units.filter((unit) => !unit.isUnassigned);
 
-const countPeople = (staff: Staff) => {
-  const units = getUnits(staff).length;
-  return `${formatCount(staff.people)} คน${units > 0 ? `ในหน่วยบริการ ${formatCount(units)} แห่ง` : ''}`;
-};
-
+/** Doctor 3, of whom there are too few names for a chart, and who has no name at all. */
 export function describeStaff({ doctor2, doctor3 }: Doctors): string {
   if (doctor2.length + doctor3.length === 0) return 'ทะเบียนไม่มีชื่อหมอคนที่ 2 และหมอคนที่ 3';
-  const [first2, first3] = [doctor2[0], doctor3[0]];
-  const parts: string[] = [];
-  if (!first2) parts.push('ทะเบียนไม่มีชื่อหมอคนที่ 2');
-  else if (doctor2.length === 1) {
-    parts.push(`ทะเบียนมีชื่อหมอคนที่ 2 เพียงชื่อเดียว ซึ่งดูแลประชากร ${formatCount(first2.people)} คน`);
-  } else {
-    const many = doctor2.filter((doctor) => doctor.people >= MANY_PEOPLE).length;
-    parts.push(
-      `ทะเบียนมีชื่อหมอคนที่ 2 จำนวน ${formatCount(doctor2.length)} ชื่อ`,
-      `${many > 0 ? `ในจำนวนนี้ ${formatCount(many)} ชื่อดูแลประชากรตั้งแต่ ${MANY_PEOPLE} คนขึ้นไป และ` : ''}ชื่อที่ดูแลประชากรมากที่สุดมี ${formatCount(first2.people)} คน`,
-    );
-  }
-  if (!first3) parts.push('ส่วนหมอคนที่ 3 ยังไม่มีชื่อในทะเบียน');
-  else {
-    const where = countPeople(first3);
-    parts.push(
-      doctor3.length === 1
-        ? `ส่วนหมอคนที่ 3 มีเพียงชื่อเดียว ซึ่งดูแลประชากร ${where}`
-        : `ส่วนหมอคนที่ 3 มี ${formatCount(doctor3.length)} ชื่อ โดยชื่อที่ดูแลประชากรมากที่สุดมี ${where}`,
-    );
-  }
-  return parts.join(' ');
+  const [first] = doctor3;
+  if (!first) return 'ทะเบียนไม่มีชื่อหมอคนที่ 3';
+  const units = getUnits(first).length;
+  return [
+    ...(doctor2.length === 0 ? ['ทะเบียนไม่มีชื่อหมอคนที่ 2 ส่วน'] : []),
+    `หมอคนที่ 3 (รพ.) มี ${formatCount(doctor3.length)} ชื่อ `,
+    doctor3.length > 1 ? 'โดยชื่อที่ดูแลประชากรมากที่สุดมี' : 'ซึ่งดูแลประชากร',
+    ` ${formatCount(first.people)} คน`,
+    units > 0 ? `ในหน่วยบริการ ${formatCount(units)} แห่ง` : '',
+  ].join('');
+}
+
+/** Blank when nobody has that many. */
+export function describeManyPeople({ doctor2 }: Doctors): string {
+  const many = doctor2.filter((doctor) => doctor.people >= MANY_PEOPLE).length;
+  return many === 0
+    ? ''
+    : `หมอคนที่ 2 จำนวน ${formatCount(many)} ชื่อดูแลประชากรตั้งแต่ ${MANY_PEOPLE} คนขึ้นไป`;
 }
 
 function describeStaffPlace(staff: Staff): string {

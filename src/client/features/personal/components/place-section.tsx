@@ -1,11 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { formatCount, keepWords } from '@/features/overview/format';
-import { ListButton } from '@/features/report/list-button';
 import { Choice } from '@/features/report/list-parts';
 import { ChoiceButtons } from '@/features/report/unit-picking';
 import type { PersonalVulnerableResponse } from '@/types/api';
 import {
-  describePlaces,
   MEASURE_KEYS,
   MEASURES,
   rankUnits,
@@ -14,6 +12,7 @@ import {
   type MeasureKey,
 } from '../vulnerable';
 import type { PlaceView } from '../view';
+import { PeopleButton } from './people-button';
 import { PlaceTable } from './place-table';
 import { RankedBars } from './ranked-bars';
 import { ShowAll } from './show-all';
@@ -51,9 +50,6 @@ function VillageRanking({
           if (village.filters) onOpenList(village.filters);
         }}
       />
-      {villages.length > 0 && (
-        <p className="mt-2 text-sm text-kram-soft">กดที่แถบเพื่อเปิดรายชื่อของหมู่บ้านนั้น</p>
-      )}
       <ShowAll
         what="หมู่บ้าน"
         counter="แห่ง"
@@ -65,14 +61,15 @@ function VillageRanking({
       {withoutVillage > 0 && (
         <p className="mt-2 max-w-[90ch] text-sm text-kram-soft">
           {keepWords(
-            `${villages.length > 0 ? 'อีก ' : ''}${formatCount(withoutVillage)} คนมีที่อยู่ในทะเบียนไม่ตรงกับหมู่บ้านใดที่มีหน่วยบริการดูแล จึงมีเฉพาะในรายชื่อทั้งหมดของหน่วยบริการ`,
+            `${villages.length > 0 ? 'อีก ' : ''}${formatCount(withoutVillage)} คนมีที่อยู่ไม่ตรงกับหมู่บ้านที่มีหน่วยบริการดูแล จึงมีเฉพาะในรายชื่อของหน่วยบริการ`,
           )}
         </p>
       )}
       {picked && picked.count > 0 && (
         <div className="mt-4">
-          <ListButton
+          <PeopleButton
             people={picked.count}
+            label={`ดูรายชื่อของ ${picked.name}`}
             who={`${who}ของ ${picked.name}`}
             onClick={() => onOpenList({ ...filters, hospcode: picked.code })}
           />
@@ -140,22 +137,21 @@ function PlaceChart({
       </div>
       {by === 'village' ? (
         <VillageRanking key={unit} data={data} view={view} onOpenList={onOpenList} />
+      ) : units.every((row) => row.count === 0) ? (
+        <p className="py-6 text-center">{keepWords(`ไม่พบ${MEASURES[measure].who.trimEnd()}`)}</p>
       ) : (
-        <>
-          <RankedBars
-            rows={units}
-            most={Math.max(...units.map((u) => u.count))}
-            label={`จำนวน${MEASURES[measure].who.trimEnd()} จำแนกตามหน่วยบริการ`}
-            canOpen={(row) => row.count > 0}
-            onOpen={(row) => {
-              if (row.hasVillages) {
-                hasPressedBar.current = true;
-                onChange({ by: 'village', unit: row.code }, 'push');
-              } else onOpenList({ ...MEASURES[measure].filters, hospcode: row.code });
-            }}
-          />
-          <p className="mt-2 text-sm text-kram-soft">กดที่แถบเพื่อดูหมู่บ้านของหน่วยบริการนั้น</p>
-        </>
+        <RankedBars
+          rows={units}
+          most={Math.max(...units.map((u) => u.count))}
+          label={`จำนวน${MEASURES[measure].who.trimEnd()} จำแนกตามหน่วยบริการ`}
+          canOpen={(row) => row.count > 0}
+          onOpen={(row) => {
+            if (row.hasVillages) {
+              hasPressedBar.current = true;
+              onChange({ by: 'village', unit: row.code }, 'push');
+            } else onOpenList({ ...MEASURES[measure].filters, hospcode: row.code });
+          }}
+        />
       )}
     </div>
   );
@@ -174,13 +170,14 @@ export function PlaceSection({
   onChange: OnChange;
   onOpenList: (filters: ListFilters) => void;
 }) {
+  const { who, count } = MEASURES[view.measure];
   return (
     <section aria-labelledby="place-heading">
       <h2 id="place-heading" className="text-balance text-xl font-semibold lg:text-2xl">
-        กลุ่มเปราะบางอยู่ที่หน่วยบริการใด
+        จำแนกตามหน่วยบริการ
       </h2>
-      <p aria-live="polite" className="mt-1 max-w-[90ch]">
-        {keepWords(describePlaces(view.measure, data))}
+      <p aria-live="polite" className="sr-only">
+        {`${who.trimEnd()} ${formatCount(count(data.district))} คน`}
       </p>
       <div className="my-3 flex flex-wrap gap-x-6 gap-y-2">
         <ChoiceButtons

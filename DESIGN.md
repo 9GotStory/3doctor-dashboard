@@ -160,8 +160,8 @@ One colour means waiting (`#8798D6`) and one means screened (`#1E2E5C`), everywh
 | Question | Chart |
 | --- | --- |
 | What do homebound and bedridden people have? | Track bars (HTML) on one 0 to 100 scale in `kram-fill`, with the share and the head count beside each. Under 10 people, head counts and no bars |
-| Which units and villages have the most? | Ranked horizontal bars (HTML) in `kram`, `RankedBars`: each row that has a list is one button with the name, the bar, the count and its share of a named group. Below `lg` the name and count stand above the bar. Villages start with the first fifteen |
-| Whom do older people live with? | One segmented bar (HTML): alone according to the registry `#1E2E5C`, only with older people `#6C80C9`, with younger people `#C9D3F0`. The meaning of "ตามทะเบียน" always stands under it |
+| Which units and villages have the most? | Ranked horizontal bars (HTML) in `kram`, `RankedBars`: each row that has a list is one button with the name, the bar, the count and its share. Below `lg` the name and count stand above the bar. Villages start with the first fifteen |
+| Whom do older people live with? | One segmented bar (HTML): alone according to the registry `#1E2E5C`, only with older people `#6C80C9`, with younger people `#C9D3F0`. The heading says "ตามทะเบียน", so the segments say only `อยู่คนเดียว`; the notes of the tab say what it means |
 | How old are the people in the registry? | Population pyramid: horizontal bars per five-year band, men on the left and women on the right, on one scale that starts at 0 in the middle, `AgePyramidChart`. Ages 60 and over in `#1E2E5C`, the others in `#8798D6`. The axis shows no minus sign |
 | Which older people have no dependency group? | Stacked columns per year of age, `GroupGapChart`: with a group in `kram-fill`, without one hollow (`#EEF2FA` with an edge of `#8798D6`), because it is not there yet. Beside it, one segmented bar per age band: ติดสังคม `#C9D3F0`, ติดบ้าน `#6C80C9`, ติดเตียง `#1E2E5C` |
 | Who has all three doctors? | One segmented bar (HTML) of the combinations, `DOCTOR_GAP_COLORS`, from `#C9D3F0` (all three) to `#161F3D` (no doctor 1) |
@@ -170,11 +170,11 @@ One colour means waiting (`#8798D6`) and one means screened (`#1E2E5C`), everywh
 | How many people does each doctor 2 have? | `RankedBars` without buttons, because the list has no filter for doctor 2: the count, the units and the number of villages. The first fifteen, with a button for all |
 | How does a whole split per unit? | 100% stacked horizontal bars, sorted by the segment that stands on the baseline, because only that segment can be compared across rows. The age mix of a unit (HTML) uses `#1E2E5C` (60 and over, on the baseline, with its share as the label), `#8798D6` (15 to 59) and `#C9D3F0` (under 15). Under 10 people, the head count and no bar |
 | How complete is each field? | Completeness bars (HTML), `ShareRow`: one bar per field on one 0 to 100 scale, from the most complete down, with the share and the head count beside it |
-| Which unit misses which field, or which doctor? | Heatmap table (HTML) in one hue on a scale from 0 to 100, where darker means that more is missing, with the figure in every cell and the meaning of the ramp above the table. A cell that has a list is a button (`HeatCell`, shared with the elderly dimensions). Under 10 people, the count without colour. With three columns it stays a table on a phone. With seven it becomes one block per unit below `lg`, the first five with a button for all. Where only some columns have a list, the figure of a button is underlined, and the text above says so |
+| Which unit misses which field, or which doctor? | Heatmap table (HTML) in one hue on a scale from 0 to 100, where darker means that more is missing, with the figure in every cell and the meaning of the ramp above the table. A cell that has a list is a button (`HeatCell`, shared with the elderly dimensions). Under 10 people, the count without colour. With three columns it stays a table on a phone. With seven it becomes one block per unit below `lg`, the first five with a button for all. Where only some columns have a list, the figure of a button is underlined, and the notes say so |
 
 Missing data is not a bad result: these charts use the indigo ramp and no red, yellow or green.
 
-The rules of ADR-0021 on wording apply to every title and note, above all "ในทะเบียน" and "ตามทะเบียน".
+The rules of ADR-0021 on wording hold for every part of the page, above all "ในทะเบียน" and "ตามทะเบียน": the heading, the title or the button says it once, and labels under it may leave it out.
 
 ### 2.6 Page Copy (#162)
 

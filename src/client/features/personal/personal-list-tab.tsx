@@ -20,7 +20,7 @@ import { formatUnitName } from '@/lib/unit';
 import type { PersonalListItem, PersonalSummaryResponse } from '@/types/api';
 import { ListFilterForm } from './components/list-filters';
 import { describeResult } from './filters';
-import { getRegistryNotes } from './notes';
+import { buildListNotes } from './notes';
 import {
   describeDependency,
   describeDoctors,
@@ -114,11 +114,7 @@ export function PersonalListTab({
         <h2 id="registry-list-heading" className="text-xl font-semibold lg:text-2xl">
           ทะเบียนรายชื่อ
         </h2>
-        <p className="mt-1 max-w-[90ch]">
-          {keepWords(
-            'ใช้ค้นหาบุคคลและกรองรายชื่อตามกลุ่ม เลขประจำตัวประชาชนในรายชื่อปิดบังไว้บางส่วน กด “ดูรายละเอียด” เพื่อดูเลขเต็ม ซึ่งระบบจะบันทึกการเปิดดูทุกครั้ง',
-          )}
-        </p>
+        <p className="mt-1">ระบบบันทึกการเปิดดูรายละเอียดของบุคคลทุกครั้ง</p>
       </div>
       <ListFilterForm
         filters={filters}
@@ -206,14 +202,7 @@ export function PersonalListTab({
               onChange={onPageChange}
             />
           </div>
-          <DataNotes
-            notes={[
-              ...getRegistryNotes(data.ageYear),
-              '“จัดตามหมู่บ้าน” หมายถึงทะเบียนไม่มีรหัสหน่วยบริการของผู้นั้น หรือมีรหัสไม่ตรงกับหน่วยบริการที่ดูแลหมู่บ้าน หน้านี้จึงใช้หน่วยบริการที่ดูแลหมู่บ้าน',
-              'อยู่คนเดียวตามทะเบียน หมายถึงไม่มีผู้อื่นในทะเบียนที่อยู่บ้านเลขที่และหมู่บ้านเดียวกัน ในความเป็นจริงอาจมีผู้อื่นอยู่ด้วย',
-              'ไฟล์สรุปยอดมีเฉพาะจำนวนคนรายหน่วยบริการและรายหมู่บ้านตามตัวกรองที่ใช้อยู่ ไม่มีชื่อ ที่อยู่ เบอร์โทรศัพท์ หรือเลขประจำตัวประชาชน',
-            ]}
-          />
+          <DataNotes notes={buildListNotes(data.ageYear)} />
         </>
       ) : error ? (
         <div

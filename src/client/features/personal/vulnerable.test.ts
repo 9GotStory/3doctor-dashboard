@@ -6,14 +6,7 @@ import {
   makeVillageRow,
   makeVulnerable,
 } from './test-fixtures';
-import {
-  describeCare,
-  describeLiving,
-  describePlaces,
-  describeRegistry,
-  rankUnits,
-  rankVillages,
-} from './vulnerable';
+import { describeAssessment, describeRegistry, rankUnits, rankVillages } from './vulnerable';
 
 vi.mock('@/features/overview/format', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/features/overview/format')>()),
@@ -24,18 +17,8 @@ const headline = (overrides: Parameters<typeof makeRegistrySummary>[0] = {}) =>
   describeRegistry(makeRegistrySummary(overrides)).join('');
 
 describe('describeRegistry', () => {
-  it('says who is registered and how many have three doctors', () => {
-    expect(headline()).toBe(
-      'ทะเบียน 3 หมอของอำเภอสองมีประชากร 5,000 คน ใน 85 หมู่บ้าน มีผู้ที่ติดบ้านหรือติดเตียง 100 คน ในจำนวนนี้ 40 คนยังมีหมอไม่ครบ 3 คน และประชากรทั้งทะเบียนร้อยละ 57.0 มีหมอครบ 3 คน',
-    );
-  });
-
-  it('counts the share of those with details while the rest wait', () => {
-    const { syncMeta } = makeRegistrySummary();
-    expect(headline({ syncMeta: { ...syncMeta, detailSyncedCount: 4000 } })).toMatch(
-      /และผู้ที่ดึงรายละเอียดแล้วร้อยละ 71\.3 มีหมอครบ 3 คน$/,
-    );
-    expect(headline({ syncMeta: { ...syncMeta, detailSyncedCount: 0 } })).not.toContain('ร้อยละ');
+  it('says how many homebound and bedridden people have three doctors', () => {
+    expect(headline()).toBe('ผู้ที่ติดบ้านหรือติดเตียง 100 คน มีหมอครบ 3 คนแล้ว 60 คน');
   });
 
   it('leaves out what is not there', () => {
@@ -46,103 +29,45 @@ describe('describeRegistry', () => {
       dependents: 0,
       dependentsWithoutThreeDoctors: 0,
     };
-    expect(headline({ headline: none })).toBe(
-      'ทะเบียน 3 หมอของอำเภอสองมีประชากร 5,000 คน และประชากรทั้งทะเบียนร้อยละ 0.0 มีหมอครบ 3 คน',
-    );
-    expect(headline({ headline: { ...none, dependents: 5 } })).toContain(
-      'มีผู้ที่ติดบ้านหรือติดเตียง 5 คน ซึ่งมีหมอครบ 3 คนแล้วทุกคน',
-    );
+    expect(headline({ headline: none })).toBe('ทะเบียน 3 หมอมีประชากร 5,000 คน');
+    const dependents = (all: number, incomplete: number) =>
+      headline({
+        headline: { ...none, dependents: all, dependentsWithoutThreeDoctors: incomplete },
+      });
+    expect(dependents(5, 0)).toBe('ผู้ที่ติดบ้านหรือติดเตียง 5 คน มีหมอครบ 3 คนแล้วทุกคน');
+    expect(dependents(5, 5)).toBe('ผู้ที่ติดบ้านหรือติดเตียง 5 คน ยังมีหมอไม่ครบ 3 คนทุกคน');
+    expect(dependents(1, 0)).toBe('ผู้ที่ติดบ้านหรือติดเตียง 1 คน มีหมอครบ 3 คนแล้ว');
     expect(headline({ syncMeta: { ...syncMeta, activeCount: 0 }, headline: none })).toBe(
       'ยังไม่มีรายชื่อในทะเบียน 3 หมอ',
     );
   });
 });
 
-describe('describeCare', () => {
-  it('says what is missing and where most of those people are', () => {
-    expect(describeCare(makeVulnerable())).toBe(
-      'ผู้ที่ติดบ้านหรือติดเตียง 100 คน มี อสม. ดูแลแล้ว 99 คน และ 40 คนยังมีหมอไม่ครบ 3 คน โดย 39 คนอยู่ในพื้นที่ของหน่วยบริการ 3 แห่ง ได้แก่ รพ.สต.บ้านหนึ่ง รพ.สต.บ้านสอง และ รพ.สอง นอกจากนี้ 25 คนเป็นคนเดียวในทะเบียนที่อยู่บ้านเลขที่นั้น และมี 6 คนที่มีเบอร์โทรศัพท์ซึ่งใช้ติดต่อได้',
+describe('describeAssessment', () => {
+  const unit = (aged60Dependents: number, aged60 = 100) => ({ aged60, aged60Dependents });
+
+  it('gives the range of the share and what a low one may mean', () => {
+    expect(describeAssessment(makeVulnerable().units)).toBe(
+      'สัดส่วนของผู้ที่ติดบ้านหรือติดเตียงในกลุ่มผู้สูงอายุของแต่ละหน่วยบริการอยู่ระหว่างร้อยละ 2.5 ถึงร้อยละ 12.0 หน่วยบริการที่มีสัดส่วนต่ำอาจยังประเมินผู้สูงอายุไม่ครบ จำนวนจึงอาจต่ำกว่าความเป็นจริง',
     );
   });
 
-  it('says when everybody has all of it, and when there is nobody', () => {
-    const district = makeCounts({ homebound: 12, dependentsWithDoctor1: 12 });
-    expect(describeCare(makeVulnerable({ district, units: [] }))).toBe(
-      'ผู้ที่ติดบ้านหรือติดเตียง 12 คนมี อสม. ดูแลครบทุกคน และมีหมอครบ 3 คนทุกคน และไม่มีผู้ใดมีเบอร์โทรศัพท์ที่ใช้ได้ในทะเบียน',
-    );
-    expect(describeCare(makeVulnerable({ district: makeCounts() }))).toBe(
-      'ไม่พบผู้ที่ติดบ้านหรือติดเตียงในทะเบียน',
-    );
-  });
-});
-
-describe('describePlaces', () => {
-  const top = 'ได้แก่ รพ.สต.บ้านหนึ่ง รพ.สต.บ้านสอง และ รพ.สอง';
-
-  it('adds the range of the share to the first measure', () => {
-    expect(describePlaces('dependents', makeVulnerable())).toBe(
-      `ผู้ที่ติดบ้านหรือติดเตียงมี 100 คน หน่วยบริการที่มีจำนวนมากที่สุด 3 อันดับแรก ${top} รวม 93 คน หรือร้อยละ 93.0 ของทั้งอำเภอ สัดส่วนของผู้ที่ติดบ้านหรือติดเตียงในกลุ่มผู้สูงอายุตามทะเบียนต่างกันไปในแต่ละหน่วยบริการ ตั้งแต่ร้อยละ 2.5 ถึงร้อยละ 12.0 จึงควรตรวจสอบว่าหน่วยบริการที่มีสัดส่วนต่ำประเมินผู้สูงอายุครบแล้วหรือไม่`,
-    );
-  });
-
-  it('names the three units with the most for the others', () => {
-    const data = makeVulnerable();
-    expect(describePlaces('incomplete', data)).toBe(
-      `ผู้ที่ติดบ้านหรือติดเตียงซึ่งยังมีหมอไม่ครบ 3 คนมี 40 คน หน่วยบริการที่มีจำนวนมากที่สุด 3 อันดับแรก ${top} รวม 39 คน หรือร้อยละ 97.5 ของทั้งอำเภอ`,
-    );
-    expect(describePlaces('aged80Alone', data)).toBe(
-      `ผู้ที่มีอายุ 80 ปีขึ้นไปและอยู่คนเดียวตามทะเบียนมี 30 คน หน่วยบริการที่มีจำนวนมากที่สุด 3 อันดับแรก ${top} รวม 27 คน หรือร้อยละ 90.0 ของทั้งอำเภอ`,
-    );
-  });
-
-  it('never takes a missing record of อสค. for a missing caregiver', () => {
-    const text = describePlaces('noOsk', makeVulnerable());
-    expect(text).toContain(`มี 64 คน หน่วยบริการที่มีจำนวนมากที่สุด 3 อันดับแรก ${top}`);
-    expect(text).toContain('หน่วยบริการ 2 แห่งแทบไม่มีบันทึกสมาชิก อสค.');
-    expect(text).toContain('อาจหมายถึงยังไม่ได้บันทึก ไม่ใช่ไม่มีผู้ดูแล');
-  });
-
-  it('does not rank when few units have anybody', () => {
-    const units = [
-      makeGroup('GA1', 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านหนึ่ง', { homebound: 6 }),
-      makeGroup('GA2', 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านสอง'),
-    ];
-    const district = makeCounts({ homebound: 6 });
-    expect(describePlaces('dependents', makeVulnerable({ district, units }))).toBe(
-      'ผู้ที่ติดบ้านหรือติดเตียงมี 6 คน อยู่ในพื้นที่ของ รพ.สต.บ้านหนึ่ง',
-    );
-    expect(describePlaces('aged80Alone', makeVulnerable({ district, units }))).toBe(
-      'ไม่พบผู้ที่มีอายุ 80 ปีขึ้นไปและอยู่คนเดียวตามทะเบียนในทะเบียน',
-    );
-  });
-});
-
-describe('describeLiving', () => {
-  it('speaks of the registry, never of the fact', () => {
-    expect(describeLiving(makeVulnerable())).toBe(
-      'ตามทะเบียน ผู้สูงอายุ 300 คนเป็นคนเดียวที่อยู่บ้านเลขที่นั้น ในจำนวนนี้ 30 คนมีอายุ 80 ปีขึ้นไป อีก 400 คนอยู่กับผู้สูงอายุด้วยกันเท่านั้น และมีบ้าน 35 หลังที่ผู้สูงอายุอยู่กับเด็กอายุต่ำกว่า 15 ปี โดยไม่มีผู้ที่มีอายุ 15 ถึง 59 ปีอยู่ด้วย',
-    );
-  });
-});
-
-describe('describeLiving without house numbers', () => {
-  it('does not say that everybody lives with somebody', () => {
-    const aged60Living = { alone: 0, onlyAged60: 0, withOthers: 0, unknown: 12 };
-    expect(describeLiving(makeVulnerable({ aged60Living, aged60HomesWithChildrenOnly: 0 }))).toBe(
-      'ทะเบียนไม่มีบ้านเลขที่ที่ใช้ได้ของผู้สูงอายุ จึงยังบอกไม่ได้ว่าผู้สูงอายุอยู่กับผู้ใด',
-    );
+  it('is blank without a difference, or below the ratio that is asked for', () => {
+    expect(describeAssessment([unit(5)])).toBe('');
+    expect(describeAssessment([unit(5), unit(5), unit(4, 9)])).toBe('');
+    expect(describeAssessment([unit(5), unit(9)], 2)).toBe('');
+    expect(describeAssessment([unit(5), unit(10)], 2)).not.toBe('');
   });
 });
 
 describe('rankings', () => {
-  it('names units with equal counts in the order of the chart', () => {
+  it('orders units with equal counts by name', () => {
     const units = ['ง', 'ข', 'ค', 'ก'].map((name, i) =>
       makeGroup(`GA${i}`, `โรงพยาบาลส่งเสริมสุขภาพตำบล${name}`, { homebound: 5 }),
     );
     const data = makeVulnerable({ district: makeCounts({ homebound: 20 }), units });
     const names = rankUnits('dependents', data).map((u) => u.name);
     expect(names).toEqual(['รพ.สต.ก', 'รพ.สต.ข', 'รพ.สต.ค', 'รพ.สต.ง']);
-    expect(describePlaces('dependents', data)).toContain('ได้แก่ รพ.สต.ก รพ.สต.ข และ รพ.สต.ค');
   });
 
   it('links no village that the list cannot be narrowed to', () => {
@@ -166,7 +91,7 @@ describe('rankings', () => {
     expect(units[0]).toMatchObject({
       name: 'รพ.สต.บ้านหนึ่ง',
       // 50 people, two of them under 60 or of unknown age
-      note: 'ร้อยละ 12.0 ของผู้สูงอายุ 400 คน',
+      note: '12.0% ของผู้สูงอายุ',
       hasVillages: true,
     });
   });
@@ -177,7 +102,7 @@ describe('rankings', () => {
       makeVillageRow({ villageNo: 2, homebound: 10, dependentsWithoutThreeDoctors: 1 }),
     ];
     const notes = rankVillages('incomplete', makeVulnerable({ villages }), '').map((v) => v.note);
-    expect(notes).toEqual(['', 'ร้อยละ 10.0 ของผู้ที่ติดบ้านหรือติดเตียง 10 คน']);
+    expect(notes).toEqual(['', '10.0% ของผู้ที่ติดบ้านหรือติดเตียง']);
   });
 
   it('links a village to its people, except those without a หมู่', () => {

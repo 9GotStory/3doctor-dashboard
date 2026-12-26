@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
   countDoctorGaps,
-  describeDoctors,
+  countOlderVolunteers,
+  describeConcentration,
   describeFewPeople,
-  describeLoads,
+  describeManyPeople,
+  describePeopleOfOlder,
   describeStaff,
-  describeVolunteerAges,
   getAgeColumns,
   getGapRows,
+  getHalf,
   getHouseholdHistogram,
   getPeopleHistogram,
   getStaffRows,
@@ -37,8 +39,8 @@ describe('who has three doctors', () => {
   });
 
   it('says in how many units most of the gap is', () => {
-    expect(describeDoctors(makeDoctors())).toBe(
-      'ประชากรในทะเบียน 598 คน หรือร้อยละ 59.8 มีหมอครบ 3 คน ผู้ที่ยังไม่มีหมอคนที่ 1 มี 4 คน ผู้ที่ยังไม่มีหมอคนที่ 2 มี 350 คน และผู้ที่ยังไม่มีหมอคนที่ 3 มี 248 คน ช่องว่างนี้กระจุกอยู่ในบางหน่วยบริการ กล่าวคือ ผู้ที่ยังไม่มีหมอคนที่ 2 ร้อยละ 91.4 อยู่ในหน่วยบริการ 2 แห่ง และผู้ที่ยังไม่มีหมอคนที่ 3 ร้อยละ 96.8 อยู่ใน รพ.สอง เพียงแห่งเดียว จึงควรแก้ไขการบันทึกในระบบ 3 หมอของหน่วยบริการนั้นทั้งหน่วย มากกว่าตามแก้ทีละคน',
+    expect(describeConcentration(makeDoctors())).toBe(
+      'ผู้ที่ยังไม่มีหมอคนที่ 2 ร้อยละ 91.4 อยู่ในหน่วยบริการ 2 แห่ง และผู้ที่ยังไม่มีหมอคนที่ 3 ร้อยละ 96.8 อยู่ใน รพ.สอง เพียงแห่งเดียว จึงควรแก้ไขการบันทึกในระบบ 3 หมอทั้งหน่วยบริการ มากกว่าแก้ทีละคน',
     );
   });
 
@@ -46,10 +48,10 @@ describe('who has three doctors', () => {
     const units = [1, 2, 3, 4, 5].map((n) =>
       makeUnitDoctors({ key: `GA${n}`, missingDoctor2: 20 }),
     );
-    const text = describeDoctors(
+    const text = describeConcentration(
       makeDoctors({ people: 500, units, combinations: makeCombinations({ 111: 400, 101: 100 }) }),
     );
-    expect(text).toBe('ประชากรในทะเบียน 400 คน หรือร้อยละ 80.0 มีหมอครบ 3 คน ผู้ที่ยังไม่มีหมอคนที่ 2 มี 100 คน');
+    expect(text).toBe('');
   });
 
   it('gives no such advice when a unit has most of the gap only because it is large', () => {
@@ -57,7 +59,7 @@ describe('who has three doctors', () => {
       makeUnitDoctors({ key: `GA${i}`, people, missingDoctor2: people / 10 }),
     );
     const combinations = makeCombinations({ 111: 900, 101: 100 });
-    expect(describeDoctors(makeDoctors({ units, combinations }))).not.toContain('กระจุก');
+    expect(describeConcentration(makeDoctors({ units, combinations }))).toBe('');
   });
 
   it('does not put people without a unit into the units', () => {
@@ -70,23 +72,7 @@ describe('who has three doctors', () => {
       units,
       combinations: makeCombinations({ 111: 290, 101: 50 }),
     });
-    expect(describeDoctors(data)).not.toContain('กระจุก');
-  });
-
-  it('reads well when everybody or nobody has three doctors', () => {
-    const all = (people: number) =>
-      describeDoctors(makeDoctors({ people, combinations: makeCombinations({ 111: people }) }));
-    expect(all(20)).toBe('ประชากรในทะเบียน 20 คนมีหมอครบ 3 คนทุกคน');
-    expect(all(1)).toBe('ประชากรในทะเบียน 1 คนมีหมอครบ 3 คน');
-    expect(
-      describeDoctors(
-        makeDoctors({
-          people: 5,
-          combinations: makeCombinations({ 110: 5 }),
-          units: [makeUnitDoctors({ people: 5, missingDoctor3: 5 })],
-        }),
-      ),
-    ).toBe('ประชากรในทะเบียนทั้ง 5 คนยังมีหมอไม่ครบ 3 คน ผู้ที่ยังไม่มีหมอคนที่ 3 มี 5 คน');
+    expect(describeConcentration(data)).toBe('');
   });
 
   it('puts the units with the largest gaps first, and small ones and people without a unit last', () => {
@@ -136,40 +122,31 @@ describe('the load of volunteers', () => {
     expect(households.findIndex((bin) => bin.isMarked)).toBe(5);
   });
 
-  it('says what half of them have and how many have more', () => {
-    expect(describeLoads(makeDoctors().volunteers)).toBe(
-      'ทะเบียนมี อสม. ที่เป็นหมอคนที่ 1 จำนวน 40 คน อย่างน้อยครึ่งหนึ่งดูแลประชากรไม่เกิน 20 คน และอย่างน้อยครึ่งหนึ่งดูแลไม่เกิน 9 หลังคาเรือน อสม. 8 คนดูแลประชากรตั้งแต่ 30 คนขึ้นไป อสม. 5 คนดูแลตั้งแต่ 15 หลังคาเรือนขึ้นไป และ อสม. 3 คนดูแลผู้ที่ติดบ้านหรือติดเตียงตั้งแต่ 2 คนขึ้นไป',
-    );
-  });
-
-  it('leaves out what does not apply', () => {
-    const none = { people30: 0, households15: 0, dependents1: 0, dependents2: 0 };
-    const describe = (overrides: Parameters<typeof withVolunteers>[0]) =>
-      describeLoads(withVolunteers(overrides).volunteers);
-    expect(describe({ medianPeople: 12.5, medianHouseholds: 0.5, withLoad: none })).toBe(
-      'ทะเบียนมี อสม. ที่เป็นหมอคนที่ 1 จำนวน 40 คน อย่างน้อยครึ่งหนึ่งดูแลประชากรไม่เกิน 12 คน',
-    );
-    expect(describe({ total: 2, withLoad: none })).toBe('ทะเบียนมี อสม. ที่เป็นหมอคนที่ 1 จำนวน 2 คน');
-    expect(describe({ total: 0, medianPeople: null })).toMatch(/^ทะเบียนไม่มีชื่อหมอคนที่ 1/);
+  it('says what half of them have, but not of a few volunteers', () => {
+    const { volunteers } = makeDoctors();
+    expect(getHalf(volunteers.medianPeople, volunteers)).toBe(20);
+    expect(getHalf(12.5, volunteers)).toBe(12);
+    expect(getHalf(0.5, volunteers)).toBeNull();
+    expect(getHalf(null, volunteers)).toBeNull();
+    expect(getHalf(20, { ...volunteers, total: 9 })).toBeNull();
   });
 });
 
 describe('the ages of volunteers', () => {
   it('gives shares of those of known age only', () => {
-    expect(describeVolunteerAges(makeDoctors())).toBe(
-      'อสม. 32 คนจาก 40 คนมีชื่ออยู่ในกลุ่มประชากรของทะเบียนด้วย จึงทราบอายุ ในจำนวนนี้ 12 คน หรือร้อยละ 37.5 มีอายุ 60 ปีขึ้นไป และ 2 คนมีอายุ 70 ปีขึ้นไป อสม. ที่มีอายุ 60 ปีขึ้นไปดูแลประชากรรวม 350 คน หรือร้อยละ 35.0 ของทะเบียน ส่วน อสม. ที่มีอายุต่ำกว่า 40 ปีมี 2 คน',
-    );
+    expect(countOlderVolunteers(makeDoctors().volunteers)).toEqual({
+      known: 32,
+      aged60: 12,
+      percent: 37.5,
+    });
   });
 
-  it('reads well without unknown, older or known ages', () => {
-    const ageBands = [0, 40, 50, 60, 70].map((from) => ({ from, volunteers: from === 40 ? 5 : 0 }));
-    expect(
-      describeVolunteerAges(
-        withVolunteers({ total: 5, unknownAge: 0, ageBands, peopleOfAged60: 0 }),
-      ),
-    ).toBe('อสม. 5 คนมีชื่ออยู่ในกลุ่มประชากรของทะเบียนด้วย จึงทราบอายุครบทุกคน ในจำนวนนี้ไม่มีผู้ที่มีอายุ 60 ปีขึ้นไป');
-    expect(describeVolunteerAges(withVolunteers({ unknownAge: 40 }))).toMatch(
-      /ยังไม่ทราบอายุของ อสม\.$/,
+  it('says whom the older ones look after, if there are any', () => {
+    expect(describePeopleOfOlder(makeDoctors())).toBe(
+      'อสม. ที่มีอายุ 60 ปีขึ้นไปดูแลประชากร 350 คน หรือร้อยละ 35.0 ของทะเบียน',
+    );
+    expect(describePeopleOfOlder(withVolunteers({ ageBands: [{ from: 40, volunteers: 5 }] }))).toBe(
+      '',
     );
   });
 
@@ -203,23 +180,27 @@ describe('the ages of volunteers', () => {
 });
 
 describe('doctors 2 and 3', () => {
-  it('counts names, not people of the staff', () => {
-    expect(describeStaff(makeDoctors())).toBe(
-      'ทะเบียนมีชื่อหมอคนที่ 2 จำนวน 3 ชื่อ ในจำนวนนี้ 1 ชื่อดูแลประชากรตั้งแต่ 500 คนขึ้นไป และชื่อที่ดูแลประชากรมากที่สุดมี 520 คน ส่วนหมอคนที่ 3 มี 2 ชื่อ โดยชื่อที่ดูแลประชากรมากที่สุดมี 700 คนในหน่วยบริการ 3 แห่ง',
-    );
-  });
-
-  it('reads well with one name or none', () => {
+  it('says how many names doctor 3 has, and who has none', () => {
     const data = makeDoctors();
-    const [doctor2, doctor3] = [data.doctor2.slice(0, 1), data.doctor3.slice(1)];
-    expect(describeStaff({ ...data, doctor2, doctor3 })).toBe(
-      'ทะเบียนมีชื่อหมอคนที่ 2 เพียงชื่อเดียว ซึ่งดูแลประชากร 520 คน ส่วนหมอคนที่ 3 มีเพียงชื่อเดียว ซึ่งดูแลประชากร 52 คนในหน่วยบริการ 1 แห่ง',
+    expect(describeStaff(data)).toBe(
+      'หมอคนที่ 3 (รพ.) มี 2 ชื่อ โดยชื่อที่ดูแลประชากรมากที่สุดมี 700 คนในหน่วยบริการ 3 แห่ง',
     );
-    expect(describeStaff({ ...data, doctor2: [] })).toMatch(/^ทะเบียนไม่มีชื่อหมอคนที่ 2 ส่วนหมอคนที่ 3 มี/);
-    expect(describeStaff({ ...data, doctor3: [] })).toMatch(/ยังไม่มีชื่อในทะเบียน$/);
+    expect(describeStaff({ ...data, doctor3: data.doctor3.slice(1) })).toBe(
+      'หมอคนที่ 3 (รพ.) มี 1 ชื่อ ซึ่งดูแลประชากร 52 คนในหน่วยบริการ 1 แห่ง',
+    );
+    expect(describeStaff({ ...data, doctor2: [] })).toMatch(
+      /^ทะเบียนไม่มีชื่อหมอคนที่ 2 ส่วนหมอคนที่ 3 \(รพ\.\) มี/,
+    );
+    expect(describeStaff({ ...data, doctor3: [] })).toBe('ทะเบียนไม่มีชื่อหมอคนที่ 3');
     expect(describeStaff({ ...data, doctor2: [], doctor3: [] })).toBe(
       'ทะเบียนไม่มีชื่อหมอคนที่ 2 และหมอคนที่ 3',
     );
+  });
+
+  it('counts the names with many people', () => {
+    const data = makeDoctors();
+    expect(describeManyPeople(data)).toBe('หมอคนที่ 2 จำนวน 1 ชื่อดูแลประชากรตั้งแต่ 500 คนขึ้นไป');
+    expect(describeManyPeople({ ...data, doctor2: data.doctor2.slice(1) })).toBe('');
   });
 
   it('says where the people of each name live', () => {

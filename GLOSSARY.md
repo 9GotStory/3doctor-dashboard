@@ -183,7 +183,7 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
 
 - **อยู่คนเดียวตามทะเบียน (`Living alone in the registry`)**
   The only active person in the registry with that tambon, หมู่ and house number. Relatives who are not registered may live there, so it is a list to check.
-  - _Avoid_: `อยู่คนเดียว` without `ตามทะเบียน`, `ผู้สูงอายุที่ถูกทอดทิ้ง`.
+  - _Avoid_: `อยู่คนเดียว` where neither the heading nor the button says `ตามทะเบียน`, `ผู้สูงอายุที่ถูกทอดทิ้ง`.
 
 - **ยังไม่ได้จัดกลุ่ม (`Without a dependency group`)**
   Aged 60 and over in the registry, and recorded as neither ติดสังคม, ติดบ้าน nor ติดเตียง. The page says จัดกลุ่มแล้ว for the others.

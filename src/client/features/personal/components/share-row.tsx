@@ -1,4 +1,4 @@
-import { describeShare, keepWords } from '@/features/overview/format';
+import { formatShare, keepWords } from '@/features/overview/format';
 import { COLUMN_COLORS } from './chart-colors';
 
 /** One share on a track from 0 to 100, to stand in a list. Name and figure are above it if narrow. */
@@ -33,10 +33,8 @@ export function ShareRow({
         </span>
       )}
       <span className="text-right xl:col-start-3 xl:text-left">
-        {percent !== null && (
-          <span className="font-semibold">{keepWords(describeShare(percent))} </span>
-        )}
-        <span className="whitespace-nowrap text-sm text-kram-soft">{keepWords(count)}</span>
+        <span className="whitespace-nowrap font-semibold">{keepWords(count)}</span>
+        {percent !== null && <span className="text-kram-soft"> {formatShare(percent)}</span>}
       </span>
     </li>
   );

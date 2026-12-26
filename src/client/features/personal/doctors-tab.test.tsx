@@ -46,7 +46,7 @@ async function open(
 ) {
   request.mockResolvedValue(data);
   renderTab(start);
-  await screen.findByRole('heading', { name: 'ประชากรมีหมอครบ 3 คนหรือไม่' });
+  await screen.findByRole('heading', { name: 'การมีหมอครบ 3 คน' });
 }
 
 const readRows = (element: HTMLElement) =>
@@ -74,7 +74,7 @@ describe('DoctorsTab', () => {
 
     await userEvent.click(
       within(table).getByRole('button', {
-        name: 'รพ.สอง ยังไม่มีหมอคนที่ 3 80% จำนวน 240 คน จาก 300 คน ดูรายชื่อ',
+        name: 'รพ.สอง ยังไม่มีหมอคนที่ 3 80% จำนวน 240 จาก 300 คน ดูรายชื่อ',
       }),
     );
     expect(onOpenList).toHaveBeenLastCalledWith({
@@ -86,18 +86,18 @@ describe('DoctorsTab', () => {
     // Few people: a count without a share. Nobody: nothing to open.
     const small = within(within(table).getByRole('row', { name: /สสช\.บ้านสี่/ }));
     expect(small.getAllByRole('button')).toHaveLength(1);
-    expect(small.getByRole('button', { name: /คนที่ 3 จำนวน 4 คน จาก 5 คน/ })).toHaveTextContent(
+    expect(small.getByRole('button', { name: /คนที่ 3 จำนวน 4 จาก 5 คน/ })).toHaveTextContent(
       /^4 คน$/,
     );
   });
 
   it('has no chart of gaps when there are none', async () => {
     await open(makeDoctors({ combinations: makeCombinations({ 111: 1000 }) }));
-    expect(screen.getByText('ประชากรในทะเบียน 1,000 คนมีหมอครบ 3 คนทุกคน')).toBeInTheDocument();
+    expect(screen.getByText('ประชากรในทะเบียน 1,000 คน มีหมอครบ 3 คนทุกคน')).toBeInTheDocument();
     expect(screen.queryByRole('table', { name: /ยังไม่มีหมอแต่ละคน/ })).not.toBeInTheDocument();
   });
 
-  it('gives the histograms in figures, and never rates a volunteer', async () => {
+  it('gives the histograms in figures, says what is dark, and never rates a volunteer', async () => {
     await open();
     const people = readRows(
       screen.getByRole('table', { name: 'จำนวนประชากรในทะเบียนที่ อสม. หนึ่งคนดูแล' }),
@@ -107,7 +107,9 @@ describe('DoctorsTab', () => {
     expect(
       readRows(screen.getByRole('table', { name: 'จำนวนหลังคาเรือนในทะเบียนที่ อสม. หนึ่งคนดูแล' })),
     ).toHaveLength(8);
-    expect(screen.getByText(/ไม่มีเกณฑ์กำหนด.*เพื่อเปรียบเทียบเท่านั้น/)).toBeInTheDocument();
+    expect(screen.getByText('ดูแล 30 คนขึ้นไป (อสม. 8 คน)')).toBeInTheDocument();
+    expect(screen.getByText('อย่างน้อยครึ่งหนึ่งดูแลไม่เกิน 9 หลังคาเรือน')).toBeInTheDocument();
+    expect(screen.getByText(/^ไม่มีเกณฑ์กำหนด.*เปรียบเทียบเท่านั้น/)).toBeInTheDocument();
     expect(listRequest).not.toHaveBeenCalled();
   });
 
@@ -131,7 +133,7 @@ describe('DoctorsTab', () => {
       ]),
     );
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'ระบุตัว อสม.' }));
+    await user.click(screen.getByRole('button', { name: 'รายชื่อ อสม.' }));
 
     const list = await screen.findByRole('table', {
       name: 'รายชื่อ อสม. และจำนวนประชากรในทะเบียนที่ดูแล',
@@ -222,8 +224,8 @@ describe('DoctorsTab', () => {
         .getAllByRole('listitem')
         .map((row) => row.textContent),
     ).toEqual([
-      'รพ.สต.บ้านหนึ่งร้อยละ 50.0 6 จาก 12 คน',
-      'รพ.สองร้อยละ 25.0 3 จาก 12 คน',
+      'รพ.สต.บ้านหนึ่ง6 จาก 12 คน 50.0%',
+      'รพ.สอง3 จาก 12 คน 25.0%',
       'รพ.สต.บ้านสอง3 จาก 8 คน',
       'ยังระบุหน่วยบริการไม่ได้ไม่ทราบอายุ',
     ]);
@@ -257,7 +259,7 @@ describe('DoctorsTab', () => {
       doctor3: [],
       volunteers: { ...data.volunteers, total: 0, unknownAge: 0, units: [] },
     });
-    expect(screen.getByText(/^ทะเบียนไม่มีชื่อหมอคนที่ 1/)).toBeInTheDocument();
+    expect(screen.getByText('ทะเบียนไม่มีชื่อหมอคนที่ 1 (อสม.)')).toBeInTheDocument();
     expect(screen.getByText('ทะเบียนไม่มีชื่อหมอคนที่ 2 และหมอคนที่ 3')).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'มุมมองของ อสม.' })).not.toBeInTheDocument();
   });

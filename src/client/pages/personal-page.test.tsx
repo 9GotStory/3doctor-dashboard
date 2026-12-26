@@ -492,7 +492,7 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
       const { router, search } = renderPersonal('/personal');
 
       await user.click(
-        await screen.findByRole('button', { name: /ยังมีหมอไม่ครบ 3\sคน 40\sคน/ }, LAZY_LOAD),
+        await screen.findByRole('button', { name: /^หมอไม่ครบ 3\sคน 40\sคน/ }, LAZY_LOAD),
       );
       expect(new URLSearchParams(router.state.location.search)).toEqual(
         new URLSearchParams({
@@ -539,7 +539,7 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
       const user = userEvent.setup();
       const { router, visited, search } = renderPersonal('/personal?tab=doctors');
 
-      await user.click(await screen.findByRole('button', { name: 'ระบุตัว อสม.' }, LAZY_LOAD));
+      await user.click(await screen.findByRole('button', { name: 'รายชื่อ อสม.' }, LAZY_LOAD));
       await waitFor(() => expect(search()).toBe('?tab=doctors&show=list'));
       await user.click(await screen.findByRole('button', { name: /ประชากรที่ นางดาว ตัวอย่าง/ }));
       const { key } = makeVolunteer();

@@ -28,7 +28,7 @@ function renderTab() {
 async function open(data: PersonalPopulationResponse = makePopulation()) {
   request.mockResolvedValue(data);
   renderTab();
-  await screen.findByRole('heading', { name: 'ประชากรในทะเบียนมีโครงสร้างอายุอย่างไร' });
+  await screen.findByRole('heading', { name: 'โครงสร้างอายุของประชากรในทะเบียน' });
 }
 
 const readRows = (element: HTMLElement) =>
@@ -57,13 +57,13 @@ describe('PopulationTab', () => {
 
   it('counts those aged 60, 80 and those who reach 60 within five years', async () => {
     await open();
-    const facts = within(screen.getByRole('region', { name: 'ประชากรในทะเบียนมีโครงสร้างอายุอย่างไร' }))
+    const facts = within(screen.getByRole('region', { name: 'โครงสร้างอายุของประชากรในทะเบียน' }))
       .getAllByRole('listitem')
       .map((item) => item.textContent);
     expect(facts.slice(-3)).toEqual([
-      '400 คนมีอายุ 60 ปีขึ้นไป',
-      '40 คนมีอายุ 80 ปีขึ้นไป',
-      '199 คนมีอายุ 55 ถึง 59 ปี และจะมีอายุครบ 60 ปีภายใน 5 ปี',
+      '400 คนอายุ 60 ปีขึ้นไป (40.0%)',
+      '40 คนอายุ 80 ปีขึ้นไป',
+      '199 คนอายุ 55 ถึง 59 ปี',
     ]);
   });
 
@@ -73,13 +73,13 @@ describe('PopulationTab', () => {
       .getAllByRole('listitem')
       .map((item) => item.textContent);
     expect(units).toEqual([
-      'รพ.สต.บ้านสองอายุ 60 ปีขึ้นไป ร้อยละ 60.0 อายุ 15 ถึง 59 ปี ร้อยละ 40.0 อายุต่ำกว่า 15 ปี ร้อยละ 0.0',
-      'รพ.สองอายุ 60 ปีขึ้นไป ร้อยละ 20.4 อายุ 15 ถึง 59 ปี ร้อยละ 64.3 อายุต่ำกว่า 15 ปี ร้อยละ 15.3',
-      'รพ.สต.บ้านหนึ่งอายุ 60 ปีขึ้นไป ร้อยละ 20.0 อายุ 15 ถึง 59 ปี ร้อยละ 70.0 อายุต่ำกว่า 15 ปี ร้อยละ 10.0',
-      'สสช.บ้านสี่มีข้อมูลอายุเพียง 4 คน',
+      'รพ.สต.บ้านสองอายุ 60 ปีขึ้นไป 60.0% อายุ 15 ถึง 59 ปี 40.0% อายุต่ำกว่า 15 ปี 0.0%',
+      'รพ.สองอายุ 60 ปีขึ้นไป 20.4% อายุ 15 ถึง 59 ปี 64.3% อายุต่ำกว่า 15 ปี 15.3%',
+      'รพ.สต.บ้านหนึ่งอายุ 60 ปีขึ้นไป 20.0% อายุ 15 ถึง 59 ปี 70.0% อายุต่ำกว่า 15 ปี 10.0%',
+      'สสช.บ้านสี่ทราบอายุ 4 คน',
       'ยังระบุหน่วยบริการไม่ได้ไม่มีข้อมูลอายุ',
     ]);
-    expect(screen.getByText(/^แถวที่มีข้อมูลอายุไม่ถึง 10 คนแสดงเฉพาะจำนวน/)).toBeInTheDocument();
+    expect(screen.getByText(/^กลุ่มที่มีไม่ถึง 10 รายแสดงเฉพาะจำนวน/)).toBeInTheDocument();
   });
 
   it('opens the list of older people without a group', async () => {
@@ -87,7 +87,7 @@ describe('PopulationTab', () => {
     const rows = readRows(screen.getByRole('table', { name: /จำแนกตามอายุและการจัดกลุ่ม/ }));
     expect(rows).toHaveLength(15);
     expect(rows[0]).toEqual(['60', '34', '10']);
-    await userEvent.click(screen.getByRole('button', { name: 'ดูรายชื่อผู้สูงอายุที่ยังไม่ได้จัดกลุ่ม 60 คน' }));
+    await userEvent.click(screen.getByRole('button', { name: /60 คน รายชื่อผู้สูงอายุที่ยังไม่ได้จัดกลุ่ม$/ }));
     expect(onOpenList).toHaveBeenLastCalledWith({
       detailState: 'synced',
       elderlyGroup: 'aged60_without_group',
@@ -108,9 +108,9 @@ describe('PopulationTab', () => {
       within(screen.getByRole('list', { name: 'อายุ 60 ถึง 69 ปี' }))
         .getAllByRole('listitem')
         .map((item) => item.textContent),
-    ).toEqual(['ติดสังคม 160 คน (ร้อยละ 94.1)', 'ติดบ้าน 8 คน (ร้อยละ 4.7)', 'ติดเตียง 2 คน (ร้อยละ 1.2)']);
+    ).toEqual(['ติดสังคม 160 คน (94.1%)', 'ติดบ้าน 8 คน (4.7%)', 'ติดเตียง 2 คน (1.2%)']);
     expect(screen.queryByRole('list', { name: 'อายุ 80 ปีขึ้นไป' })).not.toBeInTheDocument();
-    expect(screen.getByText('จัดกลุ่มแล้วเพียง 4 คน', { exact: false })).toBeInTheDocument();
+    expect(screen.getByText('จัดกลุ่มแล้ว 4 คน', { exact: false })).toBeInTheDocument();
   });
 
   it('has no list to open when everybody has a group', async () => {
@@ -119,14 +119,23 @@ describe('PopulationTab', () => {
         dependencyByBand: [{ from: 60, social: 40, homebound: 0, bedridden: 0, none: 0 }],
       }),
     );
-    expect(screen.getByText('ผู้สูงอายุในทะเบียน 40 คนจัดกลุ่มแล้วทุกคน')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'ผู้สูงอายุที่จัดกลุ่มแล้ว 40 คน' })).toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
   it('keeps the note on people under 60 when nobody is older', async () => {
     await open(makePopulation({ dependencyByBand: [] }));
+    expect(screen.getByText('ไม่พบผู้สูงอายุในทะเบียน')).toBeInTheDocument();
     expect(screen.getByText(/^ผู้ที่มีอายุต่ำกว่า 60 ปีในทะเบียน 12 คน/)).toBeInTheDocument();
     expect(screen.queryByRole('table', { name: /การจัดกลุ่ม/ })).not.toBeInTheDocument();
+  });
+
+  it('says so when no age is known', async () => {
+    await open(
+      makePopulation({ people: 5, unknownAge: 5, ageBands: [], units: [], dependencyByBand: [] }),
+    );
+    expect(screen.getByText('ทะเบียนไม่มีปีเกิดที่ใช้ได้')).toBeInTheDocument();
+    expect(screen.getByText(/ยังไม่ทราบจำนวนผู้สูงอายุ$/)).toBeInTheDocument();
   });
 
   it('states in the notes how ages count and who is left out', async () => {
