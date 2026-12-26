@@ -4,8 +4,11 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  makeDoctors,
   makePopulation,
   makeRegistrySummary,
+  makeVolunteer,
+  makeVolunteers,
   makeVulnerable,
 } from '@/features/personal/test-fixtures';
 import {
@@ -519,6 +522,12 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
         if (url === '/api/personal/population') {
           return Promise.resolve(jsonResponse(makePopulation()));
         }
+        if (url === '/api/personal/doctors') {
+          return Promise.resolve(jsonResponse(makeDoctors()));
+        }
+        if (url.startsWith('/api/personal/volunteers')) {
+          return Promise.resolve(jsonResponse(makeVolunteers([makeVolunteer()])));
+        }
         if (url === '/api/personal/analytics') {
           return Promise.resolve(
             jsonResponse({
@@ -646,6 +655,25 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
 
       await act(() => router.navigate(-1));
       expect(search()).toBe('?tab=population');
+    });
+
+    it('opens the people of an อสม. without their name in the URL, and comes back to the list', async () => {
+      const user = userEvent.setup();
+      const { router, visited, search } = renderPersonal('/personal?tab=doctors');
+
+      await user.click(await screen.findByRole('button', { name: 'ระบุตัว อสม.' }, LAZY_LOAD));
+      await waitFor(() => expect(search()).toBe('?tab=doctors&show=list'));
+      await user.click(await screen.findByRole('button', { name: /ประชากรที่ นางดาว ตัวอย่าง/ }));
+      const { key } = makeVolunteer();
+      await waitFor(() => expect(listUrls.at(-1)).toContain(`volunteer=${key}`));
+      expect(new URLSearchParams(router.state.location.search)).toEqual(
+        new URLSearchParams({ volunteer: key, detailState: 'synced', tab: 'list' }),
+      );
+      expect(visited.join()).not.toContain('ดาว');
+
+      await act(() => router.navigate(-1));
+      expect(search()).toBe('?tab=doctors&show=list');
+      expect(await screen.findByText('นางดาว ตัวอย่าง')).toBeInTheDocument();
     });
 
     it('searches the whole registry from another tab', async () => {

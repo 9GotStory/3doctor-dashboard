@@ -6,8 +6,10 @@ import {
   parseFilters,
   parsePlace,
   parseTab,
+  parseVolunteers,
   setFilters,
   setPlace,
+  setVolunteers,
   type PersonalFilters,
 } from './view';
 
@@ -45,6 +47,24 @@ describe('URL of /personal (ADR-0014)', () => {
 
     setFilters(next, NO_FILTERS);
     expect(next.toString()).toBe('tab=list');
+  });
+
+  it('reads back the list of อสม., apart from the page of the list of people', () => {
+    const next = params('tab=list&page=4&show=table');
+    expect(parseVolunteers(next)).toEqual({ show: 'chart', unit: '', load: '', volunteerPage: 1 });
+    setVolunteers(next, { show: 'list', unit: 'GA1', load: 'people30', volunteerPage: 2 });
+    expect(parseVolunteers(next)).toEqual({
+      show: 'list',
+      unit: 'GA1',
+      load: 'people30',
+      volunteerPage: 2,
+    });
+    expect(parseTab(next)).toBe('doctors');
+    expect(next.get('page')).toBe('4');
+    expect(parseVolunteers(params('load=x&volunteerPage=0'))).toMatchObject({
+      load: '',
+      volunteerPage: 1,
+    });
   });
 
   it('reads back the chart and the table', () => {

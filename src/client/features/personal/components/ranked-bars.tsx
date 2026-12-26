@@ -39,15 +39,16 @@ export function RankedBars<T extends RankedRow>({
   rows,
   label,
   most,
-  canOpen,
   onOpen,
+  canOpen = () => onOpen !== undefined,
 }: {
   rows: readonly T[];
   label: string;
   /** The count that fills the width. */
   most: number;
-  canOpen: (row: T) => boolean;
-  onOpen: (row: T) => void;
+  /** Without it no row is a button. */
+  onOpen?: (row: T) => void;
+  canOpen?: (row: T) => boolean;
 }) {
   return (
     <ul aria-label={label} className="-mx-2">
@@ -56,7 +57,7 @@ export function RankedBars<T extends RankedRow>({
           {canOpen(row) ? (
             <button
               type="button"
-              onClick={() => onOpen(row)}
+              onClick={() => onOpen?.(row)}
               className={`${ROW} rounded-md hover:bg-kram-wash focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-kram-fill`}
             >
               <Row row={row} most={most} />

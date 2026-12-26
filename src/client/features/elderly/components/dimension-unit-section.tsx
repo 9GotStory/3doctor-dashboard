@@ -6,7 +6,7 @@ import {
   keepWords,
   NO_DATA_LABEL,
 } from '@/features/overview/format';
-import { getHeatStyle } from '@/features/report/heat-style';
+import { HeatCell, HeatScale } from '@/features/report/heat-cell';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { MIN_GROUP } from '../group-coverage';
 import { buildUnitRisks, describeUnitRisks, MIN_UNIT, type UnitRisks } from '../result-units';
@@ -40,40 +40,16 @@ function Cell({
     known === 0
       ? `${unit.name} ด้าน${name} ${NO_DATA_LABEL}`
       : `${unit.name} ด้าน${name} ${percent === null ? '' : `${figure} `}พบความเสี่ยง ${formatCount(risk)} คน จาก ${formatCount(known)} คน`;
-  // Too few people for a colour to be compared with the other units
-  // Rounded like the figure, so that equal figures have one colour
-  const style =
-    unit.isSmall || percent === null ? undefined : getHeatStyle(Math.round(percent), scale);
-  const look = `flex size-full min-h-12 flex-col items-center justify-center rounded px-1 py-1 text-[15px] font-medium ${style ? '' : 'border border-kram-rule bg-white'}`;
-  const content = (
-    <>
-      {showsName && (
-        <span className="text-center text-sm font-normal leading-tight">{keepWords(name)}</span>
-      )}
-      {figure}
-    </>
-  );
-  if (risk === 0) {
-    return (
-      <span title={label} className={look} style={style}>
-        <span className="sr-only">{label}</span>
-        <span aria-hidden="true" className="contents">
-          {content}
-        </span>
-      </span>
-    );
-  }
   return (
-    <button
-      type="button"
-      title={label}
-      aria-label={`${label} ดูรายชื่อ`}
-      onClick={() => onOpen(unit.code, index + 1)}
-      className={`${look} hover:outline-2 hover:-outline-offset-2 hover:outline-kram-ink focus-visible:outline-3 focus-visible:outline-offset-1 focus-visible:outline-kram-ink`}
-      style={style}
-    >
-      {content}
-    </button>
+    <HeatCell
+      figure={figure}
+      label={label}
+      // Too few people for a colour to be compared with the other units
+      percent={unit.isSmall ? null : percent}
+      scale={scale}
+      name={showsName ? name : undefined}
+      onOpen={risk > 0 ? () => onOpen(unit.code, index + 1) : undefined}
+    />
   );
 }
 
@@ -179,24 +155,6 @@ function HeatBlocks({
   );
 }
 
-function ScaleLegend({ scale }: { scale: number }) {
-  return (
-    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-kram-soft">
-      {keepWords('พบความเสี่ยงร้อยละ')} 0
-      <span aria-hidden="true" className="flex gap-0.5">
-        {[0, 0.2, 0.4, 0.6, 0.8, 1].map((step) => (
-          <span
-            key={step}
-            className="h-3.5 w-6 rounded-sm"
-            style={{ background: getHeatStyle(step * scale, scale).background }}
-          />
-        ))}
-      </span>
-      {scale}
-    </p>
-  );
-}
-
 /** Which service unit finds which dimension more often than the others. */
 export function DimensionUnitSection({
   units: results,
@@ -242,7 +200,7 @@ export function DimensionUnitSection({
               'ตัวเลขคือร้อยละของผู้ที่คัดกรองแล้วในหน่วยบริการนั้นซึ่งพบความเสี่ยงในแต่ละด้าน กดที่ช่องเพื่อเปิดรายชื่อ',
             )}
           </p>
-          {isComparable && <ScaleLegend scale={scale} />}
+          {isComparable && <HeatScale label="พบความเสี่ยงร้อยละ" scale={scale} />}
         </div>
         <Heat units={units} scale={scale} onOpen={onOpen} />
         {notes.length > 0 && (

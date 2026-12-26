@@ -5,6 +5,7 @@ import { ChunkErrorBoundary } from '@/components/error-boundary';
 import { Header } from '@/components/layout/header';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { RegistryHeader } from '@/features/personal/components/registry-header';
+import { DoctorsTab } from '@/features/personal/doctors-tab';
 import { PersonalListTab } from '@/features/personal/personal-list-tab';
 import { PopulationTab } from '@/features/personal/population-tab';
 import { personalSummaryQueryOptions } from '@/features/personal/queries';
@@ -12,11 +13,14 @@ import {
   parseFilters,
   parsePlace,
   parseTab,
+  parseVolunteers,
   setFilters,
   setPlace,
+  setVolunteers,
   type PersonalTab,
   type PersonalUrlFilters,
   type PlaceView,
+  type VolunteerView,
 } from '@/features/personal/view';
 import { VulnerableTab } from '@/features/personal/vulnerable-tab';
 import { REPORT_CONTENT } from '@/features/report/report-states';
@@ -32,7 +36,8 @@ const PersonalAnalyticsTab = lazy(() =>
 const TABS: ReadonlyArray<readonly [PersonalTab, string, string]> = [
   ['vulnerable', 'กลุ่มเปราะบาง', 'เปราะบาง'],
   ['population', 'ประชากรในทะเบียน', 'ประชากร'],
-  ['analytics', '3 หมอและกลุ่มโรค', '3 หมอ'],
+  ['doctors', '3 หมอและ อสม.', '3 หมอ'],
+  ['analytics', '3 หมอและกลุ่มโรค', 'กลุ่มโรค'],
   ['list', 'ทะเบียนรายชื่อ', 'รายชื่อ'],
 ];
 
@@ -49,6 +54,7 @@ export function PersonalPage() {
     [searchParams, search],
   );
   const place = useMemo(() => parsePlace(searchParams), [searchParams]);
+  const volunteers = useMemo(() => parseVolunteers(searchParams), [searchParams]);
   const { data: summary, isError, refetch } = useQuery(personalSummaryQueryOptions);
 
   // Links made before ADR-0014 may still carry search text: drop it without applying it.
@@ -91,6 +97,12 @@ export function PersonalPage() {
     const next = getLatestSearchParams();
     setPlace(next, change);
     setSearchParams(next, { replace: history === 'replace' });
+  }
+
+  function changeVolunteers(change: Partial<VolunteerView>) {
+    const next = getLatestSearchParams();
+    setVolunteers(next, change);
+    setSearchParams(next, { replace: true });
   }
 
   /** The list holds exactly the people of the figure that opened it: no other filter stays. */
@@ -167,6 +179,9 @@ export function PersonalPage() {
           </TabsContent>
           <TabsContent value="population" className="pt-6">
             <PopulationTab onOpenList={openList} />
+          </TabsContent>
+          <TabsContent value="doctors" className="pt-6">
+            <DoctorsTab view={volunteers} onViewChange={changeVolunteers} onOpenList={openList} />
           </TabsContent>
           <TabsContent value="analytics" className="pt-6">
             <ChunkErrorBoundary>

@@ -1,9 +1,14 @@
-import { PERSONAL_DOCTOR_GAP_FILTERS, type PersonalDoctorGapFilter } from '@shared/index';
+import {
+  PERSONAL_DOCTOR_GAP_FILTERS,
+  VOLUNTEER_LOAD_KEYS,
+  type PersonalDoctorGapFilter,
+  type VolunteerLoad,
+} from '@shared/index';
 import { MEASURE_KEYS, type MeasureKey } from './vulnerable';
 
 /** What the URL of `/personal` holds (ADR-0014). Names and values never change once released. */
 
-const TABS = ['vulnerable', 'population', 'analytics', 'list'] as const;
+const TABS = ['vulnerable', 'population', 'doctors', 'analytics', 'list'] as const;
 export type PersonalTab = (typeof TABS)[number];
 
 /** Filters of `GET /api/personal`; a blank value means no filter. */
@@ -90,12 +95,7 @@ export function parseFilters(params: URLSearchParams): PersonalUrlFilters {
 
 /** Sets filters in the query string of the list tab; a default value leaves it. */
 export function setFilters(params: URLSearchParams, change: Partial<PersonalUrlFilters>) {
-  for (const name of FILTER_NAMES) {
-    const value = change[name];
-    if (value === undefined) continue;
-    if (value === NO_FILTERS[name]) params.delete(name);
-    else params.set(name, String(value));
-  }
+  setView(params, change, NO_FILTERS);
   params.set('tab', 'list');
 }
 
@@ -130,12 +130,45 @@ export function parsePlace(params: URLSearchParams): PlaceView {
   };
 }
 
-export function setPlace(params: URLSearchParams, change: Partial<PlaceView>) {
-  for (const name of Object.keys(NO_PLACE) as (keyof PlaceView)[]) {
+/** Leaves out a value that the page takes for granted. */
+function setView<T extends object>(params: URLSearchParams, change: Partial<T>, defaults: T) {
+  for (const name of Object.keys(defaults) as (keyof T & string)[]) {
     const value = change[name];
     if (value === undefined) continue;
-    if (value === NO_PLACE[name]) params.delete(name);
-    else params.set(name, value);
+    if (value === defaults[name]) params.delete(name);
+    else params.set(name, String(value));
   }
+}
+
+export function setPlace(params: URLSearchParams, change: Partial<PlaceView>) {
+  setView(params, change, NO_PLACE);
   params.set('tab', 'vulnerable');
+}
+
+/** What the section on the load of อสม. shows. */
+export interface VolunteerView {
+  /** The histograms, or อสม. by name. */
+  show: 'chart' | 'list';
+  /** Key of the unit of the อสม., or blank for all. */
+  unit: string;
+  load: '' | VolunteerLoad;
+  /** Not `page`, which belongs to the list of people. */
+  volunteerPage: number;
+}
+
+const NO_VOLUNTEERS: VolunteerView = { show: 'chart', unit: '', load: '', volunteerPage: 1 };
+
+export function parseVolunteers(params: URLSearchParams): VolunteerView {
+  const page = Number.parseInt(params.get('volunteerPage') ?? '', 10);
+  return {
+    show: params.get('show') === 'list' ? 'list' : 'chart',
+    unit: params.get('unit') ?? '',
+    load: VOLUNTEER_LOAD_KEYS.find((key) => key === params.get('load')) ?? '',
+    volunteerPage: page >= 1 ? page : 1,
+  };
+}
+
+export function setVolunteers(params: URLSearchParams, change: Partial<VolunteerView>) {
+  setView(params, change, NO_VOLUNTEERS);
+  params.set('tab', 'doctors');
 }

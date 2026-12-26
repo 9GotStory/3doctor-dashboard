@@ -3,6 +3,7 @@ import {
   personalDoctorsResponseSchema,
   personalVolunteersResponseSchema,
   UNASSIGNED_HOSPCODE_FILTER,
+  VOLUNTEER_LOAD_KEYS,
 } from '@shared/index';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -129,6 +130,20 @@ describe('GET /api/personal/doctors (ADR-0021)', () => {
       medianHouseholds: 1,
       unknownAge: 3,
     });
+  });
+
+  it('counts the volunteers of every load as the list does', async () => {
+    await addPeople({
+      ...many('dao', 30, { doctor1: DAO, address: '1' }),
+      mek1: { doctor1: MEK, group: 'กลุ่มติดเตียง' },
+      mek2: { doctor1: MEK, group: 'กลุ่มติดบ้าน' },
+      fon: { doctor1: 'นางฝน ตัวอย่าง', group: 'กลุ่มติดบ้าน' },
+    });
+    const { withLoad } = (await doctors()).volunteers;
+    expect(withLoad).toEqual({ people30: 1, households15: 0, dependents1: 2, dependents2: 1 });
+    for (const load of VOLUNTEER_LOAD_KEYS) {
+      expect((await volunteers({ load })).total).toBe(withLoad[load]);
+    }
   });
 
   it('takes the mean of the two in the middle as the median', async () => {

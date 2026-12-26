@@ -1,8 +1,7 @@
-import { UNASSIGNED_HOSPCODE_FILTER } from '@shared/index';
 import { useEffect, useRef, useState } from 'react';
 import { formatCount, keepWords } from '@/features/overview/format';
 import { ListButton } from '@/features/report/list-button';
-import { BUTTON, Choice } from '@/features/report/list-parts';
+import { Choice } from '@/features/report/list-parts';
 import { ChoiceButtons } from '@/features/report/unit-picking';
 import type { PersonalVulnerableResponse } from '@/types/api';
 import {
@@ -17,6 +16,8 @@ import {
 import type { PlaceView } from '../view';
 import { PlaceTable } from './place-table';
 import { RankedBars } from './ranked-bars';
+import { ShowAll } from './show-all';
+import { UnitChoice } from './unit-choice';
 
 const FIRST_VILLAGES = 15;
 
@@ -53,20 +54,14 @@ function VillageRanking({
       {villages.length > 0 && (
         <p className="mt-2 text-sm text-kram-soft">กดที่แถบเพื่อเปิดรายชื่อของหมู่บ้านนั้น</p>
       )}
-      {villages.length > FIRST_VILLAGES && (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-kram-rule pt-3">
-          <p className="text-sm text-kram-soft">
-            {keepWords(
-              showsAll
-                ? `แสดงหมู่บ้านทั้ง ${formatCount(villages.length)} แห่ง`
-                : `แสดงหมู่บ้าน ${FIRST_VILLAGES} แห่งแรก จากทั้งหมด ${formatCount(villages.length)} แห่ง`,
-            )}
-          </p>
-          <button type="button" className={BUTTON} onClick={() => setShowsAll(!showsAll)}>
-            {showsAll ? `แสดงเฉพาะ ${FIRST_VILLAGES} แห่งแรก` : 'แสดงหมู่บ้านทั้งหมด'}
-          </button>
-        </div>
-      )}
+      <ShowAll
+        what="หมู่บ้าน"
+        counter="แห่ง"
+        first={FIRST_VILLAGES}
+        total={villages.length}
+        showsAll={showsAll}
+        onToggle={() => setShowsAll(!showsAll)}
+      />
       {withoutVillage > 0 && (
         <p className="mt-2 max-w-[90ch] text-sm text-kram-soft">
           {keepWords(
@@ -107,7 +102,6 @@ function PlaceChart({
     if (by === 'village' && hasPressedBar.current) unitRef.current?.focus();
     hasPressedBar.current = false;
   }, [by, unit]);
-  const isKnownUnit = unit === '' || units.some((u) => u.code === unit);
   return (
     <div className="rounded-xl border border-kram-rule bg-white px-3.5 py-4 sm:px-5">
       <div className="mb-4 flex flex-wrap items-end gap-3">
@@ -135,26 +129,12 @@ function PlaceChart({
         />
         {by === 'village' && (
           <div className="w-full min-w-0 sm:w-64">
-            <Choice
-              label="หน่วยบริการ"
+            <UnitChoice
+              units={units}
               value={unit}
               selectRef={unitRef}
               onChange={(value) => onChange({ unit: value }, 'replace')}
-            >
-              <option value="">ทุกหน่วยบริการ</option>
-              {!isKnownUnit && (
-                <option value={unit}>
-                  {unit === UNASSIGNED_HOSPCODE_FILTER ? 'ยังระบุหน่วยบริการไม่ได้' : `รหัส ${unit}`}
-                </option>
-              )}
-              {units
-                .toSorted((a, b) => a.name.localeCompare(b.name, 'th'))
-                .map(({ code, name }) => (
-                  <option key={code} value={code}>
-                    {name}
-                  </option>
-                ))}
-            </Choice>
+            />
           </div>
         )}
       </div>
