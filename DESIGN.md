@@ -176,8 +176,6 @@ Missing data is not a bad result: these charts use the indigo ramp and no red, y
 
 The rules of ADR-0021 on wording apply to every title and note, above all "ในทะเบียน" and "ตามทะเบียน".
 
----
-
 ### 2.6 Page Copy (#162)
 
 The Product Owner found the first version of these pages cluttered with text. A chart, its title and its key carry the message; words fill the gaps.

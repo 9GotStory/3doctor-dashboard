@@ -19,7 +19,7 @@ const STAGE_COLORS: Record<NcdsStage, string> = {
 export const getStageSteps = (isRunning: boolean): StageStep[] =>
   NCDS_STAGES.map((stage) => ({
     key: stage,
-    short: getStageText(isRunning)[stage].short,
+    short: getStageText(isRunning)[stage],
     color: STAGE_COLORS[stage],
   }));
 
@@ -70,7 +70,7 @@ export function summarizeUnits(records: readonly NcdsRecord[]): {
   return { units, withoutUnit };
 }
 
-export const shareNotStarted = (unit: NcdsProgress) => (unit.stages.notStarted / unit.total) * 100;
+const shareNotStarted = (unit: NcdsProgress) => (unit.stages.notStarted / unit.total) * 100;
 /** Share of all items done; every unit has the same six items, so it ranks overall progress. */
 const shareDone = (unit: NcdsProgress) =>
   unit.itemsDone.reduce((sum, done) => sum + done, 0) / unit.total;
@@ -85,82 +85,26 @@ export const sortByNotStarted = (units: readonly UnitProgress[]) =>
 export const sortByProgress = (units: readonly UnitProgress[]) =>
   units.toSorted((a, b) => shareDone(a) - shareDone(b) || a.name.localeCompare(b.name, 'th'));
 
-/** Answers the heading of the unit section: where the most volunteers have yet to start. */
-export function describeUnits(units: readonly UnitProgress[], isRunning: boolean): string {
-  const most = Math.max(...units.map(shareNotStarted));
-  if (most === 0) return 'อสม. ทุกคนในทุกหน่วยบริการเริ่มงานแล้ว';
-  const top = units.filter((unit) => shareNotStarted(unit) === most);
-  const idle = `อสม. ที่${isRunning ? 'ยัง' : ''}ไม่ได้เริ่มงาน`;
-  if (top.length === units.length) {
-    return `ทุกหน่วยบริการมีสัดส่วน ${idle}เท่ากัน คือ ร้อยละ ${most.toFixed(1)}`;
-  }
-  const names =
-    top.length > 3
-      ? `หน่วยบริการ ${top.length} แห่ง`
-      : joinThaiList(top.map((unit) => unit.name)).trim();
-  return `หน่วยบริการที่มีสัดส่วน ${idle}มากที่สุด คือ ${names} ${top.length > 1 ? 'แห่งละร้อยละ' : 'ร้อยละ'} ${most.toFixed(1)}`;
-}
-
-function notStartedPoint(
-  unit: UnitProgress,
-  units: readonly UnitProgress[],
-  isRunning: boolean,
-): string {
-  const { notStarted } = unit.stages;
-  if (notStarted === 0) return 'อสม. ทุกคนเริ่มงานแล้ว';
-  if (notStarted === unit.total) {
-    return isRunning ? 'ยังไม่มี อสม. คนใดเริ่มงาน' : 'ไม่มี อสม. คนใดเริ่มงาน';
-  }
-  const text = `อสม. ${formatCount(notStarted)} คน จาก ${formatCount(unit.total)} คน ${isRunning ? 'ยัง' : ''}ไม่ได้เริ่มงานรายการใดเลย`;
-  if (units.length < 2) return text;
-  const rank = units.filter((other) => shareNotStarted(other) > shareNotStarted(unit)).length + 1;
-  const tied = units.filter((other) => shareNotStarted(other) === shareNotStarted(unit)).length - 1;
-  const place = `คิดเป็นสัดส่วนมากเป็นอันดับ ${rank}`;
-  return tied > 0
-    ? `${text} ${place} ร่วมกับหน่วยบริการอื่นอีก ${tied} แห่ง จากทั้งหมด ${units.length} แห่ง`
-    : `${text} ${place} จากหน่วยบริการ ${units.length} แห่ง`;
-}
-
-function itemPoint({ itemsDone, total }: UnitProgress, isRunning: boolean): string {
-  const nounsOf = (count: number) =>
-    joinThaiList(NCDS_ITEM_LABELS.filter((_, i) => itemsDone[i] === count).map((n) => `การ${n}`));
+/** The items done least, unless every item is done equally often. */
+function itemPoint({ itemsDone, total }: UnitProgress, isRunning: boolean): string[] {
   const least = Math.min(...itemsDone);
-  if (least === 0) {
-    const none = itemsDone.filter((done) => done === 0).length;
-    const nobody = `${isRunning ? 'ยัง' : ''}ไม่มี อสม. คนใดทำ`;
-    return none === 1
-      ? `${nobody}${nounsOf(0)}`
-      : `งาน ${none} รายการที่${nobody} ได้แก่ ${nounsOf(0)}`;
-  }
-  const tied = itemsDone.filter((done) => done === least).length;
-  const figures = `${tied > 1 ? 'รายการละ ' : ''}${formatCount(least)} คน จาก ${formatCount(total)} คน`;
-  return tied === itemsDone.length
-    ? `ทุกรายการมี อสม. ทำแล้วเท่ากัน ${figures}`
-    : `รายการที่มีผู้ทำน้อยที่สุดคือ${nounsOf(least)} มี อสม. ทำแล้ว ${figures}`;
+  const items = NCDS_ITEM_LABELS.filter((_, i) => itemsDone[i] === least);
+  if (items.length === itemsDone.length) return [];
+  const names = `${items.length > 1 ? 'ได้แก่' : 'คือ'} ${joinThaiList(items)}`;
+  if (least === 0) return [`งานที่${isRunning ? 'ยัง' : ''}ไม่มี อสม. ทำ ${names}`];
+  const figures = `${formatCount(least)} จาก ${formatCount(total)} คน`;
+  return [`งานที่มี อสม. ทำน้อยที่สุด ${names} ${items.length > 1 ? 'รายการละ ' : ''}${figures}`];
 }
 
-/** What to raise with a unit, from this report only. */
-export function buildUnitPoints(
-  unit: UnitProgress,
-  units: readonly UnitProgress[],
-  isRunning: boolean,
-): string[] {
-  const { stages, total } = unit;
-  if (stages.complete === total) return ['อสม. ทุกคนทำครบทั้ง 6 รายการแล้ว'];
-  const points = [notStartedPoint(unit, units, isRunning)];
-  if (stages.notStarted === total) return points;
-
-  const yet = isRunning ? 'ยัง' : '';
-  if (stages.selfPending > 0) {
-    points.push(
-      `อสม. ${formatCount(stages.selfPending)} คนคัดกรองประชาชนแล้ว แต่${yet}ไม่ได้คัดกรองตนเอง`,
-    );
-  }
-  if (stages.advicePending > 0) {
-    points.push(
-      `อสม. ${formatCount(stages.advicePending)} คนคัดกรองทั้งตนเองและประชาชนแล้ว แต่${yet}ไม่ได้ให้คำแนะนำ`,
-    );
-  }
-  points.push(itemPoint(unit, isRunning));
-  return points;
+/** What to raise with a unit beyond the figures of its card, from this report only. */
+export function buildUnitPoints(unit: UnitProgress, isRunning: boolean): string[] {
+  const { advicePending } = unit.stages;
+  return [
+    ...(advicePending > 0
+      ? [
+          `อสม. ${formatCount(advicePending)} คนคัดกรองทั้งตนเองและประชาชนแล้ว แต่${getStageText(isRunning).advicePending}`,
+        ]
+      : []),
+    ...itemPoint(unit, isRunning),
+  ];
 }

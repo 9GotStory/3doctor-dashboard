@@ -1,9 +1,7 @@
-import { lazy, useMemo, type ReactNode } from 'react';
-import { formatCount } from '@/features/overview/format';
+import { lazy, useMemo } from 'react';
+import { formatCount, keepWords } from '@/features/overview/format';
 import {
   buildLoadBands,
-  describeLoad,
-  describeSexes,
   groupBySex,
   LOAD_CHART_HEIGHT,
   type CareByRecord,
@@ -48,29 +46,31 @@ function LoadTable({ bands }: { bands: readonly LoadBand[] }) {
 export function StartersSection({
   records,
   careOf,
-  careNotice,
   isRunning,
 }: {
   records: readonly NcdsRecord[];
   careOf: CareByRecord | null;
-  careNotice: ReactNode;
   isRunning: boolean;
 }) {
   const bands = useMemo(() => careOf && buildLoadBands(records, careOf), [records, careOf]);
-  const { groups, unknown } = useMemo(() => groupBySex(records), [records]);
+  const { groups } = useMemo(() => groupBySex(records), [records]);
   return (
     <section aria-labelledby="ncds-starters-heading" tabIndex={-1} className="outline-none">
       <h2 id="ncds-starters-heading" className="text-xl font-semibold lg:text-2xl">
-        {isRunning ? 'อสม. กลุ่มใดเริ่มงานช้ากว่ากลุ่มอื่น' : 'อสม. กลุ่มใดเริ่มงานน้อยกว่ากลุ่มอื่น'}
+        การเริ่มงานของ อสม. แต่ละกลุ่ม
       </h2>
-      <div className="mt-4 rounded-xl border border-kram-rule bg-white lg:grid lg:grid-cols-2">
-        <div className="min-w-0 px-3 py-4 sm:px-5">
-          <h3 className="text-[17px] font-semibold">จำแนกตามจำนวนผู้ที่อยู่ในความดูแล</h3>
-          {bands ? (
-            <>
-              <p className="mt-1 text-[15px]">{describeLoad(bands, isRunning)}</p>
-              <p aria-hidden="true" className="mb-1 mt-3 text-sm text-kram-soft">
-                ร้อยละของ อสม. ที่เริ่มงาน
+      {!bands && groups.length === 0 && (
+        <p className="mt-1">{keepWords('ข้อมูลไม่พอให้จำแนกกลุ่มของ อสม.')}</p>
+      )}
+      {(bands || groups.length > 0) && (
+        <div
+          className={`mt-4 rounded-xl border border-kram-rule bg-white ${bands && groups.length > 0 ? 'lg:grid lg:grid-cols-2' : ''}`}
+        >
+          {bands && (
+            <div className="min-w-0 px-3 py-4 sm:px-5">
+              <h3 className="text-[17px] font-semibold">จำแนกตามจำนวนผู้ที่อยู่ในความดูแล</h3>
+              <p aria-hidden="true" className="mb-1 mt-2 text-sm text-kram-soft">
+                สัดส่วน อสม. ที่เริ่มงาน
               </p>
               <LazyChart height={LOAD_CHART_HEIGHT}>
                 <div aria-hidden="true">
@@ -78,19 +78,16 @@ export function StartersSection({
                 </div>
               </LazyChart>
               <p aria-hidden="true" className="mt-1 text-center text-sm text-kram-soft">
-                จำนวนผู้ที่มีอายุ 35 ปีขึ้นไปในความดูแล (คน) และจำนวน อสม. ในแต่ละกลุ่ม
+                ผู้ที่มีอายุ 35 ปีขึ้นไปในความดูแล (คน) และจำนวน อสม.
               </p>
               <LoadTable bands={bands} />
-            </>
-          ) : (
-            careNotice
+            </div>
           )}
-        </div>
-        <div className="min-w-0 border-t border-kram-rule px-3 py-4 sm:px-5 lg:border-l lg:border-t-0">
-          <h3 className="text-[17px] font-semibold">จำแนกตามเพศ</h3>
-          <p className="mb-3 mt-1 text-[15px]">{describeSexes(groups, isRunning)}</p>
           {groups.length > 0 && (
-            <>
+            <div
+              className={`min-w-0 px-3 py-4 sm:px-5 ${bands ? 'border-t border-kram-rule lg:border-l lg:border-t-0' : ''}`}
+            >
+              <h3 className="mb-3 text-[17px] font-semibold">จำแนกตามเพศ</h3>
               <StageLegend steps={getStageSteps(isRunning)} />
               <StageBars
                 groups={groups.map((g) => ({ ...g, name: `${g.name} ${formatCount(g.total)} คน` }))}
@@ -99,15 +96,10 @@ export function StartersSection({
                 rowHeight={48}
                 steps={getStageSteps(isRunning)}
               />
-            </>
-          )}
-          {groups.length > 0 && unknown > 0 && (
-            <p className="mt-1 text-sm text-kram-soft">
-              ไม่รวม อสม. {formatCount(unknown)} คนที่ระบุเพศจากคำนำหน้าชื่อไม่ได้
-            </p>
+            </div>
           )}
         </div>
-      </div>
+      )}
     </section>
   );
 }

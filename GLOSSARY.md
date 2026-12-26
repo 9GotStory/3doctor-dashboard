@@ -108,14 +108,16 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
 - **ขั้นของงาน (`Stage`)**
   How far one อสม. has got through the six NCDs items. Every อสม. is in exactly one stage (`getNcdsStage()` in `src/shared/ncds-stage.ts`). Someone who has done a later item but neither screening goes to stage 2, because self-screening is the first item they have not done; the data has no such อสม. so far.
 
-  | Stage | Thai name | Short name |
-  | --- | --- | --- |
-  | 1 | ยังไม่ได้เริ่มงานรายการใดเลย | ยังไม่ได้เริ่ม |
-  | 2 | คัดกรองประชาชนแล้ว แต่ยังไม่ได้คัดกรองตนเอง | ยังไม่ได้คัดกรองตนเอง |
-  | 3 | คัดกรองตนเองแล้ว แต่ยังไม่ได้คัดกรองประชาชน | ยังไม่ได้คัดกรองประชาชน |
-  | 4 | คัดกรองทั้งตนเองและประชาชนแล้ว แต่ยังไม่ได้ให้คำแนะนำ | ยังไม่ได้ให้คำแนะนำ |
-  | 5 | ทำ 3 รายการแรกแล้ว แต่ยังทำไม่ครบทั้ง 6 รายการ | ยังทำไม่ครบ 6 รายการ |
-  | 6 | ทำครบทั้ง 6 รายการแล้ว | ทำครบ 6 รายการแล้ว |
+  | Stage | Thai name |
+  | --- | --- |
+  | `notStarted` | ยังไม่เริ่มงาน |
+  | `selfPending` | ยังไม่คัดกรองตนเอง |
+  | `citizensPending` | ยังไม่คัดกรองประชาชน |
+  | `advicePending` | ยังไม่ให้คำแนะนำ |
+  | `partial` | ยังทำไม่ครบ 6 รายการ |
+  | `complete` | ทำครบ 6 รายการ |
+
+  For a year that has ended ยังไม่ becomes ไม่ได้, and ยังทำไม่ครบ becomes ทำไม่ครบ.
 
 - **ฐานข้อมูล อสม. (`Doctor-1 data`)**
   The part of `personal_records` that says which อสม. (หมอคนที่ 1) looks after which citizens. Report tabs take counts from it, never people, except for the three fields of กลุ่มศักยภาพ, sex and village on the คัดกรองผู้สูงอายุ tab ([ADR-0020](docs/adr/0020-elderly-tab-definitions-and-person-level-registry-use.md)).

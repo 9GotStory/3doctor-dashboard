@@ -1,11 +1,10 @@
 import { readCitizensScreened, readNcdsItems, type VolunteerCare } from '@shared/index';
-import { formatCount, joinThaiList } from '@/features/overview/format';
-import { describeShares, SHARE_BANDS, type CoverageBand } from '@/features/report/coverage';
+import { formatCount, formatShare } from '@/features/overview/format';
+import { SHARE_BANDS, type CoverageBand } from '@/features/report/coverage';
 import {
   areInManyTambons,
   formatVillageName,
   getVillageCode,
-  listVillages,
   sortVillageGroups,
   UNKNOWN_VILLAGE,
   UNKNOWN_VILLAGE_NAME,
@@ -19,9 +18,8 @@ export type CareByRecord = ReadonlyMap<NcdsRecord, VolunteerCare | null>;
 /** Known before the charts load, so their placeholders take the same room. */
 export const LOAD_CHART_HEIGHT = 280;
 
-const aged35Plus = (care: VolunteerCare) => care.aged35To59 + care.aged60Plus;
+export const aged35Plus = (care: VolunteerCare) => care.aged35To59 + care.aged60Plus;
 const percentOf = (part: number, whole: number) => (whole > 0 ? (part / whole) * 100 : 0);
-const formatShare = (percent: number) => `ร้อยละ ${percent.toFixed(1)}`;
 
 /** Work done, compared with the people whom the อสม. look after. */
 export interface CareComparison {
@@ -68,7 +66,7 @@ export function compareWithCare(
   let unstated = 0;
   for (const [record, care] of matched) {
     const screened = readCitizensScreened(record);
-    // Nobody to compare with; the note below speaks of missing head counts only
+    // Nobody to compare with, which is not a missing head count
     if (aged35Plus(care) === 0) continue;
     if (screened === null) {
       unstated += 1;
@@ -79,54 +77,53 @@ export function compareWithCare(
     aged60Plus += care.aged60Plus;
   }
   const people = aged35To59 + aged60Plus;
-  const leftOut =
-    unstated > 0 ? `ไม่รวม อสม. ${formatCount(unstated)} คนที่ข้อมูลไม่ได้ระบุจำนวนประชาชน` : '';
 
   const relatedTo = (
     title: string,
     { volunteers, done, people: inCare }: ReturnType<typeof countRelated>,
-    describeNote: (people: string) => string | undefined,
-  ): CareComparison =>
-    volunteers === 0
-      ? { title, figures: 'ไม่พบผู้ที่อยู่ในกลุ่มนี้ตามที่บันทึกไว้', percent: null }
-      : {
-          title,
-          figures: `อสม. ${formatCount(done)} คน จาก ${formatCount(volunteers)} คน คิดเป็น${formatShare(percentOf(done, volunteers))}`,
-          percent: percentOf(done, volunteers),
-          note: describeNote(formatCount(inCare)),
-        };
+    whom: string,
+  ): CareComparison => {
+    if (volunteers === 0) {
+      return { title, figures: 'ฐานข้อมูล อสม. ไม่มีผู้ที่อยู่ในกลุ่มนี้', percent: null };
+    }
+    const percent = percentOf(done, volunteers);
+    return {
+      title,
+      figures: `${formatCount(done)} จาก ${formatCount(volunteers)} คน (${formatShare(percent)})`,
+      percent,
+      note: `${whom}ในความดูแล ${formatCount(inCare)} คน`,
+    };
+  };
 
-  const osk = countRelated(matched, 'oskMembers', 'osk');
+  const screenedShare = percentOf(citizens, people);
   return [
     {
-      title: `ประชาชนที่คัดกรอง${already} เทียบกับผู้ที่มีอายุ 35 ปีขึ้นไปในความดูแล`,
+      title: `ประชาชนที่คัดกรอง${already}`,
       ...(people > 0
         ? {
-            figures: `${formatCount(citizens)} คน เทียบกับ ${formatCount(people)} คน คิดเป็น${formatShare(percentOf(citizens, people))}`,
-            percent: percentOf(citizens, people),
-            note: `ในความดูแลมีผู้ที่มีอายุ 35 ถึง 59 ปี ${formatCount(aged35To59)} คน และ 60 ปีขึ้นไป ${formatCount(aged60Plus)} คน ${leftOut}`.trimEnd(),
+            figures: `${formatCount(citizens)} คน เทียบกับผู้ที่มีอายุ 35 ปีขึ้นไป ${formatCount(people)} คน (${formatShare(screenedShare)})`,
+            percent: screenedShare,
+            note: `อายุ 35 ถึง 59 ปี ${formatCount(aged35To59)} คน และ 60 ปีขึ้นไป ${formatCount(aged60Plus)} คน`,
           }
         : {
-            figures: leftOut
-              ? 'ข้อมูลไม่ได้ระบุจำนวนประชาชนที่คัดกรอง จึงเทียบไม่ได้'
-              : 'ไม่มีผู้ที่มีอายุ 35 ปีขึ้นไปในความดูแล',
+            figures: unstated > 0 ? 'ข้อมูลไม่ได้ระบุจำนวนประชาชน' : 'ไม่มีผู้ที่มีอายุ 35 ปีขึ้นไปในความดูแล',
             percent: null,
           }),
     },
     relatedTo(
-      `อสม. ที่ดูแลผู้มีโรคเรื้อรัง และให้คำแนะนำ${already}`,
+      `อสม. ที่ดูแลผู้มีโรคเรื้อรังและให้คำแนะนำ${already}`,
       countRelated(matched, 'chronicDisease', 'advice'),
-      (n) => `ผู้มีโรคเรื้อรังในความดูแลตามที่บันทึกไว้มี ${n} คน`,
+      'ผู้มีโรคเรื้อรัง',
     ),
     relatedTo(
-      `อสม. ที่ดูแลผู้สูงอายุติดบ้านหรือติดเตียง และเยี่ยมบ้าน${already}`,
+      `อสม. ที่ดูแลผู้สูงอายุติดบ้านหรือติดเตียงและเยี่ยมบ้าน${already}`,
       countRelated(matched, 'homebound', 'homeVisit'),
-      (n) => `ผู้สูงอายุติดบ้านหรือติดเตียงในความดูแลมี ${n} คน`,
+      'ผู้สูงอายุติดบ้านหรือติดเตียง',
     ),
-    relatedTo(`อสม. ที่มีสมาชิก อสค. ในความดูแล และบันทึกว่าสร้าง อสค. แล้ว`, osk, (n) =>
-      osk.done < osk.volunteers
-        ? `สมาชิก อสค. ในความดูแลมี ${n} คน งานนี้อาจทำแล้วแต่${isRunning ? 'ยัง' : ''}ไม่ได้บันทึกในระบบ 3 หมอ`
-        : `สมาชิก อสค. ในความดูแลมี ${n} คน`,
+    relatedTo(
+      `อสม. ที่ดูแลสมาชิก อสค. และบันทึกว่าสร้าง อสค. แล้ว`,
+      countRelated(matched, 'oskMembers', 'osk'),
+      'สมาชิก อสค. ',
     ),
   ];
 }
@@ -135,7 +132,7 @@ export function compareWithCare(
 export interface LoadBand {
   /** For the axis. */
   label: string;
-  /** For sentences: `ดูแล…`. */
+  /** For the tooltip: `ดูแล…`. */
   range: string;
   volunteers: number;
   started: number;
@@ -167,33 +164,6 @@ export function buildLoadBands(records: readonly NcdsRecord[], careOf: CareByRec
   }));
 }
 
-/** One อสม. moves the share of a smaller band by more than ten points. */
-const MIN_BAND = 10;
-/** Shares closer than this read as alike. */
-const ALIKE = 10;
-
-/** States the shares only: that one band is behind says nothing about why. */
-export function describeLoad(bands: readonly LoadBand[], isRunning: boolean): string {
-  const already = isRunning ? 'แล้ว' : '';
-  const large = bands.filter((b) => b.volunteers >= MIN_BAND);
-  if (large.length < 2) return `มีกลุ่มที่มี อสม. ตั้งแต่ ${MIN_BAND} คนขึ้นไปไม่ถึง 2 กลุ่ม จึงเทียบกันไม่ได้`;
-  const percents = large.map((b) => b.percent ?? 0);
-  const [low, high] = [Math.min(...percents), Math.max(...percents)];
-  const rest = bands.some((b) => b.volunteers > 0 && b.volunteers < MIN_BAND)
-    ? ` ทั้งนี้ไม่รวมกลุ่มที่มี อสม. ไม่ถึง ${MIN_BAND} คน`
-    : '';
-  if (high === 0) return `${isRunning ? 'ยัง' : ''}ไม่มี อสม. กลุ่มใดเริ่มงาน${rest}`;
-  if (low.toFixed(1) === high.toFixed(1)) {
-    return `อสม. ทุกกลุ่มเริ่มงาน${already}เท่ากัน คือ ${formatShare(low)}${rest}`;
-  }
-  if (high - low < ALIKE) {
-    return `อสม. ที่ดูแลคนมากและคนน้อยเริ่มงาน${already}ใกล้เคียงกัน คือ ${formatShare(low)} ถึง ${high.toFixed(1)}${rest}`;
-  }
-  const at = (percent: number) =>
-    joinThaiList(large.filter((b) => b.percent === percent).map((b) => `กลุ่มที่ดูแล${b.range}`));
-  return `${at(low)} เริ่มงาน${already}น้อยที่สุด คือ ${formatShare(low)} ส่วน${at(high)} เริ่มงาน${already}มากที่สุด คือ ${formatShare(high)}${rest}`;
-}
-
 const SEXES = [
   { code: 'female', name: 'อสม. หญิง', prefixes: ['นาง', 'นางสาว', 'น.ส.'] },
   { code: 'male', name: 'อสม. ชาย', prefixes: ['นาย'] },
@@ -214,25 +184,6 @@ export function groupBySex(records: readonly NcdsRecord[]): {
   return { groups, unknown: records.length - groups.reduce((sum, g) => sum + g.total, 0) };
 }
 
-export function describeSexes(groups: readonly StageGroup[], isRunning: boolean): string {
-  if (groups.length === 0) return 'ระบุเพศของ อสม. จากคำนำหน้าชื่อไม่ได้';
-  if (groups.every((g) => g.stages.notStarted === 0)) {
-    return groups.length > 1 ? 'อสม. ทั้งหญิงและชายทุกคนเริ่มงานแล้ว' : `${groups[0]?.name}ทุกคนเริ่มงานแล้ว`;
-  }
-  // A share says little about a handful of people, so a small group is given in heads
-  const inHeads = groups.some((g) => g.total < MIN_BAND);
-  return groups
-    .map(({ name, stages: { notStarted }, total }, i) => {
-      const figures = inHeads
-        ? ` ${formatCount(notStarted)} คน จาก ${formatCount(total)} คน`
-        : formatShare(percentOf(notStarted, total));
-      return i === 0
-        ? `${name}${isRunning ? 'ยัง' : ''}ไม่ได้เริ่มงาน${figures}`
-        : `ส่วน ${name}${figures}`;
-    })
-    .join(' ');
-}
-
 /**
  * อสม. by how many citizens they screened for every hundred people aged 35+ in their care, those
  * who screened nobody first. `null` when no อสม. in view has both figures.
@@ -242,7 +193,7 @@ export function buildCoverageBands(
   careOf: CareByRecord,
   isRunning: boolean,
 ): { bands: CoverageBand[]; leftOut: number } | null {
-  const bands = [`${isRunning ? 'ยัง' : ''}ไม่ได้คัดกรอง`, ...SHARE_BANDS].map((name) => ({
+  const bands = [isRunning ? 'ยังไม่คัดกรอง' : 'ไม่ได้คัดกรอง', ...SHARE_BANDS].map((name) => ({
     name,
     volunteers: 0,
   }));
@@ -260,13 +211,6 @@ export function buildCoverageBands(
   }
   return leftOut === records.length ? null : { bands, leftOut };
 }
-
-export const describeCoverage = (bands: readonly CoverageBand[], isRunning: boolean): string =>
-  describeShares(
-    bands.slice(1).map((band) => band.volunteers),
-    'คัดกรอง',
-    isRunning,
-  );
 
 /** อสม. of one unit by the village where most of the people they look after live. */
 export function groupByVillage(records: readonly NcdsRecord[], careOf: CareByRecord): StageGroup[] {
@@ -291,26 +235,4 @@ export function groupByVillage(records: readonly NcdsRecord[], careOf: CareByRec
       ...summarizeProgress(rows),
     })),
   );
-}
-
-/** Which village has the most อสม. who have not started. */
-export function describeVillages(groups: readonly StageGroup[], isRunning: boolean): string {
-  const known = groups.filter((g) => g.code !== UNKNOWN_VILLAGE);
-  const most = Math.max(0, ...known.map((g) => g.stages.notStarted));
-  if (most === 0) {
-    return known.length < groups.length
-      ? 'อสม. ทุกคนที่ทราบหมู่บ้านเริ่มงานแล้ว'
-      : 'อสม. ในทุกหมู่บ้านเริ่มงานแล้วทุกคน';
-  }
-  const top = known.filter((g) => g.stages.notStarted === most);
-  const idle = `อสม. ที่${isRunning ? 'ยัง' : ''}ไม่ได้เริ่มงาน`;
-  const [first] = top;
-  if (top.length === 1 && first) {
-    const figures = `${formatCount(most)} คน จาก ${formatCount(first.total)} คน`;
-    return known.length === 1
-      ? `${first.name} มี ${idle} ${figures}`
-      : `หมู่บ้านที่มี ${idle}มากที่สุด คือ ${first.name} จำนวน ${figures}`;
-  }
-  const names = listVillages(top.map((g) => g.name));
-  return `หมู่บ้านที่มี ${idle}มากที่สุด คือ ${names} แห่งละ ${formatCount(most)} คน`;
 }

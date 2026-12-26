@@ -4,10 +4,6 @@ import {
   buildCoverageBands,
   buildLoadBands,
   compareWithCare,
-  describeCoverage,
-  describeLoad,
-  describeSexes,
-  describeVillages,
   groupBySex,
   groupByVillage,
   type CareByRecord,
@@ -21,12 +17,6 @@ const screened = (count: number) => ({ [CITIZENS]: `ดำเนินการ�
 function pair(...entries: Array<[NcdsRecord, VolunteerCare | null]>) {
   return { records: entries.map(([r]) => r), careOf: new Map(entries) as CareByRecord };
 }
-const repeat = (n: number, items: string, care: Partial<VolunteerCare>) =>
-  Array.from({ length: n }, (): [NcdsRecord, VolunteerCare] => [
-    makeVolunteer(items),
-    makeCare(care),
-  ]);
-
 describe('compareWithCare (#90)', () => {
   it('compares each kind of work with the people it is for', () => {
     const { records, careOf } = pair(
@@ -39,17 +29,18 @@ describe('compareWithCare (#90)', () => {
     );
     const [people, chronic, homebound, osk] = compareWithCare(records, careOf, true) ?? [];
     expect(people).toEqual({
-      title: 'ประชาชนที่คัดกรองแล้ว เทียบกับผู้ที่มีอายุ 35 ปีขึ้นไปในความดูแล',
-      figures: '5 คน เทียบกับ 20 คน คิดเป็นร้อยละ 25.0',
+      title: 'ประชาชนที่คัดกรองแล้ว',
+      figures: '5 คน เทียบกับผู้ที่มีอายุ 35 ปีขึ้นไป 20 คน (25.0%)',
       percent: 25,
-      note: 'ในความดูแลมีผู้ที่มีอายุ 35 ถึง 59 ปี 12 คน และ 60 ปีขึ้นไป 8 คน',
+      note: 'อายุ 35 ถึง 59 ปี 12 คน และ 60 ปีขึ้นไป 8 คน',
     });
     expect(chronic).toMatchObject({
-      figures: 'อสม. 1 คน จาก 2 คน คิดเป็นร้อยละ 50.0',
-      note: 'ผู้มีโรคเรื้อรังในความดูแลตามที่บันทึกไว้มี 5 คน',
+      title: 'อสม. ที่ดูแลผู้มีโรคเรื้อรังและให้คำแนะนำแล้ว',
+      figures: '1 จาก 2 คน (50.0%)',
+      note: 'ผู้มีโรคเรื้อรังในความดูแล 5 คน',
     });
     expect(homebound).toMatchObject({ percent: 100 });
-    expect(osk?.note).toContain('อาจทำแล้วแต่ยังไม่ได้บันทึก');
+    expect(osk).toMatchObject({ percent: 50, note: 'สมาชิก อสค. ในความดูแล 3 คน' });
   });
 
   it('never shows a missing figure as zero', () => {
@@ -59,7 +50,7 @@ describe('compareWithCare (#90)', () => {
     const [people, chronic] = compareWithCare(unstated.records, unstated.careOf, true) ?? [];
     expect(people).toMatchObject({ percent: null });
     expect(people?.figures).toContain('ไม่ได้ระบุจำนวน');
-    expect(chronic).toMatchObject({ percent: null, figures: 'ไม่พบผู้ที่อยู่ในกลุ่มนี้ตามที่บันทึกไว้' });
+    expect(chronic).toMatchObject({ percent: null, figures: 'ฐานข้อมูล อสม. ไม่มีผู้ที่อยู่ในกลุ่มนี้' });
 
     const mixed = pair(
       [makeVolunteer('010000'), makeCare()],
@@ -69,7 +60,6 @@ describe('compareWithCare (#90)', () => {
     );
     const [both] = compareWithCare(mixed.records, mixed.careOf, true) ?? [];
     expect(both?.percent).toBe(200);
-    expect(both?.note).toContain('ไม่รวม อสม. 1 คนที่ข้อมูลไม่ได้ระบุจำนวนประชาชน');
   });
 });
 
@@ -93,30 +83,6 @@ describe('load bands (#90)', () => {
       null,
     ]);
   });
-
-  const describeOf = (few: [number, number], many: [number, number], small = 0) => {
-    const load = (aged35To59: number) => ({ aged35To59, aged60Plus: 0 });
-    const { records, careOf } = pair(
-      ...repeat(few[0], '100000', load(5)),
-      ...repeat(few[1], '000000', load(5)),
-      ...repeat(many[0], '100000', load(30)),
-      ...repeat(many[1], '000000', load(30)),
-      ...repeat(small, '000000', load(18)),
-    );
-    return describeLoad(buildLoadBands(records, careOf), true);
-  };
-
-  it('says alike, apart or too few, and claims no cause', () => {
-    expect(describeOf([10, 10], [11, 9])).toBe(
-      'อสม. ที่ดูแลคนมากและคนน้อยเริ่มงานแล้วใกล้เคียงกัน คือ ร้อยละ 50.0 ถึง 55.0',
-    );
-    expect(describeOf([15, 5], [5, 15], 2)).toBe(
-      'กลุ่มที่ดูแลตั้งแต่ 26 คนขึ้นไป เริ่มงานแล้วน้อยที่สุด คือ ร้อยละ 25.0 ส่วนกลุ่มที่ดูแลไม่เกิน 10 คน เริ่มงานแล้วมากที่สุด คือ ร้อยละ 75.0 ทั้งนี้ไม่รวมกลุ่มที่มี อสม. ไม่ถึง 10 คน',
-    );
-    expect(describeOf([10, 0], [10, 0])).toBe('อสม. ทุกกลุ่มเริ่มงานแล้วเท่ากัน คือ ร้อยละ 100.0');
-    expect(describeOf([10, 0], [9, 0])).toBe('มีกลุ่มที่มี อสม. ตั้งแต่ 10 คนขึ้นไปไม่ถึง 2 กลุ่ม จึงเทียบกันไม่ได้');
-    expect(describeOf([0, 10], [0, 10])).toBe('ยังไม่มี อสม. กลุ่มใดเริ่มงาน');
-  });
 });
 
 describe('groupBySex (#90)', () => {
@@ -134,20 +100,6 @@ describe('groupBySex (#90)', () => {
       ['อสม. ชาย', 1, 1],
     ]);
     expect(unknown).toBe(1);
-    expect(describeSexes(groups, true)).toBe(
-      'อสม. หญิงยังไม่ได้เริ่มงาน 1 คน จาก 3 คน ส่วน อสม. ชาย 1 คน จาก 1 คน',
-    );
-    expect(describeSexes(groupBySex([of('นาง', '100000')]).groups, true)).toBe(
-      'อสม. หญิงทุกคนเริ่มงานแล้ว',
-    );
-    const many = groupBySex([
-      ...Array.from({ length: 10 }, (_, i) => of('นาง', i < 3 ? '000000' : '100000')),
-      ...Array.from({ length: 10 }, (_, i) => of('นาย', i < 5 ? '000000' : '100000')),
-    ]);
-    expect(describeSexes(many.groups, false)).toBe(
-      'อสม. หญิงไม่ได้เริ่มงานร้อยละ 30.0 ส่วน อสม. ชายร้อยละ 50.0',
-    );
-    expect(describeSexes([], true)).toBe('ระบุเพศของ อสม. จากคำนำหน้าชื่อไม่ได้');
   });
 });
 
@@ -168,18 +120,15 @@ describe('coverage bands (#90)', () => {
     const coverage = buildCoverageBands(records, careOf, true);
     expect(coverage?.bands.map((b) => b.volunteers)).toEqual([1, 1, 2, 2, 2, 2]);
     expect(coverage?.leftOut).toBe(3);
-    expect(describeCoverage(coverage?.bands ?? [], true)).toBe(
-      'ในกลุ่ม อสม. ที่คัดกรองประชาชนแล้วและมีข้อมูลให้เทียบ 9 คน มี 6 คนที่คัดกรองได้ตั้งแต่ครึ่งหนึ่งของจำนวนผู้ที่อยู่ในความดูแล',
-    );
   });
 
-  it('says so when nobody can be banded or nobody has screened', () => {
+  it('has no bands when nobody can be compared, and names the first by the year', () => {
     expect(buildCoverageBands([makeVolunteer('000000')], new Map(), true)).toBeNull();
     const { records, careOf } = pair([makeVolunteer('000000'), inCare]);
-    const coverage = buildCoverageBands(records, careOf, true);
-    expect(describeCoverage(coverage?.bands ?? [], true)).toBe(
-      'ในกลุ่ม อสม. ที่มีข้อมูลให้เทียบ ยังไม่มีผู้ใดคัดกรองประชาชน',
-    );
+    const first = (isRunning: boolean) =>
+      buildCoverageBands(records, careOf, isRunning)?.bands[0]?.name;
+    expect(first(true)).toBe('ยังไม่คัดกรอง');
+    expect(first(false)).toBe('ไม่ได้คัดกรอง');
   });
 });
 
@@ -201,12 +150,9 @@ describe('groupByVillage (#90)', () => {
       ['หมู่ที่ 1 บ้านหนึ่ง', 1, 0],
       ['ยังระบุหมู่บ้านไม่ได้', 2, 2],
     ]);
-    expect(describeVillages(villages, true)).toBe(
-      'หมู่บ้านที่มี อสม. ที่ยังไม่ได้เริ่มงานมากที่สุด คือ หมู่ที่ 4 บ้านสี่ จำนวน 1 คน จาก 2 คน',
-    );
   });
 
-  it('names the tambon only when the unit has more than one, and handles ties', () => {
+  it('names the tambon only when the unit has more than one', () => {
     const { records, careOf } = pair(
       [makeVolunteer('000000'), at(1, 'บ้านหนึ่ง')],
       [makeVolunteer('000000'), at(1, 'บ้านเหนือ', 'บ้านหนุน')],
@@ -216,15 +162,5 @@ describe('groupByVillage (#90)', () => {
       'หมู่ที่ 1 บ้านหนึ่ง ต.บ้านกลาง',
       'หมู่ที่ 1 บ้านเหนือ ต.บ้านหนุน',
     ]);
-    expect(describeVillages(villages, false)).toBe(
-      'หมู่บ้านที่มี อสม. ที่ไม่ได้เริ่มงานมากที่สุด คือ หมู่ที่ 1 บ้านหนึ่ง ต.บ้านกลาง และหมู่ที่ 1 บ้านเหนือ ต.บ้านหนุน แห่งละ 1 คน',
-    );
-  });
-
-  it('says that every village has started', () => {
-    const { records, careOf } = pair([makeVolunteer('100000'), at(1, 'บ้านหนึ่ง')]);
-    expect(describeVillages(groupByVillage(records, careOf), true)).toBe(
-      'อสม. ในทุกหมู่บ้านเริ่มงานแล้วทุกคน',
-    );
   });
 });

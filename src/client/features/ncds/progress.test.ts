@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { getFiscalYearProgress } from '@/features/overview/pace';
 import {
   buildHeadline,
   buildItemPace,
-  describeItemPace,
+  buildStageRows,
   describeLastYear,
   summarizeProgress,
 } from './progress';
@@ -12,20 +11,17 @@ import { makeCitizens, makeVolunteer } from './test-fixtures';
 const many = (count: number, items: string) =>
   Array.from({ length: count }, () => makeVolunteer(items));
 const headline = (groups: Array<[number, string]>, isRunning = true) =>
-  buildHeadline(summarizeProgress(groups.flatMap(([n, items]) => many(n, items))), isRunning).join(
-    '',
-  );
+  buildHeadline(summarizeProgress(groups.flatMap(([n, items]) => many(n, items))), isRunning);
 
 describe('summarizeProgress', () => {
-  it('counts stages, items and units, leaving an unknown unit out of the units', () => {
+  it('counts stages and items', () => {
     const progress = summarizeProgress([
       makeVolunteer('000000'),
-      makeVolunteer('010000', { unit_code: '90002' }),
-      makeVolunteer('111111', { unit_code: undefined }),
+      makeVolunteer('010000'),
+      makeVolunteer('111111'),
     ]);
     expect(progress).toEqual({
       total: 3,
-      unitCount: 2,
       stages: {
         notStarted: 1,
         selfPending: 1,
@@ -48,7 +44,7 @@ describe('buildHeadline (#87)', () => {
         [2, '010000'],
         [5, '110000'],
       ],
-      'อสม. 3 คน จาก 10 คน ยังไม่ได้เริ่มงานรายการใดเลย และอีก 2 คนคัดกรองประชาชนแล้ว แต่ยังไม่ได้คัดกรองตนเอง',
+      'อสม. 3 จาก 10 คน ยังไม่เริ่มงาน',
     ],
     [
       'only volunteers who have not started',
@@ -56,7 +52,7 @@ describe('buildHeadline (#87)', () => {
         [1, '000000'],
         [1, '110000'],
       ],
-      'อสม. 1 คน จาก 2 คน ยังไม่ได้เริ่มงานรายการใดเลย ',
+      'อสม. 1 จาก 2 คน ยังไม่เริ่มงาน',
     ],
     [
       'only volunteers who left out themselves',
@@ -64,29 +60,21 @@ describe('buildHeadline (#87)', () => {
         [1, '010000'],
         [1, '110000'],
       ],
-      'อสม. ทั้ง 2 คนเริ่มงานแล้ว แต่ 1 คนยังไม่ได้คัดกรองตนเอง',
+      'อสม. 1 จาก 2 คน ยังไม่คัดกรองตนเอง',
     ],
-    ['nobody started', [[4, '000000']], 'อสม. ทั้ง 4 คนยังไม่ได้เริ่มงานรายการใดเลย'],
-    [
-      'everybody past the first two stages',
-      [[4, '110000']],
-      'อสม. ทั้ง 4 คนเริ่มงานแล้ว แต่ยังไม่มีผู้ใดทำครบทั้ง 6 รายการ',
-    ],
+    ['nobody started', [[4, '000000']], 'อสม. ทั้ง 4 คนยังไม่เริ่มงาน'],
+    ['everybody past the first two stages', [[4, '110000']], 'อสม. ทั้ง 4 คนเริ่มงานแล้ว'],
     [
       'some completed',
       [
         [3, '110000'],
         [1, '111111'],
       ],
-      'อสม. ทั้ง 4 คนเริ่มงานแล้ว และ 1 คนทำครบทั้ง 6 รายการแล้ว',
+      'อสม. 1 จาก 4 คน ทำครบทั้ง 6 รายการแล้ว',
     ],
     ['all completed', [[4, '111111']], 'อสม. ทั้ง 4 คนทำครบทั้ง 6 รายการแล้ว'],
-    [
-      'everybody left out themselves',
-      [[3, '010000']],
-      'อสม. ทั้ง 3 คนคัดกรองประชาชนแล้ว แต่ยังไม่ได้คัดกรองตนเอง',
-    ],
-    ['a single volunteer', [[1, '000000']], 'อสม. 1 คนยังไม่ได้เริ่มงานรายการใดเลย'],
+    ['everybody left out themselves', [[3, '010000']], 'อสม. ทั้ง 3 คนยังไม่คัดกรองตนเอง'],
+    ['a single volunteer', [[1, '000000']], 'อสม. 1 คนยังไม่เริ่มงาน'],
     ['no data', [], 'ยังไม่มีข้อมูลของ อสม. ในพื้นที่และปีงบประมาณที่เลือก'],
   ])('%s', (_, groups, expected) => {
     expect(headline(groups)).toBe(expected);
@@ -102,17 +90,33 @@ describe('buildHeadline (#87)', () => {
         ],
         false,
       ),
-    ).toBe('อสม. 8 คน จาก 10 คน ทำครบทั้ง 6 รายการ และอีก 1 คนไม่ได้เริ่มงานรายการใดเลย');
-    expect(headline([[2, '110000']], false)).toBe('ไม่มี อสม. คนใดทำครบทั้ง 6 รายการ ');
-    expect(
-      headline(
-        [
-          [2, '000000'],
-          [1, '110000'],
-        ],
-        false,
-      ),
-    ).toBe('ไม่มี อสม. คนใดทำครบทั้ง 6 รายการ โดยมี อสม. 2 คนที่ไม่ได้เริ่มงานรายการใดเลย');
+    ).toBe('อสม. 8 จาก 10 คน ทำครบทั้ง 6 รายการ');
+    expect(headline([[2, '110000']], false)).toBe('ไม่มี อสม. ที่ทำครบทั้ง 6 รายการ');
+    expect(headline([[2, '000000']], false)).toBe('อสม. ทั้ง 2 คนไม่ได้เริ่มงาน');
+  });
+});
+
+describe('buildStageRows (#162)', () => {
+  const names = (isRunning: boolean) =>
+    buildStageRows(summarizeProgress([]), isRunning).map((row) => row.name);
+
+  it('names each stage by what is still to be done, without "yet" in a past year', () => {
+    expect(names(true)).toEqual([
+      'ยังไม่เริ่มงาน',
+      'ยังไม่คัดกรองตนเอง',
+      'ยังไม่คัดกรองประชาชน',
+      'ยังไม่ให้คำแนะนำ',
+      'ยังทำไม่ครบ 6 รายการ',
+      'ทำครบ 6 รายการ',
+    ]);
+    expect(names(false)).toEqual([
+      'ไม่ได้เริ่มงาน',
+      'ไม่ได้คัดกรองตนเอง',
+      'ไม่ได้คัดกรองประชาชน',
+      'ไม่ได้ให้คำแนะนำ',
+      'ทำไม่ครบ 6 รายการ',
+      'ทำครบ 6 รายการ',
+    ]);
   });
 });
 
@@ -129,7 +133,7 @@ describe('describeLastYear (#87)', () => {
 
   it('says what became of those who finished', () => {
     expect(describeLastYear(last, '2570', true)).toBe(
-      'เมื่อสิ้นปีงบประมาณ 2569 อสม. 1,100 คน จาก 1,200 คน ทำครบทั้ง 6 รายการ ในจำนวนนี้ยังอยู่ในบัญชีของปีนี้ 1,050 คน และมี 40 คนที่ปีนี้ยังไม่ได้เริ่มงาน',
+      'เมื่อสิ้นปีงบประมาณ 2569 อสม. 1,100 จาก 1,200 คน ทำครบทั้ง 6 รายการ ในจำนวนนี้ยังอยู่ในบัญชีของปีนี้ 1,050 คน และมี 40 คนที่ปีนี้ยังไม่เริ่มงาน',
     );
   });
 
@@ -141,7 +145,7 @@ describe('describeLastYear (#87)', () => {
       /ทำครบทั้ง 6 รายการ แต่ไม่มีผู้ใดอยู่ในบัญชีของปีนี้$/,
     );
     expect(describeLastYear({ ...last, complete: 0 }, '2570', true)).toBe(
-      'เมื่อสิ้นปีงบประมาณ 2569 ไม่มี อสม. คนใดทำครบทั้ง 6 รายการ',
+      'เมื่อสิ้นปีงบประมาณ 2569 ไม่มี อสม. ที่ทำครบทั้ง 6 รายการ',
     );
   });
 
@@ -153,9 +157,6 @@ describe('describeLastYear (#87)', () => {
 });
 
 describe('item pace (#87)', () => {
-  // 85 of 365 days: 23.3% of the fiscal year
-  const running = getFiscalYearProgress('2570', new Date('2026-12-24T05:00:00Z'));
-  const past = getFiscalYearProgress('2569', new Date('2026-12-24T05:00:00Z'));
   const pace = (itemsDone: number[]) =>
     buildItemPace({ ...summarizeProgress([]), total: 100, itemsDone }, null);
 
@@ -180,30 +181,5 @@ describe('item pace (#87)', () => {
     });
     expect(items[1]?.previousPercent).toBe(0);
     expect(pace([1, 0, 0, 0, 0, 0])[0]?.previousPercent).toBeNull();
-  });
-
-  it.each([
-    [
-      [40, 50, 15, 5, 2, 12],
-      'งาน 2 รายการ จาก 6 รายการ คืบหน้าเร็วกว่าเวลาที่ผ่านไป ได้แก่ การคัดกรองตนเอง และการคัดกรองประชาชน ส่วนการสร้าง อสค. และการเยี่ยมบ้าน มี อสม. ทำแล้วไม่ถึงร้อยละ 10',
-    ],
-    [[40, 12, 12, 12, 12, 12], 'งาน 1 รายการ จาก 6 รายการ คืบหน้าเร็วกว่าเวลาที่ผ่านไป คือ การคัดกรองตนเอง'],
-    [[90, 90, 90, 90, 90, 90], 'งานทั้ง 6 รายการคืบหน้าเร็วกว่าเวลาที่ผ่านไป'],
-    [
-      [0, 0, 0, 0, 0, 0],
-      'ยังไม่มีงานรายการใดคืบหน้าเร็วกว่าเวลาที่ผ่านไป และทุกรายการมี อสม. ทำแล้วไม่ถึงร้อยละ 10',
-    ],
-    [
-      [20, 20, 20, 20, 20, 3],
-      'ยังไม่มีงานรายการใดคืบหน้าเร็วกว่าเวลาที่ผ่านไป โดยการร่วมรณรงค์ มี อสม. ทำแล้วไม่ถึงร้อยละ 10',
-    ],
-  ])('names the items ahead and the items hardly begun: %j', (done, expected) => {
-    expect(describeItemPace(pace(done), running)).toBe(expected);
-  });
-
-  it('gives a past year its highest and lowest item, not a pace', () => {
-    expect(describeItemPace(pace([99, 98, 97, 96, 90, 95]), past)).toBe(
-      'งานที่ อสม. ทำได้มากที่สุดคือการคัดกรองตนเอง ร้อยละ 99.0 และน้อยที่สุดคือการเยี่ยมบ้าน ร้อยละ 90.0',
-    );
   });
 });

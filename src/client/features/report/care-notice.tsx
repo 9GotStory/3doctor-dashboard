@@ -3,8 +3,6 @@ import { useLayoutEffect, useRef } from 'react';
 const TEXT = {
   empty: 'ฐานข้อมูล อสม. ยังไม่มีข้อมูลของพื้นที่นี้ จึงยังแสดงส่วนนี้ไม่ได้',
   failed: 'โหลดฐานข้อมูล อสม. ไม่สำเร็จ',
-  unmatched: 'ยังจับคู่ อสม. ของพื้นที่นี้กับฐานข้อมูล อสม. ไม่ได้ จึงยังแสดงส่วนนี้ไม่ได้',
-  incomplete: 'ข้อมูลไม่พอให้เทียบกับผู้ที่อยู่ในความดูแล',
 } as const;
 
 function RetryButton({ isRetrying, onRetry }: { isRetrying: boolean; onRetry: () => unknown }) {
