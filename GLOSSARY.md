@@ -277,9 +277,9 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
 
 ---
 
-## D1 Table-to-Entity Mapping (`migrations/0001_init.sql` – `0009_snapshot_item_counts.sql` — 17 Tables)
+## D1 Table-to-Entity Mapping (`migrations/0001_init.sql` – `0010_registry_snapshots.sql` — 18 Tables)
 
-All 17 tables live in Cloudflare D1 (`DB` binding), preserving multi-year `budget_year` (`2565..2650`), Service-Unit Scoping (`UNIT_ADMIN`/`STAFF`), four-tier RBAC, Paid D1 composite read indexes (`0007`), and PDPA invariants:
+All 18 tables live in Cloudflare D1 (`DB` binding), preserving multi-year `budget_year` (`2565..2650`), Service-Unit Scoping (`UNIT_ADMIN`/`STAFF`), four-tier RBAC, Paid D1 composite read indexes (`0007`), and PDPA invariants:
 
 | D1 Table | Category | Primary Key / Partition | Purpose & Key Invariants |
 | --- | --- | --- | --- |
@@ -297,6 +297,7 @@ All 17 tables live in Cloudflare D1 (`DB` binding), preserving multi-year `budge
 | `unit_progress_snapshots` | Daily Trend Snapshots | `(budget_year, snapshot_date, unit_code)` `WITHOUT ROWID` | Aggregate-only daily per-unit coverage & risk metrics, volunteers done per item, volunteers not started and citizens reached (`Asia/Bangkok` `YYYY-MM-DD`, zero PII) + `idx_unit_progress_snapshots_year_unit_date` powering `GET /api/dashboard/trends` (`ADR-0012`). |
 | `personal_records` | Master Registry (`PERSONAL`) | `personal_id` (`TEXT PRIMARY KEY`) | Non-fiscal-year citizen master registry (`hospcode`, profile, address, phone, 3 doctors, elderly group, อสค., 7 diseases, `cid_masked`, AES-256-GCM `cid_encrypted`/`doctor1_cid_encrypted`, `cid_hmac`, `is_active`). Strictly `SUPER_ADMIN` / `ADMIN` read-only. |
 | `personal_sync_meta` | Master Sync Status (`PERSONAL`) | `id = 1` | Tracks latest Stage 1/Stage 2 counts (`records_total`, `active_count`, `detail_synced_count`), timestamps, status, and `last_colo`. |
+| `personal_unit_snapshots` | Weekly Registry Snapshots | `(snapshot_date, unit_code)` `WITHOUT ROWID` | Aggregate-only head counts per service unit, written when a weekly registry refresh completes (`Asia/Bangkok` `YYYY-MM-DD`; `unit_code = ''` for people without a unit). Zero PII ([ADR-0022](docs/adr/0022-weekly-registry-snapshots.md)). |
 | `moph_upstream_session` | Upstream Session Cache | `id = 1` | Single-row AES-256-GCM encrypted CI4 cookie jar with 20-min TTL using HKDF subkey from `PERSONAL_PII_KEY` so multi-module and Personal Registry syncs share 1 upstream login (`#24`). |
 | `subdistricts` | Song District Master (`5406`) | `code` (`540601`–`540608`) | Canonical 8 Song District subdistricts (`name_th`, `name_en`, `postal_code`) used across `/admin` and cascading dashboard filters (`ADR-0009`). |
 | `villages` | Song District Master (`5406`) | `code` (`5406xxxx`, 85 rows) | 85 villages mapped 1:1 to responsible `units.code` (`village_code_8digit`, `subdistrict_code`, `tambon`, `village_no`, `name_th`, `unit_code`, `is_primary_location`, `households`, `notes`, `active`). Drives `ELDERLY_WAIT` service-unit scoping and `/admin` area management (`ADR-0009`). |

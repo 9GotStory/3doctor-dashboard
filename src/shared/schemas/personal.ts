@@ -73,6 +73,19 @@ export const personalSyncDetailBatchResponseSchema = z.object({
   colo: z.string(),
 });
 
+/** Sent once, after the last batch of a refresh that scanned the whole list. */
+export const personalSyncSnapshotRequestSchema = z.object({
+  scanId: z.string().min(1).max(80),
+  /** People whose details were asked for in this refresh and could not be fetched. */
+  failedCount: z.number().int().nonnegative(),
+});
+
+export const personalSyncSnapshotResponseSchema = z.object({
+  snapshotDate: z.string(),
+  /** Rows written, with the one for people without a unit. */
+  unitCount: z.number().int().nonnegative(),
+});
+
 export const personalHospcodeOptionSchema = z.object({
   /** Value of the `hospcode` filter for this service unit: its 9-digit code, or its own code. */
   hospcode: z.string(),

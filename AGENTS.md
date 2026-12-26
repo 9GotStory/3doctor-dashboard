@@ -2,7 +2,7 @@
 
 This repository is **`9GotStory/3doctor-dashboard`** — a live production public health dashboard for สำนักงานสาธารณสุขอำเภอสอง (สสอ.สอง, จังหวัดแพร่) displaying multi-year Executive Overview, NCDs, CARB, and Elderly screening dashboards plus `/personal` (Personal Registry & Vulnerable-Group Analytics), `/admin` (Users, Units, Song District Areas & Audit Logs), and `/sync` (Sync Console).
 
-- **Production Architecture (`v6.x`, [ADR-0007](docs/adr/0007-cloudflare-workers-d1-single-worker-migration.md) – [ADR-0013](docs/adr/0013-personal-analytics-and-elderly-unit-resolution.md)):** Single Cloudflare Worker with Static Assets + Cloudflare D1 (**17 tables**, `migrations/0001_init.sql` – `0009_snapshot_item_counts.sql`) on Cloudflare Workers + D1 Paid plan. Legacy Google Apps Script `@160` + Sheets baseline is preserved strictly in git tag `gas-deployed/v5.7.0`.
+- **Production Architecture (`v6.x`, [ADR-0007](docs/adr/0007-cloudflare-workers-d1-single-worker-migration.md) – [ADR-0013](docs/adr/0013-personal-analytics-and-elderly-unit-resolution.md)):** Single Cloudflare Worker with Static Assets + Cloudflare D1 (**18 tables**, `migrations/0001_init.sql` – `0010_registry_snapshots.sql`) on Cloudflare Workers + D1 Paid plan. Legacy Google Apps Script `@160` + Sheets baseline is preserved strictly in git tag `gas-deployed/v5.7.0`.
 
 Read [docs/agent-workflow.md](docs/agent-workflow.md), `docs/agents/`, and (when present) [PRODUCT.md](PRODUCT.md), [DESIGN.md](DESIGN.md), [GLOSSARY.md](GLOSSARY.md), and `docs/adr/` on demand before making architectural, schema, auth, UI, or deployment changes.
 
@@ -11,13 +11,13 @@ Read [docs/agent-workflow.md](docs/agent-workflow.md), `docs/agents/`, and (when
 - `src/client/` — React 19 + Vite 8 + TypeScript + Tailwind CSS v4 + shadcn/ui + TanStack Query v5 + React Router v8 + Recharts 3 + lazy SheetJS SPA served as Cloudflare Static Assets.
 - `src/worker/` — Hono 5 + Zod v4 JSON API mounted under `/api/*` (`routes/`, `repositories/`, `services/`, `middleware/`, `lib/`), tested with `@cloudflare/vitest-plugin` (Miniflare + D1).
 - `src/shared/` — Isomorphic schemas, RBAC, PDPA masking, budget-year normalization, Excel & Personal Registry parsers, and AES-256-GCM/HMAC crypto shared by client, worker, and CLI scripts.
-- `migrations/` — Ordered Cloudflare D1 SQL migrations (`0001_init.sql` through `0009_snapshot_item_counts.sql`, 17 tables total).
+- `migrations/` — Ordered Cloudflare D1 SQL migrations (`0001_init.sql` through `0010_registry_snapshots.sql`, 18 tables total).
 - `scripts/` — Operational & verification scripts (`th-sync-runner.mjs`, `verify-governance.mjs`, `deployment-preflight.mjs`, `import-legacy-sheets.mjs`, `seed-song-areas-from-thaiphc.mjs`, `test-session.mjs`, `audit-dependencies.mjs`, `rollout-wizard.sh`) and the Thailand host's sync timer units (`systemd/`).
 - `wrangler.jsonc` — Single Worker + Static Assets + D1 binding config (`local` dummy ID `0000...`, `env.staging`, `env.production`).
 - `CLAUDE.md` — Single-line cross-platform Claude Code import adapter (`@AGENTS.md`).
 - `docs/agent-workflow.md` — Read-on-demand proportional execution workflow, impact-driven 3-tier UI overlay, browser verification boundaries, Graceful Degradation, One Issue per Session, and Manual Opt-In Global Skills Bootstrap.
 - `docs/agents/` — Repository Matt Pocock agent metadata (`issue-tracker.md`, `triage-labels.md`, `domain.md`).
-- `docs/adr/` — Architecture Decision Records (`0001`–`0021`).
+- `docs/adr/` — Architecture Decision Records (`0001`–`0022`).
 - `docs/deployment.md`, `docs/USER_GUIDE.md`, `docs/ADMIN_GUIDE.md`, `docs/MANUAL_TEST_PLAN.md` — Deployment runbooks, user/admin manuals, and test procedures.
 
 ## Quick Routing

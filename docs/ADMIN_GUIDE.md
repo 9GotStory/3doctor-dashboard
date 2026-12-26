@@ -1,6 +1,6 @@
 # คู่มือ Admin — 3Doctor Dashboard (v6.x)
 
-คู่มือสำหรับ `SUPER_ADMIN` (ผู้ดูแลระบบ สสอ.สอง) สำหรับดูแลระบบ 3Doctor Dashboard บน **Cloudflare Workers + Static Assets + Cloudflare D1 Paid Plan (17 ตาราง)** ([ADR-0007](adr/0007-cloudflare-workers-d1-single-worker-migration.md) – [ADR-0013](adr/0013-personal-analytics-and-elderly-unit-resolution.md))
+คู่มือสำหรับ `SUPER_ADMIN` (ผู้ดูแลระบบ สสอ.สอง) สำหรับดูแลระบบ 3Doctor Dashboard บน **Cloudflare Workers + Static Assets + Cloudflare D1 Paid Plan (18 ตาราง)** ([ADR-0007](adr/0007-cloudflare-workers-d1-single-worker-migration.md) – [ADR-0013](adr/0013-personal-analytics-and-elderly-unit-resolution.md))
 
 > **Rollback Baseline:** ระบบ GAS เดิม (`@160`, git tag `gas-deployed/v5.7.0`) และ `https://3doctor-dashboard.pages.dev` ดูรายละเอียดการ deploy และ rollback ที่ [docs/deployment.md](deployment.md)
 
@@ -69,6 +69,7 @@
 - **รายวัน (`08:00 น. ICT`):** `3doctor-sync.timer` → `node scripts/th-sync-runner.mjs --module ALL` (เปลี่ยนปีงบประมาณอัตโนมัติทุกวันที่ 1 ต.ค. และบันทึก `unit_progress_snapshots` รายวัน)
 - **รายสัปดาห์ (`วันอาทิตย์ 03:00 น. ICT`):** `3doctor-personal-sync.timer` → `node scripts/th-sync-runner.mjs --module PERSONAL --detail-limit 17000 --refresh-older-than-days 13 --detail-batch-size 15 --batch-delay-ms 1000`
   - ดึงคนใหม่และคนที่ข้อมูลในรายชื่อเปลี่ยนก่อน แล้วตามด้วยคนที่รายละเอียดเก่าที่สุด ครั้งละไม่เกิน 17,000 คำขอ (ราว 1 ชั่วโมง) โดยการลองซ้ำหลังล้มเหลวเริ่มนับใหม่ รายละเอียดของทุกคนจึงใหม่ทุก 2 สัปดาห์
+  - เมื่อรีเฟรชเสร็จสมบูรณ์ ระบบบันทึกยอดรวมรายหน่วยบริการของวันนั้นลง `personal_unit_snapshots` หากบันทึกไม่สำเร็จ ข้อมูลทะเบียนยังเป็นปัจจุบันตามปกติ
   - หากทะเบียนใกล้ถึง 34,000 ราย ให้เพิ่ม `--detail-limit` เพราะ 2 รอบจะไม่ครบทุกคน
 
 การทำงานของ timer:
@@ -108,12 +109,13 @@ systemctl --user start --no-block 3doctor-sync.service
 
 ---
 
-## 3. โครงสร้างฐานข้อมูล Cloudflare D1 (17 ตาราง — `migrations/0001` – `0009`)
+## 3. โครงสร้างฐานข้อมูล Cloudflare D1 (18 ตาราง — `migrations/0001` – `0010`)
 
 - **ตารางปฏิบัติการและสิทธิ์ (8 ตาราง):** `users`, `units`, `audit_log`, `oauth_states`, `sessions` (SHA-256 `token_hash`), `sync_runs`, `sync_meta`, `moph_upstream_session` (AES-256-GCM)
 - **ตารางข้อมูลพื้นที่อำเภอสอง (2 ตาราง):** `subdistricts` (8 ตำบล `540601`–`540608`), `villages` (85 หมู่บ้าน ผูก `unit_code` 1:1)
 - **ตารางข้อมูลประจำปีงบประมาณ (4 ตาราง, `WITHOUT ROWID`, เก็บถาวร `2565..2650`):** `ncds_records`, `carb_records`, `elderly_wait_records` (มี SQL `CHECK` ห้ามมี `เลขบัตรประชาชน`), `elderly_ok_records` (normalized columns + Tier 2.5 `personal_records` unit resolution) — ทุกตารางมี composite read index `idx_*_run_unit_tambon` (`0007`) สำหรับ Paid D1
 - **ตารางแนวโน้มรายวัน (1 ตาราง, Zero-PII):** `unit_progress_snapshots` (`0008` และ `0009` ซึ่งเพิ่มจำนวน อสม. ที่ทำแต่ละบทบาทและจำนวนประชาชน)
+- **ตารางยอดรวมทะเบียนรายสัปดาห์ (1 ตาราง, Zero-PII):** `personal_unit_snapshots` (`0010`) เก็บจำนวนคนรายหน่วยบริการเมื่อการรีเฟรชทะเบียนประจำสัปดาห์เสร็จสมบูรณ์ ยังไม่มีหน้าใดแสดงข้อมูลนี้ ([ADR-0022](adr/0022-weekly-registry-snapshots.md))
 - **ตารางทะเบียนประชากร (2 ตาราง, Non-Fiscal-Year):** `personal_records` (AES-256-GCM `cid_encrypted` / `doctor1_cid_encrypted` + `cid_masked` + `cid_hmac`), `personal_sync_meta`
 
 ---

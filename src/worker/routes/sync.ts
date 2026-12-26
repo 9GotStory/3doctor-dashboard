@@ -3,6 +3,7 @@ import {
   isValidPersonalPiiKey,
   personalSyncDetailBatchRequestSchema,
   personalSyncListBatchRequestSchema,
+  personalSyncSnapshotRequestSchema,
   ROLES,
   syncAbortRequestSchema,
   syncChunkRequestSchema,
@@ -23,6 +24,7 @@ import {
   upsertPersonalDetailBatch,
   upsertPersonalListBatch,
 } from '../repositories/personal';
+import { captureRegistrySnapshot } from '../repositories/personal-snapshots';
 import { captureDailyProgressSnapshot } from '../repositories/dashboard';
 import {
   abortSyncRun,
@@ -890,6 +892,43 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
             colo,
           },
           200,
+        );
+      },
+    )
+    .post(
+      '/personal/snapshot',
+      syncAuth,
+      zValidator('json', personalSyncSnapshotRequestSchema, (result, c) => {
+        if (!result.success) {
+          return badRequest(c, formatZodError(result.error.issues));
+        }
+      }),
+      async (c) => {
+        // The refresh itself is already committed, whatever happens here
+        try {
+          const captured = await captureRegistrySnapshot(c.env.DB, {
+            ...c.req.valid('json'),
+            nowMs: getNowMs(),
+          });
+          if (captured) return c.json(captured, 200);
+        } catch (err) {
+          console.error(
+            '[sync/personal/snapshot] registry snapshot failed:',
+            err instanceof Error ? err.message : 'unknown',
+          );
+          return c.json(
+            { error: { code: 'SNAPSHOT_FAILED', message: 'Registry snapshot was not written' } },
+            500,
+          );
+        }
+        return c.json(
+          {
+            error: {
+              code: 'REFRESH_INCOMPLETE',
+              message: 'The registry refresh is not complete, so no snapshot was written',
+            },
+          },
+          409,
         );
       },
     );

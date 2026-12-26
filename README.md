@@ -1,6 +1,6 @@
 # 3Doctor Dashboard — สสอ.สอง
 
-Single Cloudflare Worker (React 19 Static Assets + Hono API) + Cloudflare D1 (**17 ตาราง**) สำหรับ **สำนักงานสาธารณสุขอำเภอสอง (สสอ.สอง, อำเภอสอง จังหวัดแพร่)** ดึงข้อมูล อสม., ผู้สูงอายุ และทะเบียนประชากรจาก `3doctor.hss.moph.go.th` มาแสดงผลหลายปีงบประมาณพร้อมสิทธิ์ระดับหน่วยบริการ (Service-Unit Scoping), ระบบจัดการ `/admin`, ทะเบียนประชากร `/personal` และ Sync Console `/sync`
+Single Cloudflare Worker (React 19 Static Assets + Hono API) + Cloudflare D1 (**18 ตาราง**) สำหรับ **สำนักงานสาธารณสุขอำเภอสอง (สสอ.สอง, อำเภอสอง จังหวัดแพร่)** ดึงข้อมูล อสม., ผู้สูงอายุ และทะเบียนประชากรจาก `3doctor.hss.moph.go.th` มาแสดงผลหลายปีงบประมาณพร้อมสิทธิ์ระดับหน่วยบริการ (Service-Unit Scoping), ระบบจัดการ `/admin`, ทะเบียนประชากร `/personal` และ Sync Console `/sync`
 
 ## 📚 คู่มือและเอกสาร SSOT
 
@@ -16,7 +16,7 @@ Single Cloudflare Worker (React 19 Static Assets + Hono API) + Cloudflare D1 (**
 - **[PRODUCT.md](PRODUCT.md)** — As-Is Product Truth & Core Modules (v6.x)
 - **[DESIGN.md](DESIGN.md)** — As-Is Design System Snapshot (Open `DESIGN.md` Spec — Mandatory PO Design Approval Gate)
 - **[GLOSSARY.md](GLOSSARY.md)** — Canonical Domain Vocabulary & 17-Table D1 Entity Mapping
-- **[docs/adr/](docs/adr/)** — Architecture Decision Records (`0001`–`0021`)
+- **[docs/adr/](docs/adr/)** — Architecture Decision Records (`0001`–`0022`)
 - **[docs/agents/](docs/agents/)** — Issue Tracker (`issue-tracker.md`), Triage Labels (`triage-labels.md`), Domain Metadata (`domain.md`)
 - **[docs/archive/README.md](docs/archive/README.md)** — ดัชนีเอกสารประวัติศาสตร์ v4.x–v5.x และไฟล์ legacy HTML
 
@@ -101,7 +101,7 @@ Timers รันจาก sync checkout แยกที่มีเฉพาะ 
 ├── GLOSSARY.md              ← Canonical Domain Glossary & 17-Table D1 Mapping
 ├── wrangler.jsonc           ← Single Worker + Static Assets + D1 config (local / staging / production)
 ├── package.json             ← pnpm 12 scripts (`pnpm verify`, `pnpm deploy:staging`, `pnpm deploy:production`)
-├── migrations/              ← Ordered Cloudflare D1 SQL migrations (`0001_init.sql` – `0009_snapshot_item_counts.sql`)
+├── migrations/              ← Ordered Cloudflare D1 SQL migrations (`0001_init.sql` – `0010_registry_snapshots.sql`)
 ├── scripts/                 ← Operational & verification scripts
 │   ├── deploy-worker.mjs    ← Fail-closed staging/production deploy guard
 │   ├── deployment-preflight.mjs
@@ -130,7 +130,7 @@ Timers รันจาก sync checkout แยกที่มีเฉพาะ 
 ├── docs/
 │   ├── USER_GUIDE.md, ADMIN_GUIDE.md, deployment.md, MANUAL_TEST_PLAN.md
 │   ├── agent-workflow.md
-│   ├── adr/                 ← Architecture Decision Records (`0001`–`0021`)
+│   ├── adr/                 ← Architecture Decision Records (`0001`–`0022`)
 │   ├── agents/              ← issue-tracker, triage-labels, domain metadata
 │   └── archive/             ← legacy-index.html + historical v4.x–v5.x plans
 └── README.md

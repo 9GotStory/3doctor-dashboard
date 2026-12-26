@@ -1,6 +1,6 @@
 # Deployment & Rollout Runbook — 3Doctor Dashboard v6.x
 
-> **Architecture:** Single Cloudflare Worker with Static Assets + Cloudflare D1 Paid Plan (**17 tables**, `migrations/0001_init.sql` – `0009_snapshot_item_counts.sql`, [ADR-0007](adr/0007-cloudflare-workers-d1-single-worker-migration.md) – [ADR-0013](adr/0013-personal-analytics-and-elderly-unit-resolution.md))
+> **Architecture:** Single Cloudflare Worker with Static Assets + Cloudflare D1 Paid Plan (**18 tables**, `migrations/0001_init.sql` – `0010_registry_snapshots.sql`, [ADR-0007](adr/0007-cloudflare-workers-d1-single-worker-migration.md) – [ADR-0013](adr/0013-personal-analytics-and-elderly-unit-resolution.md))
 > **Rollback Baseline:** GAS `@160` (`git tag gas-deployed/v5.7.0`) + `https://3doctor-dashboard.pages.dev`
 
 ---
@@ -222,6 +222,7 @@ Because `https://3doctor.hss.moph.go.th` enforces a Thailand-only Geo-IP firewal
 - A retry is safe: the 4-module sync skips modules that are already up to date, and the Personal Registry refresh continues with the details that are still due.
 - The weekly run fetches details of new and changed people first, then the oldest details. Each attempt stops after 17,000 requests (about one hour), so everyone is refreshed every two weeks. Raise `--detail-limit` before the registry reaches 34,000 people.
 - The weekly run counts as failed when a whole request fails, or when nobody could be fetched in 10 batches in a row. Single registry details that could not be fetched are only counted in the log (`failed=`), and the next run tries them first.
+- After a complete weekly run, the log says `[PERSONAL_SNAPSHOT] Saved totals of … units`. `Not saved` means that this week has no totals per service unit. The refresh itself is not affected, and the run does not count as failed ([ADR-0022](adr/0022-weekly-registry-snapshots.md)). To fill in the week, start `3doctor-personal-sync.service` again on the same day.
 - The units need systemd 254 or later (`RestartMode=direct`).
 - A run missed while the host was off or asleep starts when the host is back.
 
@@ -328,7 +329,7 @@ During the first 7 days after Production cutover, legacy GAS `@160` (`git tag ga
 | Wrong `UPDATE` or `DELETE`, bad migration, corrupted data | [Time Travel](#101-restore-with-time-travel) | 30 days (Workers Paid) |
 | Database or Cloudflare account lost, or the damage is older than 30 days | [Encrypted export](#103-restore-from-an-export) | 12 months |
 
-A new sync brings back the current 3doctor data. It does **not** bring back `unit_progress_snapshots` (the daily trend), `audit_log`, `users` or `units`. Only these two backups do.
+A new sync brings back the current 3doctor data. It does **not** bring back `unit_progress_snapshots` (the daily trend), `personal_unit_snapshots` (the weekly registry totals), `audit_log`, `users` or `units`. Only these two backups do.
 
 A restore changes live data. Get the maintainer's approval first.
 

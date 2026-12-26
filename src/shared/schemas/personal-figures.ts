@@ -242,6 +242,38 @@ export const personalCompletenessResponseSchema = z.object({
   }),
 });
 
+/** What a weekly snapshot keeps of a service unit (ADR-0022), by the definitions of ADR-0021. */
+export const registrySnapshotCountsSchema = z.object({
+  people: count,
+  aged60: count,
+  aged80: count,
+  homebound: count,
+  bedridden: count,
+  /** Homebound or bedridden people without all three doctors. */
+  dependentsWithoutThreeDoctors: count,
+  aged60WithoutGroup: count,
+  missingDoctor1: count,
+  missingDoctor2: count,
+  missingDoctor3: count,
+  withPhone: count,
+  withDisease: count,
+  homes: count,
+  homesWithOsk: count,
+});
+
+export const personalSnapshotsResponseSchema = z.object({
+  /** Oldest first. The units of a day add up to the district. */
+  snapshots: z.array(
+    z.object({
+      /** Day of the refresh in Thailand, `YYYY-MM-DD`. */
+      date: z.string(),
+      units: z.array(z.object({ ...unitFields, ...registrySnapshotCountsSchema.shape })),
+    }),
+  ),
+});
+
+export type RegistrySnapshotCounts = z.infer<typeof registrySnapshotCountsSchema>;
+export type PersonalSnapshotsResponse = z.infer<typeof personalSnapshotsResponseSchema>;
 export type RegistryGroupCounts = z.infer<typeof registryGroupCountsSchema>;
 export type PersonalVulnerableResponse = z.infer<typeof personalVulnerableResponseSchema>;
 export type PersonalDoctorsResponse = z.infer<typeof personalDoctorsResponseSchema>;
