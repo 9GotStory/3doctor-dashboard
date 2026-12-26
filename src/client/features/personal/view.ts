@@ -53,10 +53,20 @@ export const NO_FILTERS: PersonalUrlFilters = {
   activeState: 'active',
 };
 
+/** A value of the source, which the filter takes as it is. */
+export const OSK_MEMBER = 'เป็นสมาชิก';
+
 const FILTER_NAMES = Object.keys(NO_FILTERS) as (keyof PersonalUrlFilters)[];
 
 export const hasFilters = (filters: PersonalUrlFilters) =>
   FILTER_NAMES.some((name) => name !== 'page' && filters[name] !== NO_FILTERS[name]);
+
+/** How many active filters have their control behind “ตัวกรองเพิ่มเติม”. */
+export const countHiddenFilters = (filters: PersonalUrlFilters) =>
+  (
+    ['disease', 'status', 'detailState', 'activeState', 'homeWithoutOsk', 'volunteer'] as const
+  ).filter((name) => filters[name] !== NO_FILTERS[name]).length +
+  Number(filters.oskStatus !== '' && filters.oskStatus !== OSK_MEMBER);
 
 /**
  * A value that the API does not know stays, and the API refuses it: dropping it here would show more

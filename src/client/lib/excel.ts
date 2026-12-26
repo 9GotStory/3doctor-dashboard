@@ -33,40 +33,45 @@ export async function downloadExcel(
   filename: string,
   sheetName = 'Sheet1',
 ): Promise<void> {
-  if (records.length === 0) return;
+  await downloadWorkbook([{ name: sheetName, records }], filename);
+}
 
-  // Strip internal keys (`unit_code`) and collect the full union of headers across rows
-  const headerSet = new Set<string>();
-  const sanitized = records.map((rec) => {
-    const out: RecordLike = {};
-    for (const [k, v] of Object.entries(rec)) {
-      if (INTERNAL_EXPORT_KEYS.has(k)) continue;
-      out[k] = v;
-      headerSet.add(k);
-    }
-    return out;
+/** Trigger .xlsx download with one worksheet per entry. A sheet without records is left out. */
+export async function downloadWorkbook(
+  sheets: ReadonlyArray<{ name: string; records: RecordLike[] }>,
+  filename: string,
+): Promise<void> {
+  const tables = sheets.flatMap(({ name, records }) => {
+    const table = toTable(records);
+    return table.keys.length > 0 ? [{ name, ...table }] : [];
   });
-
-  const keys = Array.from(headerSet);
-  if (keys.length === 0) return;
+  if (tables.length === 0) return;
 
   // Dynamic import — only loads xlsx when user actually exports
   const XLSX = await import('xlsx');
-
-  const ws = XLSX.utils.json_to_sheet(sanitized, { header: keys });
-
-  // Auto-size columns using reduce (avoids Math.max(...spread) stack overflow on large datasets)
-  ws['!cols'] = keys.map((key) => {
-    const maxLen = sanitized.reduce((max, r) => {
-      const len = String(r[key] ?? '').length;
-      return len > max ? len : max;
-    }, key.length);
-    return { wch: Math.min(50, Math.max(10, maxLen + 2)) };
-  });
-
   const wb = XLSX.utils.book_new();
-  const safeName = sheetName.length > 31 ? sheetName.slice(0, 31) : sheetName;
-  XLSX.utils.book_append_sheet(wb, ws, safeName);
-
+  for (const { name, keys, rows } of tables) {
+    const ws = XLSX.utils.json_to_sheet(rows, { header: keys });
+    // Auto-size columns using reduce (avoids Math.max(...spread) stack overflow on large datasets)
+    ws['!cols'] = keys.map((key) => {
+      const maxLen = rows.reduce((max, r) => {
+        const len = String(r[key] ?? '').length;
+        return len > max ? len : max;
+      }, key.length);
+      return { wch: Math.min(50, Math.max(10, maxLen + 2)) };
+    });
+    XLSX.utils.book_append_sheet(wb, ws, name.length > 31 ? name.slice(0, 31) : name);
+  }
   XLSX.writeFile(wb, filename, { compression: true });
+}
+
+/** Strips internal keys (`unit_code`) and collects the full union of headers across rows. */
+function toTable(records: RecordLike[]): { keys: string[]; rows: RecordLike[] } {
+  const keys = new Set<string>();
+  const rows = records.map((record) => {
+    const entries = Object.entries(record).filter(([key]) => !INTERNAL_EXPORT_KEYS.has(key));
+    for (const [key] of entries) keys.add(key);
+    return Object.fromEntries(entries);
+  });
+  return { keys: [...keys], rows };
 }

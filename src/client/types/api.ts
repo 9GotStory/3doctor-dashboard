@@ -61,6 +61,7 @@ export type {
   PersonalSyncListBatchRequest,
   PersonalSyncListBatchResponse,
   PersonalSyncStatusResponse,
+  PersonalTotalsResponse,
   PersonalVolunteersResponse,
   Role,
   SyncAbortRequest,

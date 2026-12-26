@@ -1,23 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import {
-  Building2,
-  Check,
-  Copy,
-  HeartPulse,
-  Home,
-  Loader2,
-  MapPin,
-  Phone,
-  Stethoscope,
-  UserRound,
-  X,
-} from 'lucide-react';
+import { Check, Copy, X } from 'lucide-react';
 import { toast } from 'sonner';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { keepWords } from '@/features/overview/format';
+import { BUTTON } from '@/features/report/list-parts';
 import { formatUnitName } from '@/lib/unit';
+import type { PersonalDetailResponse } from '@/types/api';
+import { describeAge, nameOf } from './people';
 import { personalDetailQueryOptions } from './queries';
+import { NO_UNIT_NAME } from './vulnerable';
+
+const UNKNOWN = 'ไม่มีข้อมูล';
 
 const THAI_MONTHS: Readonly<Record<string, string>> = {
   '01': 'ม.ค.',
@@ -39,7 +32,7 @@ function formatThaiBirthDate(day: string, month: string, yearBe: string): string
   if (day) parts.push(day);
   if (month) parts.push(THAI_MONTHS[month] ?? month);
   if (yearBe) parts.push(`พ.ศ. ${yearBe}`);
-  return parts.length > 0 ? parts.join(' ') : '—';
+  return parts.join(' ') || UNKNOWN;
 }
 
 function formatFullAddress(opts: {
@@ -53,13 +46,13 @@ function formatFullAddress(opts: {
 }): string {
   const parts: string[] = [];
   if (opts.address) parts.push(`บ้านเลขที่ ${opts.address}`);
-  if (opts.moo) parts.push(`หมู่ ${opts.moo}`);
+  if (opts.moo) parts.push(`หมู่ที่ ${opts.moo.replace(/^0+(?=\d)/, '')}`);
   if (opts.soi) parts.push(`ซอย ${opts.soi}`);
   if (opts.road) parts.push(`ถนน ${opts.road}`);
   if (opts.tambon) parts.push(`ต.${opts.tambon}`);
   if (opts.amphoe) parts.push(`อ.${opts.amphoe}`);
   if (opts.changwat) parts.push(`จ.${opts.changwat}`);
-  return parts.length > 0 ? parts.join(' ') : '—';
+  return parts.join(' ') || UNKNOWN;
 }
 
 function formatBangkokDateTime(iso: string): string {
@@ -72,7 +65,7 @@ function formatBangkokDateTime(iso: string): string {
   }).format(date);
 }
 
-function CopyCidButton({ value, label }: { value: string; label: string }) {
+function CopyCidButton({ value, of }: { value: string; of: string }) {
   const [copied, setCopied] = useState(false);
   if (!value) return null;
 
@@ -80,29 +73,164 @@ function CopyCidButton({ value, label }: { value: string; label: string }) {
     try {
       await navigator.clipboard.writeText(value);
       setCopied(true);
-      toast.success(`คัดลอก${label}แล้ว`);
+      toast.success(`คัดลอกเลขประจำตัวประชาชนของ${of}แล้ว`);
       setTimeout(() => setCopied(false), 1800);
     } catch {
-      toast.error('ไม่สามารถคัดลอกได้');
+      toast.error('คัดลอกไม่สำเร็จ');
     }
   }
 
+  const Icon = copied ? Check : Copy;
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="sm"
-      onClick={() => void handleCopy()}
-      className="h-7 px-2 text-xs gap-1"
-      aria-label={`คัดลอก${label}`}
-    >
-      {copied ? (
-        <Check className="size-3.5 text-emerald-600" aria-hidden="true" />
-      ) : (
-        <Copy className="size-3.5" aria-hidden="true" />
+    <button type="button" onClick={() => void handleCopy()} className={BUTTON}>
+      <Icon className="size-4" aria-hidden="true" />
+      {copied ? 'คัดลอกแล้ว' : 'คัดลอก'}
+      <span className="sr-only">เลขประจำตัวประชาชนของ{of}</span>
+    </button>
+  );
+}
+
+function Section({
+  title,
+  columns = 'sm:grid-cols-2',
+  children,
+}: {
+  title: string;
+  columns?: string;
+  children: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <section aria-labelledby={id} className="rounded-xl border border-kram-rule p-4">
+      <h3 id={id} className="text-base font-semibold">
+        {keepWords(title)}
+      </h3>
+      <dl className={`mt-2 grid gap-x-6 gap-y-3 ${columns}`}>{children}</dl>
+    </section>
+  );
+}
+
+function Fact({
+  label,
+  isWide = false,
+  children,
+}: {
+  label: string;
+  isWide?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div className={isWide ? 'sm:col-span-2' : ''}>
+      <dt className="text-sm text-kram-soft">{label}</dt>
+      <dd className="mt-0.5 break-words">{children}</dd>
+    </div>
+  );
+}
+
+function CidFact({
+  label = 'เลขประจำตัวประชาชน',
+  isWide,
+  value,
+  masked = '',
+  of,
+}: {
+  label?: string;
+  isWide?: boolean;
+  value: string;
+  masked?: string;
+  of: string;
+}) {
+  return (
+    <Fact label={label} isWide={isWide}>
+      <span className="flex flex-wrap items-center gap-2">
+        <span className="font-semibold">{value || masked || UNKNOWN}</span>
+        <CopyCidButton value={value} of={of} />
+      </span>
+    </Fact>
+  );
+}
+
+function UnitFact({ person }: { person: PersonalDetailResponse }) {
+  const { unitKey, unitName, unitFromVillage, hospcode } = person;
+  return (
+    <Fact label="หน่วยบริการ">
+      <span className="font-semibold">
+        {unitKey ? `${formatUnitName(unitName)} (${unitKey})` : NO_UNIT_NAME}
+      </span>
+      {unitFromVillage && (
+        <span className="block text-sm text-kram-soft">
+          {keepWords('จัดตามหมู่บ้าน เพราะทะเบียนไม่มีรหัสหน่วยบริการ')}
+        </span>
       )}
-      <span>{copied ? 'คัดลอกแล้ว' : 'คัดลอก'}</span>
-    </Button>
+      {hospcode && hospcode !== unitKey && (
+        <span className="block text-sm text-kram-soft">รหัสหน่วยบริการในทะเบียนคือ {hospcode}</span>
+      )}
+    </Fact>
+  );
+}
+
+function PersonDetail({ person }: { person: PersonalDetailResponse }) {
+  const doctors = [
+    { title: 'หมอคนที่ 1 (อสม.)', name: person.doctor1Name, tel: person.doctor1Tel },
+    { title: 'หมอคนที่ 2 (รพ.สต.)', name: person.doctor2Name, tel: person.doctor2Tel },
+    { title: 'หมอคนที่ 3 (รพ.)', name: person.doctor3Name, tel: person.doctor3Tel },
+  ];
+  return (
+    <>
+      {!person.isActive && (
+        <p className="rounded-lg bg-kram-wash px-3 py-2">{keepWords('ไม่พบผู้นี้ในระบบ 3 หมอแล้ว')}</p>
+      )}
+      {!person.detailSyncedAt && (
+        <p className="rounded-lg bg-kram-wash px-3 py-2">
+          {keepWords('รอดึงรายละเอียดของผู้นี้จากระบบ 3 หมอ ข้อมูลที่แสดงจึงอาจยังไม่ครบหรือไม่เป็นปัจจุบัน')}
+        </p>
+      )}
+      <Section title="ข้อมูลส่วนบุคคล">
+        <UnitFact person={person} />
+        <CidFact value={person.cid} masked={person.cidMasked} of="ผู้นี้" />
+        <Fact label="เพศ">{person.sex || UNKNOWN}</Fact>
+        <Fact label="อายุ">{describeAge(person.age)}</Fact>
+        <Fact label="วันเดือนปีเกิด">
+          {formatThaiBirthDate(person.birthDay, person.birthMonth, person.birthYearBe)}
+        </Fact>
+        <Fact label="เบอร์โทรศัพท์">{person.telephone || UNKNOWN}</Fact>
+        <Fact label="ที่อยู่" isWide>
+          {formatFullAddress(person)}
+        </Fact>
+        <Fact label="สถานะในระบบ 3 หมอ">{person.listStatus || UNKNOWN}</Fact>
+      </Section>
+      <Section title="3 หมอ" columns="sm:grid-cols-3">
+        {doctors.map(({ title, name, tel }) => (
+          <Fact key={title} label={title}>
+            <span className="font-semibold">{name || 'ยังไม่มี'}</span>
+            <span className="block">โทร. {tel || UNKNOWN}</span>
+          </Fact>
+        ))}
+        {person.doctor1Cid && (
+          <CidFact
+            label="เลขประจำตัวประชาชนของหมอคนที่ 1"
+            isWide
+            value={person.doctor1Cid}
+            of="หมอคนที่ 1"
+          />
+        )}
+      </Section>
+      <Section title="กลุ่มและโรคประจำตัวที่บันทึกไว้">
+        <Fact label="กลุ่มของผู้สูงอายุ">{person.elderlyGroup || 'ยังไม่ระบุ'}</Fact>
+        <Fact label="สถานะ อสค.">{person.oskStatus || 'ยังไม่ระบุ'}</Fact>
+        <Fact label="โรคประจำตัว" isWide>
+          {person.diseases.length > 0 ? (
+            <ul>
+              {person.diseases.map((disease) => (
+                <li key={disease}>{keepWords(disease)}</li>
+              ))}
+            </ul>
+          ) : (
+            UNKNOWN
+          )}
+        </Fact>
+      </Section>
+    </>
   );
 }
 
@@ -154,15 +282,6 @@ export function PersonalDetailModal({
 
   if (!personalId) return null;
 
-  const fullName = data
-    ? [data.prefix, data.firstName, data.lastName].filter(Boolean).join(' ')
-    : '';
-  const unitDisplay = data
-    ? data.unitKey
-      ? `${formatUnitName(data.unitName)} (${data.unitKey})`
-      : 'ยังระบุหน่วยบริการไม่ได้'
-    : '';
-
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4"
@@ -175,233 +294,56 @@ export function PersonalDetailModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="personal-detail-modal-title"
-        className="bg-card text-card-foreground border rounded-2xl shadow-lg w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden"
+        className="flex max-h-[90dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white text-[15px] text-kram-ink"
       >
-        <div className="flex items-start justify-between gap-3 px-5 py-4 border-b bg-muted/30">
+        <div className="flex items-start justify-between gap-3 border-b border-kram-rule px-5 py-4">
           <div className="min-w-0">
-            <p className="text-xs font-mono text-primary font-semibold">
-              รายละเอียดข้อมูลประชากร (อ่านอย่างเดียว) · ID {personalId}
-            </p>
-            <h2 id="personal-detail-modal-title" className="text-lg sm:text-xl font-bold truncate">
-              {isPending ? 'กำลังโหลดข้อมูล…' : fullName || `รหัสประชากร ${personalId}`}
+            <h2 id="personal-detail-modal-title" className="break-words text-xl font-semibold">
+              {isPending ? 'กำลังโหลดข้อมูล…' : data ? nameOf(data) : 'เปิดรายละเอียดไม่สำเร็จ'}
             </h2>
+            <p className="text-sm text-kram-soft">
+              รายละเอียดในทะเบียน อ่านได้อย่างเดียว รหัส {personalId}
+            </p>
           </div>
-          <Button
+          <button
             ref={closeButtonRef}
             type="button"
-            variant="ghost"
-            size="icon"
             onClick={onClose}
             aria-label="ปิดหน้าต่างรายละเอียด"
+            className="grid size-10 flex-none place-items-center rounded-lg hover:bg-kram-wash focus-visible:outline-2 focus-visible:outline-kram-fill"
           >
-            <X className="size-4" aria-hidden="true" />
-          </Button>
+            <X className="size-5" aria-hidden="true" />
+          </button>
         </div>
 
-        <div className="p-5 overflow-y-auto overscroll-contain space-y-5 text-sm">
+        {/* Reachable by keyboard, so that it can be scrolled */}
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label="รายละเอียด"
+          className="space-y-4 overflow-y-auto overscroll-contain p-5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-kram-fill"
+        >
           {isPending && (
-            <div
-              className="flex items-center justify-center gap-2 py-12 text-muted-foreground"
-              aria-live="polite"
-            >
-              <Loader2
-                className="size-5 animate-spin motion-reduce:animate-none"
-                aria-hidden="true"
-              />
-              <span>กำลังถอดรหัสและโหลดข้อมูล…</span>
-            </div>
+            <p role="status" className="py-12 text-center text-kram-soft">
+              กำลังโหลดรายละเอียด…
+            </p>
           )}
-
           {isError && (
-            <div
-              role="alert"
-              className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-destructive"
-            >
-              ไม่สามารถโหลดรายละเอียดได้: {error instanceof Error ? error.message : 'เกิดข้อผิดพลาด'}
-            </div>
+            <p role="alert" className="py-6 text-center">
+              โหลดรายละเอียดไม่สำเร็จ: {error instanceof Error ? error.message : 'ไม่ทราบสาเหตุ'}
+            </p>
           )}
-
-          {data && (
-            <>
-              {!data.detailSyncedAt && (
-                <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">
-                  รายนี้ยังไม่ได้ดึงข้อมูลรายละเอียดจาก 3หมอ (Stage 2) — แสดงเฉพาะข้อมูลเบื้องต้นจากรายการประชากร
-                </div>
-              )}
-
-              {/* Section 1: Personal Profile & Service Unit */}
-              <section className="space-y-3 rounded-xl border p-4 bg-background/60">
-                <div className="flex items-center gap-2 font-semibold text-foreground">
-                  <UserRound className="size-4 text-primary" aria-hidden="true" />
-                  <span>ข้อมูลส่วนบุคคลและสังกัดหน่วยบริการ</span>
-                  {!data.isActive && (
-                    <Badge className="bg-zinc-200 text-zinc-700 ml-auto">ไม่พบใน 3หมอแล้ว</Badge>
-                  )}
-                </div>
-
-                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2.5">
-                  <div>
-                    <dt className="text-xs text-muted-foreground flex items-center gap-1">
-                      <Building2 className="size-3.5" aria-hidden="true" /> สังกัดหน่วยบริการ
-                    </dt>
-                    <dd className="font-medium mt-0.5">{unitDisplay}</dd>
-                    {data.hospcode && data.hospcode !== data.unitKey && (
-                      <dd className="text-xs text-muted-foreground">
-                        รหัสหน่วยบริการในทะเบียน {data.hospcode}
-                      </dd>
-                    )}
-                  </div>
-                  <div>
-                    <dt className="text-xs text-muted-foreground">เลขบัตรประชาชน (13 หลัก)</dt>
-                    <dd className="font-mono font-semibold mt-0.5 flex items-center gap-1.5 flex-wrap">
-                      <span>{data.cid || data.cidMasked || '—'}</span>
-                      <CopyCidButton value={data.cid} label="เลขบัตรประชาชน" />
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-muted-foreground">เพศ</dt>
-                    <dd className="mt-0.5">{data.sex || '—'}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-muted-foreground">วันเดือนปีเกิด</dt>
-                    <dd className="mt-0.5">
-                      {formatThaiBirthDate(data.birthDay, data.birthMonth, data.birthYearBe)}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-muted-foreground flex items-center gap-1">
-                      <Phone className="size-3.5" aria-hidden="true" /> เบอร์โทรศัพท์
-                    </dt>
-                    <dd className="font-mono mt-0.5">{data.telephone || '—'}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-muted-foreground">สถานะในระบบ 3หมอ</dt>
-                    <dd className="mt-0.5">{data.listStatus || '—'}</dd>
-                  </div>
-                  <div className="sm:col-span-2">
-                    <dt className="text-xs text-muted-foreground flex items-center gap-1">
-                      <MapPin className="size-3.5" aria-hidden="true" /> ที่อยู่
-                    </dt>
-                    <dd className="mt-0.5">
-                      {formatFullAddress({
-                        address: data.address,
-                        moo: data.moo,
-                        soi: data.soi,
-                        road: data.road,
-                        tambon: data.tambon,
-                        amphoe: data.amphoe,
-                        changwat: data.changwat,
-                      })}
-                    </dd>
-                  </div>
-                </dl>
-              </section>
-
-              {/* Section 2: 3 Doctors */}
-              <section className="space-y-3 rounded-xl border p-4 bg-background/60">
-                <div className="flex items-center gap-2 font-semibold text-foreground">
-                  <Stethoscope className="size-4 text-primary" aria-hidden="true" />
-                  <span>ข้อมูล 3 หมอ</span>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  <div className="rounded-lg border bg-card p-3 space-y-1">
-                    <div className="text-xs font-semibold text-primary">หมอคนที่ 1 — อสม.</div>
-                    <div className="font-medium">{data.doctor1Name || '—'}</div>
-                    <div className="text-xs text-muted-foreground font-mono">
-                      โทร: {data.doctor1Tel || '—'}
-                    </div>
-                    {data.doctor1Cid && (
-                      <div className="text-xs text-muted-foreground font-mono flex items-center gap-1 flex-wrap pt-0.5">
-                        <span>CID: {data.doctor1Cid}</span>
-                        <CopyCidButton value={data.doctor1Cid} label="เลขบัตรฯ อสม." />
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="rounded-lg border bg-card p-3 space-y-1">
-                    <div className="text-xs font-semibold text-primary">หมอคนที่ 2 — รพ.สต.</div>
-                    <div className="font-medium">{data.doctor2Name || '—'}</div>
-                    <div className="text-xs text-muted-foreground font-mono">
-                      โทร: {data.doctor2Tel || '—'}
-                    </div>
-                  </div>
-
-                  <div className="rounded-lg border bg-card p-3 space-y-1">
-                    <div className="text-xs font-semibold text-primary">หมอคนที่ 3 — รพ.</div>
-                    <div className="font-medium">{data.doctor3Name || '—'}</div>
-                    <div className="text-xs text-muted-foreground font-mono">
-                      โทร: {data.doctor3Tel || '—'}
-                    </div>
-                  </div>
-                </div>
-              </section>
-
-              {/* Section 3: Elderly Group, OSK Status, 7 Diseases */}
-              <section className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="rounded-xl border p-4 bg-background/60 space-y-2">
-                  <div className="flex items-center gap-2 font-semibold text-foreground">
-                    <HeartPulse className="size-4 text-primary" aria-hidden="true" />
-                    <span>กลุ่มผู้สูงอายุ</span>
-                  </div>
-                  <div>
-                    <Badge variant="secondary">{data.elderlyGroup || 'ยังไม่ระบุ'}</Badge>
-                  </div>
-                </div>
-
-                <div className="rounded-xl border p-4 bg-background/60 space-y-2">
-                  <div className="flex items-center gap-2 font-semibold text-foreground">
-                    <Home className="size-4 text-primary" aria-hidden="true" />
-                    <span>สถานะ อสค.</span>
-                  </div>
-                  <div>
-                    <Badge
-                      className={
-                        data.oskStatus === 'เป็นสมาชิก'
-                          ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-100'
-                          : 'bg-secondary text-secondary-foreground'
-                      }
-                    >
-                      {data.oskStatus || 'ยังไม่ระบุ'}
-                    </Badge>
-                  </div>
-                </div>
-
-                <div className="sm:col-span-2 rounded-xl border p-4 bg-background/60 space-y-2">
-                  <div className="font-semibold text-foreground">7 กลุ่มโรค</div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {data.diseases.length > 0 ? (
-                      data.diseases.map((d) => (
-                        <Badge
-                          key={d}
-                          className={
-                            d === 'ไม่ทราบ / ไม่ระบุ'
-                              ? 'bg-secondary text-secondary-foreground'
-                              : 'bg-amber-100 text-amber-800 hover:bg-amber-100'
-                          }
-                        >
-                          {d}
-                        </Badge>
-                      ))
-                    ) : (
-                      <span className="text-xs text-muted-foreground">ไม่มีข้อมูล</span>
-                    )}
-                  </div>
-                </div>
-              </section>
-            </>
-          )}
+          {data && <PersonDetail person={data} />}
         </div>
 
-        <div className="flex items-center justify-between gap-2 px-5 py-3 border-t bg-muted/30">
-          <span className="text-xs text-muted-foreground font-mono">
-            {data?.detailSyncedAt
-              ? `ซิงก์รายละเอียดล่าสุด: ${formatBangkokDateTime(data.detailSyncedAt)}`
-              : 'อ่านอย่างเดียว — ไม่มีการแก้ไขข้อมูลในระบบ'}
-          </span>
-          <Button type="button" variant="default" size="sm" onClick={onClose}>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-kram-rule px-5 py-3">
+          <p className="text-sm text-kram-soft">
+            {data?.detailSyncedAt &&
+              `รายละเอียดล่าสุดเมื่อ ${formatBangkokDateTime(data.detailSyncedAt)}`}
+          </p>
+          <button type="button" onClick={onClose} className={BUTTON}>
             ปิด
-          </Button>
+          </button>
         </div>
       </div>
     </div>

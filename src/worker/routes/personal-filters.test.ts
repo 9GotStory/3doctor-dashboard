@@ -2,6 +2,7 @@ import {
   personalCompletenessResponseSchema,
   personalDetailResponseSchema,
   personalSummaryResponseSchema,
+  personalTotalsResponseSchema,
   ROLES,
   UNASSIGNED_HOSPCODE_FILTER,
 } from '@shared/index';
@@ -109,6 +110,47 @@ describe('service unit of a person in the registry (ADR-0021)', () => {
     expect(summary.unassignedHospcodeCount).toBe(4);
   });
 
+  it('names the villages of each unit in the summary, with the totals of their lists', async () => {
+    const { villages } = personalSummaryResponseSchema.parse(
+      await (await get('/api/personal/summary')).json(),
+    );
+
+    expect(villages.reduce((total, village) => total + village.count, 0)).toBe(10);
+    expect(villages).toContainEqual({
+      tambon: TAMBON,
+      villageNo: 2,
+      villageName: 'บ้านสอง',
+      unitKey: 'GA0000589',
+      count: 2,
+    });
+    for (const { tambon, villageNo, unitKey, count } of villages.filter((v) => v.villageNo > 0)) {
+      const { total } = await list({
+        village: `${tambon}|${villageNo}`,
+        hospcode: unitKey || UNASSIGNED_HOSPCODE_FILTER,
+      });
+      expect(total).toBe(count);
+    }
+  });
+
+  it('gives the totals of a filtered list per unit and village, and nobody by name', async () => {
+    const res = await get(
+      `/api/personal/totals?hospcode=GA0000589&search=${encodeURIComponent('สมมุติ')}`,
+    );
+    const text = await res.text();
+
+    expect(personalTotalsResponseSchema.parse(JSON.parse(text))).toEqual({
+      total: 2,
+      hospcodes: [{ hospcode: 'GA0000589', unitName: 'หน่วยสอง', count: 2 }],
+      unassignedHospcodeCount: 0,
+      villages: [
+        { tambon: TAMBON, villageNo: 2, villageName: 'บ้านสอง', unitKey: 'GA0000589', count: 2 },
+      ],
+    });
+    expect(text).not.toMatch(/ทดสอบ|สมมุติ|1-1111|0812345678/);
+    expect((await get('/api/personal/totals?ageBand=wrong')).status).toBe(400);
+    expect((await get('/api/personal/totals', await cookieFor('UNIT_ADMIN'))).status).toBe(403);
+  });
+
   it('groups the figures by the resolved unit, with everybody else in the last row', async () => {
     const { units: all, people } = personalCompletenessResponseSchema.parse(
       await (await get('/api/personal/completeness')).json(),
@@ -144,6 +186,33 @@ describe('service unit of a person in the registry (ADR-0021)', () => {
       unitName: '',
       unitFromVillage: false,
     });
+  });
+});
+
+describe('rows of GET /api/personal (ADR-0021)', () => {
+  it('has the age, the village, the อสม. and the doctors who are missing', async () => {
+    await addPeople({
+      '1': { born: '2489', moo: '02', group: 'กลุ่มติดบ้าน', doctor2: ' ', doctor3: '' },
+      '2': { born: '', moo: '09' },
+      '3': { born: '2570', moo: '' },
+    });
+    const { records, ageYear } = await list({});
+    const [first, second, third] = records;
+
+    expect(ageYear).toBe(2569);
+    expect(first).toMatchObject({
+      age: 80,
+      villageNo: 2,
+      villageName: 'บ้านสอง',
+      elderlyGroup: 'กลุ่มติดบ้าน',
+      doctor1Name: 'นางอสม ตัวอย่าง',
+      missingDoctors: [2, 3],
+    });
+    expect(second).toMatchObject({ age: null, villageNo: 9, villageName: '', missingDoctors: [] });
+    expect(third).toMatchObject({ age: null, villageNo: 0 });
+
+    const detail = await (await get('/api/personal/1')).json();
+    expect(personalDetailResponseSchema.parse(detail).age).toBe(80);
   });
 });
 

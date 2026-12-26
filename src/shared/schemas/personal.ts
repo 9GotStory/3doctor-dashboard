@@ -85,12 +85,35 @@ export const personalCountBucketSchema = z.object({
   count: z.number().int().nonnegative(),
 });
 
-export const personalSummaryResponseSchema = z.object({
-  syncMeta: personalSyncStatusResponseSchema,
-  /** People per service unit, resolved by village first (ADR-0021). */
+/** People per service unit and per village, resolved by village first (ADR-0021). Never a name. */
+const personalPlaceFields = {
   hospcodes: z.array(personalHospcodeOptionSchema),
   /** People whose service unit cannot be resolved. */
   unassignedHospcodeCount: z.number().int().nonnegative(),
+  /** A village is there once for each unit of its people. */
+  villages: z.array(
+    z.object({
+      tambon: z.string(),
+      /** 0 when the registry has none. */
+      villageNo: z.number().int().nonnegative(),
+      /** Blank for a village that the master data does not have. */
+      villageName: z.string(),
+      /** As the `hospcode` filter names the unit. Blank when there is none. */
+      unitKey: z.string(),
+      count: z.number().int().nonnegative(),
+    }),
+  ),
+};
+
+/** `GET /api/personal/totals`: how many people the filters of the list leave, and where. */
+export const personalTotalsResponseSchema = z.object({
+  total: z.number().int().nonnegative(),
+  ...personalPlaceFields,
+});
+
+export const personalSummaryResponseSchema = z.object({
+  syncMeta: personalSyncStatusResponseSchema,
+  ...personalPlaceFields,
   tambons: z.array(personalCountBucketSchema),
   statuses: z.array(personalCountBucketSchema),
   elderlyGroups: z.array(personalCountBucketSchema),
@@ -106,7 +129,7 @@ export const personalSummaryResponseSchema = z.object({
   }),
 });
 
-const personalUnitFields = {
+const personalPlacedFields = {
   /** The unit code that the registry itself holds, which may be blank or that of another unit. */
   hospcode: z.string(),
   /** The resolved service unit, as the `hospcode` filter names it. Blank when there is none. */
@@ -114,6 +137,8 @@ const personalUnitFields = {
   unitName: z.string(),
   /** The registry has no unit code, so the unit comes from the village alone. */
   unitFromVillage: z.boolean(),
+  /** In the year of the latest list sync. `null` without a birth year, or with an impossible one. */
+  age: z.number().int().nonnegative().nullable(),
 };
 
 /**
@@ -123,24 +148,27 @@ const personalUnitFields = {
 export const personalListItemSchema = z.object({
   personalId: z.string(),
   cidMasked: z.string(),
-  ...personalUnitFields,
+  ...personalPlacedFields,
   prefix: z.string(),
   firstName: z.string(),
   lastName: z.string(),
   sex: z.string(),
-  birthYearBe: z.string(),
-  moo: z.string(),
   tambon: z.string(),
-  listStatus: z.string(),
+  /** 0 when the registry has none. */
+  villageNo: z.number().int().nonnegative(),
+  villageName: z.string(),
   elderlyGroup: z.string(),
-  oskStatus: z.string(),
-  diseaseCount: z.number().int().nonnegative(),
+  doctor1Name: z.string(),
+  /** Doctors who are not recorded. Before the details arrive, all of them. */
+  missingDoctors: z.array(z.union([z.literal(1), z.literal(2), z.literal(3)])),
   detailSynced: z.boolean(),
   isActive: z.boolean(),
 });
 
 export const personalListResponseSchema = z.object({
   records: z.array(personalListItemSchema),
+  /** The year (พ.ศ.) that ages count in. */
+  ageYear: z.number().int(),
   total: z.number().int().nonnegative(),
   page: z.number().int().positive(),
   pages: z.number().int().nonnegative(),
@@ -155,7 +183,7 @@ export const personalDetailResponseSchema = z.object({
   personalId: z.string(),
   cid: z.string(),
   cidMasked: z.string(),
-  ...personalUnitFields,
+  ...personalPlacedFields,
   prefix: z.string(),
   firstName: z.string(),
   lastName: z.string(),
@@ -205,6 +233,7 @@ export type PersonalSyncDetailBatchResponse = z.infer<typeof personalSyncDetailB
 export type PersonalHospcodeOption = z.infer<typeof personalHospcodeOptionSchema>;
 export type PersonalCountBucket = z.infer<typeof personalCountBucketSchema>;
 export type PersonalSummaryResponse = z.infer<typeof personalSummaryResponseSchema>;
+export type PersonalTotalsResponse = z.infer<typeof personalTotalsResponseSchema>;
 export type PersonalListItem = z.infer<typeof personalListItemSchema>;
 export type PersonalListResponse = z.infer<typeof personalListResponseSchema>;
 export type PersonalDetailResponse = z.infer<typeof personalDetailResponseSchema>;

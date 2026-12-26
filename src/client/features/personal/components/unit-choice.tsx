@@ -1,6 +1,7 @@
 import type { Ref } from 'react';
 import { UNASSIGNED_HOSPCODE_FILTER } from '@shared/index';
 import { Choice } from '@/features/report/list-parts';
+import { NO_UNIT_NAME } from '../vulnerable';
 
 /** One service unit or all. A code of the URL that no unit has stays in sight. */
 export function UnitChoice({
@@ -20,11 +21,15 @@ export function UnitChoice({
       <option value="">ทุกหน่วยบริการ</option>
       {!isKnown && (
         <option value={value}>
-          {value === UNASSIGNED_HOSPCODE_FILTER ? 'ยังระบุหน่วยบริการไม่ได้' : `รหัส ${value}`}
+          {value === UNASSIGNED_HOSPCODE_FILTER ? NO_UNIT_NAME : `รหัส ${value}`}
         </option>
       )}
       {units
-        .toSorted((a, b) => a.name.localeCompare(b.name, 'th'))
+        .toSorted(
+          (a, b) =>
+            Number(a.code === UNASSIGNED_HOSPCODE_FILTER) -
+              Number(b.code === UNASSIGNED_HOSPCODE_FILTER) || a.name.localeCompare(b.name, 'th'),
+        )
         .map(({ code, name }) => (
           <option key={code} value={code}>
             {name}

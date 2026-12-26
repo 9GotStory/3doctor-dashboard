@@ -206,7 +206,7 @@ Loaded via Google Fonts in `index.html` (`<html lang="th">`) and mapped in `src/
   2. Overview: continues the masthead with the pace header, then the unit roster on the light ground
   3. The other tabs: a report header that continues the masthead, then white panels on the light ground
 - **Additional Light Workspaces (`/personal` & `/admin`):**
-  - **`/personal` (`SUPER_ADMIN` / `ADMIN`, Read-Only, §2.5):** `bg-kram-ground` page with the `bg-kram` masthead of the dashboard shell: `Header`, one computed sentence, the sync times and the search for a person. Under it, underlined tabs with a short name on a phone: `กลุ่มเปราะบาง` (default), `ประชากรในทะเบียน`, `3 หมอและ อสม.`, `ความครบถ้วน` and `ทะเบียนรายชื่อ` (50 per page, restyled in #117). A list opened from a figure moves the focus to its tab.
+  - **`/personal` (`SUPER_ADMIN` / `ADMIN`, Read-Only, §2.5):** `bg-kram-ground` page with the `bg-kram` masthead of the dashboard shell: `Header`, one computed sentence, the sync times and the search for a person. Under it, underlined tabs with a short name on a phone: `กลุ่มเปราะบาง` (default), `ประชากรในทะเบียน`, `3 หมอและ อสม.`, `ความครบถ้วน` and `ทะเบียนรายชื่อ` (50 per page: filters of daily use in view and the others behind `ตัวกรองเพิ่มเติม`, which says how many are in use; then one sentence, `ListTable` and `Pager`). A list opened from a figure moves the focus to its tab.
   - **`/admin` (`SUPER_ADMIN` only):** 4-tab light clinical management workspace (`ผู้ใช้งาน`, `หน่วยบริการ`, `พื้นที่อำเภอสอง` with per-unit coverage cards + 85-village Bulk Assign, and `บันทึกการใช้งาน` server-paginated audit viewer).
 - **Border Radius Scale (`--radius: 0.75rem`):**
   - `--radius-sm`: `calc(var(--radius) - 4px)` (`8px`)
@@ -241,7 +241,7 @@ Configured in `components.json`: **shadcn/ui `new-york`** (`rsc: false`, `baseCo
 
 Primary mobile breakpoint: **`useIsMobile()` → `(max-width: 767px)`** (`src/client/hooks/use-media-query.ts`, lazy `matchMedia` initialization to avoid first-render layout flash).
 
-- **Wide Tables → Card List (`MobileCardList`, `md:hidden`):** Used by the `/personal` and `/admin` tables. Below `768px`, rows swap to stacked `bg-card border rounded-xl p-3` cards, plus a centered touch-friendly pagination footer.
+- **Wide Tables → Card List (`MobileCardList`, `md:hidden`):** Used by the `/admin` tables. The reports and `/personal` use `ListTable`, which turns into blocks below `1024px`. Below `768px`, rows swap to stacked `bg-card border rounded-xl p-3` cards, plus a centered touch-friendly pagination footer.
 - **Filter Bar Mobile Grid:** `grid grid-cols-2 sm:flex gap-2 sm:gap-3` with full-width search input (`col-span-2 sm:flex-1`) and full-width controls below.
 - **Touch Targets & iOS Zoom Prevention:**
   - Native `<select>` controls — including Dashboard `เลือกปีงบประมาณ`, Sync Console `เลือกปีงบประมาณสำหรับ Sync`, and table status/result filters — use **`h-10 sm:h-9`** (`40px` mobile touch target) and **`text-base sm:text-sm`** (`16px` mobile font size preventing iOS Safari focus zoom).

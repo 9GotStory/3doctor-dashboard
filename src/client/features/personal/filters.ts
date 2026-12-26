@@ -9,6 +9,7 @@ import { formatCount, joinThaiList } from '@/features/overview/format';
 import { formatUnitName } from '@/lib/unit';
 import type { PersonalHospcodeOption } from '@/types/api';
 import type { PersonalFilters } from './view';
+import { NO_UNIT_NAME } from './vulnerable';
 
 const DOCTOR_GAPS: Record<Exclude<PersonalFilters['doctorGap'], ''>, string> = {
   missing_any: 'มีหมอไม่ครบ 3 คน',
@@ -31,7 +32,7 @@ function describeGroup(group: string): string {
 }
 
 function describeUnit(hospcode: string, units: readonly PersonalHospcodeOption[]): string {
-  if (hospcode === UNASSIGNED_HOSPCODE_FILTER) return 'ยังระบุหน่วยบริการไม่ได้';
+  if (hospcode === UNASSIGNED_HOSPCODE_FILTER) return NO_UNIT_NAME;
   const unit = units.find((u) => u.hospcode === hospcode);
   return unit ? `อยู่ในพื้นที่ของ ${formatUnitName(unit.unitName)}` : `มีรหัสหน่วยบริการ ${hospcode}`;
 }
