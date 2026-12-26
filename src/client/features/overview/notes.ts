@@ -20,7 +20,8 @@ export function buildNotes(data: DashboardOverviewResponse, year: FiscalYearProg
   const { totals, units } = data;
   const volunteers = totals.ncdsTotal || totals.carbTotal;
   const unmapped = units.find((row) => row.isUnmapped);
-  const isOneUnit = getOnlyUnit(units) !== undefined;
+  const onlyUnit = getOnlyUnit(units);
+  const isOneUnit = onlyUnit !== undefined;
   const words = startWords(year.isRunning);
   return [
     ...(year.isRunning ? [PACE_NOTE] : []),
@@ -35,7 +36,11 @@ export function buildNotes(data: DashboardOverviewResponse, year: FiscalYearProg
       ? [
           `ระบบจับคู่ อสม. ด้วยชื่อ หากสะกดต่างกันในแต่ละงาน จะแสดงว่า${words.notStarted}ในงานที่สะกดต่างไป`,
           'หมู่บ้านของ อสม. คือหมู่บ้านที่มีผู้ที่อยู่ในความดูแลมากที่สุดในทะเบียน 3 หมอปัจจุบัน',
-          'แถบของผู้สูงอายุยาวตามจำนวนผู้สูงอายุที่ อสม. รับผิดชอบ ส่วนสีเข้มคือผู้ที่คัดกรองแล้ว',
+        ]
+      : []),
+    ...(onlyUnit && onlyUnit.coveredTambons.length > 1
+      ? [
+          `เมื่อเลือกตำบล จำนวนผู้ที่ อสม. คัดกรองแล้วยังนับจากทุกตำบล ส่วนผู้ที่${words.notScreened}นับเฉพาะในตำบลที่เลือก`,
         ]
       : []),
     `ข้อมูลครอบคลุม ${formatCount(totals.villageCount)} หมู่บ้าน${volunteers > 0 ? ` และ อสม. ${formatCount(volunteers)} คน` : ''}`,

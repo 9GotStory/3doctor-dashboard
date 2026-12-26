@@ -11,6 +11,7 @@ import {
   countVolunteers,
   countWaiting,
   describeStart,
+  describeUnmatched,
   REST_COLOR,
   sortStartUnits,
   startSteps,
@@ -333,7 +334,7 @@ export function VolunteerStartSection({
           <p className="px-4 py-6 text-[15px] text-kram-soft sm:px-[22px]">
             {keepWords(
               data.total
-                ? 'ไม่มี อสม. ในพื้นที่ที่เลือก'
+                ? `ไม่มี อสม. ในพื้นที่ที่เลือก${onlyUnit && figures?.waitingUnmatched ? ` ${describeUnmatched(figures.waitingUnmatched, isRunning)}` : ''}`
                 : `ปีงบประมาณนี้มีข้อมูลไม่ครบทั้ง 3 งาน จึง${onlyUnit ? 'ไม่แสดงรายชื่อ อสม.' : 'เทียบการเริ่มงานของ อสม. ไม่ได้'}`,
             )}
           </p>

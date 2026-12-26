@@ -5,9 +5,15 @@ const TEXT = {
   failed: 'โหลดฐานข้อมูล อสม. ไม่สำเร็จ',
 } as const;
 
-function RetryButton({ isRetrying, onRetry }: { isRetrying: boolean; onRetry: () => unknown }) {
+/** Tries again, and leaves the focus on the section around it when the content takes its place. */
+export function RetryButton({
+  isRetrying,
+  onRetry,
+}: {
+  isRetrying: boolean;
+  onRetry: () => unknown;
+}) {
   const ref = useRef<HTMLButtonElement>(null);
-  // The figures replace this button, so its focus moves to the section around it
   useLayoutEffect(() => {
     const button = ref.current;
     const section = button?.closest('section');

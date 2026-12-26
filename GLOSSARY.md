@@ -136,7 +136,7 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
   For a year that has ended ยังไม่ becomes ไม่ได้, and ยังทำไม่ครบ becomes ทำไม่ครบ.
 
 - **ฐานข้อมูล อสม. (`Doctor-1 data`)**
-  The part of `personal_records` that says which อสม. (หมอคนที่ 1) looks after which citizens. Report tabs take counts from it, never people, except for the three fields of กลุ่มศักยภาพ, sex and village on the คัดกรองผู้สูงอายุ tab ([ADR-0020](docs/adr/0020-elderly-tab-definitions-and-person-level-registry-use.md)).
+  The part of `personal_records` that says which อสม. (หมอคนที่ 1) looks after which citizens. Report tabs take counts from it, never people, except for the three fields of กลุ่มศักยภาพ, sex and village on the คัดกรองผู้สูงอายุ tab ([ADR-0020](docs/adr/0020-elderly-tab-definitions-and-person-level-registry-use.md)). The ภาพรวม of one service unit takes the main village of each อสม. and no count ([ADR-0026](docs/adr/0026-overview-of-one-service-unit.md)).
   - _Avoid_: `ทะเบียนประชากร` (that is the `/personal` page).
 
 - **ผู้ที่อยู่ในความดูแล (`People in care`)**
@@ -318,7 +318,7 @@ All 18 tables live in Cloudflare D1 (`DB` binding), preserving multi-year `budge
 | `sync_meta` | Multi-Year Sync Pointer | `(budget_year, module_key)` | Live `active_run_id`, `content_hash`, `row_count`, `updated_at`, `last_run`, `last_status`. |
 | `sync_runs` | Staging & Audit Ledger | `run_id` | Tracks `staged` / `committed` / `aborted` chunked ingest runs (`expected_rows`, `received_rows`, `actor_email`, `source`). |
 | `ncds_records` | Multi-Year Data (`NCDS`) | `(sync_run_id, tambon, row_index)` `WITHOUT ROWID` | 1 row per **อสม.** with inline `unit_code` + Paid read index `idx_ncds_run_unit_tambon`; names are returned only inside the reader's Service-Unit Scoping. |
-| `carb_records` | Multi-Year Data (`CARB`) | `(sync_run_id, tambon, row_index)` `WITHOUT ROWID` | 1 row per **อสม.** with inline `unit_code` + Paid read index `idx_carb_run_unit_tambon`; the API returns counts only, never a name. |
+| `carb_records` | Multi-Year Data (`CARB`) | `(sync_run_id, tambon, row_index)` `WITHOUT ROWID` | 1 row per **อสม.** with inline `unit_code` + Paid read index `idx_carb_run_unit_tambon`; the นับคาร์บ tab gets counts only; names are returned only in the list of อสม. on the ภาพรวม of one service unit (ADR-0026), inside the reader's Service-Unit Scoping. |
 | `elderly_wait_records` | Multi-Year Data (`ELDERLY_WAIT`) | `(sync_run_id, tambon, row_index)` `WITHOUT ROWID` | 1 row per awaiting elderly person with inline `unit_code` + `idx_elderly_wait_run_unit_tambon`; `เลขบัตรประชาชน` stripped/blocked by `CHECK` constraint; names are returned only inside the reader's Service-Unit Scoping. |
 | `elderly_ok_records` | Multi-Year Data (`ELDERLY_OK`) | `(sync_run_id, tambon, row_index)` `WITHOUT ROWID` | Normalized relational columns (`prefix`, `full_name`, `birth_year_be`, `summary_result`, `screener`, `dim1`..`dim9`, inline `unit_code` found by screener, village or tambon per ADR-0023) + `idx_elderly_ok_run_unit_tambon`. |
 | `unit_progress_snapshots` | Daily Trend Snapshots | `(budget_year, snapshot_date, unit_code)` `WITHOUT ROWID` | Aggregate-only daily per-unit coverage & risk metrics, volunteers done per item, volunteers not started and citizens reached (`Asia/Bangkok` `YYYY-MM-DD`, zero PII) + `idx_unit_progress_snapshots_year_unit_date` powering `GET /api/dashboard/trends` (`ADR-0012`, `ADR-0024`). |

@@ -136,6 +136,7 @@ type Volunteer = NonNullable<UnitVolunteersResponse['volunteers']>[number];
 
 const volunteer = (name: string, figures: Partial<Volunteer> = {}): Volunteer => ({
   name,
+  people: 1,
   sharedBy: 1,
   village: { tambon: 'บ้านกลาง', villageNo: 1, villageName: 'บ้านหนึ่ง' },
   ncdsDone: 0,
@@ -167,6 +168,7 @@ describe('VolunteerStartSection of one service unit (#174, ADR-0026)', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-24T09:00:00+07:00') });
     vi.spyOn(api, 'getVolunteersStarted').mockResolvedValue(response([unit('ก', 30, 70)])); // A narrow screen, where the list is one card per อสม.
+    // A narrow screen, where the list is one card per อสม.
     vi.spyOn(window, 'matchMedia').mockImplementation(
       (media) =>
         ({
@@ -208,12 +210,12 @@ describe('VolunteerStartSection of one service unit (#174, ADR-0026)', () => {
     renderSection({ ...ONLY_UNIT, coveredTambons: ['บ้านกลาง', 'บ้านหนุน'] });
     const rows = rowsOf(await table());
     expect(rows[0]).toContain('ต.บ้านกลาง หมู่ 1 บ้านหนึ่ง');
-    expect(rows[1]).toContain('ไม่ทราบหมู่บ้าน');
+    expect(rows[1]).toContain('ยังระบุหมู่บ้านไม่ได้');
     expect(rows[1]).toContain('ไม่มีผู้สูงอายุในบัญชี');
   });
 
   it('says that the work under a shared name cannot be told apart', async () => {
-    mockList([volunteer('นางซ้ำ ทดสอบ', { sharedBy: 2, screened: 3, village: null })], {
+    mockList([volunteer('นางซ้ำ ทดสอบ', { people: 2, sharedBy: 2, screened: 3, village: null })], {
       waitingUnmatched: 5,
     });
     renderSection(ONLY_UNIT);
@@ -281,6 +283,25 @@ describe('VolunteerStartSection of one service unit (#174, ADR-0026)', () => {
     expect(list).not.toHaveBeenCalled();
   });
 
+  it('states who waits where the unit has no อสม. in the area', async () => {
+    vi.spyOn(api, 'getVolunteersStarted').mockResolvedValue(
+      response([
+        {
+          ...unit('ก', 0, 0),
+          volunteers: [0, 0, 0, 0],
+          waiting: [0, 0, 0, 0],
+          waitingUnmatched: 4,
+        },
+      ]),
+    );
+    renderSection(ONLY_UNIT);
+    await waitFor(() =>
+      expect(textOf(section())).toContain(
+        'ไม่มี อสม. ในพื้นที่ที่เลือก ผู้สูงอายุที่รอคัดกรอง 4 คนจับคู่กับ อสม. ไม่ได้',
+      ),
+    );
+  });
+
   it('speaks of a past year as ended', async () => {
     vi.spyOn(api, 'getVolunteersStarted').mockResolvedValue(response([unit('ก', 30, 70)], '2569'));
     mockList([volunteer('นางหนึ่ง ทดสอบ')], { budgetYear: '2569', waitingUnmatched: 1 });
@@ -298,6 +319,7 @@ describe('VolunteerStartSection of one service unit (#174, ADR-0026)', () => {
     expect(textOf(section())).toContain('อสม. 30 จาก 40 คน');
     await user.click(screen.getByRole('button', { name: 'ลองใหม่' }));
     expect(rowsOf(await table())).toHaveLength(1);
+    expect(section()).toHaveFocus();
   });
 
   it('says so when the villages could not be read', async () => {

@@ -503,7 +503,9 @@ export const volunteersStartedResponseSchema = z.object({
 const unitVolunteerSchema = z.object({
   /** Prefix and name as the reports write them; empty for a row without a name. */
   name: z.string(),
-  /** How many อสม. of the unit have this name. */
+  /** อสม. of this name in the area on view, as the bars count them. */
+  people: z.number().int().positive(),
+  /** อสม. of this name in the whole unit, also when a tambon is chosen. */
   sharedBy: z.number().int().positive(),
   /** Their main village today, from the registry; `null` when not matched safely (ADR-0017). */
   village: volunteerCareSchema.shape.village.nullable(),

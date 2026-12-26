@@ -25,6 +25,9 @@ const NCDS: ReportRow[] = [
   // Two people of one name, who did different items
   ['A', 'บ้านกลาง', 'นาง', 'ซ้ำ ทดสอบ', [0]],
   ['A', 'บ้านกลาง', 'นาง', 'ซ้ำ ทดสอบ', [0, 1]],
+  // Two people of one name in two tambons
+  ['A', 'บ้านกลาง', 'นาง', 'แฝด ทดสอบ', []],
+  ['A', 'บ้านหนุน', 'นาย', 'แฝด ทดสอบ', [0]],
   // Same name as an อสม. of unit A who has started
   ['B', 'บ้านหนุน', 'นาย', 'สอง ทดสอบ', []],
   ['', 'บ้านกลาง', 'นาง', 'ไร้หน่วย ทดสอบ', []],
@@ -48,6 +51,7 @@ const WAITING: Array<[string, string, string, number]> = [
   ['A', 'บ้านกลาง', 'นายสอง ทดสอบ', 2],
   ['A', 'บ้านหนุน', 'สี่ ทดสอบ', 4],
   ['A', 'บ้านกลาง', 'ซ้ำ ทดสอบ', 3],
+  ['A', 'บ้านกลาง', 'แฝด ทดสอบ', 1],
   ['A', 'บ้านกลาง', 'คนอื่น ทดสอบ', 1],
   ['A', 'บ้านกลาง', '', 1],
   ['B', 'บ้านหนุน', 'สอง ทดสอบ', 5],
@@ -66,6 +70,8 @@ const REGISTRY: Array<[string, string, string, number]> = [
   // Lives in a village of unit B
   ['นายสอง ทดสอบ', 'บ้านหนุน', '2', 3],
   ['นางซ้ำ ทดสอบ', 'บ้านกลาง', '1', 1],
+  ['นางแฝด ทดสอบ', 'บ้านกลาง', '1', 1],
+  ['นางห้า ทดสอบ', 'บ้านกลาง', '1', 1],
 ];
 
 const cookies: Record<string, string> = {};
@@ -206,6 +212,7 @@ describe('GET /api/dashboard/unit-volunteers (#174, ADR-0026)', () => {
       ['a unit of someone else, for STAFF', 'staff', 'B'],
       ['a unit of someone else, for UNIT_ADMIN', 'head', 'B'],
       ['any unit, for a reader without an active unit', 'lost', 'A'],
+      ['the marker of a reader without an active unit', 'lost', '__NO_UNIT__'],
       ['the district office, for its own account', 'office', 'OFFICE'],
       ['the district office, for ADMIN', 'admin', 'OFFICE'],
       ['a unit that does not exist, for SUPER_ADMIN', 'super', 'NONE'],
@@ -233,6 +240,7 @@ describe('GET /api/dashboard/unit-volunteers (#174, ADR-0026)', () => {
       expect((await load('both', '&unit=B')).volunteers).toEqual([
         {
           name: 'นายสอง ทดสอบ',
+          people: 1,
           sharedBy: 1,
           village: { tambon: 'บ้านหนุน', villageNo: 2, villageName: 'บ้านสอง' },
           ncdsDone: 0,
@@ -254,8 +262,16 @@ describe('GET /api/dashboard/unit-volunteers (#174, ADR-0026)', () => {
   });
 
   it('puts the three jobs of each อสม. side by side, fewest jobs and most waiting first', async () => {
+    const one = { tambon: 'บ้านกลาง', villageNo: 1, villageName: 'บ้านหนึ่ง' };
     const three = { tambon: 'บ้านหนุน', villageNo: 3, villageName: 'บ้านสาม' };
-    const nothing = { sharedBy: 1, village: null, ncdsDone: 0, carbDone: 0, screened: 0 };
+    const nothing = {
+      people: 1,
+      sharedBy: 1,
+      village: null,
+      ncdsDone: 0,
+      carbDone: 0,
+      screened: 0,
+    };
     expect(await load('staff')).toEqual({
       budgetYear: '2570',
       unitCode: 'A',
@@ -263,14 +279,24 @@ describe('GET /api/dashboard/unit-volunteers (#174, ADR-0026)', () => {
         { ...nothing, name: 'นางสี่ ทดสอบ', waiting: 4 },
         // Two spellings on the waiting list, and most of the people in care in village 3
         { ...nothing, name: 'นางหนึ่ง ทดสอบ', village: three, waiting: 3 },
-        { ...nothing, name: 'นางห้า ทดสอบ', waiting: 0 },
+        // On the นับคาร์บ report only
+        { ...nothing, name: 'นางห้า ทดสอบ', village: one, waiting: 0 },
         // The people in care live in a village of unit B
         { ...nothing, name: 'นายสอง ทดสอบ', ncdsDone: 3, waiting: 2 },
+        { ...nothing, name: 'นางแฝด ทดสอบ', people: 2, sharedBy: 2, ncdsDone: 1, waiting: 0 },
         // One row for two people: what anyone of the name did, and nobody waiting
-        { ...nothing, name: 'นางซ้ำ ทดสอบ', sharedBy: 2, ncdsDone: 2, screened: 1, waiting: 0 },
+        {
+          ...nothing,
+          name: 'นางซ้ำ ทดสอบ',
+          people: 2,
+          sharedBy: 2,
+          ncdsDone: 2,
+          screened: 1,
+          waiting: 0,
+        },
         { ...nothing, name: 'นางสาม ทดสอบ', ncdsDone: 6, carbDone: 1, screened: 3, waiting: 0 },
       ],
-      waitingUnmatched: 5,
+      waitingUnmatched: 6,
       registryStatus: 'ok',
     });
   });
@@ -290,15 +316,28 @@ describe('GET /api/dashboard/unit-volunteers (#174, ADR-0026)', () => {
     const sums = { volunteers: [0, 0, 0, 0], waiting: [0, 0, 0, 0] };
     for (const v of list.volunteers ?? []) {
       const jobs = [v.ncdsDone, v.carbDone, v.screened].filter((done) => done > 0).length;
-      sums.volunteers[jobs]! += v.sharedBy;
+      sums.volunteers[jobs]! += v.people;
       sums.waiting[jobs]! += v.waiting;
     }
     expect({ ...sums, waitingUnmatched: list.waitingUnmatched }).toEqual(total);
   });
 
+  it('still knows of a namesake in a tambon that is not chosen', async () => {
+    const list = await load('staff', `&unit=A&tambon=${encodeURIComponent('บ้านกลาง')}`);
+    expect(list.volunteers?.find(({ name }) => name.includes('แฝด'))).toMatchObject({
+      name: 'นางแฝด ทดสอบ',
+      people: 1,
+      sharedBy: 2,
+      village: null,
+      waiting: 0,
+    });
+    // สี่ belongs to the other tambon
+    expect(list.volunteers?.some(({ name }) => name.includes('สี่'))).toBe(false);
+  });
+
   it('returns no citizen, national ID or count of the registry', async () => {
     const body = await (await request('admin', '&unit=A')).text();
-    expect(body).not.toMatch(/ประชากรสมมติ|ห้ามแสดง|X-XXXX|synthetic|99\/9|people|cid/);
+    expect(body).not.toMatch(/ประชากรสมมติ|ห้ามแสดง|X-XXXX|synthetic|99\/9|aged|chronic|cid/);
   });
 
   it('keeps the list when the registry has nobody in the unit', async () => {
@@ -306,7 +345,7 @@ describe('GET /api/dashboard/unit-volunteers (#174, ADR-0026)', () => {
     const list = await load('staff');
     await env.DB.prepare('UPDATE personal_records SET is_active = 1').run();
     expect(list.registryStatus).toBe('empty');
-    expect(list.volunteers).toHaveLength(6);
+    expect(list.volunteers).toHaveLength(7);
     expect(list.volunteers?.every(({ village }) => village === null)).toBe(true);
   });
 

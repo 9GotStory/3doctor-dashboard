@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { countJobsStarted } from '@shared/index';
 import { CareNotice } from '@/features/report/care-notice';
 import {
   Blank,
@@ -10,17 +11,18 @@ import {
   type Column,
 } from '@/features/report/list-parts';
 import { takePage, usePage } from '@/features/report/use-page';
+import { UNKNOWN_VILLAGE_NAME } from '@/features/report/villages';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import type { DashboardOverviewUnitRow } from '@/types/api';
 import { formatCount, keepWords } from '../format';
 import { unitVolunteersQueryOptions } from '../queries';
 import { CARB_ITEM_LABELS, NCDS_ITEM_LABELS } from '../roster';
 import { formatVillage } from '../talking-points';
-import { countJobsStarted, startSteps, startWords, type UnitVolunteer } from '../volunteer-start';
+import { describeUnmatched, startSteps, type UnitVolunteer } from '../volunteer-start';
 import { LoadFailed } from './load-failed';
 
 const countPeople = (volunteers: readonly UnitVolunteer[]) =>
-  volunteers.reduce((sum, { sharedBy }) => sum + sharedBy, 0);
+  volunteers.reduce((sum, { people }) => sum + people, 0);
 
 function describeShared({ name, sharedBy }: UnitVolunteer): string | undefined {
   if (sharedBy === 1) return undefined;
@@ -113,7 +115,7 @@ export function UnitVolunteerList({
   const { volunteers, waitingUnmatched, registryStatus } = data;
   const withTambon = unit.coveredTambons.length > 1;
   const placeOf = ({ village }: UnitVolunteer) =>
-    village ? formatVillage({ ...village, count: 0 }, withTambon) : '';
+    village ? formatVillage(village, withTambon) : '';
   const filters = [
     { key: null, label: 'ทุกคน', people: countPeople(volunteers) },
     ...startSteps(isRunning)
@@ -138,7 +140,7 @@ export function UnitVolunteerList({
       name: 'อสม.',
       cell: (v) => <RowTitle name={v.name || 'ไม่มีชื่อ'} note={describeShared(v)} />,
     },
-    { name: 'หมู่บ้าน', cell: (v) => placeOf(v) || <Blank>ไม่ทราบหมู่บ้าน</Blank> },
+    { name: 'หมู่บ้าน', cell: (v) => placeOf(v) || <Blank>{UNKNOWN_VILLAGE_NAME}</Blank> },
     {
       name: '5 บทบาท NCDs',
       cell: (v) => <ItemsDone done={v.ncdsDone} items={NCDS_ITEM_LABELS.length} />,
@@ -203,9 +205,7 @@ export function UnitVolunteerList({
       <Pager page={shown.page} pages={shown.pages} onChange={setPage} />
       {waitingUnmatched > 0 && (
         <p className="border-t border-kram-rule px-4 py-3.5 text-[15px] sm:px-[22px]">
-          {keepWords(
-            `${startWords(isRunning).waiting} ${formatCount(waitingUnmatched)} คนจับคู่กับ อสม. ไม่ได้`,
-          )}
+          {keepWords(describeUnmatched(waitingUnmatched, isRunning))}
         </p>
       )}
     </div>

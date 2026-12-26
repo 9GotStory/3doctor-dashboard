@@ -17,9 +17,6 @@ export const countVolunteers = ({ volunteers }: VolunteersStarted) => sum(volunt
 export const countWaiting = ({ waiting, waitingUnmatched }: VolunteersStarted) =>
   sum(waiting) + waitingUnmatched;
 
-export const countJobsStarted = ({ ncdsDone, carbDone, screened }: UnitVolunteer) =>
-  [ncdsDone, carbDone, screened].filter((done) => done > 0).length;
-
 /** Words that change once the fiscal year has ended. */
 export function startWords(isRunning: boolean) {
   const notScreened = isRunning ? 'รอคัดกรอง' : 'ไม่ได้คัดกรอง';
@@ -46,6 +43,10 @@ export const startSteps = (isRunning: boolean) => [
     color: 'repeating-linear-gradient(135deg, #fff 0 4px, #bfc8db 4px 6px)',
   },
 ];
+
+/** The people waiting who are in no part of an อสม. */
+export const describeUnmatched = (people: number, isRunning: boolean) =>
+  `${startWords(isRunning).waiting} ${formatCount(people)} คนจับคู่กับ อสม. ไม่ได้`;
 
 export function describeStart(figures: VolunteersStarted, isRunning: boolean): string {
   const { notStarted, waiting } = startWords(isRunning);

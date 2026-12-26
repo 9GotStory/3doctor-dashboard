@@ -1,5 +1,6 @@
 import {
   CARB_STATUS_COLUMNS,
+  countJobsStarted,
   maskName,
   NCDS_STATUS_COLUMNS,
   type UnitVolunteersResponse,
@@ -34,7 +35,9 @@ interface Volunteer {
   unitCode: string;
   /** Prefix and name as the report writes them. */
   name: string;
-  /** Rows of the longer of the two reports. */
+  /** Rows in the area on view, of the longer of the two reports. */
+  people: number;
+  /** The same in every tambon that the reader may see: a chosen one must not hide a namesake. */
   sharedBy: number;
   /** Items that anyone of this name has done, by position. */
   ncds: Set<number>;
@@ -62,7 +65,7 @@ const nameOf = ({ name }: NamedRow) => stripThaiPrefix(name).replace(/\s+/g, '')
 const keyOf = (row: NamedRow) => `${row.unit_code || `|${row.tambon}`}|${nameOf(row)}`;
 
 const countJobs = ({ ncds, carb, screened }: Volunteer) =>
-  (Number(ncds.size > 0) + Number(carb.size > 0) + Number(screened > 0)) as 0 | 1 | 2 | 3;
+  countJobsStarted({ ncdsDone: ncds.size, carbDone: carb.size, screened });
 
 const emptyFigures = (): VolunteersStarted => ({
   volunteers: [0, 0, 0, 0],
@@ -72,8 +75,8 @@ const emptyFigures = (): VolunteersStarted => ({
 
 /**
  * Every อสม. of the area with their work in the three jobs, matched by name (ADR-0025). A chosen
- * tambon does not hide what its อสม. screened in another one. `null` when one of the jobs has no
- * data for the year.
+ * tambon hides neither what its อสม. did in another one nor a namesake there. `null` when one of
+ * the jobs has no data for the year.
  */
 async function loadVolunteers(
   db: D1Database,
@@ -81,9 +84,9 @@ async function loadVolunteers(
   tambonScope: readonly string[],
   options: AreaOptions,
 ): Promise<AreaVolunteers | null> {
-  const whereTambon = buildTambonWhereClause(
-    resolveEffectiveTambonFilter(tambonScope, options.tambonFilter),
-  );
+  const tambons = resolveEffectiveTambonFilter(tambonScope, options.tambonFilter);
+  const whereTambon = buildTambonWhereClause(tambons);
+  const whereReportTambon = buildTambonWhereClause(resolveEffectiveTambonFilter(tambonScope));
   const whereScreenedTambon = buildTambonWhereClause(
     resolveScreenedTambonFilter(tambonScope, options.unitScope),
   );
@@ -122,8 +125,8 @@ async function loadVolunteers(
            AND module_key IN ('NCDS', 'CARB', 'ELDERLY_WAIT', 'ELDERLY_OK')`,
       )
       .bind(budgetYear),
-    select(reportColumns(NCDS_STATUS_COLUMNS), 'ncds_records', 'NCDS', whereTambon),
-    select(reportColumns(CARB_STATUS_COLUMNS), 'carb_records', 'CARB', whereTambon),
+    select(reportColumns(NCDS_STATUS_COLUMNS), 'ncds_records', 'NCDS', whereReportTambon),
+    select(reportColumns(CARB_STATUS_COLUMNS), 'carb_records', 'CARB', whereReportTambon),
     select(
       `coalesce(json_extract(record_json, '$."อสม.รับผิดชอบ"'), '') AS name, COUNT(*) AS people`,
       'elderly_wait_records',
@@ -143,12 +146,13 @@ async function loadVolunteers(
 
   const volunteers = new Map<string, Volunteer>();
   const readReport = (rows: ReportRow[], job: 'ncds' | 'carb') => {
-    const rowsByKey = new Map<string, number>();
+    const rowsByKey = new Map<string, { inArea: number; all: number }>();
     for (const row of rows) {
       const key = keyOf(row);
       const volunteer = volunteers.get(key) ?? {
         unitCode: row.unit_code,
-        name: normalizeScreenerName(`${row.prefix}${row.name}`),
+        name: '',
+        people: 0,
         sharedBy: 0,
         ncds: new Set(),
         carb: new Set(),
@@ -156,9 +160,15 @@ async function loadVolunteers(
         waiting: 0,
       };
       volunteers.set(key, volunteer);
-      const rowsOfName = (rowsByKey.get(key) ?? 0) + 1;
+      const rowsOfName = rowsByKey.get(key) ?? { inArea: 0, all: 0 };
       rowsByKey.set(key, rowsOfName);
-      volunteer.sharedBy = Math.max(volunteer.sharedBy, rowsOfName);
+      rowsOfName.all += 1;
+      if (tambons === null || tambons.includes(row.tambon)) {
+        rowsOfName.inArea += 1;
+        volunteer.name ||= normalizeScreenerName(`${row.prefix}${row.name}`);
+      }
+      volunteer.people = Math.max(volunteer.people, rowsOfName.inArea);
+      volunteer.sharedBy = Math.max(volunteer.sharedBy, rowsOfName.all);
       [...row.done].forEach((done, item) => {
         if (done === '1') volunteer[job].add(item);
       });
@@ -176,10 +186,10 @@ async function loadVolunteers(
   const unmatched: AreaVolunteers['unmatched'] = [];
   for (const row of (waitingRes?.results ?? []) as PeopleRow[]) {
     const volunteer = find(row);
-    if (volunteer?.sharedBy === 1) volunteer.waiting += row.people;
+    if (volunteer?.sharedBy === 1 && volunteer.people === 1) volunteer.waiting += row.people;
     else unmatched.push({ unitCode: row.unit_code, people: row.people });
   }
-  return { volunteers: [...volunteers.values()], unmatched };
+  return { volunteers: [...volunteers.values()].filter(({ people }) => people > 0), unmatched };
 }
 
 /**
@@ -212,7 +222,7 @@ export async function queryVolunteersStarted(
   for (const volunteer of area.volunteers) {
     const jobs = countJobs(volunteer);
     addTo(volunteer.unitCode, (figures) => {
-      figures.volunteers[jobs] += volunteer.sharedBy;
+      figures.volunteers[jobs] += volunteer.people;
       figures.waiting[jobs] += volunteer.waiting;
     });
   }
@@ -232,18 +242,13 @@ export async function queryVolunteersStarted(
   };
 }
 
-/** Main villages from the registry. The list of อสม. stays usable without them. */
+/**
+ * Main villages from the registry, for names that `loadVolunteers` found once in the unit. The list
+ * of อสม. stays usable without them.
+ */
 async function readMainVillages(db: D1Database, budgetYear: string, unitCode: string) {
   try {
-    const meta = await db
-      .prepare("SELECT active_run_id FROM sync_meta WHERE budget_year = ? AND module_key = 'NCDS'")
-      .bind(budgetYear)
-      .first<{ active_run_id: string | null }>();
-    const registry = await queryRegistryCounts(
-      db,
-      { table: 'ncds_records', budgetYear, runId: meta?.active_run_id ?? '' },
-      [unitCode],
-    );
+    const registry = await queryRegistryCounts(db, budgetYear, null, [unitCode]);
     return {
       status: registry?.hasVolunteers ? ('ok' as const) : ('empty' as const),
       villageOf: (name: string) => registry?.careOf(unitCode, name)?.village ?? null,
@@ -284,8 +289,9 @@ export async function queryUnitVolunteers(
           b.waiting - a.waiting ||
           a.name.localeCompare(b.name, 'th'),
       )
-      .map(({ name, sharedBy, ncds, carb, screened, waiting }) => ({
+      .map(({ name, people, sharedBy, ncds, carb, screened, waiting }) => ({
         name: options.maskNames ? maskName(name) : name,
+        people,
         sharedBy,
         village: sharedBy === 1 ? villageOf(name) : null,
         ncdsDone: ncds.size,

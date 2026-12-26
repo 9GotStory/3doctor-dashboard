@@ -5,7 +5,10 @@ import { COUNT_CITIZENS, NCDS_ITEM_LABELS } from './roster';
 export type WaitVillage = DashboardUnitDetailResponse['waitVillages'][number];
 
 /** `หมู่ 9 บ้านวังดิน`, with the tambon in front when the unit covers more than one. */
-export function formatVillage(village: WaitVillage, withTambon: boolean): string {
+export function formatVillage(
+  village: Pick<WaitVillage, 'tambon' | 'villageNo' | 'villageName'>,
+  withTambon: boolean,
+): string {
   const place =
     village.villageNo === null
       ? 'ไม่ระบุหมู่บ้าน'

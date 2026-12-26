@@ -173,6 +173,7 @@ export async function isServiceUnitInScope(
   unitCode: string,
   { unitScope }: ResolvedUserAccessScope,
 ): Promise<boolean> {
+  if (unitCode === NO_UNIT_SENTINEL) return false;
   if (unitScope !== null) return unitScope.includes(unitCode);
   const unit = await db
     .prepare(`SELECT 1 FROM units u WHERE u.code = ? AND ${SQL_NOT_OFFICE}`)
