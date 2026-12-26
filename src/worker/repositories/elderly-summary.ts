@@ -12,6 +12,7 @@ import {
   queryDashboardTrends,
   resolveEffectiveTambonFilter,
   resolveEffectiveUnitFilter,
+  resolveScreenedTambonFilter,
   SQL_COUNTED_UNIT_CODE,
 } from './dashboard';
 import {
@@ -276,20 +277,24 @@ async function queryFinals(
   const whereUnit = buildUnitWhereClause(
     resolveEffectiveUnitFilter(filter.unitScope, filter.unitFilter),
   );
-  const count = (table: string, moduleKey: string) =>
+  const whereScreenedTambon = buildTambonWhereClause(
+    resolveScreenedTambonFilter(scope, filter.unitScope, filter.tambonFilter),
+  );
+  const count = (table: string, moduleKey: string, tambons: typeof whereTambon) =>
     db
       .prepare(
         `SELECT budget_year, ${SQL_COUNTED_UNIT_CODE} AS unit_code, COUNT(*) AS people
          FROM ${table}
-         WHERE sync_run_id IN (
+         WHERE budget_year IN (?, ?)
+           AND sync_run_id IN (
              SELECT active_run_id FROM sync_meta WHERE module_key = ? AND budget_year IN (?, ?)
-           )${whereTambon.sql}${whereUnit.sql}
+           )${tambons.sql}${whereUnit.sql}
          GROUP BY 1, 2`,
       )
-      .bind(moduleKey, ...years, ...whereTambon.params, ...whereUnit.params);
+      .bind(...years, moduleKey, ...years, ...tambons.params, ...whereUnit.params);
   const [screenedRes, waitingRes, syncedRes] = await db.batch([
-    count('elderly_ok_records', 'ELDERLY_OK'),
-    count('elderly_wait_records', 'ELDERLY_WAIT'),
+    count('elderly_ok_records', 'ELDERLY_OK', whereScreenedTambon),
+    count('elderly_wait_records', 'ELDERLY_WAIT', whereTambon),
     db
       .prepare(
         `SELECT budget_year FROM sync_meta

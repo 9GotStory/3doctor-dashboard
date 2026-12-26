@@ -275,6 +275,23 @@ export function resolveEffectiveTambonFilter(
   return intersection.length > 0 ? intersection : [NO_TAMBON_SENTINEL];
 }
 
+/**
+ * The tambon filter for `elderly_ok_records` (ADR-0023). The tambon of a screened row says nothing
+ * about its unit, so for unit users `unit_code` alone limits the rows and a chosen tambon only
+ * narrows them. Never use it without the unit filter of the same reader.
+ */
+export function resolveScreenedTambonFilter(
+  scope: readonly string[],
+  unitScope: readonly string[] | null | undefined,
+  requestedTambons?: readonly string[],
+): string[] | null {
+  const isUnitUser = unitScope !== null && unitScope !== undefined;
+  if (!isUnitUser || scope.includes(NO_TAMBON_SENTINEL)) {
+    return resolveEffectiveTambonFilter(scope, requestedTambons);
+  }
+  return resolveEffectiveTambonFilter([], requestedTambons);
+}
+
 export function buildTambonWhereClause(tambons: readonly string[] | null): {
   sql: string;
   params: string[];
@@ -597,6 +614,29 @@ export async function queryTambons(
 }
 
 /**
+ * SQL for the tambons that the screened rows of some units name, in the given fiscal years. They
+ * can lie outside the villages of those units (ADR-0023).
+ */
+export function buildScreenedTambonsQuery(
+  db: D1Database,
+  budgetYears: readonly string[],
+  units: readonly string[],
+): D1PreparedStatement {
+  const years = budgetYears.map(() => '?').join(', ');
+  const whereUnit = buildUnitWhereClause(units);
+  return db
+    .prepare(
+      `SELECT DISTINCT tambon FROM elderly_ok_records
+       WHERE budget_year IN (${years})
+         AND sync_run_id IN (
+           SELECT active_run_id FROM sync_meta
+           WHERE module_key = 'ELDERLY_OK' AND budget_year IN (${years})
+         )${whereUnit.sql} AND tambon != ''`,
+    )
+    .bind(...budgetYears, ...budgetYears, ...whereUnit.params);
+}
+
+/**
  * Queries user-scoped canonical Song District subdistricts and active service units
  * (with covered tambons and village counts from `villages`) for the cascading
  * `GlobalFilterBar` (`GET /api/dashboard/units`).
@@ -614,7 +654,7 @@ export async function queryDashboardUnits(
     return { budgetYear, tambons: [], units: [] };
   }
 
-  const [unitsRes, villagesRes, subdistrictsRes] = await db.batch([
+  const [unitsRes, villagesRes, subdistrictsRes, screenedTambonsRes] = await db.batch([
     db
       .prepare(
         'SELECT code, name, tambon FROM units WHERE active = 1 AND service_type != ? ORDER BY code ASC',
@@ -622,6 +662,7 @@ export async function queryDashboardUnits(
       .bind(DISTRICT_OFFICE_SERVICE_TYPE),
     db.prepare('SELECT tambon, village_no, name_th, unit_code FROM villages WHERE active = 1'),
     db.prepare('SELECT name_th FROM subdistricts ORDER BY code ASC'),
+    ...(unitScope ? [buildScreenedTambonsQuery(db, [budgetYear], unitScope)] : []),
   ]);
 
   const allUnits = (unitsRes?.results ?? []) as UnitLookupRow[];
@@ -658,6 +699,8 @@ export async function queryDashboardUnits(
     } else {
       tambons = fromUnits.length > 0 ? fromUnits : fromScope;
     }
+    const fromScreened = (screenedTambonsRes?.results ?? []) as TambonRow[];
+    tambons = deduplicateStrings([...tambons, ...fromScreened.map((r) => r.tambon)]);
   }
   tambons.sort((a, b) => a.localeCompare(b, 'th'));
 
@@ -719,6 +762,9 @@ export async function queryDashboardOverview(
   );
 
   const whereTambon = buildTambonWhereClause(effectiveTambons);
+  const whereScreenedTambon = buildTambonWhereClause(
+    resolveScreenedTambonFilter(tambonScope, options.unitScope, options.tambonFilter),
+  );
   const whereUnit = buildUnitWhereClause(effectiveUnits);
 
   const ncdsMeta = metaByKey.get('NCDS');
@@ -815,10 +861,10 @@ export async function queryDashboardOverview(
              COALESCE(SUM(CASE WHEN summary_result = 'ปกติ' THEN 1 ELSE 0 END), 0) AS normal,
              COALESCE(SUM(CASE WHEN summary_result = 'เสี่ยง' THEN 1 ELSE 0 END), 0) AS risk
            FROM elderly_ok_records
-           WHERE budget_year = ? AND sync_run_id = ?${whereTambon.sql}${whereUnit.sql}
+           WHERE budget_year = ? AND sync_run_id = ?${whereScreenedTambon.sql}${whereUnit.sql}
            GROUP BY 1`,
         )
-        .bind(budgetYear, okMeta.active_run_id, ...whereTambon.params, ...whereUnit.params),
+        .bind(budgetYear, okMeta.active_run_id, ...whereScreenedTambon.params, ...whereUnit.params),
     );
   }
 
@@ -856,7 +902,7 @@ export async function queryDashboardOverview(
   const effectiveTambonSet = effectiveTambons === null ? null : new Set(effectiveTambons);
   const failClosed =
     (effectiveUnits !== null && effectiveUnits.includes(NO_UNIT_SENTINEL)) ||
-    (effectiveTambons !== null && effectiveTambons.includes(NO_TAMBON_SENTINEL));
+    tambonScope.includes(NO_TAMBON_SENTINEL);
 
   const candidateCodes = new Set<string>();
   if (!failClosed) {
@@ -1638,12 +1684,16 @@ export async function queryElderlyOverview(
   const waitMeta = metaByKey.get('ELDERLY_WAIT');
   const okMeta = metaByKey.get('ELDERLY_OK');
 
-  const scopeOnlyFilter = resolveEffectiveTambonFilter(scope);
   const effectiveFilter = resolveEffectiveTambonFilter(scope, options.tambonFilter);
   const effectiveUnitFilter = resolveEffectiveUnitFilter(options.unitScope, options.unitFilter);
 
-  const scopeWhere = buildTambonWhereClause(scopeOnlyFilter);
   const effectiveWhere = buildTambonWhereClause(effectiveFilter);
+  const screenedScopeWhere = buildTambonWhereClause(
+    resolveScreenedTambonFilter(scope, options.unitScope),
+  );
+  const screenedWhere = buildTambonWhereClause(
+    resolveScreenedTambonFilter(scope, options.unitScope, options.tambonFilter),
+  );
   const scopeUnitWhere = buildUnitWhereClause(options.unitScope);
   const unitWhere = buildUnitWhereClause(effectiveUnitFilter);
 
@@ -1678,10 +1728,15 @@ export async function queryElderlyOverview(
         .prepare(
           `SELECT DISTINCT tambon
            FROM elderly_ok_records
-           WHERE budget_year = ? AND sync_run_id = ? AND tambon != ''${scopeWhere.sql}${scopeUnitWhere.sql}
+           WHERE budget_year = ? AND sync_run_id = ? AND tambon != ''${screenedScopeWhere.sql}${scopeUnitWhere.sql}
            ORDER BY tambon ASC`,
         )
-        .bind(budgetYear, okMeta.active_run_id, ...scopeWhere.params, ...scopeUnitWhere.params),
+        .bind(
+          budgetYear,
+          okMeta.active_run_id,
+          ...screenedScopeWhere.params,
+          ...scopeUnitWhere.params,
+        ),
     );
 
     totalsIdx = batchStmts.length;
@@ -1711,9 +1766,9 @@ export async function queryElderlyOverview(
              COALESCE(SUM(CASE WHEN dim9 IN ('ปกติ', 'เสี่ยง') THEN 1 ELSE 0 END), 0) AS dim9_total,
              COALESCE(SUM(CASE WHEN dim9 = 'เสี่ยง' THEN 1 ELSE 0 END), 0) AS dim9_risk
            FROM elderly_ok_records
-           WHERE budget_year = ? AND sync_run_id = ?${effectiveWhere.sql}${unitWhere.sql}`,
+           WHERE budget_year = ? AND sync_run_id = ?${screenedWhere.sql}${unitWhere.sql}`,
         )
-        .bind(budgetYear, okMeta.active_run_id, ...effectiveWhere.params, ...unitWhere.params),
+        .bind(budgetYear, okMeta.active_run_id, ...screenedWhere.params, ...unitWhere.params),
     );
 
     perTambonIdx = batchStmts.length;
@@ -1725,11 +1780,11 @@ export async function queryElderlyOverview(
              COALESCE(SUM(CASE WHEN summary_result = 'ปกติ' THEN 1 ELSE 0 END), 0) AS normal,
              COALESCE(SUM(CASE WHEN summary_result = 'เสี่ยง' THEN 1 ELSE 0 END), 0) AS risk
            FROM elderly_ok_records
-           WHERE budget_year = ? AND sync_run_id = ?${effectiveWhere.sql}${unitWhere.sql}
+           WHERE budget_year = ? AND sync_run_id = ?${screenedWhere.sql}${unitWhere.sql}
            GROUP BY tambon
            ORDER BY tambon ASC`,
         )
-        .bind(budgetYear, okMeta.active_run_id, ...effectiveWhere.params, ...unitWhere.params),
+        .bind(budgetYear, okMeta.active_run_id, ...screenedWhere.params, ...unitWhere.params),
     );
 
     perUnitIdx = batchStmts.length;
@@ -1742,10 +1797,10 @@ export async function queryElderlyOverview(
              COALESCE(SUM(CASE WHEN summary_result = 'ปกติ' THEN 1 ELSE 0 END), 0) AS normal,
              COALESCE(SUM(CASE WHEN summary_result = 'เสี่ยง' THEN 1 ELSE 0 END), 0) AS risk
            FROM elderly_ok_records
-           WHERE budget_year = ? AND sync_run_id = ?${effectiveWhere.sql}${unitWhere.sql}
+           WHERE budget_year = ? AND sync_run_id = ?${screenedWhere.sql}${unitWhere.sql}
            GROUP BY 1`,
         )
-        .bind(budgetYear, okMeta.active_run_id, ...effectiveWhere.params, ...unitWhere.params),
+        .bind(budgetYear, okMeta.active_run_id, ...screenedWhere.params, ...unitWhere.params),
     );
   }
 
@@ -2328,6 +2383,9 @@ export async function queryElderlyActionPlan(
   const effectiveTambons = resolveEffectiveTambonFilter(scope, options.tambonFilter);
   const effectiveUnits = resolveEffectiveUnitFilter(options.unitScope, options.unitFilter);
   const whereTambon = buildTambonWhereClause(effectiveTambons);
+  const whereScreenedTambon = buildTambonWhereClause(
+    resolveScreenedTambonFilter(scope, options.unitScope, options.tambonFilter),
+  );
   const whereUnit = buildUnitWhereClause(effectiveUnits);
 
   const stmts: D1PreparedStatement[] = [
@@ -2363,10 +2421,10 @@ export async function queryElderlyActionPlan(
         .prepare(
           `SELECT ${SQL_COUNTED_UNIT_CODE} AS unit_code, trim(screener) AS screener, COUNT(*) AS screened_cnt
            FROM elderly_ok_records
-           WHERE budget_year = ? AND sync_run_id = ?${whereTambon.sql}${whereUnit.sql}
+           WHERE budget_year = ? AND sync_run_id = ?${whereScreenedTambon.sql}${whereUnit.sql}
            GROUP BY 1, 2`,
         )
-        .bind(budgetYear, okMeta.active_run_id, ...whereTambon.params, ...whereUnit.params),
+        .bind(budgetYear, okMeta.active_run_id, ...whereScreenedTambon.params, ...whereUnit.params),
     );
   }
 
@@ -2612,9 +2670,10 @@ export async function queryElderlyScreenedPage(
     };
   }
 
-  const effectiveFilter = resolveEffectiveTambonFilter(scope, options.tambonFilter);
   const effectiveUnits = resolveEffectiveUnitFilter(options.unitScope, options.unitFilter);
-  const whereTambon = buildTambonWhereClause(effectiveFilter);
+  const whereTambon = buildTambonWhereClause(
+    resolveScreenedTambonFilter(scope, options.unitScope, options.tambonFilter),
+  );
   const whereUnit = buildUnitWhereClause(effectiveUnits);
 
   const resultClause = options.resultFilter ? ' AND summary_result = ?' : '';

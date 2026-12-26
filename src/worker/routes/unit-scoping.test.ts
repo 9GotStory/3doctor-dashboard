@@ -650,4 +650,99 @@ describe('Service-Unit Scoping & Inline unit_code Resolution (ADR-0009, #28)', (
     expect(await screenedTotal(songHospCookie)).toBe(0);
     expect(await screenedTotal(superCookie)).toBe(1);
   });
+
+  it('takes the unit from the village of the screened person when the screener is no help (#121, ADR-0023)', async () => {
+    const volunteer = (rowIndex: number, name: string, unitName: string) => ({
+      rowIndex,
+      tambon: 'บ้านกลาง',
+      record: { 'ชื่อ-นามสกุล': name, ตำบล: 'บ้านกลาง', สังกัดหน่วยบริการ: unitName },
+    });
+    await syncModule(
+      'NCDS',
+      [
+        volunteer(0, 'อสม รพสอง', 'โรงพยาบาลสอง'),
+        volunteer(1, 'อสม สองหน่วย', 'โรงพยาบาลสอง'),
+        volunteer(2, 'อสม สองหน่วย', 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านวังดิน'),
+        { ...volunteer(3, 'อสม รพสอง', 'โรงพยาบาลสอง'), tambon: 'ทุ่งน้าว' },
+        { ...volunteer(4, 'อสม สองหน่วย', 'โรงพยาบาลสอง'), tambon: 'ทุ่งน้าว' },
+        {
+          ...volunteer(5, 'อสม สองหน่วย', 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านวังดิน'),
+          tambon: 'ทุ่งน้าว',
+        },
+      ],
+      '8',
+    );
+    const person = env.DB.prepare(
+      'INSERT INTO personal_records (personal_id, first_name, last_name, tambon, moo, hospcode, doctor1_name, is_active, detail_synced_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    );
+    const synced = '2026-12-23T01:00:00Z';
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM personal_records'),
+      // The village decides, not the unit code of the registry (ADR-0021)
+      person.bind('v1', 'หนึ่งหมู่', 'ตัวอย่าง', 'บ้านกลาง', '09', 'EA0011170', '', 1, synced),
+      person.bind('v2', 'ลำดับ', 'ตัวอย่าง', 'บ้านกลาง', '9', 'GA0006415', '', 1, synced),
+      person.bind('v3', 'ซ้ำชื่อ', 'ตัวอย่าง', 'บ้านกลาง', '1', '', '', 1, synced),
+      person.bind('v4', 'ซ้ำชื่อ', 'ตัวอย่าง', 'บ้านกลาง', '9', '', '', 1, synced),
+      person.bind('v5', 'บางหมู่', 'ตัวอย่าง', 'บ้านกลาง', '9', '', '', 1, synced),
+      person.bind('v6', 'บางหมู่', 'ตัวอย่าง', 'บ้านกลาง', '77', '', '', 1, synced),
+      person.bind('v7', 'ย้ายแล้ว', 'ตัวอย่าง', 'บ้านกลาง', '9', '', '', 0, synced),
+      person.bind('v8', 'คนละตำบล', 'ตัวอย่าง', 'ทุ่งน้าว', '2', '', '', 1, synced),
+      // No details yet: the list already gives name and village
+      person.bind('v9', 'รอรายละเอียด', 'ตัวอย่าง', 'บ้านกลาง', '1', '', '', 1, null),
+      person.bind(
+        'd1',
+        'ผู้อื่น',
+        'ตัวอย่าง',
+        'บ้านกลาง',
+        '1',
+        'GA0006415',
+        'นางหมอหนึ่ง ตัวอย่าง',
+        1,
+        synced,
+      ),
+    ]);
+
+    const cases: Array<[string, string, string, string]> = [
+      ['หนึ่งหมู่  ตัวอย่าง', 'บ้านกลาง', 'ไม่รู้จัก ตัวอย่าง', '6415'],
+      // An ambiguous screener may use the village
+      ['หนึ่งหมู่ ตัวอย่าง', 'บ้านกลาง', 'อสม สองหน่วย', '6415'],
+      // The screener comes first: from NCDs, then as doctor 1
+      ['ลำดับ ตัวอย่าง', 'บ้านกลาง', 'อสม รพสอง', '11170'],
+      ['รอรายละเอียด ตัวอย่าง', 'บ้านกลาง', 'หมอหนึ่ง ตัวอย่าง', '6415'],
+      ['รอรายละเอียด ตัวอย่าง', 'บ้านกลาง', '', '11170'],
+      // Namesakes in two units, or one without a known village
+      ['ซ้ำชื่อ ตัวอย่าง', 'บ้านกลาง', 'ไม่รู้จัก ตัวอย่าง', ''],
+      ['บางหมู่ ตัวอย่าง', 'บ้านกลาง', 'ไม่รู้จัก ตัวอย่าง', ''],
+      ['ย้ายแล้ว ตัวอย่าง', 'บ้านกลาง', 'ไม่รู้จัก ตัวอย่าง', ''],
+      ['คนละตำบล ตัวอย่าง', 'บ้านกลาง', 'ไม่รู้จัก ตัวอย่าง', ''],
+      ['ไม่มีในทะเบียน ตัวอย่าง', 'บ้านกลาง', 'ไม่รู้จัก ตัวอย่าง', ''],
+      // The only unit of a tambon takes an unknown screener, never one known in two units
+      ['ไม่มีในทะเบียน ตัวอย่าง', 'ทุ่งน้าว', 'ไม่รู้จัก ตัวอย่าง', '6414'],
+      ['ไม่มีในทะเบียน ตัวอย่าง', 'ทุ่งน้าว', 'อสม สองหน่วย', ''],
+      ['คนละตำบล ตัวอย่าง', 'ทุ่งน้าว', 'อสม สองหน่วย', '6414'],
+    ];
+    const dims = Object.fromEntries(
+      Array.from({ length: 9 }, (_, i) => [`dim${i + 1}`, 'ปกติ'] as const),
+    );
+    await syncModule(
+      'ELDERLY_OK',
+      cases.map(([full_name, tambon, screener], rowIndex) => ({
+        rowIndex,
+        tambon,
+        prefix: 'นาย',
+        full_name,
+        birth_year_be: '2495',
+        summary_result: 'ปกติ',
+        screener,
+        ...dims,
+      })),
+      '9',
+    );
+    const { results } = await env.DB.prepare(
+      `SELECT full_name, tambon, screener, unit_code FROM elderly_ok_records
+       WHERE sync_run_id = (SELECT active_run_id FROM sync_meta WHERE budget_year = '2570' AND module_key = 'ELDERLY_OK')
+       ORDER BY row_index`,
+    ).all<{ full_name: string; tambon: string; screener: string; unit_code: string }>();
+    expect(results.map((r) => [r.full_name, r.tambon, r.screener, r.unit_code])).toEqual(cases);
+  });
 });

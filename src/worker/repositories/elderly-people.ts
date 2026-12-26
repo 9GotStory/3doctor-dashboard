@@ -15,6 +15,7 @@ import {
   type NamedUnitRow,
 } from '../services/unit-resolution';
 import {
+  buildScreenedTambonsQuery,
   buildTambonWhereClause,
   buildUnitWhereClause,
   resolveEffectiveTambonFilter,
@@ -300,25 +301,42 @@ export async function loadElderlyPeople(
   { withRecords = false } = {},
 ): Promise<ElderlyPeople | null> {
   const previousYear = String(Number(budgetYear) - 1);
-  const tambons = resolveEffectiveTambonFilter(scope, filter.tambonFilter);
+  const scopeTambons = resolveEffectiveTambonFilter(scope);
   const units = resolveEffectiveUnitFilter(filter.unitScope, filter.unitFilter);
-  const whereTambon = buildTambonWhereClause(tambons);
   const whereUnit = buildUnitWhereClause(units);
 
-  const meta = await db
-    .prepare(
-      `SELECT budget_year, module_key, active_run_id, updated_at FROM sync_meta
-       WHERE module_key IN ('ELDERLY_OK', 'ELDERLY_WAIT') AND budget_year IN (?, ?)`,
-    )
-    .bind(budgetYear, previousYear)
-    .all<{
-      budget_year: string;
-      module_key: string;
-      active_run_id: string | null;
-      updated_at: string;
-    }>();
+  const [metaRes, screenedTambonsRes] = await db.batch([
+    db
+      .prepare(
+        `SELECT budget_year, module_key, active_run_id, updated_at FROM sync_meta
+         WHERE module_key IN ('ELDERLY_OK', 'ELDERLY_WAIT') AND budget_year IN (?, ?)`,
+      )
+      .bind(budgetYear, previousYear),
+    ...(scopeTambons && units
+      ? [buildScreenedTambonsQuery(db, [budgetYear, previousYear], units)]
+      : []),
+  ]);
+  const meta = (metaRes?.results ?? []) as Array<{
+    budget_year: string;
+    module_key: string;
+    active_run_id: string | null;
+    updated_at: string;
+  }>;
+  // Everyone in these tambons is read to match on, also where only screened rows of the unit lie
+  const tambons = resolveEffectiveTambonFilter(
+    [
+      ...(scopeTambons ?? []),
+      ...((screenedTambonsRes?.results ?? []) as Array<{ tambon: string }>).map((r) => r.tambon),
+    ],
+    filter.tambonFilter,
+  );
+  const whereTambon = buildTambonWhereClause(tambons);
+  // A screened row can lack a tambon, and still counts for its unit unless a tambon is chosen
+  const whereScreenedTambon = buildTambonWhereClause(
+    tambons && !filter.tambonFilter?.length ? [...tambons, ''] : tambons,
+  );
   const runOf = (year: string, module: string) =>
-    meta.results.find((m) => m.budget_year === year && m.module_key === module)?.active_run_id;
+    meta.find((m) => m.budget_year === year && m.module_key === module)?.active_run_id;
   const screenedRun = runOf(budgetYear, 'ELDERLY_OK');
   const waitingRun = runOf(budgetYear, 'ELDERLY_WAIT');
   const lastRun = runOf(previousYear, 'ELDERLY_OK');
@@ -334,9 +352,9 @@ export async function loadElderlyPeople(
                   screener AS volunteer, prefix, ${SQL_RESULTS} AS results,
                   summary_result = 'เสี่ยง' AS at_risk, (1 = 1${whereUnit.sql}) AS in_scope
            FROM elderly_ok_records
-           WHERE sync_run_id IN (?, ?)${whereTambon.sql}`,
+           WHERE sync_run_id IN (?, ?)${whereScreenedTambon.sql}`,
         )
-        .bind(...whereUnit.params, screenedRun, lastRun ?? '', ...whereTambon.params),
+        .bind(...whereUnit.params, screenedRun, lastRun ?? '', ...whereScreenedTambon.params),
       db
         .prepare(
           `SELECT tambon, ${SQL_COUNTED_UNIT_CODE} AS unit_code,
@@ -396,7 +414,7 @@ export async function loadElderlyPeople(
       isScreened: false,
       tambon: r.tambon,
       unitCode: r.unit_code,
-      inScope: r.in_scope === 1,
+      inScope: r.in_scope === 1 && (scopeTambons?.includes(r.tambon) ?? true),
       prefix: r.prefix,
       name: r.name,
       birthYear: r.age && r.age > 0 ? getBirthYearFromAge(budgetYear, r.age) : null,
@@ -468,7 +486,7 @@ export async function loadElderlyPeople(
 
   return {
     updatedAt: latestSyncDateTime(
-      meta.results.filter((m) => m.budget_year === budgetYear).map((m) => m.updated_at),
+      meta.filter((m) => m.budget_year === budgetYear).map((m) => m.updated_at),
     ),
     now,
     lastYear: lastRun ? lastYear.filter((p) => p.inScope).map(withListed) : null,
