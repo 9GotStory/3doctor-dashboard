@@ -104,7 +104,7 @@ describe('ทะเบียนรายชื่อ', () => {
   async function open(query = '') {
     const queryClient = new QueryClient({
       // As the app has it
-      defaultOptions: { queries: { retry: false, refetchOnWindowFocus: true } },
+      defaultOptions: { queries: { retry: 1, retryDelay: 1, refetchOnWindowFocus: true } },
     });
     const router = createMemoryRouter(createAppRoutes(queryClient), {
       initialEntries: [`/personal?tab=list${query}`],
@@ -174,6 +174,8 @@ describe('ทะเบียนรายชื่อ', () => {
     expect(choice('หมู่บ้าน')).toHaveDisplayValue('หมู่ที่ 2 บ้านสอง ต.บ้านกลาง');
     await user.selectOptions(choice('หมู่บ้าน'), '');
     await waitFor(() => expect(search()).toBe('?tab=list'));
+    expect(choice('หมู่บ้าน')).toBeDisabled();
+    expect(choice('หน่วยบริการ')).toHaveFocus();
   });
 
   it('names several filters in one sentence, also a hidden one, and clears them all', async () => {
@@ -189,7 +191,10 @@ describe('ทะเบียนรายชื่อ', () => {
     await user.click(screen.getByRole('checkbox', { name: 'เป็นสมาชิก อสค.' }));
     await waitFor(() => expect(urls.at(-1)).toMatch(/oskStatus=เป็นสมาชิก.*livingAlone=1/));
 
+    const box = within(screen.getByRole('search', { name: 'ค้นหาในรายชื่อ' })).getByRole('searchbox');
+    await user.type(box, 'ยังไม่ได้ค้นหา');
     await user.click(screen.getByRole('button', { name: 'ล้างตัวกรอง' }));
+    expect(box).toHaveValue('');
     await waitFor(() => expect(search()).toBe('?tab=list'));
     expect(choice('หน่วยบริการ')).toHaveFocus();
     expect(await screen.findByText(/^รายชื่อทั้งหมด 120\s*คน/)).toBeInTheDocument();
@@ -227,6 +232,31 @@ describe('ทะเบียนรายชื่อ', () => {
     expect(search()).toBe('?tab=list&hospcode=GA1');
     // One search on the page, whichever box it came from
     expect(screen.getByLabelText('ค้นหาข้อมูลประชากร')).toHaveValue('สมมุติ');
+  });
+
+  it('says what homeWithoutOsk means when it is the only filter', async () => {
+    await open('&homeWithoutOsk=1');
+    expect(
+      await screen.findByText(/^พบ 120\s*คนที่อยู่ในบ้านที่มีผู้ติดบ้านหรือติดเตียงแต่ไม่มีบันทึก/),
+    ).toBeInTheDocument();
+  });
+
+  it('marks somebody whose details wait to be fetched again', async () => {
+    answer = () => makePeople([makePerson({ detailSynced: false })]);
+    await open();
+    const button = await screen.findByRole('button', { name: `ดูรายละเอียด ของ ${NAME}` });
+    expect(button.closest('tr, li')).toHaveTextContent('รอดึงรายละเอียด');
+  });
+
+  it('keeps the focus on the page when a failed list loads again', async () => {
+    answer = () => {
+      throw new Error('ใช้งานไม่ได้ชั่วคราว');
+    };
+    const { user } = await open();
+    const retry = await screen.findByRole('button', { name: 'ลองใหม่' });
+    answer = () => makePeople([makePerson()], { total: 120, pages: 3 });
+    await user.click(retry);
+    expect(await screen.findByText(/^รายชื่อทั้งหมด 120\s*คน/)).toHaveFocus();
   });
 
   it('says what to do when nobody fits', async () => {
@@ -288,5 +318,19 @@ describe('ทะเบียนรายชื่อ', () => {
     expect(button).toHaveFocus();
     await user.click(button);
     await waitFor(() => expect(requests()).toBe(2));
+  });
+
+  it('does not ask for a detail again by itself after a failure', async () => {
+    const fallback = fetchMock.getMockImplementation()!;
+    let requests = 0;
+    fetchMock.mockImplementation((input, init) => {
+      if (!String(input).includes('/api/personal/900001')) return fallback(input, init);
+      requests += 1;
+      return json({ error: { code: 'INTERNAL_ERROR', message: 'ใช้งานไม่ได้ชั่วคราว' } }, 500);
+    });
+    const { user } = await open();
+    await user.click(await screen.findByRole('button', { name: `ดูรายละเอียด ของ ${NAME}` }));
+    expect(await screen.findByText(/ใช้งานไม่ได้ชั่วคราว/)).toBeInTheDocument();
+    expect(requests).toBe(1);
   });
 });

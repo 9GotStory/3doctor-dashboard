@@ -541,7 +541,6 @@ export const makeRegistrySummary = (
   ],
   tambons: [{ value: 'บ้านกลาง', count: 4000 }],
   statuses: [],
-  elderlyGroups: [],
   oskStatuses: [],
   headline: {
     villages: 85,

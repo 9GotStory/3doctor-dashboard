@@ -241,13 +241,13 @@ Configured in `components.json`: **shadcn/ui `new-york`** (`rsc: false`, `baseCo
 
 Primary mobile breakpoint: **`useIsMobile()` → `(max-width: 767px)`** (`src/client/hooks/use-media-query.ts`, lazy `matchMedia` initialization to avoid first-render layout flash).
 
-- **Wide Tables → Card List (`MobileCardList`, `md:hidden`):** Used by the `/admin` tables. The reports and `/personal` use `ListTable`, which turns into blocks below `1024px`. Below `768px`, rows swap to stacked `bg-card border rounded-xl p-3` cards, plus a centered touch-friendly pagination footer.
+- **Wide Tables → Card List (`MobileCardList`, `md:hidden`):** Used by the `/admin` tables. Below `768px`, rows swap to stacked `bg-card border rounded-xl p-3` cards, plus a centered touch-friendly pagination footer. The reports and `/personal` use `ListTable` instead.
 - **Filter Bar Mobile Grid:** `grid grid-cols-2 sm:flex gap-2 sm:gap-3` with full-width search input (`col-span-2 sm:flex-1`) and full-width controls below.
 - **Touch Targets & iOS Zoom Prevention:**
   - Native `<select>` controls — including Dashboard `เลือกปีงบประมาณ`, Sync Console `เลือกปีงบประมาณสำหรับ Sync`, and table status/result filters — use **`h-10 sm:h-9`** (`40px` mobile touch target) and **`text-base sm:text-sm`** (`16px` mobile font size preventing iOS Safari focus zoom).
   - `Input` uses `text-base md:text-sm`; primary `Button size="lg"` is `h-10` (`40px`); interactive filter pills and toggles maintain `min-h-10` (`40px`); heatmap cells are `min-h-12` (`48px`).
 - **Compact Mobile Header & Tabs:** Long button labels (`กลับหน้าแรก`, `ทะเบียนประชากร`, `ผู้ดูแลระบบ`, `Sync Console`, `ออกจากระบบ`, `Excel`) collapse to icon-only on `<640px` (`hidden sm:inline`). The three sections of คัดกรองผู้สูงอายุ (`ความคืบหน้า`, `ผลการคัดกรอง`, `รายชื่อและใบงาน`) are underlined tabs that fit `390px` and scroll sideways below that.
-- **Lists of people and work sheets (`features/report/list-parts.tsx`):** A white filter panel with labelled fields (`min-h-10`), then the filters in use as removable chips, the count, and the list. A table from `1024px`, one card per row below that; never a table that scrolls sideways. The nine dimension results are numbered squares, dark for at risk and dashed for unknown, with the same result in words above them. A button that cannot be used for a moment gets `aria-disabled`, so that it keeps the keyboard focus.
+- **Lists of people and work sheets (`features/report/list-parts.tsx`):** A white filter panel with labelled fields (`min-h-10`), then the filters in use as removable chips and the count (on `/personal` one sentence that names both, with a clear button), and the list. A table from `1024px`, one card per row below that; never a table that scrolls sideways. The nine dimension results are numbered squares, dark for at risk and dashed for unknown, with the same result in words above them. A button that cannot be used for a moment gets `aria-disabled`, so that it keeps the keyboard focus.
 
 ---
 

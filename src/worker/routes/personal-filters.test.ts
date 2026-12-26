@@ -66,11 +66,11 @@ describe('service unit of a person in the registry (ADR-0021)', () => {
     });
   });
 
-  it('says when the village gave the unit because the registry has no code', async () => {
+  it('says when the village gave the unit because the registry has no code or another one', async () => {
     const { records } = await list({});
     const byVillage = records.filter((r) => r.unitFromVillage).map((r) => r.personalId);
 
-    expect(byVillage.sort()).toEqual(['2', '8']);
+    expect(byVillage.sort()).toEqual(['2', '3', '8', '9']);
     expect(records.find((r) => r.personalId === '3')).toMatchObject({
       hospcode: 'GA0000588',
       unitName: 'หน่วยสอง',

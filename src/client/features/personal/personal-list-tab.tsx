@@ -27,10 +27,12 @@ import {
   describeSexAndAge,
   describeVolunteer,
   nameOf,
+  PENDING,
 } from './people';
 import { PersonalDetailModal } from './personal-detail-modal';
 import { personalListQueryOptions, toListParams } from './queries';
 import { buildTotalsSheets } from './totals-file';
+import { useSearchText } from './use-search-text';
 import { hasFilters, type PersonalFilters } from './view';
 import { nameVillage, NO_UNIT_NAME, type ListFilters } from './vulnerable';
 
@@ -44,6 +46,7 @@ const getColumns = (
     cell: (person) => (
       <>
         <RowTitle name={nameOf(person)} note={person.cidMasked || 'ไม่มีเลขประจำตัวประชาชน'} />
+        {!person.detailSynced && <span className={NOTE}>{PENDING}</span>}
         {!person.isActive && <span className={NOTE}>{keepWords('ไม่พบในระบบ 3 หมอแล้ว')}</span>}
       </>
     ),
@@ -97,7 +100,9 @@ export function PersonalListTab({
   onClear: () => void;
 }) {
   const [selectedPersonalId, setSelectedPersonalId] = useState<string | null>(null);
+  const [searchText, setSearchText] = useSearchText(filters.search);
   const unitRef = useRef<HTMLSelectElement>(null);
+  const resultRef = useRef<HTMLParagraphElement>(null);
   const download = useDownload();
   const { data, error, isPlaceholderData, refetch } = useQuery(personalListQueryOptions(filters));
   const units = summary?.hospcodes ?? [];
@@ -119,11 +124,18 @@ export function PersonalListTab({
         filters={filters}
         summary={summary}
         unitRef={unitRef}
+        searchText={searchText}
+        onSearchTextChange={setSearchText}
         onChange={onChange}
         onSearch={onSearch}
       />
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        <p aria-live="polite" className="max-w-[90ch] text-[17px]">
+        <p
+          ref={resultRef}
+          tabIndex={-1}
+          aria-live="polite"
+          className="max-w-[90ch] text-[17px] outline-none"
+        >
           {data && !isPlaceholderData
             ? keepWords(describeResult(data.total, filters, units))
             : !error && 'กำลังโหลดรายชื่อ…'}
@@ -136,6 +148,8 @@ export function PersonalListTab({
               onClick={() => {
                 // The pressed button leaves the page with the filters
                 unitRef.current?.focus();
+                // Also text that was typed and never searched for
+                setSearchText('');
                 onClear();
               }}
             >
@@ -195,7 +209,7 @@ export function PersonalListTab({
           <DataNotes
             notes={[
               ...getRegistryNotes(data.ageYear),
-              '“จัดตามหมู่บ้าน” หมายถึงทะเบียนไม่มีรหัสหน่วยบริการของผู้นั้น หน้านี้จึงใช้หน่วยบริการที่ดูแลหมู่บ้านแทน',
+              '“จัดตามหมู่บ้าน” หมายถึงทะเบียนไม่มีรหัสหน่วยบริการของผู้นั้น หรือมีรหัสไม่ตรงกับหน่วยบริการที่ดูแลหมู่บ้าน หน้านี้จึงใช้หน่วยบริการที่ดูแลหมู่บ้าน',
               'อยู่คนเดียวตามทะเบียน หมายถึงไม่มีผู้อื่นในทะเบียนที่อยู่บ้านเลขที่และหมู่บ้านเดียวกัน ในความเป็นจริงอาจมีผู้อื่นอยู่ด้วย',
               'ไฟล์สรุปยอดมีเฉพาะจำนวนคนรายหน่วยบริการและรายหมู่บ้านตามตัวกรองที่ใช้อยู่ ไม่มีชื่อ ที่อยู่ เบอร์โทรศัพท์ หรือเลขประจำตัวประชาชน',
             ]}
@@ -211,7 +225,15 @@ export function PersonalListTab({
               ? keepWords('ลิงก์นี้มีตัวกรองที่ระบบไม่รู้จัก กรุณากด “ล้างตัวกรอง” แล้วเลือกใหม่')
               : error.message || 'โหลดรายชื่อไม่สำเร็จ'}
           </p>
-          <button type="button" onClick={() => void refetch()} className={`mt-3 ${BUTTON}`}>
+          <button
+            type="button"
+            className={`mt-3 ${BUTTON}`}
+            onClick={() => {
+              // The pressed button leaves the page while the list loads
+              resultRef.current?.focus();
+              void refetch();
+            }}
+          >
             ลองใหม่
           </button>
         </div>

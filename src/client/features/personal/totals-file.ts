@@ -46,7 +46,7 @@ export function buildTotalsSheets(
     {
       name: 'เงื่อนไข',
       records: [
-        { หัวข้อ: 'จำนวนรวม', รายละเอียด: `${formatCount(total)} คน` },
+        { หัวข้อ: 'ประชากรในทะเบียน', รายละเอียด: `${formatCount(total)} คน` },
         ...(used.length > 0 ? used : ['ไม่ได้กรอง']).map((text) => ({
           หัวข้อ: 'ตัวกรอง',
           รายละเอียด: text,

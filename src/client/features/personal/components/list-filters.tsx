@@ -1,4 +1,4 @@
-import { useRef, type Ref } from 'react';
+import { useRef, type RefObject } from 'react';
 import {
   AGED60_WITHOUT_GROUP_FILTER,
   HOMEBOUND_OR_BEDRIDDEN_FILTER,
@@ -10,7 +10,6 @@ import { BUTTON, Choice, FILTER_FRAME, FILTER_GRID, SearchBox } from '@/features
 import { areInManyTambons, getVillageCode } from '@/features/report/villages';
 import { formatUnitName } from '@/lib/unit';
 import type { PersonalSummaryResponse } from '@/types/api';
-import { useSearchText } from '../use-search-text';
 import { countHiddenFilters, NO_FILTERS, OSK_MEMBER, type PersonalFilters } from '../view';
 import { canFilterVillage, nameVillage, NO_UNIT_NAME, type ListFilters } from '../vulnerable';
 import { UnitChoice } from './unit-choice';
@@ -152,16 +151,19 @@ export function ListFilterForm({
   filters,
   summary,
   unitRef,
+  searchText,
+  onSearchTextChange,
   onChange,
   onSearch,
 }: {
   filters: PersonalFilters;
   summary: PersonalSummaryResponse | undefined;
-  unitRef: Ref<HTMLSelectElement>;
+  unitRef: RefObject<HTMLSelectElement | null>;
+  searchText: string;
+  onSearchTextChange: (text: string) => void;
   onChange: (change: ListFilters) => void;
   onSearch: (text: string) => void;
 }) {
-  const [text, setText] = useSearchText(filters.search);
   const moreRef = useRef<HTMLElement>(null);
   const hidden = countHiddenFilters(filters);
   const toFlag = (checked: boolean) => (checked ? '1' : '');
@@ -177,14 +179,14 @@ export function ListFilterForm({
           className="flex items-end gap-2 sm:col-span-2"
           onSubmit={(e) => {
             e.preventDefault();
-            onSearch(text.trim());
+            onSearch(searchText.trim());
           }}
         >
           <div className="min-w-0 flex-1">
             <SearchBox
               placeholder="ชื่อ นามสกุล เลขประจำตัวประชาชน 13 หลัก หรือชื่อหมอ"
-              value={text}
-              onChange={setText}
+              value={searchText}
+              onChange={onSearchTextChange}
             />
           </div>
           <button type="submit" className={BUTTON}>
@@ -221,7 +223,11 @@ export function ListFilterForm({
         <VillageChoice
           summary={summary}
           filters={filters}
-          onChange={(village) => onChange({ village })}
+          onChange={(village) => {
+            // Without a unit, a menu that has let go of its village can no longer be used
+            if (village === '' && filters.hospcode === '') unitRef.current?.focus();
+            onChange({ village });
+          }}
         />
         <FilterChoice
           label="ช่วงอายุ"

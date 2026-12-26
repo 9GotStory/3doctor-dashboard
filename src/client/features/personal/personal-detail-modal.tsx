@@ -6,7 +6,7 @@ import { keepWords } from '@/features/overview/format';
 import { BUTTON } from '@/features/report/list-parts';
 import { formatUnitName } from '@/lib/unit';
 import type { PersonalDetailResponse } from '@/types/api';
-import { describeAge, nameOf } from './people';
+import { describeAge, nameOf, PENDING } from './people';
 import { personalDetailQueryOptions } from './queries';
 import { NO_UNIT_NAME } from './vulnerable';
 
@@ -157,19 +157,22 @@ function UnitFact({ person }: { person: PersonalDetailResponse }) {
       <span className="font-semibold">
         {unitKey ? `${formatUnitName(unitName)} (${unitKey})` : NO_UNIT_NAME}
       </span>
-      {unitFromVillage && (
+      {unitFromVillage && !hospcode && (
         <span className="block text-sm text-kram-soft">
           {keepWords('จัดตามหมู่บ้าน เพราะทะเบียนไม่มีรหัสหน่วยบริการ')}
         </span>
       )}
       {hospcode && hospcode !== unitKey && (
-        <span className="block text-sm text-kram-soft">รหัสหน่วยบริการในทะเบียนคือ {hospcode}</span>
+        <span className="block text-sm text-kram-soft">
+          {unitFromVillage && 'จัดตามหมู่บ้าน '}รหัสหน่วยบริการในทะเบียนคือ {hospcode}
+        </span>
       )}
     </Fact>
   );
 }
 
 function PersonDetail({ person }: { person: PersonalDetailResponse }) {
+  const unset = person.detailSyncedAt ? 'ยังไม่ระบุ' : PENDING;
   const doctors = [
     { title: 'หมอคนที่ 1 (อสม.)', name: person.doctor1Name, tel: person.doctor1Tel },
     { title: 'หมอคนที่ 2 (รพ.สต.)', name: person.doctor2Name, tel: person.doctor2Tel },
@@ -202,7 +205,9 @@ function PersonDetail({ person }: { person: PersonalDetailResponse }) {
       <Section title="3 หมอ" columns="sm:grid-cols-3">
         {doctors.map(({ title, name, tel }) => (
           <Fact key={title} label={title}>
-            <span className="font-semibold">{name || 'ยังไม่มี'}</span>
+            <span className="font-semibold">
+              {name || (person.detailSyncedAt ? 'ยังไม่มี' : PENDING)}
+            </span>
             <span className="block">โทร. {tel || UNKNOWN}</span>
           </Fact>
         ))}
@@ -216,8 +221,8 @@ function PersonDetail({ person }: { person: PersonalDetailResponse }) {
         )}
       </Section>
       <Section title="กลุ่มและโรคประจำตัวที่บันทึกไว้">
-        <Fact label="กลุ่มของผู้สูงอายุ">{person.elderlyGroup || 'ยังไม่ระบุ'}</Fact>
-        <Fact label="สถานะ อสค.">{person.oskStatus || 'ยังไม่ระบุ'}</Fact>
+        <Fact label="กลุ่มของผู้สูงอายุ">{person.elderlyGroup || unset}</Fact>
+        <Fact label="สถานะ อสค.">{person.oskStatus || unset}</Fact>
         <Fact label="โรคประจำตัว" isWide>
           {person.diseases.length > 0 ? (
             <ul>

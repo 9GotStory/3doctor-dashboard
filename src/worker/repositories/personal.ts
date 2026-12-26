@@ -726,13 +726,6 @@ export async function queryPersonalSummary(db: D1Database): Promise<PersonalSumm
          ORDER BY cnt DESC, list_status ASC`,
       ),
       db.prepare(
-        `SELECT elderly_group AS value, COUNT(*) AS cnt
-         FROM personal_records
-         WHERE is_active = 1 AND elderly_group != ''
-         GROUP BY elderly_group
-         ORDER BY cnt DESC, elderly_group ASC`,
-      ),
-      db.prepare(
         `SELECT osk_status AS value, COUNT(*) AS cnt
          FROM personal_records
          WHERE is_active = 1 AND osk_status != ''
@@ -753,8 +746,7 @@ export async function queryPersonalSummary(db: D1Database): Promise<PersonalSumm
   const placeRows = (batchResults[0]?.results ?? []) as PlaceRow[];
   const tambonRows = (batchResults[1]?.results ?? []) as Array<{ value: string; cnt: number }>;
   const statusRows = (batchResults[2]?.results ?? []) as Array<{ value: string; cnt: number }>;
-  const elderlyRows = (batchResults[3]?.results ?? []) as Array<{ value: string; cnt: number }>;
-  const headlineRow = batchResults[5]?.results[0] as {
+  const headlineRow = batchResults[4]?.results[0] as {
     with_three_doctors: number;
     dependents: number;
     dependents_without_three: number;
@@ -764,14 +756,13 @@ export async function queryPersonalSummary(db: D1Database): Promise<PersonalSumm
       .filter((row) => units.villageOf(row.tambon, row.village_no))
       .map((row) => `${row.tambon}|${row.village_no}`),
   );
-  const oskRows = (batchResults[4]?.results ?? []) as Array<{ value: string; cnt: number }>;
+  const oskRows = (batchResults[3]?.results ?? []) as Array<{ value: string; cnt: number }>;
 
   return {
     syncMeta,
     ...countPlaces(units, placeRows),
     tambons: tambonRows.map((r) => ({ value: r.value, count: Number(r.cnt) || 0 })),
     statuses: statusRows.map((r) => ({ value: r.value, count: Number(r.cnt) || 0 })),
-    elderlyGroups: elderlyRows.map((r) => ({ value: r.value, count: Number(r.cnt) || 0 })),
     oskStatuses: oskRows.map((r) => ({ value: r.value, count: Number(r.cnt) || 0 })),
     headline: {
       villages: villages.size,

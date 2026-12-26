@@ -2,7 +2,7 @@ import type { PersonalListItem } from '@/types/api';
 
 /** Words for one row of the list. Without details, what is missing may only not be here yet. */
 
-const PENDING = 'รอดึงรายละเอียด';
+export const PENDING = 'รอดึงรายละเอียด';
 
 /** Ages count in full calendar years, so 0 is somebody born this year. */
 export const describeAge = (age: number | null) =>

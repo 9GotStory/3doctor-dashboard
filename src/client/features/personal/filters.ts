@@ -18,7 +18,7 @@ const DOCTOR_GAPS: Record<Exclude<PersonalFilters['doctorGap'], ''>, string> = {
   missing_doctor3: 'ยังไม่มีหมอคนที่ 3',
 };
 
-function describeAge(band: string): string {
+function describeAgeBand(band: string): string {
   const ages = PERSONAL_AGE_BANDS[band as PersonalAgeBand] as
     { from: number; to: number | null } | undefined;
   if (!ages) return `มีช่วงอายุ “${band}”`;
@@ -45,10 +45,13 @@ export function describeFilters(
   const [villageTambon, villageNo] = filters.village.split('|');
   return [
     filters.elderlyGroup && describeGroup(filters.elderlyGroup),
-    filters.ageBand && describeAge(filters.ageBand),
+    filters.ageBand && describeAgeBand(filters.ageBand),
     filters.doctorGap && DOCTOR_GAPS[filters.doctorGap],
     filters.livingAlone && 'อยู่คนเดียวตามทะเบียน',
-    filters.homeWithoutOsk && 'อยู่ในบ้านที่ไม่มีบันทึกสมาชิก อสค.',
+    filters.homeWithoutOsk &&
+      (filters.elderlyGroup === HOMEBOUND_OR_BEDRIDDEN_FILTER
+        ? 'อยู่ในบ้านที่ไม่มีบันทึกสมาชิก อสค.'
+        : 'อยู่ในบ้านที่มีผู้ติดบ้านหรือติดเตียงแต่ไม่มีบันทึกสมาชิก อสค.'),
     filters.noPhone && 'ไม่มีเบอร์โทรศัพท์ที่ใช้ได้ในทะเบียน',
     filters.noHospcode && 'ไม่มีรหัสหน่วยบริการในทะเบียน',
     filters.oskStatus && `${filters.oskStatus} อสค.`,
