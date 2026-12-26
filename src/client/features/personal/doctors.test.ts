@@ -29,16 +29,16 @@ describe('who has three doctors', () => {
   it('splits everybody by the doctors they lack', () => {
     const data = makeDoctors();
     const gaps = countDoctorGaps(data);
-    expect(gaps).toEqual({ complete: 598, only2: 150, only3: 48, both2And3: 200, doctor1: 4 });
+    expect(gaps).toEqual({ complete: 598, only2: 150, only3: 48, both2And3: 200, noDoctor1: 4 });
     expect(Object.values(gaps).reduce((a, b) => a + b)).toBe(data.people);
     expect(
       countDoctorGaps(makeDoctors({ combinations: makeCombinations({ '010': 2, '000': 3 }) })),
-    ).toMatchObject({ doctor1: 5, only2: 0, both2And3: 0 });
+    ).toMatchObject({ noDoctor1: 5, only2: 0, both2And3: 0 });
   });
 
   it('says in how many units most of the gap is', () => {
     expect(describeDoctors(makeDoctors())).toBe(
-      'ประชากรในทะเบียน 598 คน หรือร้อยละ 59.8 มีหมอครบ 3 คน ผู้ที่ยังไม่มีหมอคนที่ 1 มี 4 คน หมอคนที่ 2 มี 350 คน และหมอคนที่ 3 มี 248 คน ช่องว่างนี้กระจุกอยู่ในบางหน่วยบริการ กล่าวคือ ผู้ที่ยังไม่มีหมอคนที่ 2 ร้อยละ 91.4 อยู่ในหน่วยบริการ 2 แห่ง และผู้ที่ยังไม่มีหมอคนที่ 3 ร้อยละ 96.8 อยู่ใน รพ.สอง เพียงแห่งเดียว จึงควรแก้ไขการบันทึกในระบบ 3 หมอของหน่วยบริการนั้นทั้งหน่วย มากกว่าตามแก้ทีละคน',
+      'ประชากรในทะเบียน 598 คน หรือร้อยละ 59.8 มีหมอครบ 3 คน ผู้ที่ยังไม่มีหมอคนที่ 1 มี 4 คน ผู้ที่ยังไม่มีหมอคนที่ 2 มี 350 คน และผู้ที่ยังไม่มีหมอคนที่ 3 มี 248 คน ช่องว่างนี้กระจุกอยู่ในบางหน่วยบริการ กล่าวคือ ผู้ที่ยังไม่มีหมอคนที่ 2 ร้อยละ 91.4 อยู่ในหน่วยบริการ 2 แห่ง และผู้ที่ยังไม่มีหมอคนที่ 3 ร้อยละ 96.8 อยู่ใน รพ.สอง เพียงแห่งเดียว จึงควรแก้ไขการบันทึกในระบบ 3 หมอของหน่วยบริการนั้นทั้งหน่วย มากกว่าตามแก้ทีละคน',
     );
   });
 
@@ -50,6 +50,14 @@ describe('who has three doctors', () => {
       makeDoctors({ people: 500, units, combinations: makeCombinations({ 111: 400, 101: 100 }) }),
     );
     expect(text).toBe('ประชากรในทะเบียน 400 คน หรือร้อยละ 80.0 มีหมอครบ 3 คน ผู้ที่ยังไม่มีหมอคนที่ 2 มี 100 คน');
+  });
+
+  it('gives no such advice when a unit has most of the gap only because it is large', () => {
+    const units = [900, 50, 50].map((people, i) =>
+      makeUnitDoctors({ key: `GA${i}`, people, missingDoctor2: people / 10 }),
+    );
+    const combinations = makeCombinations({ 111: 900, 101: 100 });
+    expect(describeDoctors(makeDoctors({ units, combinations }))).not.toContain('กระจุก');
   });
 
   it('does not put people without a unit into the units', () => {
@@ -78,7 +86,7 @@ describe('who has three doctors', () => {
           units: [makeUnitDoctors({ people: 5, missingDoctor3: 5 })],
         }),
       ),
-    ).toBe('ประชากรในทะเบียน 5 คนยังไม่มีผู้ใดที่มีหมอครบ 3 คน ผู้ที่ยังไม่มีหมอคนที่ 3 มี 5 คน');
+    ).toBe('ประชากรในทะเบียนทั้ง 5 คนยังมีหมอไม่ครบ 3 คน ผู้ที่ยังไม่มีหมอคนที่ 3 มี 5 คน');
   });
 
   it('puts the units with the largest gaps first, and small ones and people without a unit last', () => {
@@ -130,7 +138,7 @@ describe('the load of volunteers', () => {
 
   it('says what half of them have and how many have more', () => {
     expect(describeLoads(makeDoctors().volunteers)).toBe(
-      'ทะเบียนมี อสม. ที่เป็นหมอคนที่ 1 จำนวน 40 คน ครึ่งหนึ่งดูแลประชากรไม่เกิน 20 คน และครึ่งหนึ่งดูแลไม่เกิน 9 หลังคาเรือน อสม. 8 คนดูแลประชากรตั้งแต่ 30 คนขึ้นไป อสม. 5 คนดูแลตั้งแต่ 15 หลังคาเรือนขึ้นไป และ อสม. 3 คนดูแลผู้ที่ติดบ้านหรือติดเตียงตั้งแต่ 2 คนขึ้นไป',
+      'ทะเบียนมี อสม. ที่เป็นหมอคนที่ 1 จำนวน 40 คน อย่างน้อยครึ่งหนึ่งดูแลประชากรไม่เกิน 20 คน และอย่างน้อยครึ่งหนึ่งดูแลไม่เกิน 9 หลังคาเรือน อสม. 8 คนดูแลประชากรตั้งแต่ 30 คนขึ้นไป อสม. 5 คนดูแลตั้งแต่ 15 หลังคาเรือนขึ้นไป และ อสม. 3 คนดูแลผู้ที่ติดบ้านหรือติดเตียงตั้งแต่ 2 คนขึ้นไป',
     );
   });
 
@@ -139,7 +147,7 @@ describe('the load of volunteers', () => {
     const describe = (overrides: Parameters<typeof withVolunteers>[0]) =>
       describeLoads(withVolunteers(overrides).volunteers);
     expect(describe({ medianPeople: 12.5, medianHouseholds: 0.5, withLoad: none })).toBe(
-      'ทะเบียนมี อสม. ที่เป็นหมอคนที่ 1 จำนวน 40 คน ครึ่งหนึ่งดูแลประชากรไม่เกิน 12 คน',
+      'ทะเบียนมี อสม. ที่เป็นหมอคนที่ 1 จำนวน 40 คน อย่างน้อยครึ่งหนึ่งดูแลประชากรไม่เกิน 12 คน',
     );
     expect(describe({ total: 2, withLoad: none })).toBe('ทะเบียนมี อสม. ที่เป็นหมอคนที่ 1 จำนวน 2 คน');
     expect(describe({ total: 0, medianPeople: null })).toMatch(/^ทะเบียนไม่มีชื่อหมอคนที่ 1/);
@@ -218,12 +226,20 @@ describe('doctors 2 and 3', () => {
     expect(getStaffRows(makeDoctors()).map((row) => row.note)).toEqual([
       'รพ.สต.บ้านสอง 3 หมู่บ้าน',
       'รพ.สอง และ รพ.สต.บ้านห้า 2 หมู่บ้าน',
-      'หน่วยบริการ 3 แห่ง 3 หมู่บ้าน',
+      'รพ.สต.บ้านหนึ่ง รพ.สต.บ้านสอง และ รพ.สต.บ้านห้า 3 หมู่บ้าน',
     ]);
     expect(describeFewPeople(makeDoctors())).toMatch(
       /^หมอคนที่ 2 จำนวน 1 ชื่อมีประชากรไม่ถึง 50 คน ซึ่งอาจเป็นชื่อเดียวกันที่สะกดต่างกัน/,
     );
     const { doctor2, ...rest } = makeDoctors();
+    const few = doctor2[2]!;
+    expect(describeFewPeople({ ...rest, doctor2, doctor3: [few] })).toMatch(
+      /^หมอคนที่ 2 จำนวน 1 ชื่อ และหมอคนที่ 3 จำนวน 1 ชื่อมีประชากรไม่ถึง/,
+    );
+    const nowhere = [{ key: '', label: 'ยังระบุหน่วยบริการไม่ได้', isUnassigned: true }];
+    const lost = { name: 'หมอ สมมุติ', people: 5, units: nowhere, villages: 0 };
+    expect(getStaffRows({ ...rest, doctor2: [lost] })[0]!.note).toBe('ยังระบุหน่วยบริการไม่ได้');
+    expect(describeStaff({ ...rest, doctor2, doctor3: [lost] })).toMatch(/ซึ่งดูแลประชากร 5 คน$/);
     expect(describeFewPeople({ ...rest, doctor2: doctor2.slice(0, 2) })).toBe('');
   });
 });

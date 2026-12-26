@@ -34,7 +34,7 @@ Links that have been sent cannot be corrected later, so what may appear in a URL
    - `show=table`: the summary table in place of the chart.
    - `by`: `village` with the chart, `tambon` with the table. Absent means service units.
    - `unit`: with `by=village`, the unit whose villages show, by the value of the `hospcode` filter.
-   - With `tab=doctors` (#115): `show=list` shows the อสม. by name in place of the histograms, `unit` and `load` (`people30`, `households15`, `dependents1` or `dependents2`, as the API) narrow that list, and `volunteerPage` is its page, because `page` belongs to the list of people. An อสม. opens the list of their people by the opaque `volunteer` key. Their name is never in the URL.
+   - With `tab=doctors` (#115): `show=list` shows the อสม. by name in place of the histograms, `volunteerUnit` (a value of the `hospcode` filter) and `load` (`people30`, `households15`, `dependents1` or `dependents2`, as the API) narrow that list, and `volunteerPage` is its page. They have names of their own because `unit` and `page` belong to other tabs. The API refuses an unknown `load` and the page says so. An อสม. opens the list of their people by the opaque `volunteer` key. Their name is never in the URL.
 3. **Free text never enters a page URL.** `/personal` search and table search stay in component state, because URLs persist in browser history, are copied into chats and are sent as referrers.
 4. **Tab changes and drill-downs push history; filter changes replace it.**
 5. **The destination survives login in `sessionStorage`.** It is single use, limited to `/`, `/personal`, `/admin` and `/sync`, always stripped of `search`, and validated on write and on read. Explicit logout clears it. PKCE and OAuth `state` do not change.

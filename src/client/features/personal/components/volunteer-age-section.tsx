@@ -82,16 +82,18 @@ export function VolunteerAgeSection({ data }: { data: PersonalDoctorsResponse })
               )}
             </div>
           </div>
-          <p className="mt-4 max-w-[110ch] text-sm text-kram-soft">
-            {keepWords(
-              `อายุของ อสม. ได้จากการจับคู่ชื่อและนามสกุลของหมอคนที่ 1 กับประชากรในตำบลเดียวกัน เพราะระบบต้นทางไม่ได้ส่งวันเกิดของ อสม. มาโดยตรง${
-                volunteers.unknownAge > 0
-                  ? ` ไม่ทราบอายุของ อสม. ${formatCount(volunteers.unknownAge)} คน เนื่องจากไม่พบชื่อ พบผู้ที่ชื่อตรงกันแต่อายุต่างกัน หรือไม่มีปีเกิดที่ใช้ได้ จึงไม่นับในสัดส่วน`
-                  : ''
-              }`,
-            )}
-          </p>
         </div>
+      )}
+      {volunteers.total > 0 && (
+        <p className="mt-2 max-w-[110ch] text-sm text-kram-soft">
+          {keepWords(
+            `อายุของ อสม. ได้จากการจับคู่คำนำหน้า ชื่อ และนามสกุลของหมอคนที่ 1 กับประชากรในตำบลเดียวกัน เพราะระบบต้นทางไม่ได้ส่งวันเกิดของ อสม. มาโดยตรง${
+              volunteers.unknownAge > 0
+                ? ` ไม่ทราบอายุของ อสม. ${formatCount(volunteers.unknownAge)} คน เนื่องจากไม่พบชื่อที่ตรงกัน พบผู้ที่ชื่อตรงกันแต่อายุต่างกัน หรือไม่มีปีเกิดที่ใช้ได้ จึงไม่นับในสัดส่วน`
+                : ''
+            }`,
+          )}
+        </p>
       )}
     </section>
   );

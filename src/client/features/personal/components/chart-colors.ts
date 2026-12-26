@@ -20,7 +20,7 @@ export const DOCTOR_GAP_COLORS = {
   only2: '#98a8de',
   only3: '#6c80c9',
   both2And3: '#3d52a0',
-  doctor1: '#161f3d',
+  noDoctor1: '#161f3d',
 } as const;
 
 /** Columns of a count, with those that the text speaks of in the darker tone. */

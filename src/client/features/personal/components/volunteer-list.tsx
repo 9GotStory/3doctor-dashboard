@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { VOLUNTEER_LOAD_KEYS, type VolunteerLoad } from '@shared/index';
+import { VOLUNTEER_LOAD_KEYS } from '@shared/index';
 import { formatCount, keepWords } from '@/features/overview/format';
 import {
   BUTTON,
@@ -53,7 +53,8 @@ export function VolunteerList({
   onChange: (change: Partial<VolunteerView>) => void;
   onOpenList: (filters: ListFilters) => void;
 }) {
-  const { unit, load } = view;
+  const { volunteerUnit, load } = view;
+  const isKnownLoad = load === '' || VOLUNTEER_LOAD_KEYS.some((key) => key === load);
   const { data, error, isPlaceholderData, refetch } = useQuery(
     personalVolunteersQueryOptions(view),
   );
@@ -74,7 +75,7 @@ export function VolunteerList({
         </span>
       ),
     },
-    { name: 'ประชากรที่ดูแล (คน)', isNumber: true, cell: (row) => formatCount(row.people) },
+    { name: 'ประชากรในทะเบียนที่ดูแล (คน)', isNumber: true, cell: (row) => formatCount(row.people) },
     { name: 'หลังคาเรือน', isNumber: true, cell: (row) => formatCount(row.households) },
     { name: 'อายุ 60 ปีขึ้นไป (คน)', isNumber: true, cell: (row) => formatCount(row.aged60) },
     { name: 'ติดบ้านหรือติดเตียง (คน)', isNumber: true, cell: (row) => formatCount(row.dependents) },
@@ -109,15 +110,16 @@ export function VolunteerList({
           units={units
             .filter((row) => row.volunteers > 0)
             .map((row) => ({ code: row.key, name: getUnitName(row) }))}
-          value={unit}
-          onChange={(code) => onChange({ unit: code, volunteerPage: 1 })}
+          value={volunteerUnit}
+          onChange={(code) => onChange({ volunteerUnit: code, volunteerPage: 1 })}
         />
         <Choice
           label="แสดง"
           value={load}
-          onChange={(value) => onChange({ load: value as VolunteerLoad | '', volunteerPage: 1 })}
+          onChange={(value) => onChange({ load: value, volunteerPage: 1 })}
         >
           <option value="">อสม. ทุกคน</option>
+          {!isKnownLoad && <option value={load}>เงื่อนไขที่ระบบไม่รู้จัก</option>}
           {VOLUNTEER_LOAD_KEYS.map((key) => (
             <option key={key} value={key}>
               อสม. ที่{LOAD_NAMES[key]}
@@ -147,7 +149,7 @@ export function VolunteerList({
               </p>
             ) : (
               <ListTable
-                caption="รายชื่อ อสม. และจำนวนประชากรที่ดูแล"
+                caption="รายชื่อ อสม. และจำนวนประชากรในทะเบียนที่ดูแล"
                 columns={columns}
                 rows={data.records}
                 getKey={(row) => row.key}
@@ -162,7 +164,12 @@ export function VolunteerList({
           </div>
         </>
       ) : error ? (
-        <ReportError message={error.message} onRetry={refetch} />
+        <ReportError
+          message={
+            isKnownLoad ? error.message : 'ลิงก์นี้มีเงื่อนไขที่ระบบไม่รู้จัก โปรดเลือกเงื่อนไขใหม่ในช่อง “แสดง”'
+          }
+          onRetry={refetch}
+        />
       ) : (
         <p role="status" className="py-8 text-center text-kram-soft">
           กำลังโหลดรายชื่อ อสม.…

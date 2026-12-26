@@ -33,16 +33,16 @@ export const personalDoctorsQueryOptions = queryOptions({
 });
 
 export const personalVolunteersQueryOptions = ({
-  unit,
+  volunteerUnit,
   load,
   volunteerPage,
 }: Omit<VolunteerView, 'show'>) =>
   queryOptions({
-    queryKey: ['personalVolunteers', unit, load, volunteerPage] as const,
+    queryKey: ['personalVolunteers', volunteerUnit, load, volunteerPage] as const,
     queryFn: () =>
       api.getPersonalVolunteers({
         page: String(volunteerPage),
-        ...(unit && { hospcode: unit }),
+        ...(volunteerUnit && { hospcode: volunteerUnit }),
         ...(load && { load }),
       }),
     placeholderData: keepPreviousData,

@@ -1,9 +1,4 @@
-import {
-  PERSONAL_DOCTOR_GAP_FILTERS,
-  VOLUNTEER_LOAD_KEYS,
-  type PersonalDoctorGapFilter,
-  type VolunteerLoad,
-} from '@shared/index';
+import { PERSONAL_DOCTOR_GAP_FILTERS, type PersonalDoctorGapFilter } from '@shared/index';
 import { MEASURE_KEYS, type MeasureKey } from './vulnerable';
 
 /** What the URL of `/personal` holds (ADR-0014). Names and values never change once released. */
@@ -149,21 +144,27 @@ export function setPlace(params: URLSearchParams, change: Partial<PlaceView>) {
 export interface VolunteerView {
   /** The histograms, or อสม. by name. */
   show: 'chart' | 'list';
-  /** Key of the unit of the อสม., or blank for all. */
-  unit: string;
-  load: '' | VolunteerLoad;
+  /** Key of the unit of the อสม., or blank for all. Not `unit`, which belongs to กลุ่มเปราะบาง. */
+  volunteerUnit: string;
+  /** A `VolunteerLoad` or blank. The API refuses another value, as with the filters of people. */
+  load: string;
   /** Not `page`, which belongs to the list of people. */
   volunteerPage: number;
 }
 
-const NO_VOLUNTEERS: VolunteerView = { show: 'chart', unit: '', load: '', volunteerPage: 1 };
+const NO_VOLUNTEERS: VolunteerView = {
+  show: 'chart',
+  volunteerUnit: '',
+  load: '',
+  volunteerPage: 1,
+};
 
 export function parseVolunteers(params: URLSearchParams): VolunteerView {
   const page = Number.parseInt(params.get('volunteerPage') ?? '', 10);
   return {
     show: params.get('show') === 'list' ? 'list' : 'chart',
-    unit: params.get('unit') ?? '',
-    load: VOLUNTEER_LOAD_KEYS.find((key) => key === params.get('load')) ?? '',
+    volunteerUnit: params.get('volunteerUnit') ?? '',
+    load: params.get('load') ?? '',
     volunteerPage: page >= 1 ? page : 1,
   };
 }

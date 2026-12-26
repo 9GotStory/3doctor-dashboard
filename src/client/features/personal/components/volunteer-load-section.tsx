@@ -54,12 +54,12 @@ export function VolunteerLoadSection({
             <div className="rounded-xl border border-kram-rule bg-white px-3.5 py-4 sm:px-5">
               <div className="grid gap-x-8 gap-y-6 lg:grid-cols-2">
                 <CountColumns
-                  title="จำนวนประชากรที่ อสม. หนึ่งคนดูแล"
+                  title="จำนวนประชากรในทะเบียนที่ อสม. หนึ่งคนดูแล"
                   axis="ประชากรที่ดูแล"
                   columns={getPeopleHistogram(volunteers)}
                 />
                 <CountColumns
-                  title="จำนวนหลังคาเรือนที่ อสม. หนึ่งคนดูแล"
+                  title="จำนวนหลังคาเรือนในทะเบียนที่ อสม. หนึ่งคนดูแล"
                   axis="หลังคาเรือนที่ดูแล"
                   columns={getHouseholdHistogram(volunteers)}
                 />

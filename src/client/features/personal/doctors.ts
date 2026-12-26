@@ -36,7 +36,7 @@ export function countDoctorGaps({ combinations }: Doctors) {
     only2: count((c) => c.doctor1 && !c.doctor2 && c.doctor3),
     only3: count((c) => c.doctor1 && c.doctor2 && !c.doctor3),
     both2And3: count((c) => c.doctor1 && !c.doctor2 && !c.doctor3),
-    doctor1: count((c) => !c.doctor1),
+    noDoctor1: count((c) => !c.doctor1),
   };
 }
 
@@ -63,7 +63,11 @@ function findGapUnits({ units }: Doctors, { missing }: Doctor) {
     units: held.length,
     share: people / total,
     name: held.length === 1 ? getUnitName(held[0]!) : null,
-    isConcentrated: people >= total * MOST_OF_GAP && held.length * 3 <= measured,
+    isConcentrated:
+      people >= total * MOST_OF_GAP &&
+      held.length * 3 <= measured &&
+      // A large unit can hold most of a gap that is no wider there than elsewhere
+      people * 2 >= sum(held.map((unit) => unit.people)),
   };
 }
 
@@ -78,11 +82,11 @@ export function describeDoctors(data: Doctors): string {
   const hasShare = people >= SMALLEST_SHARE_BASE;
   const parts = [
     complete === 0
-      ? `ประชากรในทะเบียน ${formatCount(people)} คนยังไม่มีผู้ใดที่มีหมอครบ 3 คน`
+      ? `ประชากรในทะเบียน${people > 1 ? 'ทั้ง' : ''} ${formatCount(people)} คนยังมีหมอไม่ครบ 3 คน`
       : `ประชากรในทะเบียน ${formatCount(complete)} คน${hasShare ? ` หรือ${padStart(describeShare((complete / people) * 100))}` : ''} มีหมอครบ 3 คน`,
-    `ผู้ที่ยังไม่มี${joinThaiList(
-      gaps.map((doctor) => `หมอคนที่ ${doctor.no} มี ${formatCount(missingOf(doctor))} คน`),
-    )}`,
+    joinThaiList(
+      gaps.map((doctor) => `ผู้ที่ยังไม่มีหมอคนที่ ${doctor.no} มี ${formatCount(missingOf(doctor))} คน`),
+    ),
   ];
   const concentrated = gaps
     .filter(
@@ -217,11 +221,11 @@ export function describeLoads(volunteers: Volunteers): string {
     return 'ทะเบียนไม่มีชื่อหมอคนที่ 1 จึงยังบอกไม่ได้ว่า อสม. แต่ละคนดูแลประชากรกี่คน';
   }
   const parts = [`ทะเบียนมี อสม. ที่เป็นหมอคนที่ 1 จำนวน ${formatCount(total)} คน`];
-  // Half of the volunteers have no more than the whole number under the median
+  // At least half of the volunteers have no more than the whole number under the median
   const [people, households] = [Math.floor(medianPeople ?? 0), Math.floor(medianHouseholds ?? 0)];
   if (total >= SMALLEST_SHARE_BASE && people > 0) {
     parts.push(
-      `ครึ่งหนึ่งดูแลประชากรไม่เกิน ${formatCount(people)} คน${households > 0 ? ` และครึ่งหนึ่งดูแลไม่เกิน ${formatCount(households)} หลังคาเรือน` : ''}`,
+      `อย่างน้อยครึ่งหนึ่งดูแลประชากรไม่เกิน ${formatCount(people)} คน${households > 0 ? ` และอย่างน้อยครึ่งหนึ่งดูแลไม่เกิน ${formatCount(households)} หลังคาเรือน` : ''}`,
     );
   }
   const loads = (['people30', 'households15', 'dependents2'] as const)
@@ -253,7 +257,7 @@ export function describeVolunteerAges({ volunteers, people }: Doctors): string {
   const { total, unknownAge, peopleOfAged60 } = volunteers;
   const known = total - unknownAge;
   if (known === 0) {
-    return 'ไม่พบชื่อ อสม. ในกลุ่มประชากรของทะเบียน จึงยังไม่ทราบอายุของ อสม.';
+    return 'ยังจับคู่ชื่อ อสม. กับประชากรในทะเบียนได้ไม่แน่ชัด จึงยังไม่ทราบอายุของ อสม.';
   }
   const share = (part: number, all: number) =>
     all >= SMALLEST_SHARE_BASE ? ` หรือ${padStart(describeShare((part / all) * 100))}` : '';
@@ -311,6 +315,16 @@ const MANY_PEOPLE = 500;
 /** A name with fewer people may be another spelling of one that has more. */
 const FEW_PEOPLE = 50;
 
+type Staff = Doctors['doctor2'][number];
+
+/** Without the group of people whose unit is not known. */
+const getUnits = ({ units }: Staff) => units.filter((unit) => !unit.isUnassigned);
+
+const countPeople = (staff: Staff) => {
+  const units = getUnits(staff).length;
+  return `${formatCount(staff.people)} คน${units > 0 ? `ในหน่วยบริการ ${formatCount(units)} แห่ง` : ''}`;
+};
+
 export function describeStaff({ doctor2, doctor3 }: Doctors): string {
   if (doctor2.length + doctor3.length === 0) return 'ทะเบียนไม่มีชื่อหมอคนที่ 2 และหมอคนที่ 3';
   const [first2, first3] = [doctor2[0], doctor3[0]];
@@ -327,7 +341,7 @@ export function describeStaff({ doctor2, doctor3 }: Doctors): string {
   }
   if (!first3) parts.push('ส่วนหมอคนที่ 3 ยังไม่มีชื่อในทะเบียน');
   else {
-    const where = `${formatCount(first3.people)} คนในหน่วยบริการ ${formatCount(first3.units.length)} แห่ง`;
+    const where = countPeople(first3);
     parts.push(
       doctor3.length === 1
         ? `ส่วนหมอคนที่ 3 มีเพียงชื่อเดียว ซึ่งดูแลประชากร ${where}`
@@ -337,22 +351,33 @@ export function describeStaff({ doctor2, doctor3 }: Doctors): string {
   return parts.join(' ');
 }
 
+function describeStaffPlace(staff: Staff): string {
+  const units = getUnits(staff);
+  const names =
+    units.length > 3
+      ? `หน่วยบริการ ${formatCount(units.length)} แห่ง`
+      : joinUnitNames(units.map(getUnitName));
+  return `${names || 'ยังระบุหน่วยบริการไม่ได้'}${staff.villages > 0 ? ` ${formatCount(staff.villages)} หมู่บ้าน` : ''}`;
+}
+
 /** Doctor 2 by name, from the most people down, with where these people live. */
 export const getStaffRows = ({ doctor2 }: Doctors) =>
-  doctor2.map(({ name, people, units, villages }) => ({
-    code: name,
-    name,
-    count: people,
-    note: `${
-      units.length > 2
-        ? `หน่วยบริการ ${formatCount(units.length)} แห่ง`
-        : joinUnitNames(units.map(getUnitName))
-    }${villages > 0 ? ` ${formatCount(villages)} หมู่บ้าน` : ''}`,
+  doctor2.map((staff) => ({
+    code: staff.name,
+    name: staff.name,
+    count: staff.people,
+    note: describeStaffPlace(staff),
   }));
 
 /** Blank when every name has a fair number of people. */
-export function describeFewPeople({ doctor2 }: Doctors): string {
-  const few = doctor2.filter((doctor) => doctor.people < FEW_PEOPLE).length;
-  if (few === 0) return '';
-  return `หมอคนที่ 2 จำนวน ${formatCount(few)} ชื่อมีประชากรไม่ถึง ${FEW_PEOPLE} คน ซึ่งอาจเป็นชื่อเดียวกันที่สะกดต่างกันหรือเจ้าหน้าที่ที่ย้ายไปแล้ว จึงควรตรวจสอบกับหน่วยบริการ`;
+export function describeFewPeople({ doctor2, doctor3 }: Doctors): string {
+  const few = [
+    { no: 2, staff: doctor2 },
+    { no: 3, staff: doctor3 },
+  ]
+    .map(({ no, staff }) => ({ no, names: staff.filter((s) => s.people < FEW_PEOPLE).length }))
+    .filter(({ names }) => names > 0)
+    .map(({ no, names }) => `หมอคนที่ ${no} จำนวน ${formatCount(names)} ชื่อ`);
+  if (few.length === 0) return '';
+  return `${joinThaiList(few)}มีประชากรไม่ถึง ${FEW_PEOPLE} คน ซึ่งอาจเป็นชื่อเดียวกันที่สะกดต่างกันหรือเจ้าหน้าที่ที่ย้ายไปแล้ว จึงควรตรวจสอบกับหน่วยบริการ`;
 }

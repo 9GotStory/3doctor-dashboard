@@ -36,9 +36,9 @@ export function StaffSection({ data }: { data: PersonalDoctorsResponse }) {
             showsAll={showsAll}
             onToggle={() => setShowsAll(!showsAll)}
           />
-          {note && <p className="mt-3 max-w-[110ch] text-sm text-kram-soft">{keepWords(note)}</p>}
         </div>
       )}
+      {note && <p className="mt-2 max-w-[110ch] text-sm text-kram-soft">{keepWords(note)}</p>}
     </section>
   );
 }

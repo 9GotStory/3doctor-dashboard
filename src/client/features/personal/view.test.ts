@@ -51,18 +51,25 @@ describe('URL of /personal (ADR-0014)', () => {
 
   it('reads back the list of อสม., apart from the page of the list of people', () => {
     const next = params('tab=list&page=4&show=table');
-    expect(parseVolunteers(next)).toEqual({ show: 'chart', unit: '', load: '', volunteerPage: 1 });
-    setVolunteers(next, { show: 'list', unit: 'GA1', load: 'people30', volunteerPage: 2 });
+    expect(parseVolunteers(next)).toEqual({
+      show: 'chart',
+      volunteerUnit: '',
+      load: '',
+      volunteerPage: 1,
+    });
+    setVolunteers(next, { show: 'list', volunteerUnit: 'GA1', load: 'people30', volunteerPage: 2 });
     expect(parseVolunteers(next)).toEqual({
       show: 'list',
-      unit: 'GA1',
+      volunteerUnit: 'GA1',
       load: 'people30',
       volunteerPage: 2,
     });
     expect(parseTab(next)).toBe('doctors');
     expect(next.get('page')).toBe('4');
-    expect(parseVolunteers(params('load=x&volunteerPage=0'))).toMatchObject({
-      load: '',
+    // Not the unit of กลุ่มเปราะบาง, and a load that the API will refuse
+    expect(parseVolunteers(params('unit=GA2&load=x&volunteerPage=0'))).toMatchObject({
+      volunteerUnit: '',
+      load: 'x',
       volunteerPage: 1,
     });
   });

@@ -99,11 +99,13 @@ describe('DoctorsTab', () => {
 
   it('gives the histograms in figures, and never rates a volunteer', async () => {
     await open();
-    const people = readRows(screen.getByRole('table', { name: 'จำนวนประชากรที่ อสม. หนึ่งคนดูแล' }));
+    const people = readRows(
+      screen.getByRole('table', { name: 'จำนวนประชากรในทะเบียนที่ อสม. หนึ่งคนดูแล' }),
+    );
     expect(people[0]).toEqual(['1 ถึง 4 คน', '5']);
     expect(people.at(-1)).toEqual(['50 คนขึ้นไป', '2']);
     expect(
-      readRows(screen.getByRole('table', { name: 'จำนวนหลังคาเรือนที่ อสม. หนึ่งคนดูแล' })),
+      readRows(screen.getByRole('table', { name: 'จำนวนหลังคาเรือนในทะเบียนที่ อสม. หนึ่งคนดูแล' })),
     ).toHaveLength(8);
     expect(screen.getByText(/ไม่มีเกณฑ์กำหนด.*เพื่อเปรียบเทียบเท่านั้น/)).toBeInTheDocument();
     expect(listRequest).not.toHaveBeenCalled();
@@ -131,7 +133,9 @@ describe('DoctorsTab', () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'ระบุตัว อสม.' }));
 
-    const list = await screen.findByRole('table', { name: 'รายชื่อ อสม. และจำนวนประชากรที่ดูแล' });
+    const list = await screen.findByRole('table', {
+      name: 'รายชื่อ อสม. และจำนวนประชากรในทะเบียนที่ดูแล',
+    });
     const [dao, mek] = readRows(list);
     expect(dao!.slice(0, 8)).toEqual([
       'นางดาว ตัวอย่างรพ.สต.บ้านหนึ่ง',
@@ -193,6 +197,21 @@ describe('DoctorsTab', () => {
     listRequest.mockResolvedValue(makeVolunteers([makeVolunteer()]));
     await userEvent.click(screen.getByRole('button', { name: /ลองใหม่/ }));
     expect(await screen.findByText('นางดาว ตัวอย่าง')).toBeInTheDocument();
+  });
+
+  it('does not take an unknown load for all volunteers', async () => {
+    listRequest.mockRejectedValue(new Error('load is invalid'));
+    await open(makeDoctors(), { show: 'list', load: 'people3' });
+    expect(await screen.findByRole('alert')).toHaveTextContent(/เงื่อนไขที่ระบบไม่รู้จัก โปรดเลือก/);
+    expect(listRequest).toHaveBeenLastCalledWith({ page: '1', load: 'people3' });
+    expect(screen.getByRole('combobox', { name: 'แสดง' })).toHaveDisplayValue('เงื่อนไขที่ระบบไม่รู้จัก');
+  });
+
+  it('says how ages are matched also when none is known', async () => {
+    const data = makeDoctors();
+    await open({ ...data, volunteers: { ...data.volunteers, unknownAge: 40 } });
+    expect(screen.getByText(/ไม่ทราบอายุของ อสม\. 40 คน/)).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: /ช่วงอายุ/ })).not.toBeInTheDocument();
   });
 
   it('leaves volunteers of unknown age out of the shares and says how many they are', async () => {
