@@ -49,7 +49,7 @@ describe('buildNotes of the NCDs tab (#162)', () => {
     expect(notes).toContain('ข้อมูลวันที่ 24 ธ.ค. 2569 เวลา 03.20 น.');
     expect(notes).toContain('ได้ 2 จาก 3 คน อีก 1 คนจึงไม่อยู่ในการเทียบ');
     expect(notes).toContain('ผู้ที่มีอายุ 35 ปีขึ้นไป');
-    expect(notes).toContain('เกิน 100% ได้');
+    expect(notes).toContain('เกินร้อยละ 100 ได้');
     expect(notes).toContain('ไม่รวม อสม. 1 คนที่ข้อมูลไม่ได้ระบุจำนวนประชาชน');
     expect(notes).toContain('ไม่รวม อสม. 2 คนที่ข้อมูลไม่พอให้เทียบ');
     expect(notes).toContain('อาจสร้าง อสค. แล้ว แต่ยังไม่ได้บันทึกในระบบ 3 หมอ');

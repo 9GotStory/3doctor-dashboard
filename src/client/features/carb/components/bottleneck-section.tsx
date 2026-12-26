@@ -35,7 +35,7 @@ export function BottleneckSection({ total, isRunning }: { total: CarbTotal; isRu
           />
           {reach && (
             <SegmentedBar
-              title={`ประชาชนในความดูแลของ อสม. ${formatCount(reach.waiting + reach.started)} คน`}
+              title={`ประชาชน ${formatCount(reach.waiting + reach.started)} คนในความดูแลของ อสม.`}
               segments={[
                 { label: 'อสม. ผู้ดูแลนับแล้ว', count: reach.started, color: DONE },
                 { label: `อสม. ผู้ดูแล${not}นับ`, count: reach.waiting, color: REST },
@@ -44,11 +44,11 @@ export function BottleneckSection({ total, isRunning }: { total: CarbTotal; isRu
           )}
           {reach && reach.startedStated > 0 && (
             <SegmentedBar
-              title={`ประชาชนในความดูแลของ อสม. ที่นับแล้ว ${formatCount(reach.startedStated)} คน`}
+              title={`ประชาชน ${formatCount(reach.startedStated)} คนในความดูแลของ อสม. ที่เริ่มนับแล้ว`}
               segments={[
                 { label: 'ได้รับการนับแล้ว', count: reach.reached, color: DONE },
                 {
-                  label: isRunning ? 'ยังไม่ได้รับ' : 'ไม่ได้รับ',
+                  label: isRunning ? 'ยังไม่ได้รับการนับ' : 'ไม่ได้รับการนับ',
                   count: reach.startedStated - reach.reached,
                   color: REST,
                 },

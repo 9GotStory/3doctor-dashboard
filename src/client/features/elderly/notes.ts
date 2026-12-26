@@ -3,6 +3,7 @@ import type { ElderlyResultsResponse, ElderlySummaryResponse } from '@/types/api
 import { formatCount, formatDataDateTime, joinThaiList } from '@/features/overview/format';
 import type { FiscalYearProgress } from '@/features/overview/pace';
 import { PACE_NOTE } from '@/features/report/pace-legend';
+import { when } from '@/features/report/when';
 import { buildCoveragePanels, countUnknownResults, MIN_GROUP } from './group-coverage';
 import { describeEstimate, explainRegistry, hasLastYearResults } from './priority';
 import {
@@ -16,8 +17,6 @@ import { buildUniformGroups } from './record-spread';
 import { buildUnitRisks, MIN_UNIT } from './result-units';
 import { countKnown, countWithResult, type ResultsTotal } from './results';
 import type { buildUnits } from './units';
-
-const when = (applies: boolean, note: string) => (applies ? [note] : []);
 
 const WORK = 'อสม. คัดกรองสุขภาพผู้สูงอายุ 9 ด้าน และบันทึกผลแต่ละด้านว่าปกติหรือเสี่ยง';
 const LAST_YEAR =
@@ -38,7 +37,7 @@ function describeRepeats(total: ElderlyTotal): string[] {
   ];
   return when(
     repeats.length > 0,
-    `${repeats.join(' ')} ยอดรวม ${formatCount(countPeople(total))} คนจึงอาจสูงกว่าจำนวนคนจริงเล็กน้อย`,
+    `${joinThaiList(repeats)} ยอดรวม ${formatCount(countPeople(total))} คนจึงอาจสูงกว่าจำนวนคนจริงเล็กน้อย`,
   );
 }
 
@@ -67,12 +66,15 @@ function describeRegistry(
   ];
 }
 
+const getMeasuredDays = (total: ElderlyTotal, year: FiscalYearProgress, budgetYear: string) =>
+  buildCoverageLine(total, year, budgetYear).filter((point) => point.measured !== undefined);
+
 /** Why there is no line, or what a line of few days means. */
 function describeDays(total: ElderlyTotal, year: FiscalYearProgress, budgetYear: string): string {
   if (total.trend === null) {
     return 'ระบบบันทึกความคืบหน้ารายวันเป็นยอดรวมของหน่วยบริการ จึงไม่แสดงกราฟรายวันเมื่อกรองตามตำบล';
   }
-  const days = buildCoverageLine(total, year, budgetYear).filter((p) => p.measured !== undefined);
+  const days = getMeasuredDays(total, year, budgetYear);
   const first = days[0]?.dateLabel;
   if (!first) {
     return year.isRunning
@@ -112,6 +114,7 @@ export function buildProgressNotes(
   const waits = nameWaitingPeople(isRunning);
   const unknown = countUnknownResults(total);
   const panels = buildCoveragePanels(total);
+  const hasDays = getMeasuredDays(total, year, budgetYear).length > 0;
   return [
     WORK,
     ...when(
@@ -119,10 +122,10 @@ export function buildProgressNotes(
       `ผู้ที่คัดกรองแล้ว ${formatCount(unknown)} คนมีผลไม่ครบทุกด้าน จึงไม่อยู่ในกลุ่มใดของแถบด้านบน`,
     ),
     ...describeRiskWithoutDimension(total),
-    ...when(isRunning, PACE_NOTE),
+    ...when(isRunning && (hasDays || units.length > 1), PACE_NOTE),
     ...when(
       computeScreeningRate(total, year) !== null,
-      'อัตราต่อวันและเส้นประของกราฟถือว่างานกระจายเท่ากันทุกวัน และไม่ใช่เป้าหมายที่ทางการกำหนดเช่นกัน',
+      `อัตราต่อวัน${hasDays ? 'และเส้นประของกราฟ' : ''}ถือว่างานกระจายเท่ากันทุกวัน และไม่ใช่เป้าหมายที่ทางการกำหนด`,
     ),
     describeDays(total, year, budgetYear),
     ...when(units.length > 1, 'สัดส่วนที่คัดกรองแล้วคิดจากผู้สูงอายุทั้งหมดในบัญชีของหน่วยบริการนั้น'),
@@ -211,7 +214,7 @@ function describeRecords(
       uniform.normal.volunteers + uniform.risk.volunteers > 0,
       'ผลที่เหมือนกันทุกคนอาจตรงกับสภาพจริงของผู้สูงอายุกลุ่มนั้น หรืออาจเกิดจากวิธีคัดกรองและวิธีบันทึก จึงควรทบทวนร่วมกับหน่วยบริการก่อนนำผลของแต่ละหน่วยบริการมาเปรียบเทียบกัน',
     ),
-    'อสม. ที่คัดกรองไม่ถึง 10 คนไม่มีทางอยู่ในช่วง 1–10% และ 91–99% สองช่วงนี้จึงมักมีน้อยกว่าช่วงอื่น',
+    'อสม. ที่คัดกรองไม่ถึง 10 คนไม่มีทางอยู่ในช่วงร้อยละ 1–10 และ 91–99 สองช่วงนี้จึงมักมีน้อยกว่าช่วงอื่น',
     ...when(
       groups.length > 0 && others > 0,
       `หน่วยบริการ ${formatCount(others)} แห่งไม่มี อสม. ที่บันทึกผลเหมือนกันทุกคน จึงไม่อยู่ในกราฟรายหน่วยบริการ`,

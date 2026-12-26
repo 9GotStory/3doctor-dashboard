@@ -12,10 +12,10 @@ export const NCDS_ITEM_LABELS = [
   'เยี่ยมบ้าน',
   'ร่วมรณรงค์',
 ] as const;
-export const CARB_ITEM_LABELS = ['นับของตนเอง', 'ชวนประชาชนนับ'] as const;
+export const CARB_ITEM_LABELS = ['นับของตนเอง', 'นับให้ประชาชน'] as const;
 const HOME_VISIT = 4;
 const CAMPAIGN = 5;
-export const INVITE_CITIZENS = 1;
+export const COUNT_CITIZENS = 1;
 
 export type RosterFilter = 'all' | 'slow' | 'wait' | 'visit' | 'carb';
 
@@ -24,7 +24,7 @@ export const ROSTER_FILTERS: ReadonlyArray<{ key: RosterFilter; label: string }>
   { key: 'slow', label: 'ช้ากว่าเวลาทั้ง 3 งาน' },
   { key: 'wait', label: 'รอคัดกรองมากที่สุด' },
   { key: 'visit', label: 'ยังไม่มีผลงานเยี่ยมบ้านและรณรงค์' },
-  { key: 'carb', label: 'ยังไม่ชวนประชาชนนับคาร์บ' },
+  { key: 'carb', label: 'ยังไม่นับคาร์บให้ประชาชน' },
 ];
 
 /** The fewest units that together hold two thirds of the elderly backlog. */
@@ -64,7 +64,7 @@ export function matchesFilter(
     case 'visit':
       return row.ncdsTotal > 0 && !row.ncdsDone[HOME_VISIT] && !row.ncdsDone[CAMPAIGN];
     case 'carb':
-      return row.carbTotal > 0 && !row.carbDone[INVITE_CITIZENS];
+      return row.carbTotal > 0 && !row.carbDone[COUNT_CITIZENS];
   }
 }
 

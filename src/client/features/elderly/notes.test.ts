@@ -94,6 +94,15 @@ describe('notes of ความคืบหน้า (#162)', () => {
     ).toContain('ไม่มีผลการคัดกรองของปีก่อน');
   });
 
+  it('speaks of a today line only where one is drawn', () => {
+    const [unit] = makeSummary().units;
+    const alone = progressNotes({ trend: null }, { units: [unit!] });
+    expect(alone).not.toMatch(/เส้นวันนี้|เส้นประ/);
+    expect(alone).toContain('อัตราต่อวันถือว่างานกระจายเท่ากันทุกวัน และไม่ใช่เป้าหมาย');
+    const two = [makeUnit(), makeUnit({ unitCode: '90002', unitName: 'รพ.สต.สอง' })];
+    expect(progressNotes({ trend: null }, { units: two })).toContain('เส้นวันนี้');
+  });
+
   it('speaks of no pace for a year that has ended', () => {
     const notes = progressNotes(
       { trend: [{ date: '2026-08-31', screened: 80, waiting: 20 }], withoutVolunteer: 3 },
@@ -165,7 +174,7 @@ describe('notes of รายชื่อและใบงาน (ADR-0020)', ()
     const notes = listNotes({
       quality: { ...quality, repeatedWaiting: 3, onBothLists: 2, withoutUnit: 5 },
     });
-    expect(notes).toContain('บัญชีรอคัดกรองมีชื่อซ้ำ 3 รายการ มี 2 คนที่อยู่ในทั้งสองบัญชี ยอดรวม 100 คน');
+    expect(notes).toContain('บัญชีรอคัดกรองมีชื่อซ้ำ 3 รายการ และมี 2 คนที่อยู่ในทั้งสองบัญชี ยอดรวม 100 คน');
     expect(notes).toContain('ผู้ที่คัดกรองแล้ว 5 คนยังระบุหน่วยบริการไม่ได้');
   });
 

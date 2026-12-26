@@ -1,6 +1,6 @@
 import type { DashboardOverviewUnitRow, DashboardUnitDetailResponse } from '@/types/api';
 import { formatCount, joinThaiList } from './format';
-import { INVITE_CITIZENS, NCDS_ITEM_LABELS } from './roster';
+import { COUNT_CITIZENS, NCDS_ITEM_LABELS } from './roster';
 
 export type WaitVillage = DashboardUnitDetailResponse['waitVillages'][number];
 
@@ -32,30 +32,30 @@ function ncdsPoint({ ncdsDone, ncdsTotal }: DashboardOverviewUnitRow): string[] 
   if (ncdsTotal === 0) return [];
   const all = NCDS_ITEM_LABELS.length;
   const none = NCDS_ITEM_LABELS.filter((_, i) => !ncdsDone[i]);
-  if (none.length === all) return [`ยังไม่มีผลงาน NCDs ทั้ง ${all} บทบาท`];
+  if (none.length === all) return [`ยังไม่มีผลงาน NCDs ทั้ง ${all} รายการ`];
   if (none.length > 1) {
-    return [`ยังไม่มีผลงาน NCDs ${none.length} บทบาท ได้แก่ ${joinThaiList(none)}`];
+    return [`ยังไม่มีผลงาน NCDs ${none.length} รายการ ได้แก่ ${joinThaiList(none)}`];
   }
-  if (none.length === 1) return [`ยังไม่มีผลงาน NCDs ในบทบาท “${none[0]}”`];
+  if (none.length === 1) return [`ยังไม่มีผลงาน NCDs รายการ “${none[0]}”`];
   const least = Math.min(...ncdsDone);
-  if (least === ncdsTotal) return [`อสม. ทุกคนทำ NCDs ครบทั้ง ${all} บทบาทแล้ว`];
+  if (least === ncdsTotal) return [`อสม. ทุกคนทำ NCDs ครบทั้ง ${all} รายการแล้ว`];
   const figures = `${formatCount(least)} จาก ${formatCount(ncdsTotal)} คน`;
   const leastDone = NCDS_ITEM_LABELS.filter((_, i) => ncdsDone[i] === least).map((n) => `“${n}”`);
   if (leastDone.length === all) {
-    return [`อสม. ทำ NCDs ทั้ง ${all} บทบาทเท่ากัน บทบาทละ ${figures}`];
+    return [`อสม. ทำ NCDs ทั้ง ${all} รายการเท่ากัน รายการละ ${figures}`];
   }
   return [
-    `บทบาท NCDs ที่ทำน้อยที่สุดคือ ${joinThaiList(leastDone)} ${leastDone.length > 1 ? 'บทบาทละ ' : ''}${figures}`,
+    `รายการของ NCDs ที่ทำน้อยที่สุดคือ ${joinThaiList(leastDone)} ${leastDone.length > 1 ? 'รายการละ ' : ''}${figures}`,
   ];
 }
 
 function carbPoint({ carbDone, carbTotal }: DashboardOverviewUnitRow): string[] {
   if (carbTotal === 0) return [];
-  const inviting = carbDone[INVITE_CITIZENS] ?? 0;
+  const counting = carbDone[COUNT_CITIZENS] ?? 0;
   return [
-    inviting === 0
-      ? 'ยังไม่มี อสม. ที่ชวนประชาชนนับคาร์บ'
-      : `อสม. ชวนประชาชนนับคาร์บแล้ว ${formatCount(inviting)} จาก ${formatCount(carbTotal)} คน`,
+    counting === 0
+      ? 'ยังไม่มี อสม. ที่นับคาร์บให้ประชาชน'
+      : `อสม. นับคาร์บให้ประชาชนแล้ว ${formatCount(counting)} จาก ${formatCount(carbTotal)} คน`,
   ];
 }
 

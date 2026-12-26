@@ -66,7 +66,7 @@ export function RateComparison({ rates: { citizens, volunteers } }: { rates: Car
     `${who} ปีนี้ ${formatCount(done)} คน ปีก่อน ${formatCount(goal)} คน`;
   return (
     <>
-      <h3 className="text-[17px] font-semibold">{keepWords('หากต้องการให้ผลงานเท่าปีก่อน')}</h3>
+      <h3 className="text-[17px] font-semibold">{keepWords('อัตราต่อวันเพื่อให้ผลงานเท่าปีก่อน')}</h3>
       <ul className="mt-3 space-y-4">
         {citizens && <Rate title={compare('ประชาชน', citizens)} rate={citizens} />}
         {volunteers && <Rate title={compare('อสม. ที่นับให้ประชาชน', volunteers)} rate={volunteers} />}

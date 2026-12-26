@@ -18,7 +18,7 @@ const headline = (overrides: Parameters<typeof makeRegistrySummary>[0] = {}) =>
 
 describe('describeRegistry', () => {
   it('says how many homebound and bedridden people have three doctors', () => {
-    expect(headline()).toBe('ผู้ที่ติดบ้านหรือติดเตียง 100 คน มีหมอครบ 3 คนแล้ว 60 คน');
+    expect(headline()).toBe('ผู้ที่ติดบ้านหรือติดเตียง 60 จาก 100 คน มีหมอครบ 3 คนแล้ว');
   });
 
   it('leaves out what is not there', () => {
@@ -34,8 +34,8 @@ describe('describeRegistry', () => {
       headline({
         headline: { ...none, dependents: all, dependentsWithoutThreeDoctors: incomplete },
       });
-    expect(dependents(5, 0)).toBe('ผู้ที่ติดบ้านหรือติดเตียง 5 คน มีหมอครบ 3 คนแล้วทุกคน');
-    expect(dependents(5, 5)).toBe('ผู้ที่ติดบ้านหรือติดเตียง 5 คน ยังมีหมอไม่ครบ 3 คนทุกคน');
+    expect(dependents(5, 0)).toBe('ผู้ที่ติดบ้านหรือติดเตียงทั้ง 5 คน มีหมอครบ 3 คนแล้ว');
+    expect(dependents(5, 5)).toBe('ผู้ที่ติดบ้านหรือติดเตียงทั้ง 5 คน ยังมีหมอไม่ครบ 3 คน');
     expect(dependents(1, 0)).toBe('ผู้ที่ติดบ้านหรือติดเตียง 1 คน มีหมอครบ 3 คนแล้ว');
     expect(headline({ syncMeta: { ...syncMeta, activeCount: 0 }, headline: none })).toBe(
       'ยังไม่มีรายชื่อในทะเบียน 3 หมอ',

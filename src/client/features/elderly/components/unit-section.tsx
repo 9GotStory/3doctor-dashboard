@@ -1,6 +1,12 @@
 import { useMemo, useState, type RefObject } from 'react';
 import type { ElderlySummaryResponse } from '@/types/api';
-import { formatCount, formatShare, keepWords, NO_DATA_LABEL } from '@/features/overview/format';
+import {
+  formatCount,
+  formatShare,
+  joinThaiList,
+  keepWords,
+  NO_DATA_LABEL,
+} from '@/features/overview/format';
 import type { FiscalYearProgress } from '@/features/overview/pace';
 import { StageBars, StageLegend } from '@/features/report/stage-bars';
 import { ChoiceButtons, UnitStageMix } from '@/features/report/unit-picking';
@@ -212,7 +218,7 @@ function UnitCard({
       <p className="text-[15px] text-kram-soft">
         {keepWords(
           [
-            ...(unit.tambons.length > 0 ? [`ต.${unit.tambons.join(' ต.')}`] : []),
+            ...(unit.tambons.length > 0 ? [joinThaiList(unit.tambons.map((t) => `ต.${t}`))] : []),
             `ผู้สูงอายุ ${formatCount(countPeople(unit))} คน`,
           ].join(' '),
         )}
@@ -229,7 +235,7 @@ function UnitCard({
       </dl>
       {points.length > 0 && (
         <>
-          <h4 className="mt-5 text-[15px] font-semibold">ประเด็นสำหรับหารือ</h4>
+          <h4 className="mt-5 text-[15px] font-semibold">ประเด็นหารือ</h4>
           <ul className="mt-1.5 list-disc space-y-1.5 pl-[18px] text-[15px] marker:text-kram-fill">
             {points.map((point) => (
               <li key={point}>{keepWords(point)}</li>

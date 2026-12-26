@@ -53,12 +53,12 @@ export function describeRegistry({ syncMeta, headline }: PersonalSummaryResponse
   if (activeCount === 0) return ['ยังไม่มีรายชื่อในทะเบียน 3 หมอ'];
   if (dependents === 0) return [`ทะเบียน 3 หมอมีประชากร ${formatCount(activeCount)} คน`];
   const complete = dependents - dependentsWithoutThreeDoctors;
-  const all = dependents > 1 ? 'ทุกคน' : '';
+  // Everyone or nobody needs no second figure
+  const isSplit = complete > 0 && complete < dependents;
+  const all = !isSplit && dependents > 1 ? 'ทั้ง' : '';
   return [
-    `${DEPENDENTS} ${formatCount(dependents)} คน `,
-    complete === 0
-      ? `ยังมีหมอไม่ครบ 3 คน${all}`
-      : `มีหมอครบ 3 คนแล้ว${complete === dependents ? all : ` ${formatCount(complete)} คน`}`,
+    `${DEPENDENTS}${all} ${isSplit ? `${formatCount(complete)} จาก ` : ''}${formatCount(dependents)} คน `,
+    complete === 0 ? 'ยังมีหมอไม่ครบ 3 คน' : 'มีหมอครบ 3 คนแล้ว',
   ];
 }
 
@@ -84,7 +84,7 @@ export interface CareRow {
 /** What homebound and bedridden people have. */
 export const getCareRows = (counts: Counts): CareRow[] => [
   { code: 'doctor1', name: 'มี อสม. ดูแล', count: counts.dependentsWithDoctor1 },
-  { code: 'others', name: 'มีผู้อื่นอยู่ในบ้าน', count: counts.dependentsWithOthers },
+  { code: 'others', name: 'มีผู้อื่นในบ้านตามทะเบียน', count: counts.dependentsWithOthers },
   {
     code: 'doctors',
     name: 'มีหมอครบ 3 คน',

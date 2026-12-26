@@ -26,7 +26,7 @@ describe('RegistryHeader', () => {
   it('gives one finding, the size of the registry and the date of the details', () => {
     open({ lastListSyncAt: '24/12/2569 03:10:00' });
     expect(screen.getByRole('heading')).toHaveTextContent(
-      'ผู้ที่ติดบ้านหรือติดเตียง 100 คน มีหมอครบ 3 คนแล้ว 60 คน',
+      'ผู้ที่ติดบ้านหรือติดเตียง 60 จาก 100 คน มีหมอครบ 3 คนแล้ว',
     );
     expect(
       screen.getByText('ประชากรในทะเบียน 5,000 คน ข้อมูลวันที่ 24 ธ.ค. 2569 เวลา 17.36 น.'),

@@ -43,7 +43,7 @@ function UnitCard({ unit, isRunning }: { unit: CarbUnit; isRunning: boolean }) {
       <p className="text-[15px] text-kram-soft">
         {keepWords(
           [
-            ...(unit.tambons.length > 0 ? [`ต.${unit.tambons.join(' ต.')}`] : []),
+            ...(unit.tambons.length > 0 ? [joinThaiList(unit.tambons.map((t) => `ต.${t}`))] : []),
             `อสม. ${formatCount(unit.total)} คน`,
             ...(unit.villages.length > 0 ? [`${unit.villages.length} หมู่บ้าน`] : []),
           ].join(' '),

@@ -441,7 +441,7 @@ describe('Pace header and unit roster (#82, ADR-0016)', () => {
     expect(chart).toHaveAccessibleName(/อสม\. ที่ยังไม่เริ่ม 20 คน/);
     expect(chart).toHaveAccessibleName(/เยี่ยมบ้าน ร้อยละ 16\.7 \(5 จาก 30 คน\)/);
 
-    await user.click(screen.getByRole('button', { name: 'ซ่อนรายบทบาท' }));
+    await user.click(screen.getByRole('button', { name: 'ซ่อนแต่ละรายการ' }));
     expect(chart).not.toHaveAccessibleName(/เยี่ยมบ้าน/);
   });
 

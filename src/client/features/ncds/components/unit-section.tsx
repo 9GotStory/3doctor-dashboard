@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { formatCount, keepWords, NO_DATA_LABEL } from '@/features/overview/format';
+import { formatCount, joinThaiList, keepWords, NO_DATA_LABEL } from '@/features/overview/format';
 import { compareWithCare, groupByVillage, type CareByRecord } from '../care';
 import {
   buildUnitPoints,
@@ -38,7 +38,7 @@ function UnitCard({ unit, isRunning }: { unit: UnitProgress; isRunning: boolean 
       <p className="text-[15px] text-kram-soft">
         {keepWords(
           [
-            ...(unit.tambons.length > 0 ? [`ต.${unit.tambons.join(' ต.')}`] : []),
+            ...(unit.tambons.length > 0 ? [joinThaiList(unit.tambons.map((t) => `ต.${t}`))] : []),
             `อสม. ${formatCount(unit.total)} คน`,
           ].join(' '),
         )}

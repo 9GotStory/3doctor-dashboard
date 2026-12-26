@@ -3,7 +3,7 @@ import type { FiscalYearProgress } from '@/features/overview/pace';
 
 /** The caution about the "today" line, for the notes of a page that draws one. */
 export const PACE_NOTE =
-  'เส้นวันนี้แสดงเวลาที่ผ่านไปของปีงบประมาณ ใช้ดูจังหวะของงานเท่านั้น ไม่ใช่เป้าหมายที่ทางการกำหนด';
+  'เส้นวันนี้แสดงเวลาที่ผ่านไปของปีงบประมาณ โดยถือว่างานกระจายเท่ากันตลอดปี ใช้ดูจังหวะของงานเท่านั้น ไม่ใช่เป้าหมายที่ทางการกำหนด';
 
 /** Legend of bars with a "today" line and a marker for last year's result. */
 export function PaceLegend({

@@ -121,9 +121,7 @@ Used by the redesigned Overview tab and by each later page as its own issue repl
 
 | Question | Chart |
 | --- | --- |
-| Do few people start, or do they count few citizens? | One segmented bar per whole (HTML) on a shared scale, with a caption that carries the figures |
-| Which group is ready to be followed up? | One meter per group (HTML), as a share of all อสม., with the head count |
-| Do people with diabetes come first? | Two segmented bars in the four stage colours: people with diabetes and all people in care |
+| Do few people start, or do they count few citizens? | One segmented bar per whole (HTML) with the count and share of each part in its legend |
 | How much faster must the work go? | Paired bars: the daily rate so far and the daily rate needed to equal last year |
 | How many citizens did each volunteer count for? | One histogram per fiscal year on a shared horizontal axis, each with its own vertical scale |
 | How far does each unit reach into its population? | Bullet bars per unit: people counted as a share of the population, the "today" line and a marker for last year's result. Bars stop at 100%; the figure beside them does not |

@@ -1,5 +1,6 @@
 import { VOLUNTEER_LOADS } from '@shared/index';
 import { formatCount, joinThaiList } from '@/features/overview/format';
+import { when } from '@/features/report/when';
 import type {
   PersonalCompletenessResponse,
   PersonalDoctorsResponse,
@@ -24,8 +25,6 @@ import {
 } from './population';
 import { countDependents, DEPENDENTS, describeAssessment, SMALLEST_SHARE_BASE } from './vulnerable';
 
-/** A note, or none when its case is not there. */
-const when = (applies: boolean, note: string) => (applies ? [note] : []);
 const unlessBlank = (note: string) => when(note !== '', note);
 
 /** What holds for every tab (ADR-0021). */
@@ -174,7 +173,7 @@ export function buildCompletenessNotes(data: PersonalCompletenessResponse): stri
       cautions.phonesOnRecord > usable,
       `ประชากร ${formatCount(cautions.phonesOnRecord)} คนมีเบอร์โทรศัพท์ในทะเบียน แต่${usable > 0 ? `ใช้ได้เพียง ${formatCount(usable)} คน` : 'ไม่มีเบอร์ที่ใช้ได้'}`,
     ),
-    'แถบเต็มความกว้างหมายถึง 100%',
+    'แถบเต็มความกว้างหมายถึงร้อยละ 100',
     ...unlessBlank(describeUneven(rows)),
     'ในตารางรายหน่วยบริการ การจัดกลุ่มคิดจากผู้ที่มีอายุ 60 ถึง 64 ปี และ อสค. คิดจากจำนวนบ้านในทะเบียน ช่องอื่นคิดจากประชากรทุกคนของหน่วยบริการในทะเบียน',
     NO_OSK,

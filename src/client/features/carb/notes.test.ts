@@ -15,7 +15,7 @@ describe('buildNotes of the CARB tab (#162)', () => {
     expect(notes).toContain('ไม่ใช่เป้าหมายที่ทางการกำหนด');
     expect(notes).toContain('ในจำนวนนี้ยังอยู่ในบัญชีของปีนี้ 60 คน และมี 45 คนที่ปีนี้ยังไม่เริ่มนับคาร์บ');
     expect(notes).toContain('24 ธ.ค. 2569 เวลา 03.20 น. นับทุกวัย');
-    expect(notes).toContain('สัดส่วนจึงเกิน 100% ได้');
+    expect(notes).toContain('สัดส่วนจึงเกินร้อยละ 100 ได้');
     expect(notes).toContain('ยังจับคู่ อสม. ของพื้นที่นี้กับทะเบียน 3 หมอไม่ได้');
     expect(notes).toContain('อสม. 100 คนยังไม่ทราบหน่วยบริการ');
   });
@@ -30,9 +30,40 @@ describe('buildNotes of the CARB tab (#162)', () => {
         }),
       }),
     );
-    expect(notes).toContain('อสม. 4 คนนับคาร์บให้ประชาชนโดยไม่ได้ระบุจำนวน');
+    expect(notes).toContain(
+      'อสม. 4 คนนับคาร์บให้ประชาชนโดยไม่ได้ระบุจำนวน ยอดประชาชนและกราฟจึงไม่รวมผลงานของกลุ่มนี้',
+    );
     expect(notes).toContain('ปีงบประมาณ 2569 มี อสม. 2 คนที่ไม่ได้ระบุจำนวนประชาชน');
     expect(notes).toContain('ไม่ควรเทียบความสูงของแท่งข้ามปี');
+  });
+
+  it('says that the rate needed is not a target', () => {
+    expect(notesOf(makeSummary())).toContain(
+      'โดยถือว่างานกระจายเท่ากันทุกวัน และไม่ใช่เป้าหมายที่ทางการกำหนด',
+    );
+  });
+
+  it('says which villages are unknown', () => {
+    const total = makeTotal();
+    const matched = { ...total.care!.stages.complete, volunteers: 5 };
+    const care = {
+      ...total.care!,
+      stages: { notStarted: matched, selfOnly: matched, citizensOnly: matched, complete: matched },
+    };
+    const [unit] = makeSummary().units;
+    const village = {
+      ...unit!.withoutVillage,
+      tambon: 'บ้านกลาง',
+      villageNo: 1,
+      villageName: 'ตัวอย่าง',
+      population: 100,
+    };
+    const units = (villages: (typeof village)[]) =>
+      notesOf(makeSummary({ total: { ...total, care }, units: [{ ...unit!, villages }] }));
+
+    expect(units([village])).toContain('ไม่นับผลงานของ อสม. ที่ยังระบุหมู่บ้านไม่ได้');
+    expect(units([village])).not.toContain('ไม่มีกราฟรายหมู่บ้าน');
+    expect(units([])).toContain('จึงไม่มีกราฟรายหมู่บ้านของ รพ.สต.ตัวอย่างหนึ่ง');
   });
 
   it('speaks of no pace for a year that has ended, and dates the registry', () => {

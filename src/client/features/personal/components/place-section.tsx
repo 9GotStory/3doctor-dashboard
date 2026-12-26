@@ -174,7 +174,7 @@ export function PlaceSection({
   return (
     <section aria-labelledby="place-heading">
       <h2 id="place-heading" className="text-balance text-xl font-semibold lg:text-2xl">
-        จำแนกตามหน่วยบริการ
+        กลุ่มเปราะบางรายหน่วยบริการ
       </h2>
       <p aria-live="polite" className="sr-only">
         {`${who.trimEnd()} ${formatCount(count(data.district))} คน`}

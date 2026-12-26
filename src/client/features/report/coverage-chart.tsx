@@ -20,7 +20,7 @@ function BandTooltip({
     <div className="rounded-lg border border-kram-control bg-white px-3.5 py-2.5 text-sm text-kram-ink shadow-lg">
       <p className="text-[15px] font-semibold">{keepWords(band.name)}</p>
       <p>
-        อสม. {formatCount(band.volunteers)} คน จาก {formatCount(total)} คน
+        อสม. {formatCount(band.volunteers)} จาก {formatCount(total)} คน
       </p>
       <p>คิดเป็นร้อยละ {((band.volunteers / total) * 100).toFixed(1)}</p>
     </div>

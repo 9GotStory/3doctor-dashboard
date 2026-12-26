@@ -13,7 +13,7 @@ const work = (screened: number, waiting: number) => ({ screened, waiting });
 describe('buildHeadline (#104, #162)', () => {
   it.each([
     [work(7358, 5263), 'ผู้สูงอายุ 7,358 จาก 12,621 คน ได้รับการคัดกรองแล้ว'],
-    [work(0, 40), 'ยังไม่มีผู้สูงอายุได้รับการคัดกรอง จากทั้งหมด 40 คน'],
+    [work(0, 40), 'ผู้สูงอายุทั้ง 40 คนยังไม่ได้รับการคัดกรอง'],
     [work(40, 0), 'ผู้สูงอายุ 40 คนได้รับการคัดกรองครบทุกคนแล้ว'],
     [null, 'ยังไม่มีรายชื่อผู้สูงอายุในพื้นที่และปีงบประมาณที่เลือก'],
     [work(0, 0), 'ยังไม่มีรายชื่อผู้สูงอายุในพื้นที่และปีงบประมาณที่เลือก'],
@@ -23,7 +23,7 @@ describe('buildHeadline (#104, #162)', () => {
 
   it('says nothing "yet" of a year that has ended', () => {
     expect(buildHeadline(null, false)).toBe('ไม่พบรายชื่อผู้สูงอายุในพื้นที่และปีงบประมาณที่เลือก');
-    expect(buildHeadline(work(0, 40), false)).toMatch(/^ไม่มีผู้สูงอายุ/);
+    expect(buildHeadline(work(0, 40), false)).toBe('ผู้สูงอายุทั้ง 40 คนไม่ได้รับการคัดกรอง');
     expect(buildHeadline(work(94, 6), false)).toBe('ผู้สูงอายุ 94 จาก 100 คน ได้รับการคัดกรอง');
   });
 });

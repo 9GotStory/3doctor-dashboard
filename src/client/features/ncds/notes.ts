@@ -1,6 +1,7 @@
 import { readCitizensScreened, readNcdsItems } from '@shared/index';
 import { formatCount, formatDataDateTime, joinThaiList } from '@/features/overview/format';
 import { PACE_NOTE } from '@/features/report/pace-legend';
+import { when } from '@/features/report/when';
 import {
   aged35Plus,
   buildCoverageBands,
@@ -33,8 +34,6 @@ interface NotesInput {
   budgetYear: string;
   isRunning: boolean;
 }
-
-const when = (applies: boolean, note: string) => (applies ? [note] : []);
 
 /** What a reader has to know before relying on the page. Notes without a case stay out. */
 export function buildNotes(input: NotesInput): string[] {
@@ -91,7 +90,7 @@ function buildCareNotes({
   isRunning,
 }: NotesInput): string[] {
   const source =
-    'ฐานข้อมูล อสม. คือข้อมูลหมอคนที่ 1 ในทะเบียน 3 หมอ ซึ่งบอกว่า อสม. แต่ละคนดูแลใคร และคนเหล่านั้นอาศัยอยู่หมู่บ้านใด';
+    'ฐานข้อมูล อสม. คือข้อมูลหมอคนที่ 1 ในทะเบียน 3 หมอ ซึ่งบอกว่า อสม. แต่ละคนดูแลใคร และคนเหล่านั้นอาศัยอยู่ในหมู่บ้านใด';
   const hidden = 'จึงไม่แสดงกราฟที่ใช้จำนวนผู้ที่อยู่ในความดูแลและกราฟรายหมู่บ้าน';
   if (!careOf) {
     return [source, ...when(isCareEmpty, `ฐานข้อมูล อสม. ยังไม่มีข้อมูลของพื้นที่นี้ ${hidden}`)];
@@ -117,7 +116,7 @@ function buildCareNotes({
       ? `จับคู่ อสม. กับฐานข้อมูลนี้ได้ ${formatCount(matched.length)} จาก ${formatCount(records.length)} คน อีก ${formatCount(records.length - matched.length)} คนจึงไม่อยู่ในการเทียบกับผู้ที่อยู่ในความดูแล แต่ยังนับรวมในยอดอื่นทุกยอด`
       : 'จับคู่ อสม. กับฐานข้อมูลนี้ได้ครบทุกคน',
     'การเทียบจำนวนประชาชนที่คัดกรอง นับเฉพาะผู้ที่มีอายุ 35 ปีขึ้นไปในความดูแล',
-    'ต้นทางไม่ได้ระบุว่าคัดกรองผู้ใด สัดส่วนที่คัดกรองจึงเกิน 100% ได้ โดยแถบจะหยุดที่ 100%',
+    'ต้นทางไม่ได้ระบุว่าคัดกรองผู้ใด สัดส่วนที่คัดกรองจึงเกินร้อยละ 100 ได้ โดยแถบจะหยุดที่ร้อยละ 100',
     ...when(
       unstated > 0,
       `การเทียบจำนวนประชาชนที่คัดกรองไม่รวม อสม. ${formatCount(unstated)} คนที่ข้อมูลไม่ได้ระบุจำนวนประชาชน`,

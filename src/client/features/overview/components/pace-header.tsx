@@ -130,7 +130,7 @@ export function PaceHeader({
               onClick={() => setShowItems(!showItems)}
               className="min-h-10 rounded-sm text-white underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             >
-              {showItems ? 'ซ่อนรายบทบาท' : 'แสดงรายบทบาท'}
+              {showItems ? 'ซ่อนแต่ละรายการ' : 'แสดงแต่ละรายการ'}
             </button>
           )}
         </div>

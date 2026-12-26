@@ -160,7 +160,7 @@ export function DimensionDetail({
       )}
       {risk > 0 && (
         <>
-          {isComparable && (
+          {isComparable ? (
             <>
               <Heading>สัดส่วนตามช่วงอายุ</Heading>
               <LazyChart height={CHART_HEIGHT}>
@@ -173,6 +173,10 @@ export function DimensionDetail({
                 </div>
               </LazyChart>
             </>
+          ) : (
+            <p className="mt-1 text-[15px]">
+              {keepWords(`ไม่แสดงสัดส่วนตามช่วงอายุ เพราะแต่ละช่วงมีผู้ที่ทราบผลไม่ถึง ${MIN_GROUP} คน`)}
+            </p>
           )}
           <AgeTable ages={ages} name={name} />
           <Heading>ความเสี่ยงที่พบร่วมด้วย</Heading>

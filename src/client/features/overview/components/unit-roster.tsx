@@ -123,7 +123,14 @@ function UnitItem({
             {formatUnitName(row.unitName)}
           </strong>
           <span className="text-sm text-kram-soft">
-            {joinThaiList(row.coveredTambons.map((t) => `ต.${t}`))}
+            {keepWords(
+              [
+                joinThaiList(row.coveredTambons.map((t) => `ต.${t}`)),
+                `${formatCount(row.villageCount)} หมู่บ้าน`,
+              ]
+                .filter(Boolean)
+                .join(' '),
+            )}
           </span>
         </span>
         {JOBS.map((job) => {

@@ -8,10 +8,10 @@ function describeSystem(overview: AdminOverviewResponse): string[] {
   const withoutCode = activeUnits - unitsWithHospcode9;
   const withoutUnit = totalVillages - mappedVillages;
   return [
-    `หน่วยบริการ ${formatCount(activeUnits)} แห่ง หมู่บ้าน ${formatCount(totalVillages)} แห่ง`,
+    `หน่วยบริการ ${formatCount(activeUnits)} แห่ง และหมู่บ้าน ${formatCount(totalVillages)} แห่ง`,
     ...(withoutUnit > 0 ? [`หมู่บ้านที่ยังไม่มีหน่วยบริการ ${formatCount(withoutUnit)} แห่ง`] : []),
     ...(withoutCode > 0 ? [`หน่วยบริการที่ไม่มีรหัส 9 หลัก ${formatCount(withoutCode)} แห่ง`] : []),
-    `บันทึกการใช้งานใน 7 วัน ${formatCount(overview.recentAuditCount)} รายการ`,
+    `บันทึกการใช้งานใน 7 วันที่ผ่านมา ${formatCount(overview.recentAuditCount)} รายการ`,
   ];
 }
 

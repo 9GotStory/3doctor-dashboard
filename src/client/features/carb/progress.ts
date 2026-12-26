@@ -110,7 +110,7 @@ export const countStarted = ({ stages }: Pick<CarbTotal, 'stages'>): number =>
   stages.citizensOnly + stages.complete;
 
 /** อสม. who did each item, in the order of `CARB_STATUS_COLUMNS`. */
-export const countDone = (work: Pick<CarbTotal, 'stages'>): number[] => [
+const countDone = (work: Pick<CarbTotal, 'stages'>): number[] => [
   work.stages.selfOnly + work.stages.complete,
   countStarted(work),
 ];
@@ -156,7 +156,7 @@ export function describeCitizensStatus(total: CarbTotal, isRunning: boolean): st
     `ระบบ 3 หมอบันทึกว่า “ดำเนินการสำเร็จ” ตั้งแต่ อสม. นับคาร์บให้ประชาชนได้ 1 คน${onlyOne}`,
     ...(total.unstated > 0
       ? [
-          `อสม. ${formatCount(total.unstated)} คนนับคาร์บให้ประชาชนโดยไม่ได้ระบุจำนวน ยอดประชาชนจึงไม่รวมผลงานของกลุ่มนี้`,
+          `อสม. ${formatCount(total.unstated)} คนนับคาร์บให้ประชาชนโดยไม่ได้ระบุจำนวน ยอดประชาชนและกราฟจึงไม่รวมผลงานของกลุ่มนี้`,
         ]
       : []),
   ];

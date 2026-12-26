@@ -216,7 +216,7 @@ export function UnitDetail({
         )}
       </Section>
 
-      <Section title="อสม. ที่ทำแต่ละบทบาทแล้ว">
+      <Section title="อสม. ที่ทำ NCDs แต่ละรายการแล้ว">
         {row.ncdsTotal === 0 ? (
           <NoData />
         ) : (
@@ -258,7 +258,8 @@ export function UnitDetail({
             />
             {detail?.citizensInvited != null && (
               <Note>
-                {keepWords('ประชาชนที่ได้รับการชวนแล้ว')} <b>{formatCount(detail.citizensInvited)}</b> คน
+                {keepWords('ประชาชนที่ได้รับการนับคาร์บแล้ว')} <b>{formatCount(detail.citizensInvited)}</b>{' '}
+                คน
               </Note>
             )}
           </>

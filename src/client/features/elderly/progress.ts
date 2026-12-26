@@ -58,7 +58,7 @@ export function buildHeadline(total: Coverage | null, isRunning: boolean): strin
   }
   if (total.waiting === 0) return `ผู้สูงอายุ ${formatCount(people)} คนได้รับการคัดกรองครบทุกคนแล้ว`;
   if (total.screened === 0) {
-    return `${isRunning ? 'ยัง' : ''}ไม่มีผู้สูงอายุได้รับการคัดกรอง จากทั้งหมด ${formatCount(people)} คน`;
+    return `ผู้สูงอายุ${people > 1 ? 'ทั้ง' : ''} ${formatCount(people)} คน${isRunning ? 'ยัง' : ''}ไม่ได้รับการคัดกรอง`;
   }
   return `ผู้สูงอายุ ${formatCount(total.screened)} จาก ${formatCount(people)} คน ได้รับการคัดกรอง${isRunning ? 'แล้ว' : ''}`;
 }
