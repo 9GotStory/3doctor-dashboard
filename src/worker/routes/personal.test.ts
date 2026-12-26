@@ -473,7 +473,7 @@ describe('Personal Registry sync & read-only routes + 4-tier RBAC (ADR-0008)', (
       unitName: 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านกลาง',
       firstName: 'ทดสอบ',
       lastName: 'หนึ่ง',
-      diseaseCount: 1,
+      doctor1Name: 'นายอสม ทดสอบ',
     });
 
     // 5. Detail endpoint: decrypts CID & doctor1Cid for ADMIN + writes VIEW_PERSONAL_DETAIL without PII

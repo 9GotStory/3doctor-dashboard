@@ -17,9 +17,12 @@ import {
   SQL_HOMEBOUND_OR_BEDRIDDEN,
   buildPersonalWhere,
   DOCTOR_GAPS,
+  queryRegistryAgeYear,
   type PersonalFilterContext,
   type PersonalListFilters,
 } from './personal-filters';
+import { ageInYear } from './personal-people';
+import { countPlaces, placesSql, type PlaceRow } from './personal-totals';
 import { RegistryUnits, SQL_VILLAGE_NO } from './personal-units';
 import { formatThaiDateTimeSecond } from './sync';
 
@@ -74,12 +77,12 @@ interface PersonalListSqlRow {
   last_name: string;
   sex: string;
   birth_year_be: string;
-  moo: string;
   tambon: string;
-  list_status: string;
   elderly_group: string;
-  osk_status: string;
-  diseases_json: string;
+  doctor1_name: string;
+  no_doctor1: number;
+  no_doctor2: number;
+  no_doctor3: number;
   detail_synced_at: string | null;
   is_active: number;
 }
@@ -707,12 +710,7 @@ export async function queryPersonalSummary(db: D1Database): Promise<PersonalSumm
     queryPersonalSyncStatus(db),
     RegistryUnits.load(db),
     db.batch([
-      db.prepare(
-        `SELECT pr.tambon, ${SQL_VILLAGE_NO} AS village_no, pr.hospcode, COUNT(*) AS cnt
-         FROM personal_records pr
-         WHERE pr.is_active = 1
-         GROUP BY 1, 2, 3`,
-      ),
+      db.prepare(placesSql('WHERE pr.is_active = 1')),
       db.prepare(
         `SELECT tambon AS value, COUNT(*) AS cnt
          FROM personal_records
@@ -726,13 +724,6 @@ export async function queryPersonalSummary(db: D1Database): Promise<PersonalSumm
          WHERE is_active = 1 AND list_status != ''
          GROUP BY list_status
          ORDER BY cnt DESC, list_status ASC`,
-      ),
-      db.prepare(
-        `SELECT elderly_group AS value, COUNT(*) AS cnt
-         FROM personal_records
-         WHERE is_active = 1 AND elderly_group != ''
-         GROUP BY elderly_group
-         ORDER BY cnt DESC, elderly_group ASC`,
       ),
       db.prepare(
         `SELECT osk_status AS value, COUNT(*) AS cnt
@@ -752,28 +743,10 @@ export async function queryPersonalSummary(db: D1Database): Promise<PersonalSumm
     ]),
   ]);
 
-  const placeRows = (batchResults[0]?.results ?? []) as Array<{
-    tambon: string;
-    village_no: number;
-    hospcode: string;
-    cnt: number;
-  }>;
-  const byUnit = new Map<string, { hospcode: string; unitName: string; count: number }>();
-  let unassignedHospcodeCount = 0;
-  for (const row of placeRows) {
-    const unit = units.resolve(row);
-    if (!unit) {
-      unassignedHospcodeCount += row.cnt;
-      continue;
-    }
-    const option = byUnit.get(unit.key) ?? { hospcode: unit.key, unitName: unit.name, count: 0 };
-    option.count += row.cnt;
-    byUnit.set(unit.key, option);
-  }
+  const placeRows = (batchResults[0]?.results ?? []) as PlaceRow[];
   const tambonRows = (batchResults[1]?.results ?? []) as Array<{ value: string; cnt: number }>;
   const statusRows = (batchResults[2]?.results ?? []) as Array<{ value: string; cnt: number }>;
-  const elderlyRows = (batchResults[3]?.results ?? []) as Array<{ value: string; cnt: number }>;
-  const headlineRow = batchResults[5]?.results[0] as {
+  const headlineRow = batchResults[4]?.results[0] as {
     with_three_doctors: number;
     dependents: number;
     dependents_without_three: number;
@@ -783,17 +756,13 @@ export async function queryPersonalSummary(db: D1Database): Promise<PersonalSumm
       .filter((row) => units.villageOf(row.tambon, row.village_no))
       .map((row) => `${row.tambon}|${row.village_no}`),
   );
-  const oskRows = (batchResults[4]?.results ?? []) as Array<{ value: string; cnt: number }>;
+  const oskRows = (batchResults[3]?.results ?? []) as Array<{ value: string; cnt: number }>;
 
   return {
     syncMeta,
-    hospcodes: [...byUnit.values()].sort(
-      (a, b) => b.count - a.count || a.hospcode.localeCompare(b.hospcode),
-    ),
-    unassignedHospcodeCount,
+    ...countPlaces(units, placeRows),
     tambons: tambonRows.map((r) => ({ value: r.value, count: Number(r.cnt) || 0 })),
     statuses: statusRows.map((r) => ({ value: r.value, count: Number(r.cnt) || 0 })),
-    elderlyGroups: elderlyRows.map((r) => ({ value: r.value, count: Number(r.cnt) || 0 })),
     oskStatuses: oskRows.map((r) => ({ value: r.value, count: Number(r.cnt) || 0 })),
     headline: {
       villages: villages.size,
@@ -813,7 +782,10 @@ export async function queryPersonalListPage(
   filters: PersonalListFilters,
   context: Omit<PersonalFilterContext, 'units'>,
 ): Promise<PersonalListResponse> {
-  const units = await RegistryUnits.load(db);
+  const [units, ageYear] = await Promise.all([
+    RegistryUnits.load(db),
+    queryRegistryAgeYear(db, context.nowMs),
+  ]);
   const { sql: whereSql, params } = await buildPersonalWhere(db, filters, { ...context, units });
 
   const countRow = await db
@@ -825,6 +797,7 @@ export async function queryPersonalListPage(
   if (total === 0) {
     return {
       records: [],
+      ageYear,
       total: 0,
       page: 1,
       pages: 0,
@@ -842,8 +815,11 @@ export async function queryPersonalListPage(
       `SELECT
          pr.personal_id, pr.cid_masked, pr.hospcode,
          pr.prefix, pr.first_name, pr.last_name, pr.sex, pr.birth_year_be,
-         pr.moo, ${SQL_VILLAGE_NO} AS village_no, pr.tambon, pr.list_status, pr.elderly_group, pr.osk_status,
-         pr.diseases_json, pr.detail_synced_at, pr.is_active
+         ${SQL_VILLAGE_NO} AS village_no, pr.tambon, pr.elderly_group, pr.doctor1_name,
+         ${DOCTOR_GAPS.missing_doctor1} AS no_doctor1,
+         ${DOCTOR_GAPS.missing_doctor2} AS no_doctor2,
+         ${DOCTOR_GAPS.missing_doctor3} AS no_doctor3,
+         pr.detail_synced_at, pr.is_active
        FROM personal_records pr
        ${whereSql}
        ORDER BY pr.hospcode ASC, pr.tambon ASC, pr.personal_id ASC
@@ -853,7 +829,7 @@ export async function queryPersonalListPage(
     .all<PersonalListSqlRow>();
 
   const records: PersonalListItem[] = rows.results.map((r) => {
-    const diseases = parseDiseasesArray(r.diseases_json).filter((d) => d !== 'ไม่ทราบ / ไม่ระบุ');
+    const gaps = { 1: r.no_doctor1, 2: r.no_doctor2, 3: r.no_doctor3 };
     return {
       personalId: r.personal_id,
       cidMasked: r.cid_masked,
@@ -863,13 +839,13 @@ export async function queryPersonalListPage(
       firstName: r.first_name,
       lastName: r.last_name,
       sex: r.sex,
-      birthYearBe: r.birth_year_be,
-      moo: r.moo,
+      age: ageInYear(ageYear, Number.parseInt(r.birth_year_be, 10)),
       tambon: r.tambon,
-      listStatus: r.list_status,
+      villageNo: r.village_no,
+      villageName: units.villageOf(r.tambon, r.village_no)?.name_th ?? '',
       elderlyGroup: r.elderly_group,
-      oskStatus: r.osk_status,
-      diseaseCount: diseases.length,
+      doctor1Name: r.doctor1_name.trim(),
+      missingDoctors: ([1, 2, 3] as const).filter((doctor) => gaps[doctor] === 1),
       detailSynced: Boolean(r.detail_synced_at),
       isActive: r.is_active === 1,
     };
@@ -877,6 +853,7 @@ export async function queryPersonalListPage(
 
   return {
     records,
+    ageYear,
     total,
     page: effectivePage,
     pages,
@@ -892,6 +869,7 @@ export async function queryPersonalDetailById(
   db: D1Database,
   personalId: string,
   piiKeyHex: string,
+  nowMs: number,
 ): Promise<PersonalDetailResponse | null> {
   const row = await db
     .prepare(
@@ -913,7 +891,9 @@ export async function queryPersonalDetailById(
   if (!row) return null;
 
   const derivedKeys = await derivePersonalPiiKeys(piiKeyHex);
-  const [cid, doctor1Cid] = await Promise.all([
+  const [units, ageYear, cid, doctor1Cid] = await Promise.all([
+    RegistryUnits.load(db),
+    queryRegistryAgeYear(db, nowMs),
     row.cid_encrypted ? decryptPersonalPiiWithKey(row.cid_encrypted, derivedKeys.aesKey) : '',
     row.doctor1_cid_encrypted
       ? decryptPersonalPiiWithKey(row.doctor1_cid_encrypted, derivedKeys.aesKey)
@@ -925,7 +905,8 @@ export async function queryPersonalDetailById(
     cid,
     cidMasked: row.cid_masked,
     hospcode: row.hospcode,
-    ...(await RegistryUnits.load(db)).describe(row),
+    ...units.describe(row),
+    age: ageInYear(ageYear, Number.parseInt(row.birth_year_be, 10)),
     prefix: row.prefix,
     firstName: row.first_name,
     lastName: row.last_name,

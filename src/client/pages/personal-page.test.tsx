@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   makeCompleteness,
   makeDoctors,
+  makePeople,
+  makePerson,
   makePopulation,
   makeRegistrySummary,
   makeVolunteer,
@@ -153,9 +155,9 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
               },
             ],
             unassignedHospcodeCount: 1,
+            villages: [],
             tambons: [{ value: 'บ้านกลาง', count: 2 }],
             statuses: [{ value: 'ดำเนินการแล้ว', count: 2 }],
-            elderlyGroups: [{ value: 'กลุ่มติดสังคม', count: 1 }],
             oskStatuses: [{ value: 'เป็นสมาชิก', count: 1 }],
             headline: makeRegistrySummary().headline,
           }),
@@ -171,6 +173,7 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
             unitKey: 'GA0000588',
             unitName: 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านกลาง',
             unitFromVillage: false,
+            age: 63,
             prefix: 'นาง',
             firstName: 'ทดสอบ',
             lastName: 'หนึ่ง',
@@ -205,35 +208,14 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
       }
       if (url.startsWith('/api/personal')) {
         return Promise.resolve(
-          jsonResponse({
-            records: [
-              {
-                personalId: '900001',
-                cidMasked: '1-2345-6789X-XX-X',
+          jsonResponse(
+            makePeople([
+              makePerson({
                 hospcode: 'GA0000588',
                 unitKey: 'GA0000588',
-                unitName: 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านกลาง',
-                unitFromVillage: false,
-                prefix: 'นาง',
-                firstName: 'ทดสอบ',
-                lastName: 'หนึ่ง',
-                sex: 'หญิง',
-                birthYearBe: '2506',
-                moo: '04',
-                tambon: 'บ้านกลาง',
-                listStatus: 'ดำเนินการแล้ว',
-                elderlyGroup: 'กลุ่มติดสังคม',
-                oskStatus: 'เป็นสมาชิก',
-                diseaseCount: 1,
-                detailSynced: true,
-                isActive: true,
-              },
-            ],
-            total: 1,
-            page: 1,
-            pages: 1,
-            pageSize: 50,
-          }),
+              }),
+            ]),
+          ),
         );
       }
       return Promise.resolve(jsonResponse({}, 404));
@@ -245,15 +227,15 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
     expect(await screen.findByRole('heading', { name: /ทะเบียนประชากร 3 หมอ/ })).toBeInTheDocument();
     // ADMIN must NOT see Sync Console button
     expect(screen.queryByRole('link', { name: /Sync Console/ })).not.toBeInTheDocument();
-    // Strictly read-only: no Edit, Delete, or Excel export buttons
-    expect(screen.queryByRole('button', { name: /แก้ไข|บันทึก|ลบ|Excel/i })).not.toBeInTheDocument();
+    // Strictly read-only: no Edit or Delete button
+    expect(screen.queryByRole('button', { name: /แก้ไข|บันทึก|ลบ/i })).not.toBeInTheDocument();
 
     // Table shows masked CID ONLY — plaintext 13-digit CID must NOT be rendered yet
     expect(await screen.findAllByText('1-2345-6789X-XX-X')).not.toHaveLength(0);
     expect(screen.queryByText('1234567890123')).not.toBeInTheDocument();
 
     // Filter by hospcode
-    const hospSelect = screen.getByLabelText('กรองตามสังกัดหน่วยบริการ');
+    const hospSelect = screen.getByRole('combobox', { name: 'หน่วยบริการ' });
     await user.selectOptions(hospSelect, 'GA0000588');
     await waitFor(() => {
       expect(requestedUrls.some((u) => u.includes('hospcode=GA0000588'))).toBe(true);
@@ -265,8 +247,8 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
 
     const dialog = await screen.findByRole('dialog');
     expect(await within(dialog).findByText('1234567890123')).toBeInTheDocument();
-    expect(within(dialog).getByText(/CID: 1111111111111/)).toBeInTheDocument();
-    expect(within(dialog).getByText('โรคเบาหวาน')).toBeInTheDocument();
+    expect(within(dialog).getByText('1111111111111')).toBeInTheDocument();
+    expect(within(dialog).getByText(/^โรคเบา.?หวาน$/)).toBeInTheDocument();
   });
 
   it('redirects ADMIN away from /sync back to / (Sync Console remains SUPER_ADMIN only)', async () => {
@@ -361,16 +343,12 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
               },
             ],
             unassignedHospcodeCount: 1,
+            villages: [],
             tambons: [
               { value: 'บ้านกลาง', count: 3 },
               { value: 'หัวเมือง', count: 1 },
             ],
             statuses: [{ value: 'ดำเนินการแล้ว', count: 4 }],
-            elderlyGroups: [
-              { value: 'กลุ่มติดเตียง', count: 1 },
-              { value: 'กลุ่มติดบ้าน', count: 1 },
-              { value: 'กลุ่มติดสังคม', count: 1 },
-            ],
             oskStatuses: [{ value: 'เป็นสมาชิก', count: 2 }],
             headline: makeRegistrySummary().headline,
           }),
@@ -380,15 +358,7 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
         return Promise.resolve(jsonResponse(makeCompleteness()));
       }
       if (url.startsWith('/api/personal')) {
-        return Promise.resolve(
-          jsonResponse({
-            records: [],
-            total: 0,
-            page: 1,
-            pages: 0,
-            pageSize: 50,
-          }),
-        );
+        return Promise.resolve(jsonResponse(makePeople([])));
       }
       return Promise.resolve(jsonResponse({}, 404));
     });
@@ -398,7 +368,7 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
 
     // The list opens without the figures of the other tabs
     expect(await screen.findByRole('tab', { name: /ทะเบียนรายชื่อ/ })).toBeInTheDocument();
-    expect(await screen.findByLabelText('กรองตามช่องว่าง 3 หมอ')).toBeInTheDocument();
+    expect(await screen.findByRole('combobox', { name: '3 หมอ' })).toBeInTheDocument();
     expect(requestedUrls).not.toContain('/api/personal/completeness');
     expect(requestedUrls).not.toContain('/api/personal/vulnerable');
     expect(requestedUrls).not.toContain('/api/personal/population');
@@ -410,7 +380,7 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
     await waitFor(() => {
       expect(requestedUrls.some((u) => u.includes('doctorGap=missing_doctor2'))).toBe(true);
     });
-    expect(screen.getByLabelText('กรองตามช่องว่าง 3 หมอ')).toHaveValue('missing_doctor2');
+    expect(screen.getByRole('combobox', { name: '3 หมอ' })).toHaveValue('missing_doctor2');
   });
 
   describe('URL state (ADR-0014)', () => {
@@ -457,9 +427,7 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
         }
         if (url.startsWith('/api/personal')) {
           listUrls.push(url);
-          return Promise.resolve(
-            jsonResponse({ records: [], total: 0, page: 1, pages: 0, pageSize: 50 }),
-          );
+          return Promise.resolve(jsonResponse(makePeople([])));
         }
         return Promise.resolve(jsonResponse({}, 404));
       });
@@ -483,7 +451,11 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
       const { visited, search } = renderPersonal('/personal?tambon=บ้านกลาง&page=3');
 
       await user.type(await screen.findByLabelText('ค้นหาข้อมูลประชากร'), '1234567890123');
-      await user.click(screen.getByRole('button', { name: 'ค้นหา' }));
+      await user.click(
+        within(screen.getByRole('region', { name: 'ภาพรวมของทะเบียน' })).getByRole('button', {
+          name: 'ค้นหา',
+        }),
+      );
 
       await waitFor(() =>
         expect(listUrls.some((u) => u.includes('search=1234567890123'))).toBe(true),
@@ -491,7 +463,10 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
       // A new search starts from the first page and keeps the other filters
       await waitFor(() => expect(search()).toBe('?tambon=บ้านกลาง&tab=list'));
 
-      await user.selectOptions(screen.getByLabelText('กรองตามสถานะการดึงรายละเอียด'), 'synced');
+      await user.selectOptions(
+        screen.getByRole('combobox', { name: 'การดึงรายละเอียด', hidden: true }),
+        'synced',
+      );
       await waitFor(() => expect(search()).toBe('?tambon=บ้านกลาง&tab=list&detailState=synced'));
       expect(listUrls.at(-1)).toContain('search=1234567890123');
 
@@ -506,7 +481,9 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
       renderPersonal('/personal?hospcode=GA9999999');
 
       await filtersLoaded();
-      expect(screen.getByLabelText('กรองตามสังกัดหน่วยบริการ')).toHaveDisplayValue('รหัส GA9999999');
+      expect(screen.getByRole('combobox', { name: 'หน่วยบริการ' })).toHaveDisplayValue(
+        'รหัส GA9999999',
+      );
       expect(listUrls.at(-1)).toContain('hospcode=GA9999999');
     });
 
@@ -595,8 +572,8 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
           : answer(input, init),
       );
       renderPersonal('/personal?ageBand=wrong');
-      const alert = await screen.findByRole('alert', {}, LAZY_LOAD);
-      expect(alert).toHaveTextContent(/ลิงก์นี้มีตัวกรองที่ระบบไม่รู้จัก.*ลองใหม่/);
+      const message = await screen.findByText(/ลิงก์นี้มีตัวกรองที่ระบบไม่รู้จัก/, {}, LAZY_LOAD);
+      expect(message.closest('[role="alert"]')).toHaveTextContent('ลองใหม่');
       expect(screen.queryByText(/ไม่พบผู้ที่/)).not.toBeInTheDocument();
     });
 
@@ -644,7 +621,7 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
       const { router, search } = renderPersonal('/personal?tab=list');
 
       await filtersLoaded();
-      await user.selectOptions(screen.getByLabelText('กรองตามตำบล'), 'บ้านกลาง');
+      await user.selectOptions(screen.getByRole('combobox', { name: 'ตำบล' }), 'บ้านกลาง');
       await waitFor(() => expect(search()).toBe('?tab=list&tambon=บ้านกลาง'));
       await user.click(screen.getByRole('tab', { name: /ความครบถ้วน/ }));
       await waitFor(() => expect(search()).toBe('?tab=completeness&tambon=บ้านกลาง'));
@@ -659,13 +636,14 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
       expect(search()).toBe('?tab=completeness&tambon=บ้านกลาง');
       await act(() => router.navigate(-1));
       expect(search()).toBe('?tab=list&tambon=บ้านกลาง');
-      expect(screen.getByLabelText('กรองตามตำบล')).toHaveValue('บ้านกลาง');
+      expect(screen.getByRole('combobox', { name: 'ตำบล' })).toHaveValue('บ้านกลาง');
     }, 30_000);
 
     describe('when the next action arrives before the page has re-rendered (#59)', () => {
       const completenessTab = () => screen.getByRole('tab', { name: /ความครบถ้วน/ });
-      const tambonSelect = () => screen.getByLabelText('กรองตามตำบล');
-      const detailSelect = () => screen.getByLabelText('กรองตามสถานะการดึงรายละเอียด');
+      const tambonSelect = () => screen.getByRole('combobox', { name: 'ตำบล' });
+      const detailSelect = () =>
+        screen.getByRole('combobox', { name: 'การดึงรายละเอียด', hidden: true });
 
       it('keeps the filter when a tab is clicked', async () => {
         const { search } = renderPersonal('/personal?tab=list');
@@ -700,9 +678,7 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
         const answer = fetchMock.getMockImplementation()!;
         fetchMock.mockImplementation((input, init) =>
           String(input).startsWith('/api/personal?')
-            ? Promise.resolve(
-                jsonResponse({ records: [], total: 200, page: 3, pages: 4, pageSize: 50 }),
-              )
+            ? Promise.resolve(jsonResponse(makePeople([], { total: 200, page: 3, pages: 4 })))
             : answer(input, init),
         );
         const { search } = renderPersonal('/personal?page=3');
@@ -756,7 +732,7 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
 
       const sixMinutesLater = Date.now() + 6 * 60 * 1000;
       vi.spyOn(Date, 'now').mockImplementation(() => sixMinutesLater);
-      await user.selectOptions(screen.getByLabelText('กรองตามตำบล'), 'บ้านกลาง');
+      await user.selectOptions(screen.getByRole('combobox', { name: 'ตำบล' }), 'บ้านกลาง');
       await waitFor(() => expect(search()).toBe('?tab=list&tambon=บ้านกลาง'));
       expect(authChecks).toBe(1);
 

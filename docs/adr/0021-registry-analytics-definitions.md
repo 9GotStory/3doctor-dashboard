@@ -51,6 +51,9 @@ The registry (`personal_records`) does not answer this alone:
 14. **Links to a list.** Every figure that opens a list uses the filters of `GET /api/personal`, and the list holds as many people as the figure says. Figures count people with details fetched (ADR-0013), so such a link also carries `detailState=synced`. A link names an อสม. by an opaque key, made like `screenerHash` (ADR-0011) with a purpose of its own. A name never enters a URL.
 15. **Filters.** They narrow each other. A value outside a fixed set is refused with 400. `tambon`, `status`, `oskStatus`, `disease` and `hospcode` are matched as they are, and a wrong value finds nobody. So a mistyped link never shows more people. `hospcode` is in existing links (ADR-0014). It takes the unit's 9-digit code, or the unit's own code when it has none, and finds the people of the resolved unit. A code that no unit has finds the people who carry it. `__UNASSIGNED__` finds the last group of decision 2. A filter for a missing doctor, phone number, unit code or dependency group leaves out people whose details wait to be fetched.
 
+16. **Totals of a filtered list.** `GET /api/personal/totals` takes the filters of the list and answers with the number of people per service unit and per village ([Issue #117](https://github.com/9GotStory/3doctor-dashboard/issues/117)). The Excel summary of ทะเบียนรายชื่อ is made from it. The file names the filters, but never the search text, which can hold a name or a national ID.
+17. **One request, one audit entry.** Each `GET /api/personal/:personalId` writes `VIEW_PERSONAL_DETAIL`. The page sends one each time the dialog opens. It does not send another by itself after a failure, when the window gets the focus back or when the connection returns, and it does not keep an answer for the next opening.
+
 ## Measurements
 
 Synthetic registry of 40,000 people in 85 villages on a workstation, one request each. D1 in production is slower.

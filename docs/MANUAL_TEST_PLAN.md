@@ -87,7 +87,7 @@ Opening one person's details in `/personal` also needs a `PERSONAL_PII_KEY` in `
 | ID | Test | Steps | Expected |
 | --- | --- | --- | --- |
 | B1 | Role gate | Open `/personal` as `UNIT_ADMIN` / `STAFF` vs `ADMIN` / `SUPER_ADMIN` | Non-district roles redirected to `/` (`403`); district roles access read-only `/personal` |
-| B2 | `ทะเบียนรายชื่อ` & Detail Modal | Filter by `สังกัดหน่วยบริการ`, `ช่องว่าง 3 หมอ`, search for an exact 13-digit CID in the header, open Detail Modal | The sentence above the list names every filter; table displays `cid_masked` only; Detail Modal decrypts full CID read-only and writes `VIEW_PERSONAL_DETAIL` (`personal_id` only) to `audit_log`; the search text never appears in the page URL |
+| B2 | `ทะเบียนรายชื่อ` & Detail Modal | Choose a unit and then a village, tick a check box, choose a disease under `ตัวกรองเพิ่มเติม`, turn the page and change a filter; search for an exact 13-digit CID; press `ล้างตัวกรอง`; download the Excel summary; open a detail, switch to another window and back | The sentence above the list names every filter, also the hidden one; a new filter starts from page 1; the table displays `cid_masked` only; the file holds totals per unit and village only; the detail decrypts the full CID read-only and writes exactly one `VIEW_PERSONAL_DETAIL` (`personal_id` only) to `audit_log`; the search text never appears in the page URL; no horizontal scroll at `390px` |
 | B3 | `กลุ่มเปราะบาง` | Open `/personal`; press each `ดูรายชื่อ…` button, a unit bar and then a village bar, for all four groups; open `ตารางสรุป` per unit and per tambon and download the Excel file | Each list holds as many people as the number pressed; Back returns to the figures; the file holds totals only; no horizontal scroll at `390px` |
 | B4 | `ประชากรในทะเบียน` | Open the tab; compare the figures of a unit with the list filtered by that unit; press `ดูรายชื่อผู้สูงอายุที่ยังไม่ได้จัดกลุ่ม…` | Lazy-fetches `/api/personal/population`; the list holds as many people as the button says; Back returns to the tab; the data notes state the age formula; no horizontal scroll at `390px` |
 | B5 | `3 หมอและ อสม.` | Open the tab; press a cell of the heatmap; press `ระบุตัว อสม.`, choose a unit and a load, go to page 2, press `ดูรายชื่อ` of an อสม.; press Back | Lazy-fetches `/api/personal/doctors`, and `/volunteers` only for the list; every list holds as many people as the cell or the row says; the URL has a `volunteer` key and never a name; Back returns to the same page of the list of อสม.; no horizontal scroll at `390px` |
@@ -114,7 +114,7 @@ Opening one person's details in `/personal` also needs a `PERSONAL_PII_KEY` in `
 | ID | Test | Steps | Expected |
 | --- | --- | --- | --- |
 | E1 | Zero horizontal overflow | Open `/`, `/personal`, `/admin`, `/sync`, `/login` at `390×844` | `documentElement.scrollWidth <= window.innerWidth` on every route |
-| E2 | Card lists & sticky columns | Check the Personal and Admin tables (`MobileCardList`), and the Elderly tables, at `390×844` | Stacked cards render cleanly; narrow tables keep sticky name column |
+| E2 | Card lists & sticky columns | Check the Admin tables (`MobileCardList`), and the Personal and Elderly tables, at `390×844` | Stacked cards render cleanly; narrow tables keep sticky name column |
 | E3 | Touch targets & iOS zoom | Inspect native `<select>`, inputs, filter pills, and chart heights | `h-10 sm:h-9 text-base sm:text-sm`, `min-h-10` pills, `useIsMobile()` adaptive chart heights |
 
 ---

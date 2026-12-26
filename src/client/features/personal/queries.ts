@@ -49,17 +49,19 @@ export const personalVolunteersQueryOptions = ({
     staleTime: 60_000,
   });
 
+/** The filters as the API reads them. */
+export const toListParams = (filters: PersonalFilters) =>
+  Object.fromEntries(
+    Object.entries(filters)
+      .filter(([name, value]) => value !== '' && !(name === 'detailState' && value === 'all'))
+      .map(([name, value]) => [name, String(value)]),
+  );
+
 export const personalListQueryOptions = (filters: PersonalFilters) =>
   queryOptions({
     queryKey: ['personalList', filters] as const,
-    queryFn: () =>
-      api.getPersonalList(
-        Object.fromEntries(
-          Object.entries(filters)
-            .filter(([name, value]) => value !== '' && !(name === 'detailState' && value === 'all'))
-            .map(([name, value]) => [name, String(value)]),
-        ),
-      ),
+    queryFn: () => api.getPersonalList(toListParams(filters)),
+    placeholderData: keepPreviousData,
     staleTime: 30_000,
   });
 
@@ -69,4 +71,10 @@ export const personalDetailQueryOptions = (personalId: string | null) =>
     queryFn: () => api.getPersonalDetail(personalId!),
     enabled: Boolean(personalId),
     staleTime: 0,
+    // Each request writes to the audit log, so opening the dialog sends exactly one: never a second
+    // by itself, and never none because an earlier answer is still in the cache
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });

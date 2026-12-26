@@ -1,6 +1,8 @@
 import type {
   PersonalCompletenessResponse,
   PersonalDoctorsResponse,
+  PersonalListItem,
+  PersonalListResponse,
   PersonalPopulationResponse,
   PersonalSummaryResponse,
   PersonalVolunteersResponse,
@@ -531,9 +533,14 @@ export const makeRegistrySummary = (
   },
   hospcodes: [{ hospcode: 'GA1', unitName: 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านหนึ่ง', count: 1500 }],
   unassignedHospcodeCount: 20,
+  villages: [
+    { tambon: 'บ้านกลาง', villageNo: 1, villageName: 'บ้านตัวอย่าง', unitKey: 'GA1', count: 900 },
+    { tambon: 'บ้านกลาง', villageNo: 2, villageName: 'บ้านสอง', unitKey: 'GA1', count: 600 },
+    { tambon: 'บ้านกลาง', villageNo: 0, villageName: '', unitKey: 'GA1', count: 3 },
+    { tambon: 'บ้านกลาง', villageNo: 9, villageName: 'บ้านเก้า', unitKey: '', count: 20 },
+  ],
   tambons: [{ value: 'บ้านกลาง', count: 4000 }],
   statuses: [],
-  elderlyGroups: [],
   oskStatuses: [],
   headline: {
     villages: 85,
@@ -541,5 +548,41 @@ export const makeRegistrySummary = (
     dependents: 100,
     dependentsWithoutThreeDoctors: 40,
   },
+  ...overrides,
+});
+
+export const makePerson = (overrides: Partial<PersonalListItem> = {}): PersonalListItem => ({
+  personalId: '900001',
+  cidMasked: '1-2345-6789X-XX-X',
+  hospcode: 'GA1',
+  unitKey: 'GA1',
+  unitName: 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านหนึ่ง',
+  unitFromVillage: false,
+  prefix: 'นาง',
+  firstName: 'ทดสอบ',
+  lastName: 'สมมุติ',
+  sex: 'หญิง',
+  age: 63,
+  tambon: 'บ้านกลาง',
+  villageNo: 1,
+  villageName: 'บ้านตัวอย่าง',
+  elderlyGroup: 'กลุ่มติดสังคม',
+  doctor1Name: 'นายอสม ตัวอย่าง',
+  missingDoctors: [],
+  detailSynced: true,
+  isActive: true,
+  ...overrides,
+});
+
+export const makePeople = (
+  records: PersonalListItem[],
+  overrides: Partial<PersonalListResponse> = {},
+): PersonalListResponse => ({
+  records,
+  ageYear: 2569,
+  total: records.length,
+  page: 1,
+  pages: records.length > 0 ? 1 : 0,
+  pageSize: 50,
   ...overrides,
 });

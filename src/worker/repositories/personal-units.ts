@@ -106,7 +106,7 @@ export class RegistryUnits {
     return {
       unitKey: unit?.key ?? '',
       unitName: unit?.name ?? '',
-      unitFromVillage: unit !== null && place.hospcode === '',
+      unitFromVillage: unit !== null && place.hospcode !== unit.key,
     };
   }
 

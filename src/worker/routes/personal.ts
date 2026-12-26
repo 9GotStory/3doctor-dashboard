@@ -8,7 +8,7 @@ import {
   ROLES,
   VOLUNTEER_LOAD_KEYS,
 } from '@shared/index';
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { getAuthUser, requireAuth } from '../middleware/auth';
 import { parseVillageFilterKey } from '../repositories/dashboard';
 import {
@@ -16,10 +16,15 @@ import {
   queryPersonalListPage,
   queryPersonalSummary,
 } from '../repositories/personal';
-import { importVolunteerHmacKey, type PersonalListFilters } from '../repositories/personal-filters';
+import {
+  importVolunteerHmacKey,
+  type PersonalFilterContext,
+  type PersonalListFilters,
+} from '../repositories/personal-filters';
 import { queryPersonalCompleteness } from '../repositories/personal-completeness';
 import { queryPersonalDoctors, queryPersonalVolunteers } from '../repositories/personal-doctors';
 import { queryPersonalPopulation } from '../repositories/personal-population';
+import { queryPersonalTotals } from '../repositories/personal-totals';
 import { queryPersonalVulnerable } from '../repositories/personal-vulnerable';
 import { appendAudit } from '../services/audit';
 import type { WorkerAppEnv, WorkerAppOptions } from '../types';
@@ -124,6 +129,32 @@ export function createPersonalRoutes(options: WorkerAppOptions = {}) {
   const getNowMs = () => (options.now ? options.now() : Date.now());
   const districtAuth = requireAuth(ROLES.ADMIN, { now: options.now });
 
+  /** Reads the filters of the list and answers with what `query` finds for them. */
+  async function answerFiltered<T extends object>(
+    c: Context<WorkerAppEnv>,
+    query: (
+      db: D1Database,
+      filters: PersonalListFilters,
+      context: Omit<PersonalFilterContext, 'units'>,
+    ) => Promise<T>,
+  ) {
+    const filters = parsePersonalListFilters((name) => c.req.query(name));
+    if (!filters.ok) return badRequest(c, filters.message);
+
+    let volunteerHmacKey: CryptoKey | undefined;
+    if (filters.value.volunteer) {
+      const secret = resolveSigningSecret(c.env);
+      if (!secret) return missingSigningSecret(c);
+      volunteerHmacKey = await importVolunteerHmacKey(secret);
+    }
+    const result = await query(c.env.DB, filters.value, {
+      nowMs: getNowMs(),
+      piiKeyHex: c.env.PERSONAL_PII_KEY,
+      volunteerHmacKey,
+    });
+    return c.json(result, 200);
+  }
+
   return new Hono<WorkerAppEnv>()
     .get('/summary', districtAuth, async (c) => {
       const summary = await queryPersonalSummary(c.env.DB);
@@ -157,25 +188,8 @@ export function createPersonalRoutes(options: WorkerAppOptions = {}) {
       );
       return c.json(result, 200);
     })
-    .get('/', districtAuth, async (c) => {
-      const filters = parsePersonalListFilters((name) => c.req.query(name));
-      if (!filters.ok) return badRequest(c, filters.message);
-
-      let volunteerHmacKey: CryptoKey | undefined;
-      if (filters.value.volunteer) {
-        const secret = resolveSigningSecret(c.env);
-        if (!secret) return missingSigningSecret(c);
-        volunteerHmacKey = await importVolunteerHmacKey(secret);
-      }
-
-      const result = await queryPersonalListPage(c.env.DB, filters.value, {
-        nowMs: getNowMs(),
-        piiKeyHex: c.env.PERSONAL_PII_KEY,
-        volunteerHmacKey,
-      });
-
-      return c.json(result, 200);
-    })
+    .get('/totals', districtAuth, (c) => answerFiltered(c, queryPersonalTotals))
+    .get('/', districtAuth, (c) => answerFiltered(c, queryPersonalListPage))
     .get('/:personalId', districtAuth, async (c) => {
       const user = getAuthUser(c);
       const personalId = c.req.param('personalId')?.trim() ?? '';
@@ -196,7 +210,7 @@ export function createPersonalRoutes(options: WorkerAppOptions = {}) {
         );
       }
 
-      const detail = await queryPersonalDetailById(c.env.DB, personalId, piiKey);
+      const detail = await queryPersonalDetailById(c.env.DB, personalId, piiKey, getNowMs());
       if (!detail) {
         return c.json(
           {

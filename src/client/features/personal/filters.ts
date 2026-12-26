@@ -9,6 +9,7 @@ import { formatCount, joinThaiList } from '@/features/overview/format';
 import { formatUnitName } from '@/lib/unit';
 import type { PersonalHospcodeOption } from '@/types/api';
 import type { PersonalFilters } from './view';
+import { NO_UNIT_NAME } from './vulnerable';
 
 const DOCTOR_GAPS: Record<Exclude<PersonalFilters['doctorGap'], ''>, string> = {
   missing_any: 'มีหมอไม่ครบ 3 คน',
@@ -17,7 +18,7 @@ const DOCTOR_GAPS: Record<Exclude<PersonalFilters['doctorGap'], ''>, string> = {
   missing_doctor3: 'ยังไม่มีหมอคนที่ 3',
 };
 
-function describeAge(band: string): string {
+function describeAgeBand(band: string): string {
   const ages = PERSONAL_AGE_BANDS[band as PersonalAgeBand] as
     { from: number; to: number | null } | undefined;
   if (!ages) return `มีช่วงอายุ “${band}”`;
@@ -31,7 +32,7 @@ function describeGroup(group: string): string {
 }
 
 function describeUnit(hospcode: string, units: readonly PersonalHospcodeOption[]): string {
-  if (hospcode === UNASSIGNED_HOSPCODE_FILTER) return 'ยังระบุหน่วยบริการไม่ได้';
+  if (hospcode === UNASSIGNED_HOSPCODE_FILTER) return NO_UNIT_NAME;
   const unit = units.find((u) => u.hospcode === hospcode);
   return unit ? `อยู่ในพื้นที่ของ ${formatUnitName(unit.unitName)}` : `มีรหัสหน่วยบริการ ${hospcode}`;
 }
@@ -44,10 +45,13 @@ export function describeFilters(
   const [villageTambon, villageNo] = filters.village.split('|');
   return [
     filters.elderlyGroup && describeGroup(filters.elderlyGroup),
-    filters.ageBand && describeAge(filters.ageBand),
+    filters.ageBand && describeAgeBand(filters.ageBand),
     filters.doctorGap && DOCTOR_GAPS[filters.doctorGap],
     filters.livingAlone && 'อยู่คนเดียวตามทะเบียน',
-    filters.homeWithoutOsk && 'อยู่ในบ้านที่ไม่มีบันทึกสมาชิก อสค.',
+    filters.homeWithoutOsk &&
+      (filters.elderlyGroup === HOMEBOUND_OR_BEDRIDDEN_FILTER
+        ? 'อยู่ในบ้านที่ไม่มีบันทึกสมาชิก อสค.'
+        : 'อยู่ในบ้านที่มีผู้ติดบ้านหรือติดเตียงแต่ไม่มีบันทึกสมาชิก อสค.'),
     filters.noPhone && 'ไม่มีเบอร์โทรศัพท์ที่ใช้ได้ในทะเบียน',
     filters.noHospcode && 'ไม่มีรหัสหน่วยบริการในทะเบียน',
     filters.oskStatus && `${filters.oskStatus} อสค.`,

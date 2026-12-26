@@ -1,6 +1,11 @@
 import { HOMEBOUND_OR_BEDRIDDEN_FILTER } from '@shared/index';
 import { describeShare, formatCount, joinThaiList, padStart } from '@/features/overview/format';
-import { areInManyTambons, formatVillageName, getVillageCode } from '@/features/report/villages';
+import {
+  areInManyTambons,
+  formatVillageName,
+  getVillageCode,
+  type Village,
+} from '@/features/report/villages';
 import { formatUnitName } from '@/lib/unit';
 import type { PersonalSummaryResponse, PersonalVulnerableResponse } from '@/types/api';
 import type { PersonalUrlFilters } from './view';
@@ -19,6 +24,8 @@ export const getShare = (part: number, base: number) =>
 /** Orders people without a service unit after every unit. */
 export const unassignedLast = (a: { isUnassigned: boolean }, b: { isUnassigned: boolean }) =>
   Number(a.isUnassigned) - Number(b.isUnassigned);
+
+export const NO_UNIT_NAME = 'ยังระบุหน่วยบริการไม่ได้';
 
 export const DEPENDENTS = 'ผู้ที่ติดบ้านหรือติดเตียง';
 
@@ -285,6 +292,16 @@ export function rankUnits(
 /** The API reads two digits, as `normalizeVillageNo` does. */
 const LAST_VILLAGE_NO = 99;
 
+/** Whether the list has a filter for the village. */
+export const canFilterVillage = ({ tambon, villageNo }: Omit<Village, 'villageName'>) =>
+  tambon !== '' && villageNo > 0 && villageNo <= LAST_VILLAGE_NO;
+
+/** A village of the registry, which may have no number, or a number without a name. */
+export const nameVillage = (village: Village, withTambon: boolean) =>
+  village.villageNo > 0
+    ? formatVillageName(village, withTambon).replace(/ +/g, ' ').trim()
+    : `ไม่ระบุหมู่${village.tambon ? ` ต.${village.tambon}` : ''}`;
+
 /** Villages with somebody to count, of one unit or of the district. */
 export function rankVillages(
   key: MeasureKey,
@@ -298,16 +315,12 @@ export function rankVillages(
     .filter((village) => measure.count(village) > 0)
     .map((village) => ({
       code: getVillageCode(village),
-      name:
-        village.villageNo > 0
-          ? formatVillageName(village, inManyTambons).replace(/ +/g, ' ').trim()
-          : `ไม่ระบุหมู่${village.tambon ? ` ต.${village.tambon}` : ''}`,
+      name: nameVillage(village, inManyTambons),
       count: measure.count(village),
       note: describeBase(measure, village),
-      filters:
-        village.tambon !== '' && village.villageNo > 0 && village.villageNo <= LAST_VILLAGE_NO
-          ? { ...measure.filters, village: getVillageCode(village) }
-          : null,
+      filters: canFilterVillage(village)
+        ? { ...measure.filters, village: getVillageCode(village) }
+        : null,
     }))
     .toSorted(
       (a, b) =>

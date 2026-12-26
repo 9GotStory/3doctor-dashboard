@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react';
+import { Fragment } from 'react';
 import { Search } from 'lucide-react';
 import {
   describeShare,
@@ -7,6 +7,7 @@ import {
   keepWords,
 } from '@/features/overview/format';
 import type { PersonalSummaryResponse } from '@/types/api';
+import { useSearchText } from '../use-search-text';
 import { describeRegistry } from '../vulnerable';
 
 const WHITE_FOCUS =
@@ -55,13 +56,7 @@ export function RegistryHeader({
   search: string;
   onSearch: (text: string) => void;
 }) {
-  const [text, setText] = useState(search);
-  const [appliedSearch, setAppliedSearch] = useState(search);
-  // The list was cleared or opened from a figure
-  if (appliedSearch !== search) {
-    setAppliedSearch(search);
-    setText(search);
-  }
+  const [text, setText] = useSearchText(search);
   return (
     <section aria-label="ภาพรวมของทะเบียน" className="pb-7 pt-5 lg:pt-8">
       {summary && (

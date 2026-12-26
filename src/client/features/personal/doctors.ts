@@ -6,6 +6,7 @@ import {
   DEPENDENTS,
   getShare,
   getUnitName,
+  NO_UNIT_NAME,
   joinUnitNames,
   SMALLEST_SHARE_BASE,
   sum,
@@ -355,7 +356,7 @@ function describeStaffPlace(staff: Staff): string {
     units.length > 3
       ? `หน่วยบริการ ${formatCount(units.length)} แห่ง`
       : joinUnitNames(units.map(getUnitName));
-  return `${names || 'ยังระบุหน่วยบริการไม่ได้'}${staff.villages > 0 ? ` ${formatCount(staff.villages)} หมู่บ้าน` : ''}`;
+  return `${names || NO_UNIT_NAME}${staff.villages > 0 ? ` ${formatCount(staff.villages)} หมู่บ้าน` : ''}`;
 }
 
 /** Doctor 2 by name, from the most people down, with where these people live. */

@@ -36,7 +36,7 @@ const TABS: ReadonlyArray<readonly [PersonalTab, string, string]> = [
 ];
 
 const TAB_TRIGGER =
-  'scroll-mt-4 h-auto min-h-11 flex-none rounded-none border-0 border-b-2 border-transparent px-3 py-2 text-[15px] font-medium text-kram-soft hover:text-kram-ink data-[state=active]:border-kram-fill data-[state=active]:bg-transparent data-[state=active]:font-semibold data-[state=active]:text-kram-ink data-[state=active]:shadow-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-kram-fill focus-visible:outline-none sm:px-4 sm:text-[17px]';
+  'scroll-mt-4 h-auto min-h-11 flex-none rounded-none border-0 border-b-2 border-transparent px-2 py-2 text-[15px] font-medium text-kram-soft hover:text-kram-ink data-[state=active]:border-kram-fill data-[state=active]:bg-transparent data-[state=active]:font-semibold data-[state=active]:text-kram-ink data-[state=active]:shadow-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-kram-fill focus-visible:outline-none sm:px-4 sm:text-[17px]';
 
 export function PersonalPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -185,6 +185,7 @@ export function PersonalPage() {
               filters={filters}
               summary={summary}
               onChange={changeFilters}
+              onSearch={searchPeople}
               onPageChange={changePage}
               onClear={clearFilters}
             />

@@ -55,6 +55,7 @@ import type {
   PersonalSyncListBatchRequest,
   PersonalSyncListBatchResponse,
   PersonalSyncStatusResponse,
+  PersonalTotalsResponse,
   PersonalVolunteersResponse,
   PersonalVulnerableResponse,
   SyncStatusResponse,
@@ -442,6 +443,8 @@ export const api = {
     apiGet<PersonalVolunteersResponse>('/personal/volunteers', params),
   getPersonalList: (params: Record<string, string>) =>
     apiGet<PersonalListResponse>('/personal', params),
+  getPersonalTotals: (params: Record<string, string>) =>
+    apiGet<PersonalTotalsResponse>('/personal/totals', params),
   getPersonalDetail: (personalId: string) =>
     apiGet<PersonalDetailResponse>(`/personal/${encodeURIComponent(personalId)}`),
 
