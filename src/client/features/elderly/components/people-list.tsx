@@ -226,6 +226,8 @@ export function PeopleList({
     // here, because the page is too short to scroll that far without them
     if (!hasAnswer || !shouldReveal.current) return;
     shouldReveal.current = false;
+    // The reader has already started on the filters
+    if (document.activeElement && document.activeElement !== document.body) return;
     chipsRef.current?.focus({ preventScroll: true });
     chipsRef.current?.scrollIntoView({ block: 'start' });
   }, [hasAnswer]);

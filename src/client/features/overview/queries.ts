@@ -2,6 +2,9 @@ import { queryOptions } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import type { WorkPeriod } from '@/types/api';
 
+/** Long enough to go through the people of an อสม. and find the tab as it was with Back. */
+const GC_TIME = 30 * 60 * 1000;
+
 export const dashboardUnitsQueryOptions = (budgetYear?: string) =>
   queryOptions({
     queryKey: ['dashboardUnits', budgetYear ?? ''] as const,
@@ -28,6 +31,7 @@ export const dashboardOverviewQueryOptions = (
         units: units.length > 0 ? units : undefined,
       }),
     staleTime: 5 * 60 * 1000,
+    gcTime: GC_TIME,
   });
 
 export const dashboardUnitDetailQueryOptions = (
@@ -39,6 +43,7 @@ export const dashboardUnitDetailQueryOptions = (
     queryKey: ['dashboardUnitDetail', budgetYear, unitCode, [...tambons].sort()] as const,
     queryFn: () => api.getDashboardUnitDetail({ budgetYear, unitCode, tambons }),
     staleTime: 5 * 60 * 1000,
+    gcTime: GC_TIME,
   });
 
 export const dashboardTrendsQueryOptions = (
@@ -63,6 +68,7 @@ export const dashboardTrendsQueryOptions = (
         units: units.length > 0 ? units : undefined,
       }),
     staleTime: 5 * 60 * 1000,
+    gcTime: GC_TIME,
   });
 
 export const volunteersStartedQueryOptions = (
@@ -79,6 +85,7 @@ export const volunteersStartedQueryOptions = (
     ] as const,
     queryFn: () => api.getVolunteersStarted({ budgetYear, tambons, units }),
     staleTime: 5 * 60 * 1000,
+    gcTime: GC_TIME,
   });
 
 export const unitVolunteersQueryOptions = (
@@ -90,4 +97,5 @@ export const unitVolunteersQueryOptions = (
     queryKey: ['unitVolunteers', budgetYear, unitCode, [...tambons].sort()] as const,
     queryFn: () => api.getUnitVolunteers({ budgetYear, unitCode, tambons }),
     staleTime: 5 * 60 * 1000,
+    gcTime: GC_TIME,
   });

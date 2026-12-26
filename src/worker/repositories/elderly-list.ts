@@ -8,7 +8,7 @@ import {
 } from '@shared/index';
 import { paginate } from '../lib/paginate';
 import {
-  computeScreenerHash,
+  computeVolunteerHash,
   enrichWaitRecord,
   formatShortUnitForSearch,
   normalizeScreenerName,
@@ -139,29 +139,28 @@ interface ListOptions extends ElderlyFilter {
 }
 
 /**
- * The people of one อสม. among those in scope, or `null` when the token matches nobody there. The
- * token covers one spelling of the name. The people of every spelling count, as on the list of อสม.
- * of a service unit, so that both give the same number.
+ * The people of one อสม. among those in scope, or `null` when the token matches nobody there. They
+ * are matched as on the list of อสม. of a service unit, so that both give the same number: the
+ * prefix does not tell two people of one name apart (ADR-0026).
  */
 async function findVolunteer(
   people: readonly MatchedPerson[],
   { screenerHash, hmacKey }: NonNullable<ListOptions['volunteer']>,
 ): Promise<{ name: string; people: MatchedPerson[] } | null> {
-  const spellings = new Map<string, MatchedPerson>();
+  const volunteers = new Map<string, MatchedPerson[]>();
   for (const person of people) {
     if (person.volunteerKey === null) continue;
-    const spelling = `${person.unitCode}|${normalizeScreenerName(person.volunteer)}`;
-    if (!spellings.has(spelling)) spellings.set(spelling, person);
+    const key = `${person.unitCode}|${volunteerNameKey(person.volunteer)}`;
+    const others = volunteers.get(key);
+    if (others) others.push(person);
+    else volunteers.set(key, [person]);
   }
-  for (const { unitCode, volunteer } of spellings.values()) {
-    if ((await computeScreenerHash(unitCode, volunteer, hmacKey)) !== screenerHash) continue;
-    const key = volunteerNameKey(volunteer);
-    return {
-      name: normalizeScreenerName(volunteer),
-      people: people.filter(
-        (p) => p.unitCode === unitCode && volunteerNameKey(p.volunteer) === key,
-      ),
-    };
+  for (const theirs of volunteers.values()) {
+    const [first] = theirs;
+    if (!first) continue;
+    const hash = await computeVolunteerHash(first.unitCode, first.volunteer, hmacKey);
+    if (hash === screenerHash)
+      return { name: normalizeScreenerName(first.volunteer), people: theirs };
   }
   return null;
 }

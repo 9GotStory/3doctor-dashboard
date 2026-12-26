@@ -1893,6 +1893,13 @@ export async function computeScreenerHash(
   return computeOpaqueKey(`${unitCode}|${normalizeScreenerName(rawScreenerName)}`, hmacKey);
 }
 
+/**
+ * The `screenerHash` of the list of people. It covers every spelling of the name in the service
+ * unit, where `computeScreenerHash` covers the one of a work sheet.
+ */
+export const computeVolunteerHash = (unitCode: string, name: string, hmacKey: CryptoKey) =>
+  computeScreenerHash(unitCode, volunteerNameKey(name), hmacKey);
+
 export const SQL_WAIT_VILLAGE_NO_EXPR =
   "CAST(ltrim(replace(coalesce(json_extract(record_json, '$.\"หมู่ที่\"'), ''), '''', ''), '0') AS INTEGER)";
 

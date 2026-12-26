@@ -362,6 +362,19 @@ describe('GET /api/dashboard/unit-volunteers (#174, ADR-0026)', () => {
       },
     );
 
+    it('still finds the people when the tambon changes to one that spells the name differently', async () => {
+      const hash = await hashOf('staff', 'A', 'หนึ่ง');
+      expect((await loadPeople('staff', hash)).total).toBe(3);
+      for (const [tambon, people] of [
+        ['บ้านกลาง', 2],
+        ['บ้านหนุน', 1],
+      ] as const) {
+        const list = await loadPeople('staff', hash, `&tambon=${encodeURIComponent(tambon)}`);
+        expect(list.total).toBe(people);
+        expect(list.volunteer).toContain('หนึ่ง ทดสอบ');
+      }
+    });
+
     it('has no hash for an อสม. without anyone waiting, nor for a shared name', async () => {
       const { volunteers } = await load('staff');
       const closed = volunteers?.filter(({ screenerHash }) => screenerHash === null);

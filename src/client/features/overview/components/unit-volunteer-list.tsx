@@ -11,6 +11,7 @@ import {
 } from '@/features/report/list-parts';
 import { takePage } from '@/features/report/use-page';
 import { UNKNOWN_VILLAGE_NAME } from '@/features/report/villages';
+import { useKeptState } from '@/hooks/use-kept-state';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import type { DashboardOverviewUnitRow } from '@/types/api';
 import { formatCount, keepWords } from '../format';
@@ -21,9 +22,8 @@ import {
   describeUnmatched,
   startSteps,
   startWords,
+  type OpenPeople,
   type UnitVolunteer,
-  type VolunteerListState,
-  type VolunteerListView,
 } from '../volunteer-start';
 import { LoadFailed } from './load-failed';
 
@@ -43,9 +43,9 @@ function VolunteerName({
 }: {
   volunteer: UnitVolunteer;
   isRunning: boolean;
-  onOpen: (screenerHash: string) => void;
+  onOpen: ((screenerHash: string) => void) | undefined;
 }) {
-  if (screenerHash === null) return name || 'ไม่มีชื่อ';
+  if (!onOpen || screenerHash === null) return name || 'ไม่มีชื่อ';
   return (
     <button
       type="button"
@@ -110,17 +110,20 @@ export function UnitVolunteerList({
   budgetYear,
   tambons,
   isRunning,
-  list,
+  onOpenPeople,
 }: {
   unit: DashboardOverviewUnitRow;
   budgetYear: string;
   tambons: string[];
   isRunning: boolean;
-  list: VolunteerListState;
+  onOpenPeople?: OpenPeople;
 }) {
+  // What was chosen for one area is not meant for another
   const area = [budgetYear, unit.unitCode, ...tambons].join('|');
-  const view: VolunteerListView =
-    list.view?.area === area ? list.view : { area, jobs: null, search: '', page: 1 };
+  const [view, setView] = useKeptState<{ jobs: number | null; search: string; page: number }>(
+    `volunteers|${area}`,
+    { jobs: null, search: '', page: 1 },
+  );
   const { jobs } = view;
   const search = view.search.trim().toLowerCase();
   const isWide = useMediaQuery('(min-width: 1024px)');
@@ -167,13 +170,18 @@ export function UnitVolunteerList({
   const shown = takePage(found, view.page, isWide ? 20 : 10);
   const most = Math.max(1, ...volunteers.map(({ screened, waiting }) => screened + waiting));
 
-  const openPeople = (screenerHash: string) => list.onOpenPeople(unit.unitCode, screenerHash);
   const columns: readonly [Column<UnitVolunteer>, ...Column<UnitVolunteer>[]] = [
     {
       name: 'อสม.',
       cell: (v) => (
         <RowTitle
-          name={<VolunteerName volunteer={v} isRunning={isRunning} onOpen={openPeople} />}
+          name={
+            <VolunteerName
+              volunteer={v}
+              isRunning={isRunning}
+              onOpen={onOpenPeople && ((hash) => onOpenPeople(unit.unitCode, hash))}
+            />
+          }
           note={describeShared(v)}
         />
       ),
@@ -199,7 +207,7 @@ export function UnitVolunteerList({
               key={label}
               type="button"
               aria-pressed={jobs === key}
-              onClick={() => list.onChange({ ...view, jobs: key, page: 1 })}
+              onClick={() => setView({ ...view, jobs: key, page: 1 })}
               className={`min-h-10 rounded-full border px-3.5 py-1.5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kram-fill ${
                 jobs === key
                   ? 'border-kram-fill bg-kram-fill text-white'
@@ -214,7 +222,7 @@ export function UnitVolunteerList({
           <SearchBox
             placeholder="ชื่อ อสม. หรือหมู่บ้าน"
             value={view.search}
-            onChange={(typed) => list.onChange({ ...view, search: typed, page: 1 })}
+            onChange={(typed) => setView({ ...view, search: typed, page: 1 })}
           />
         </div>
       </div>
@@ -247,7 +255,7 @@ export function UnitVolunteerList({
       <Pager
         page={shown.page}
         pages={shown.pages}
-        onChange={(page) => list.onChange({ ...view, page })}
+        onChange={(page) => setView({ ...view, page })}
       />
       {waitingUnmatched > 0 && (
         <p className="border-t border-kram-rule px-4 py-3.5 text-[15px] sm:px-[22px]">

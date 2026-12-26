@@ -500,7 +500,10 @@ export const volunteersStartedResponseSchema = z.object({
   units: z.array(volunteersStartedSchema.extend({ unitCode: z.string(), unitName: z.string() })),
 });
 
-/** An อสม. in a URL, in place of the name (ADR-0011). */
+/**
+ * An อสม. in a URL, in place of the name (ADR-0011). The token of a work sheet covers one spelling
+ * of the name, the one of the list of people every spelling (ADR-0026).
+ */
 const screenerHashSchema = z.string().regex(SCREENER_HASH);
 
 /** One อสม. of a service unit, or several of one name whose work cannot be told apart. */

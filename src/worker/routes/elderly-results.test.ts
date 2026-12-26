@@ -5,11 +5,11 @@ import {
   elderlyResultsResponseSchema,
   elderlyScreenersResponseSchema,
   elderlySummaryResponseSchema,
-  elderlyVolunteersResponseSchema,
   type ElderlyPeopleResponse,
 } from '@shared/index';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../app';
+import { computeVolunteerHash, importScreenerHmacKey } from '../repositories/dashboard';
 import { createSession, HTTPS_SESSION_COOKIE_NAME } from '../services/session';
 import type { WorkerBindings } from '../types';
 import { citizen, screened, syncedRun, waiting } from './elderly-test-data';
@@ -366,11 +366,8 @@ describe('elderly screening results and lists (#103, ADR-0020)', () => {
 
     describe('of one อสม. (#175)', () => {
       const hashOf = async (name: string, unitCode: string) => {
-        const { volunteers } = elderlyVolunteersResponseSchema.parse(
-          await read('volunteers', 'super'),
-        );
-        const found = volunteers.find((v) => v.name === name && v.unitCode === unitCode);
-        return `&screenerHash=${found?.screenerHash}`;
+        const key = await importScreenerHmacKey(testEnv.SYNC_RUNNER_TOKEN ?? '');
+        return `&screenerHash=${await computeVolunteerHash(unitCode, name, key)}`;
       };
 
       it.each([

@@ -1,4 +1,5 @@
-import { lazy, useId, useMemo, useState } from 'react';
+import { lazy, useId, useMemo } from 'react';
+import { useKeptState } from '@/hooks/use-kept-state';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { AlertCircle, ChevronDown, ChevronUp, TrendingUp } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -169,9 +170,9 @@ export function WorkByPeriodCard({
   isRunning: boolean;
 }) {
   const panelId = useId();
-  const [expanded, setExpanded] = useState(false);
-  const [days, setDays] = useState<WorkPeriod>(7);
-  const [job, setJob] = useState<WorkJob>('elderly');
+  const [expanded, setExpanded] = useKeptState('workOpen', false);
+  const [days, setDays] = useKeptState<WorkPeriod>('workPeriod', 7);
+  const [job, setJob] = useKeptState<WorkJob>('workJob', 'elderly');
 
   const { data, isLoading, isPlaceholderData, isError, error, refetch } = useQuery({
     ...dashboardTrendsQueryOptions(budgetYear, days, tambons, units),

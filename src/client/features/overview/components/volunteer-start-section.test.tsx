@@ -1,4 +1,3 @@
-import { useState, type ComponentProps } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -6,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '@/lib/api';
 import type { UnitVolunteersResponse, VolunteersStartedResponse } from '@/types/api';
 import { makeUnitRow } from '../test-fixtures';
-import type { VolunteerListView } from '../volunteer-start';
 import { VolunteerStartSection } from './volunteer-start-section';
 
 const unit = (
@@ -34,18 +32,13 @@ const ONLY_UNIT = makeUnitRow('ก', { coveredTambons: ['บ้านกลา�
 
 const onOpenPeople = vi.fn();
 
-/** Stands in for the page, which keeps the filter of the list while another tab is open. */
-function Harness(props: Omit<ComponentProps<typeof VolunteerStartSection>, 'list'>) {
-  const [view, onChange] = useState<VolunteerListView | null>(null);
-  return <VolunteerStartSection {...props} list={{ view, onChange, onOpenPeople }} />;
-}
-
 function renderSection(only?: typeof ONLY_UNIT) {
   const onOpenVolunteers = vi.fn();
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
-      <Harness
+      <VolunteerStartSection
+        onOpenPeople={onOpenPeople}
         budgetYear="2570"
         tambons={[]}
         units={[]}

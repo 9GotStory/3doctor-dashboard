@@ -153,7 +153,8 @@ export function parseDashboardView(params: URLSearchParams): DashboardViewResult
       state: parseChoice(params.get('state'), SCREENER_STATES),
     },
     hasRejectedFilters:
-      (Boolean(rawYear) && year === null) || (Boolean(rawHash) && screenerHash === null),
+      (Boolean(rawYear) && year === null) ||
+      (params.get('tab') === 'elderly' && Boolean(rawHash) && screenerHash === null),
   };
 }
 

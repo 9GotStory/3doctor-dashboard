@@ -142,7 +142,12 @@ describe('dashboard View Link (ADR-0014)', () => {
     expect(open(`${list}&sheets=volunteers&screenerHash=${HASH}`).search).toBe(
       `${list}&sheets=volunteers`,
     );
-    expect(open(`tab=carb&screenerHash=${HASH}`).search).toBe('tab=carb');
+    for (const hash of [HASH, 'x']) {
+      expect(open(`tab=carb&screenerHash=${hash}`)).toEqual({
+        search: 'tab=carb',
+        hasRejectedFilters: false,
+      });
+    }
     // Without the filter the list is longer than the sender meant, so the reader is told
     expect(open(`${list}&screenerHash=นางทดสอบ`)).toEqual({
       search: list,

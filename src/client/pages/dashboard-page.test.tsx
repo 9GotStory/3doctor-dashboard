@@ -564,6 +564,8 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
         const user = userEvent.setup();
         const { router, search } = renderDashboard(singleUnitStaff);
 
+        const period = { name: /^ผลงานตามช่วงเวลา/ };
+        await user.click(await screen.findByRole('button', period));
         await user.click(await screen.findByRole('button', { name: /^เริ่มแล้ว 1 งาน/ }));
         await user.type(screen.getByRole('searchbox', { name: 'ค้นหา' }), 'สอง');
         await user.click(screen.getByRole('button', nameLink));
@@ -587,6 +589,7 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
           'true',
         );
         expect(screen.getByRole('searchbox', { name: 'ค้นหา' })).toHaveValue('สอง');
+        expect(screen.getByRole('button', period)).toHaveAttribute('aria-expanded', 'true');
       });
 
       it('keeps the chosen tambon, which the number on the row counts', async () => {
@@ -597,6 +600,27 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
         await waitFor(() =>
           expect(search()).toBe(`?tab=elderly&tambons=บ้านกลาง&units=6415${openList}`),
         );
+      });
+
+      it('returns with the button to the area and the comparison it left, with the focus', async () => {
+        vi.spyOn(api, 'getMe').mockResolvedValue(superAdmin);
+        const user = userEvent.setup();
+        const start = '?tambons=บ้านกลาง&compare=2569';
+        const { search } = renderDashboard(superAdmin, `/${start}`);
+        await user.click(await screen.findByRole('button', nameLink));
+        const back = { name: 'กลับหน้าภาพรวม' };
+        await user.click(await screen.findByRole('button', back, { timeout: 5_000 }));
+        await waitFor(() => expect(search()).toBe(start));
+        expect(screen.getByRole('tab', { name: 'ภาพรวม' })).toHaveFocus();
+      });
+
+      it('opens the overview of the unit from a link that someone sent', async () => {
+        vi.spyOn(api, 'getMe').mockResolvedValue(superAdmin);
+        const user = userEvent.setup();
+        const { search } = renderDashboard(superAdmin, `/?tab=elderly&units=6415${openList}`);
+        const back = { name: 'กลับหน้าภาพรวม' };
+        await user.click(await screen.findByRole('button', back, { timeout: 5_000 }));
+        await waitFor(() => expect(search()).toBe('?units=6415'));
       });
 
       it('drops the อสม. with their service unit', async () => {

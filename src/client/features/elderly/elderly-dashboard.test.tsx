@@ -802,6 +802,17 @@ describe('รายชื่อและใบงาน (#107)', () => {
     expect(screen.queryByRole('button', { name: /^เลิกกรอง อสม|^กลับหน้า/ })).toBeNull();
   });
 
+  it('leaves the focus with a reader who has started to search before the answer (#175)', async () => {
+    let answer = undefined as unknown as (people: ReturnType<typeof makePeople>) => void;
+    people.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    renderElderly({ ...list, screenerHash: 'b'.repeat(32) });
+    const search = await screen.findByRole('searchbox', { name: 'ค้นหา' });
+    search.focus();
+    answer(makePeople({ volunteer: 'นางหนึ่ง ทดสอบ' }));
+    await screen.findByRole('button', { name: 'เลิกกรอง อสม. นางหนึ่ง ทดสอบ' });
+    expect(search).toHaveFocus();
+  });
+
   it('keeps the way out where the อสม. of a link is not in the scope of the reader (#175)', async () => {
     const user = userEvent.setup();
     people.mockResolvedValue(makePeople({ records: [], total: 0, pages: 0 }));

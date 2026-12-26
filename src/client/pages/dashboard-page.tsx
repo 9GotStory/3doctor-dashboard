@@ -11,6 +11,7 @@ import { ChunkErrorBoundary } from '@/components/error-boundary';
 import { TambonMultiSelect } from '@/components/tambon-multi-select';
 import { UnitMultiSelect } from '@/components/unit-multi-select';
 import { useAuth } from '@/hooks/use-auth';
+import { KeptChoices } from '@/hooks/use-kept-state';
 import { useLatestSearchParams } from '@/hooks/use-latest-search-params';
 import {
   DEFAULT_TAB,
@@ -30,7 +31,6 @@ import {
 } from '@/lib/budget-year';
 import { budgetYearsQueryOptions } from '@/features/sync/queries';
 import { dashboardUnitsQueryOptions } from '@/features/overview/queries';
-import type { VolunteerListView } from '@/features/overview/volunteer-start';
 import type { DashboardUnitOption } from '@/types/api';
 
 const OverviewDashboard = lazy(() =>
@@ -238,8 +238,9 @@ export function DashboardPage() {
   const [noticedSearch, setNoticedSearch] = useState<string | null>(null);
   // Deactivated units keep an overview row while they have data, but are not selectable options.
   const [drilledUnits, setDrilledUnits] = useState(EMPTY_STRINGS);
-  // Here, so that Back from the people of an อสม. shows the list as it was
-  const [volunteerListView, setVolunteerListView] = useState<VolunteerListView | null>(null);
+  const [keptChoices] = useState(() => new Map<string, unknown>());
+  /** The overview that the people of an อสม. were opened from. */
+  const [openedFrom, setOpenedFrom] = useState<{ screenerHash: string; search: string }>();
   const linkedView = useMemo(() => parseDashboardView(searchParams), [searchParams]);
 
   const fallbackCurrentYear = useMemo(() => getCurrentBudgetYear(), []);
@@ -360,6 +361,28 @@ export function DashboardPage() {
     scrollToTabs();
   }
 
+  function openPeople(unitCode: string, screenerHash: string) {
+    setOpenedFrom({ screenerHash, search: getLatestSearchParams().toString() });
+    openUnit(unitCode, {
+      // The number on the row counts the chosen tambons only
+      tambons: globalTambons,
+      tab: 'elderly',
+      section: 'list',
+      group: 'waiting',
+      screenerHash,
+    });
+  }
+
+  function returnToOverview() {
+    // A link that someone sent was opened from nowhere
+    if (openedFrom && openedFrom.screenerHash === view.screenerHash) {
+      setSearchParams(new URLSearchParams(openedFrom.search));
+    } else updateView({ tab: DEFAULT_TAB }, 'push');
+    // The pressed button leaves the page
+    tabsRef.current?.querySelector<HTMLElement>('[role="tab"]')?.focus({ preventScroll: true });
+    scrollToTabs();
+  }
+
   function scrollToTabs() {
     if (tabsRef.current && typeof tabsRef.current.scrollIntoView === 'function') {
       const reduceMotion =
@@ -453,40 +476,30 @@ export function DashboardPage() {
                 <NoUnitNotice />
               ) : (
                 <Suspense fallback={<DashboardSkeleton />}>
-                  <OverviewDashboard
-                    budgetYear={activeBudgetYear}
-                    tambons={globalTambons}
-                    units={globalUnits}
-                    compareYear={view.compare}
-                    onCompareYearChange={(compare) => updateView({ compare }, 'replace')}
-                    onDrillDown={(unitCode, tab) =>
-                      openUnit(unitCode, {
-                        tab,
-                        ...(tab === 'elderly' && { section: 'list', group: 'waiting' }),
-                      })
-                    }
-                    onOpenVolunteers={(unitCode) =>
-                      openUnit(unitCode, {
-                        tab: 'elderly',
-                        section: 'list',
-                        sheets: 'volunteers',
-                        state: 'notStarted',
-                      })
-                    }
-                    volunteerList={{
-                      view: volunteerListView,
-                      onChange: setVolunteerListView,
-                      onOpenPeople: (unitCode, screenerHash) =>
+                  <KeptChoices value={keptChoices}>
+                    <OverviewDashboard
+                      budgetYear={activeBudgetYear}
+                      tambons={globalTambons}
+                      units={globalUnits}
+                      compareYear={view.compare}
+                      onCompareYearChange={(compare) => updateView({ compare }, 'replace')}
+                      onDrillDown={(unitCode, tab) =>
                         openUnit(unitCode, {
-                          // The number on the row counts the chosen tambons only
-                          tambons: globalTambons,
+                          tab,
+                          ...(tab === 'elderly' && { section: 'list', group: 'waiting' }),
+                        })
+                      }
+                      onOpenVolunteers={(unitCode) =>
+                        openUnit(unitCode, {
                           tab: 'elderly',
                           section: 'list',
-                          group: 'waiting',
-                          screenerHash,
-                        }),
-                    }}
-                  />
+                          sheets: 'volunteers',
+                          state: 'notStarted',
+                        })
+                      }
+                      onOpenPeople={openPeople}
+                    />
+                  </KeptChoices>
                 </Suspense>
               )}
             </ChunkErrorBoundary>
@@ -539,10 +552,7 @@ export function DashboardPage() {
                       change.units?.forEach(allowUnit);
                       updateView(change, history);
                     }}
-                    onOpenOverview={() => {
-                      updateView({ tab: 'overview' }, 'push');
-                      scrollToTabs();
-                    }}
+                    onOpenOverview={returnToOverview}
                     onPickUnit={(focus) => {
                       allowUnit(focus);
                       updateView({ focus }, 'replace');

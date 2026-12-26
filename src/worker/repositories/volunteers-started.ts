@@ -11,7 +11,7 @@ import { DISTRICT_OFFICE_SERVICE_TYPE } from '../services/unit-resolution';
 import {
   buildTambonWhereClause,
   buildUnitWhereClause,
-  computeScreenerHash,
+  computeVolunteerHash,
   normalizeScreenerName,
   resolveEffectiveTambonFilter,
   resolveEffectiveUnitFilter,
@@ -46,8 +46,6 @@ interface Volunteer {
   screened: number;
   /** Stays 0 for a shared name, whose people are not matched. */
   waiting: number;
-  /** One spelling of the name on the waiting list; `null` without anyone waiting. */
-  waitingName: string | null;
 }
 
 interface AreaVolunteers {
@@ -161,7 +159,6 @@ async function loadVolunteers(
         carb: new Set(),
         screened: 0,
         waiting: 0,
-        waitingName: null,
       };
       volunteers.set(key, volunteer);
       const rowsOfName = rowsByKey.get(key) ?? { inArea: 0, all: 0 };
@@ -190,10 +187,8 @@ async function loadVolunteers(
   const unmatched: AreaVolunteers['unmatched'] = [];
   for (const row of (waitingRes?.results ?? []) as PeopleRow[]) {
     const volunteer = find(row);
-    if (volunteer?.sharedBy === 1 && volunteer.people === 1) {
-      volunteer.waiting += row.people;
-      volunteer.waitingName ??= row.name;
-    } else unmatched.push({ unitCode: row.unit_code, people: row.people });
+    if (volunteer?.sharedBy === 1 && volunteer.people === 1) volunteer.waiting += row.people;
+    else unmatched.push({ unitCode: row.unit_code, people: row.people });
   }
   return { volunteers: [...volunteers.values()].filter(({ people }) => people > 0), unmatched };
 }
@@ -293,22 +288,18 @@ export async function queryUnitVolunteers(
     budgetYear,
     unitCode,
     volunteers: await Promise.all(
-      sorted.map(
-        async ({ name, people, sharedBy, ncds, carb, screened, waiting, waitingName }) => ({
-          name: options.maskNames ? maskName(name) : name,
-          people,
-          sharedBy,
-          village: sharedBy === 1 ? villageOf(name) : null,
-          ncdsDone: ncds.size,
-          carbDone: carb.size,
-          screened,
-          waiting,
-          screenerHash:
-            waitingName === null
-              ? null
-              : await computeScreenerHash(unitCode, waitingName, options.screenerHmacKey),
-        }),
-      ),
+      sorted.map(async ({ name, people, sharedBy, ncds, carb, screened, waiting }) => ({
+        name: options.maskNames ? maskName(name) : name,
+        people,
+        sharedBy,
+        village: sharedBy === 1 ? villageOf(name) : null,
+        ncdsDone: ncds.size,
+        carbDone: carb.size,
+        screened,
+        waiting,
+        screenerHash:
+          waiting > 0 ? await computeVolunteerHash(unitCode, name, options.screenerHmacKey) : null,
+      })),
     ),
     waitingUnmatched: area.unmatched.reduce((sum, { people }) => sum + people, 0),
     registryStatus: status,
