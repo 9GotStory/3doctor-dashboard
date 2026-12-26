@@ -14,6 +14,7 @@ const EXPECTED_TABLES = [
   'oauth_states',
   'personal_records',
   'personal_sync_meta',
+  'personal_unit_snapshots',
   'sessions',
   'subdistricts',
   'sync_meta',
@@ -88,7 +89,7 @@ describe('Worker scaffold & D1 migration smoke tests', () => {
     }
   });
 
-  it('applies migrations and provisions all 17 D1 tables and composite indexes', async () => {
+  it('applies migrations and provisions all 18 D1 tables and composite indexes', async () => {
     const tablesResult = await env.DB.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name != 'd1_migrations' ORDER BY name",
     ).all<{ name: string }>();

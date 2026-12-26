@@ -183,6 +183,7 @@ gitleaks git . --redact=100
 - [ADR-0019](docs/adr/0019-unit-users-read-names-of-their-own-unit.md) — Unit Users Read the Names of Their Own Service Unit
 - [ADR-0020](docs/adr/0020-elderly-tab-definitions-and-person-level-registry-use.md) — Definitions and Person-Level Registry Use on the Elderly Screening Tab
 - [ADR-0021](docs/adr/0021-registry-analytics-definitions.md) — Definitions for the Registry Analytics on `/personal`
+- [ADR-0022](docs/adr/0022-weekly-registry-snapshots.md) — Weekly Registry Snapshots per Service Unit
 
 ## 🏷️ Release Milestones
 
