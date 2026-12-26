@@ -1,16 +1,12 @@
 import {
-  CLINICAL_DISEASE_FIELDS,
   computeCidHmacWithKey,
   decryptPersonalPiiWithKey,
   derivePersonalPiiKeys,
   encryptPersonalPiiWithKey,
-  PERSONAL_DISEASE_FIELDS,
   PERSONAL_PAGE_SIZE,
   UNASSIGNED_HOSPCODE_FILTER,
   type ParsedPersonalListRow,
   type ParsedPersonalModalDetail,
-  type PersonalAnalyticsGroupRow,
-  type PersonalAnalyticsResponse,
   type PersonalDetailResponse,
   type PersonalListItem,
   type PersonalListResponse,
@@ -19,13 +15,11 @@ import {
 } from '@shared/index';
 import {
   SQL_HOMEBOUND_OR_BEDRIDDEN,
-  SQL_OSK_MEMBER,
   buildPersonalWhere,
   DOCTOR_GAPS,
   type PersonalFilterContext,
   type PersonalListFilters,
 } from './personal-filters';
-import { compareGroups, groupOfUnit } from './personal-people';
 import { RegistryUnits, SQL_VILLAGE_NO } from './personal-units';
 import { formatThaiDateTimeSecond } from './sync';
 
@@ -961,131 +955,5 @@ export async function queryPersonalDetailById(
     isActive: row.is_active === 1,
     listSyncedAt: row.list_synced_at,
     detailSyncedAt: row.detail_synced_at,
-  };
-}
-
-function percent1(numerator: number, denominator: number): number {
-  if (denominator <= 0) return 0;
-  return Math.round((numerator / denominator) * 1000) / 10;
-}
-
-/** What one row of the analytics tables counts, in SQL on `personal_records pr`. */
-const GROUP_MEASURES = {
-  elderlySocial: "pr.elderly_group = 'กลุ่มติดสังคม'",
-  elderlyHome: "pr.elderly_group = 'กลุ่มติดบ้าน'",
-  elderlyBedridden: "pr.elderly_group = 'กลุ่มติดเตียง'",
-  oskMember: SQL_OSK_MEMBER,
-  withChronicDisease: CLINICAL_DISEASE_FIELDS.map(() => 'instr(pr.diseases_json, ?) > 0').join(
-    ' OR ',
-  ),
-  missingDoctor1: DOCTOR_GAPS.missing_doctor1,
-  missingDoctor2: DOCTOR_GAPS.missing_doctor2,
-  missingDoctor3: DOCTOR_GAPS.missing_doctor3,
-  missingAnyDoctor: DOCTOR_GAPS.missing_any,
-};
-
-type GroupCounts = Record<keyof typeof GROUP_MEASURES | 'total', number>;
-
-const GROUP_MEASURE_KEYS = Object.keys(GROUP_MEASURES) as (keyof typeof GROUP_MEASURES)[];
-
-const emptyCounts = (): GroupCounts => ({
-  total: 0,
-  elderlySocial: 0,
-  elderlyHome: 0,
-  elderlyBedridden: 0,
-  oskMember: 0,
-  withChronicDisease: 0,
-  missingDoctor1: 0,
-  missingDoctor2: 0,
-  missingDoctor3: 0,
-  missingAnyDoctor: 0,
-});
-
-function addCounts(sum: GroupCounts, row: GroupCounts) {
-  sum.total += row.total;
-  for (const key of GROUP_MEASURE_KEYS) sum[key] += row[key];
-}
-
-type AnalyticsSqlRow = GroupCounts & {
-  tambon: string;
-  village_no: number;
-  hospcode: string;
-  /** 1 for people whose details were fetched. Everyone else counts in `activeTotal` only. */
-  synced: number;
-} & Record<`disease${number}`, number>;
-
-/**
- * Vulnerable-group & 3-doctor gap aggregation for `GET /api/personal/analytics` (ADR-0013, with the
- * service unit of ADR-0021). Counts detail-synced active people only and returns ZERO PII. The
- * registry is read once, grouped by place, and the groups are added up here.
- */
-export async function queryPersonalAnalytics(db: D1Database): Promise<PersonalAnalyticsResponse> {
-  const [units, { results }] = await Promise.all([
-    RegistryUnits.load(db),
-    db
-      .prepare(
-        `SELECT
-           pr.tambon,
-           ${SQL_VILLAGE_NO} AS village_no,
-           pr.hospcode,
-           pr.detail_synced_at IS NOT NULL AS synced,
-           COUNT(*) AS total,
-           ${GROUP_MEASURE_KEYS.map((key) => `SUM(${GROUP_MEASURES[key]}) AS ${key}`).join(',\n           ')},
-           ${PERSONAL_DISEASE_FIELDS.map((_, i) => `SUM(instr(pr.diseases_json, ?) > 0) AS disease${i}`).join(',\n           ')}
-         FROM personal_records pr
-         WHERE pr.is_active = 1
-         GROUP BY 1, 2, 3, 4`,
-      )
-      .bind(
-        ...CLINICAL_DISEASE_FIELDS.map((d) => JSON.stringify(d.label)),
-        ...PERSONAL_DISEASE_FIELDS.map((d) => JSON.stringify(d.label)),
-      )
-      .all<AnalyticsSqlRow>(),
-  ]);
-
-  const synced = results.filter((row) => row.synced === 1);
-  const all = emptyCounts();
-  const byUnit = new Map<string, PersonalAnalyticsGroupRow>();
-  const byTambon = new Map<string, PersonalAnalyticsGroupRow>();
-  const addTo = (
-    groups: Map<string, PersonalAnalyticsGroupRow>,
-    group: Pick<PersonalAnalyticsGroupRow, 'key' | 'label' | 'hospcode' | 'isUnassigned'>,
-    row: AnalyticsSqlRow,
-  ) => {
-    const sum = groups.get(group.key) ?? { ...group, ...emptyCounts() };
-    addCounts(sum, row);
-    groups.set(group.key, sum);
-  };
-  for (const row of synced) {
-    addCounts(all, row);
-    const unit = units.resolve(row);
-    addTo(byUnit, { ...groupOfUnit(unit), hospcode: unit?.key ?? '' }, row);
-    const tambon = row.tambon.trim();
-    addTo(
-      byTambon,
-      tambon ? { key: tambon, label: tambon } : { key: '', label: 'ไม่ระบุตำบล', isUnassigned: true },
-      row,
-    );
-  }
-
-  const activeTotal = results.reduce((sum, row) => sum + row.total, 0);
-  const { total: detailSyncedTotal, ...counts } = all;
-  return {
-    totals: {
-      activeTotal,
-      detailSyncedTotal,
-      detailPendingTotal: activeTotal - detailSyncedTotal,
-      detailCoveragePercent: percent1(detailSyncedTotal, activeTotal),
-      ...counts,
-      elderlyUnspecified:
-        detailSyncedTotal - all.elderlySocial - all.elderlyHome - all.elderlyBedridden,
-      oskNonMember: detailSyncedTotal - all.oskMember,
-    },
-    diseases: PERSONAL_DISEASE_FIELDS.map(({ name, label }, i) => {
-      const count = synced.reduce((sum, row) => sum + (row[`disease${i}`] ?? 0), 0);
-      return { code: name, label, count, percent: percent1(count, detailSyncedTotal) };
-    }),
-    byUnit: [...byUnit.values()].sort((a, b) => compareGroups(a, b, a.total, b.total)),
-    byTambon: [...byTambon.values()].sort((a, b) => compareGroups(a, b, a.total, b.total)),
   };
 }

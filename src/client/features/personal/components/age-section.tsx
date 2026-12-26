@@ -2,7 +2,14 @@ import { lazy, useMemo } from 'react';
 import { formatCount, keepWords } from '@/features/overview/format';
 import { LazyChart } from '@/features/report/lazy-chart';
 import type { PersonalPopulationResponse } from '@/types/api';
-import { countAges, describeAges, describeChildren, getAgeRows, type AgeRow } from '../population';
+import {
+  countAges,
+  countChildren,
+  describeAges,
+  describeChildren,
+  getAgeRows,
+  type AgeRow,
+} from '../population';
 import { AGE_COLORS, UNDER60_COLOR } from './chart-colors';
 import { ChartKey } from './chart-key';
 import { Fact } from './fact';
@@ -91,7 +98,9 @@ export function AgeSection({ data }: { data: PersonalPopulationResponse }) {
                 มีอายุ 55 ถึง 59 ปี และจะมีอายุครบ 60 ปีภายใน 5 ปี
               </Fact>
             </ul>
-            <p className="mt-4 text-sm text-kram-soft">{keepWords(describeChildren(data))}</p>
+            <p className="mt-4 text-sm text-kram-soft">
+              {keepWords(describeChildren(countChildren(data)))}
+            </p>
           </div>
         </div>
       )}

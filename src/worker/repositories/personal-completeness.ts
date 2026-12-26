@@ -48,17 +48,23 @@ const addHome = (fields: Fields, { members }: Household) =>
 const diseaseLabel = (name: string) =>
   JSON.stringify(PERSONAL_DISEASE_FIELDS.find((d) => d.name === name)!.label);
 
-async function queryDiseases(db: D1Database) {
+/** What the people that `loadRegistry` reads do not carry. */
+async function queryRecorded(db: D1Database) {
   const row = await db
     .prepare(
       `SELECT SUM(instr(diseases_json, ?) > 0) AS diabetes,
-              SUM(instr(diseases_json, ?) > 0) AS hypertension
+              SUM(instr(diseases_json, ?) > 0) AS hypertension,
+              SUM(trim(telephone) != '') AS phones
        FROM personal_records
        WHERE is_active = 1 AND detail_synced_at IS NOT NULL`,
     )
     .bind(diseaseLabel('dise7'), diseaseLabel('dise8'))
-    .first<{ diabetes: number | null; hypertension: number | null }>();
-  return { diabetes: row?.diabetes ?? 0, hypertension: row?.hypertension ?? 0 };
+    .first<Record<'diabetes' | 'hypertension' | 'phones', number | null>>();
+  return {
+    diabetes: row?.diabetes ?? 0,
+    hypertension: row?.hypertension ?? 0,
+    phonesOnRecord: row?.phones ?? 0,
+  };
 }
 
 /** National IDs that several people carry, found by the blind index: nothing is decrypted. */
@@ -90,30 +96,47 @@ export async function queryPersonalCompleteness(
   db: D1Database,
   nowMs: number,
 ): Promise<PersonalCompletenessResponse> {
-  const { units, people, households } = await loadRegistry(db, nowMs);
-  const diseases = await queryDiseases(db);
+  const { ageYear, units, people, households } = await loadRegistry(db, nowMs);
+  const recorded = await queryRecorded(db);
   const repeatedIds = await queryRepeatedIds(db);
 
   const district = emptyFields();
-  const unitTable = new UnitTable(units, () => ({ people: 0, fields: emptyFields() }));
+  const unitTable = new UnitTable(units, () => ({
+    people: 0,
+    fields: emptyFields(),
+    aged60: 0,
+    aged60Dependents: 0,
+  }));
   for (const person of people) {
     const unit = unitTable.of(person.unit);
     unit.people += 1;
     addPerson(district, person);
     addPerson(unit.fields, person);
+    if (isAged(person, 60)) {
+      unit.aged60 += 1;
+      if (person.dependent) unit.aged60Dependents += 1;
+    }
   }
   for (const home of households) {
     addHome(district, home);
     addHome(unitTable.of(home.unit).fields, home);
   }
 
+  const countAged = (from: number, to: number) => people.filter((p) => isAged(p, from, to)).length;
+  const dependents = people.filter((p) => p.dependent);
   const withoutUnitCode = people.filter((p) => p.hospcode === '');
   return {
+    ageYear,
     people: people.length,
     district,
     units: unitTable.list((u) => u.people),
     cautions: {
-      ...diseases,
+      under5: countAged(0, 4),
+      aged5To9: countAged(5, 9),
+      aged10To14: countAged(10, 14),
+      ...recorded,
+      dependents: dependents.length,
+      dependentsWithoutDisease: dependents.filter((p) => !p.disease).length,
       ...repeatedIds,
       codeDiffersFromVillage: people.filter((p) =>
         units.codeDiffersFromVillage({

@@ -8,6 +8,7 @@ export function HeatCell({
   percent,
   scale,
   name,
+  marksLinks = false,
   onOpen,
 }: {
   figure: string;
@@ -19,6 +20,8 @@ export function HeatCell({
   scale?: number;
   /** Where no column heading says what the figure is. */
   name?: string;
+  /** Underlines the figure of a button, among cells of which some never open anything. */
+  marksLinks?: boolean;
   onOpen?: () => void;
 }) {
   // Rounded like the figure, so that equal figures have one colour
@@ -29,7 +32,9 @@ export function HeatCell({
       {name && (
         <span className="text-center text-sm font-normal leading-tight">{keepWords(name)}</span>
       )}
-      {figure}
+      <span className={marksLinks && onOpen ? 'underline underline-offset-4' : undefined}>
+        {figure}
+      </span>
     </>
   );
   if (!onOpen) {

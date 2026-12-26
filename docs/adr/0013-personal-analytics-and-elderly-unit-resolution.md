@@ -1,6 +1,6 @@
 # ADR-0013: Personal Registry Vulnerable-Group & 3-Doctor Analytics + Elderly OK Unit-Resolution Fallback (Phase 4C)
 
-- **Status:** Accepted. The `byUnit` grouping in section 2.1 superseded by [ADR-0021](0021-registry-analytics-definitions.md) decision 2
+- **Status:** Accepted. The analytics endpoint of section 2.1 and its tab are superseded by [ADR-0021](0021-registry-analytics-definitions.md) and gone since [Issue #116](https://github.com/9GotStory/3doctor-dashboard/issues/116). Counting only people with details fetched stands
 - **Date:** 2026-12-23
 - **Related:** [ADR-0008](0008-personal-registry-and-four-tier-rbac.md), [ADR-0009](0009-admin-portal-area-master-data-and-service-unit-scoping.md), [ADR-0011](0011-lazy-elderly-wait-action-plan-and-paid-read-indexes.md), [Issue #36](https://github.com/9GotStory/3doctor-dashboard/issues/36)
 

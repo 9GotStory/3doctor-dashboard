@@ -1,4 +1,5 @@
 import type {
+  PersonalCompletenessResponse,
   PersonalDoctorsResponse,
   PersonalPopulationResponse,
   PersonalSummaryResponse,
@@ -373,6 +374,118 @@ export const makeDoctors = (
     ...overrides,
   };
 };
+
+type Completeness = PersonalCompletenessResponse;
+type Fields = Completeness['district'];
+
+/** Every field recorded for everybody, except those given as `[recorded, base]`. */
+export const makeFields = (
+  people: number,
+  overrides: Partial<Record<keyof Fields, [recorded: number, base: number]>> = {},
+): Fields => {
+  const field = (key: keyof Fields) => {
+    const [recorded, base] = overrides[key] ?? [people, people];
+    return { recorded, base };
+  };
+  return {
+    unitCode: field('unitCode'),
+    doctor1: field('doctor1'),
+    doctor2: field('doctor2'),
+    doctor3: field('doctor3'),
+    group60To64: field('group60To64'),
+    group65Up: field('group65Up'),
+    homesWithOsk: field('homesWithOsk'),
+    phone: field('phone'),
+    disease: field('disease'),
+  };
+};
+
+/** 1,000 people: three units, one of them of 5 people and one without a unit code, and 4 others. */
+export const makeCompleteness = (overrides: Partial<Completeness> = {}): Completeness => ({
+  ageYear: 2569,
+  people: 1000,
+  district: makeFields(1000, {
+    unitCode: [796, 1000],
+    doctor1: [996, 1000],
+    doctor2: [400, 1000],
+    group60To64: [30, 90],
+    group65Up: [190, 200],
+    homesWithOsk: [100, 400],
+    phone: [66, 1000],
+    disease: [90, 1000],
+  }),
+  units: [
+    {
+      key: 'GA3',
+      label: 'โรงพยาบาลสอง',
+      people: 791,
+      aged60: 200,
+      aged60Dependents: 2,
+      fields: makeFields(791, {
+        doctor2: [200, 791],
+        group60To64: [25, 80],
+        homesWithOsk: [20, 310],
+        phone: [0, 791],
+        disease: [80, 791],
+      }),
+    },
+    {
+      key: 'GA1',
+      label: 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านหนึ่ง',
+      people: 200,
+      aged60: 90,
+      aged60Dependents: 15,
+      fields: makeFields(200, {
+        unitCode: [0, 200],
+        group60To64: [5, 8],
+        homesWithOsk: [80, 88],
+        phone: [66, 200],
+        disease: [10, 200],
+      }),
+    },
+    {
+      key: 'GA4',
+      label: 'สถานบริการสาธารณสุขชุมชนบ้านสี่',
+      people: 5,
+      aged60: 0,
+      aged60Dependents: 0,
+      fields: makeFields(5, { doctor2: [1, 5], group60To64: [0, 0] }),
+    },
+    {
+      key: 'GA7',
+      label: 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านเจ็ด',
+      people: 0,
+      aged60: 0,
+      aged60Dependents: 0,
+      fields: makeFields(0),
+    },
+    {
+      key: '__UNASSIGNED__',
+      label: 'ยังระบุหน่วยบริการไม่ได้',
+      isUnassigned: true,
+      people: 4,
+      aged60: 0,
+      aged60Dependents: 0,
+      fields: makeFields(4, { unitCode: [0, 4], group60To64: [0, 0] }),
+    },
+  ],
+  cautions: {
+    under5: 5,
+    aged5To9: 55,
+    aged10To14: 40,
+    diabetes: 60,
+    hypertension: 12,
+    dependents: 20,
+    dependentsWithoutDisease: 14,
+    phonesOnRecord: 120,
+    repeatedIds: 3,
+    repeatedIdsInSeveralVillages: 2,
+    codeDiffersFromVillage: 7,
+    withoutUnitCode: 204,
+    withoutUnitCodeResolved: 200,
+  },
+  ...overrides,
+});
 
 export const makeVolunteer = (overrides: Partial<Volunteer> = {}): Volunteer => ({
   key: 'a'.repeat(32),

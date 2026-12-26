@@ -186,13 +186,20 @@ export const MEASURE_KEYS = Object.keys(MEASURES) as MeasureKey[];
 
 const getMeasure = (key: MeasureKey): Measure => MEASURES[key];
 
-function describeSpread(measure: Measure, units: readonly GroupRow[]): string {
-  const shares = units
-    .filter((unit) => !unit.isUnassigned && measure.base.count(unit) >= SMALLEST_SHARE_BASE)
-    .map((unit) => (measure.base.part(unit) / measure.base.count(unit)) * 100);
+/** The least and the most of the shares of units, unless they read the same. */
+export function findSpread(shares: readonly number[]): [least: number, most: number] | null {
   const [least, most] = [Math.min(...shares), Math.max(...shares)];
-  if (shares.length < 2 || least.toFixed(1) === most.toFixed(1)) return '';
-  return ` สัดส่วนของผู้ที่ติดบ้านหรือติดเตียงในกลุ่มผู้สูงอายุตามทะเบียนต่างกันไปในแต่ละหน่วยบริการ ตั้งแต่${padStart(describeShare(least))} ถึง${padStart(describeShare(most))} จึงควรตรวจสอบว่าหน่วยบริการที่มีสัดส่วนต่ำประเมินผู้สูงอายุครบแล้วหรือไม่`;
+  return shares.length < 2 || least.toFixed(1) === most.toFixed(1) ? null : [least, most];
+}
+
+function describeSpread(measure: Measure, units: readonly GroupRow[]): string {
+  const spread = findSpread(
+    units
+      .filter((unit) => !unit.isUnassigned && measure.base.count(unit) >= SMALLEST_SHARE_BASE)
+      .map((unit) => (measure.base.part(unit) / measure.base.count(unit)) * 100),
+  );
+  if (!spread) return '';
+  return ` สัดส่วนของผู้ที่ติดบ้านหรือติดเตียงในกลุ่มผู้สูงอายุตามทะเบียนต่างกันไปในแต่ละหน่วยบริการ ตั้งแต่${padStart(describeShare(spread[0]))} ถึง${padStart(describeShare(spread[1]))} จึงควรตรวจสอบว่าหน่วยบริการที่มีสัดส่วนต่ำประเมินผู้สูงอายุครบแล้วหรือไม่`;
 }
 
 export function describePlaces(

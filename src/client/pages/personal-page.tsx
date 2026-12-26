@@ -1,10 +1,10 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
-import { ChunkErrorBoundary } from '@/components/error-boundary';
 import { Header } from '@/components/layout/header';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { RegistryHeader } from '@/features/personal/components/registry-header';
+import { CompletenessTab } from '@/features/personal/completeness-tab';
 import { DoctorsTab } from '@/features/personal/doctors-tab';
 import { PersonalListTab } from '@/features/personal/personal-list-tab';
 import { PopulationTab } from '@/features/personal/population-tab';
@@ -26,18 +26,12 @@ import { VulnerableTab } from '@/features/personal/vulnerable-tab';
 import { REPORT_CONTENT } from '@/features/report/report-states';
 import { useLatestSearchParams } from '@/hooks/use-latest-search-params';
 
-const PersonalAnalyticsTab = lazy(() =>
-  import('@/features/personal/personal-analytics-tab').then((m) => ({
-    default: m.PersonalAnalyticsTab,
-  })),
-);
-
 /** Each tab with its name and the short one for a phone. */
 const TABS: ReadonlyArray<readonly [PersonalTab, string, string]> = [
   ['vulnerable', 'กลุ่มเปราะบาง', 'เปราะบาง'],
   ['population', 'ประชากรในทะเบียน', 'ประชากร'],
   ['doctors', '3 หมอและ อสม.', '3 หมอ'],
-  ['analytics', '3 หมอและกลุ่มโรค', 'กลุ่มโรค'],
+  ['completeness', 'ความครบถ้วน', 'ครบถ้วน'],
   ['list', 'ทะเบียนรายชื่อ', 'รายชื่อ'],
 ];
 
@@ -183,12 +177,8 @@ export function PersonalPage() {
           <TabsContent value="doctors" className="pt-6">
             <DoctorsTab view={volunteers} onViewChange={changeVolunteers} onOpenList={openList} />
           </TabsContent>
-          <TabsContent value="analytics" className="pt-6">
-            <ChunkErrorBoundary>
-              <Suspense fallback={<p role="status">กำลังโหลดข้อมูล 3 หมอและกลุ่มโรค…</p>}>
-                <PersonalAnalyticsTab enabled={tab === 'analytics'} onDrillDown={openList} />
-              </Suspense>
-            </ChunkErrorBoundary>
+          <TabsContent value="completeness" className="pt-6">
+            <CompletenessTab onOpenList={openList} />
           </TabsContent>
           <TabsContent value="list" className="pt-6">
             <PersonalListTab

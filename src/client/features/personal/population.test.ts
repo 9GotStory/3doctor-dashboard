@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  countChildren,
   describeAges,
   describeChildren,
   describeGroupGap,
@@ -48,18 +49,18 @@ describe('describeAges', () => {
 
 describe('describeChildren', () => {
   it('says that young children are missing only when the figures show it', () => {
-    expect(describeChildren(makePopulation())).toBe(
+    expect(describeChildren(countChildren(makePopulation()))).toBe(
       'เด็กเล็กส่วนใหญ่น่าจะยังไม่มีชื่อในทะเบียน เพราะมีเด็กอายุต่ำกว่า 5 ปีเพียง 5 คน ขณะที่มีเด็กอายุ 5 ถึง 9 ปี 55 คน จึงไม่ควรใช้ทะเบียนนี้แทนจำนวนเด็กเล็กของอำเภอ',
     );
-    expect(describeChildren(makePopulation({ ageBands: [band(0, 0), band(5, 9)] }))).toContain(
-      'เพราะไม่มีเด็กอายุต่ำกว่า 5 ปีเลย ขณะที่',
-    );
-    expect(describeChildren(makePopulation({ ageBands: [band(0, 0), band(10, 500)] }))).toContain(
-      'ขณะที่มีเด็กอายุ 10 ถึง 14 ปี 500 คน',
-    );
-    expect(describeChildren(makePopulation({ ageBands: [band(0, 50), band(5, 55)] }))).toBe(
-      'ทะเบียนอาจมีเด็กไม่ครบทุกคน จึงไม่ควรใช้แทนจำนวนเด็กของอำเภอ',
-    );
+    expect(
+      describeChildren(countChildren(makePopulation({ ageBands: [band(0, 0), band(5, 9)] }))),
+    ).toContain('เพราะไม่มีเด็กอายุต่ำกว่า 5 ปีเลย ขณะที่');
+    expect(
+      describeChildren(countChildren(makePopulation({ ageBands: [band(0, 0), band(10, 500)] }))),
+    ).toContain('ขณะที่มีเด็กอายุ 10 ถึง 14 ปี 500 คน');
+    expect(
+      describeChildren(countChildren(makePopulation({ ageBands: [band(0, 50), band(5, 55)] }))),
+    ).toBe('ทะเบียนอาจมีเด็กไม่ครบทุกคน จึงไม่ควรใช้แทนจำนวนเด็กของอำเภอ');
   });
 });
 

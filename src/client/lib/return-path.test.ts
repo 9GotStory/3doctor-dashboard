@@ -45,12 +45,12 @@ describe('return path after login (ADR-0014)', () => {
   });
 
   it('strips `search` when writing and when reading', () => {
-    rememberReturnPath('/personal?search=1234567890123&tab=analytics');
+    rememberReturnPath('/personal?search=1234567890123&tab=completeness');
     const key = sessionStorage.key(0)!;
-    expect(sessionStorage.getItem(key)).toBe('/personal?tab=analytics');
+    expect(sessionStorage.getItem(key)).toBe('/personal?tab=completeness');
 
-    sessionStorage.setItem(key, '/personal?tab=analytics&search=1234567890123');
-    expect(takeReturnPath()).toBe('/personal?tab=analytics');
+    sessionStorage.setItem(key, '/personal?tab=completeness&search=1234567890123');
+    expect(takeReturnPath()).toBe('/personal?tab=completeness');
   });
 
   it('forgets an earlier destination when the newest one is not allowed, or when cleared', () => {

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  makeCompleteness,
   makeDoctors,
   makePopulation,
   makeRegistrySummary,
@@ -375,80 +376,8 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
           }),
         );
       }
-      if (url === '/api/personal/analytics') {
-        return Promise.resolve(
-          jsonResponse({
-            totals: {
-              activeTotal: 4,
-              detailSyncedTotal: 3,
-              detailPendingTotal: 1,
-              detailCoveragePercent: 75,
-              elderlySocial: 1,
-              elderlyHome: 1,
-              elderlyBedridden: 1,
-              elderlyUnspecified: 0,
-              oskMember: 2,
-              oskNonMember: 1,
-              withChronicDisease: 2,
-              missingDoctor1: 1,
-              missingDoctor2: 1,
-              missingDoctor3: 1,
-              missingAnyDoctor: 3,
-            },
-            diseases: [
-              { code: 'dise7', label: 'โรคเบาหวาน', count: 2, percent: 66.7 },
-              { code: 'dise8', label: 'โรคความดันโลหิตสูง', count: 1, percent: 33.3 },
-              { code: 'dise_no', label: 'ไม่ทราบ / ไม่ระบุ', count: 1, percent: 33.3 },
-            ],
-            byUnit: [
-              {
-                key: 'GA0000588',
-                label: 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านกลาง',
-                hospcode: 'GA0000588',
-                total: 2,
-                elderlySocial: 0,
-                elderlyHome: 1,
-                elderlyBedridden: 1,
-                oskMember: 1,
-                withChronicDisease: 2,
-                missingDoctor1: 1,
-                missingDoctor2: 1,
-                missingDoctor3: 0,
-                missingAnyDoctor: 2,
-              },
-            ],
-            byTambon: [
-              {
-                key: 'บ้านกลาง',
-                label: 'บ้านกลาง',
-                total: 2,
-                elderlySocial: 0,
-                elderlyHome: 1,
-                elderlyBedridden: 1,
-                oskMember: 1,
-                withChronicDisease: 2,
-                missingDoctor1: 1,
-                missingDoctor2: 1,
-                missingDoctor3: 0,
-                missingAnyDoctor: 2,
-              },
-              {
-                key: 'หัวเมือง',
-                label: 'หัวเมือง',
-                total: 1,
-                elderlySocial: 1,
-                elderlyHome: 0,
-                elderlyBedridden: 0,
-                oskMember: 1,
-                withChronicDisease: 0,
-                missingDoctor1: 0,
-                missingDoctor2: 0,
-                missingDoctor3: 1,
-                missingAnyDoctor: 1,
-              },
-            ],
-          }),
-        );
+      if (url === '/api/personal/completeness') {
+        return Promise.resolve(jsonResponse(makeCompleteness()));
       }
       if (url.startsWith('/api/personal')) {
         return Promise.resolve(
@@ -470,23 +399,18 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
     // The list opens without the figures of the other tabs
     expect(await screen.findByRole('tab', { name: /ทะเบียนรายชื่อ/ })).toBeInTheDocument();
     expect(await screen.findByLabelText('กรองตามช่องว่าง 3 หมอ')).toBeInTheDocument();
-    expect(requestedUrls).not.toContain('/api/personal/analytics');
+    expect(requestedUrls).not.toContain('/api/personal/completeness');
     expect(requestedUrls).not.toContain('/api/personal/vulnerable');
     expect(requestedUrls).not.toContain('/api/personal/population');
 
-    await user.click(screen.getByRole('tab', { name: /3 หมอและกลุ่มโรค/ }));
-    // Coverage banner rendered when detailPendingTotal > 0
-    expect(
-      await screen.findByText(/วิเคราะห์จากประชากรที่ดึงรายละเอียดแล้ว/, {}, { timeout: 5000 }),
-    ).toBeInTheDocument();
-    expect(requestedUrls).toContain('/api/personal/analytics');
-
-    // Drill down from "ขาดหมอคนที่ 1 (อสม.)" card -> switches back to the list
-    await user.click(screen.getByRole('button', { name: /ขาดหมอคนที่ 1/ }));
+    await user.click(screen.getByRole('tab', { name: /ความครบถ้วน/ }));
+    // A figure opens the list of its people
+    await user.click(await screen.findByRole('button', { name: /^รพ\.สอง ไม่มีหมอคนที่ 2/ }));
+    expect(requestedUrls).toContain('/api/personal/completeness');
     await waitFor(() => {
-      expect(requestedUrls.some((u) => u.includes('doctorGap=missing_doctor1'))).toBe(true);
+      expect(requestedUrls.some((u) => u.includes('doctorGap=missing_doctor2'))).toBe(true);
     });
-    expect(screen.getByLabelText('กรองตามช่องว่าง 3 หมอ')).toHaveValue('missing_doctor1');
+    expect(screen.getByLabelText('กรองตามช่องว่าง 3 หมอ')).toHaveValue('missing_doctor2');
   });
 
   describe('URL state (ADR-0014)', () => {
@@ -528,31 +452,8 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
         if (url.startsWith('/api/personal/volunteers')) {
           return Promise.resolve(jsonResponse(makeVolunteers([makeVolunteer()])));
         }
-        if (url === '/api/personal/analytics') {
-          return Promise.resolve(
-            jsonResponse({
-              totals: {
-                activeTotal: 1,
-                detailSyncedTotal: 1,
-                detailPendingTotal: 0,
-                detailCoveragePercent: 100,
-                elderlySocial: 0,
-                elderlyHome: 0,
-                elderlyBedridden: 0,
-                elderlyUnspecified: 1,
-                oskMember: 0,
-                oskNonMember: 1,
-                withChronicDisease: 0,
-                missingDoctor1: 1,
-                missingDoctor2: 0,
-                missingDoctor3: 0,
-                missingAnyDoctor: 1,
-              },
-              diseases: [],
-              byUnit: [],
-              byTambon: [],
-            }),
-          );
+        if (url === '/api/personal/completeness') {
+          return Promise.resolve(jsonResponse(makeCompleteness()));
         }
         if (url.startsWith('/api/personal')) {
           listUrls.push(url);
@@ -745,20 +646,24 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
       await filtersLoaded();
       await user.selectOptions(screen.getByLabelText('กรองตามตำบล'), 'บ้านกลาง');
       await waitFor(() => expect(search()).toBe('?tab=list&tambon=บ้านกลาง'));
-      await user.click(screen.getByRole('tab', { name: /3 หมอและกลุ่มโรค/ }));
-      await waitFor(() => expect(search()).toBe('?tab=analytics&tambon=บ้านกลาง'));
-      await user.click(await screen.findByRole('button', { name: /ขาดหมอคนที่ 1/ }, LAZY_LOAD));
-      await waitFor(() => expect(search()).toBe('?doctorGap=missing_doctor1&tab=list'));
+      await user.click(screen.getByRole('tab', { name: /ความครบถ้วน/ }));
+      await waitFor(() => expect(search()).toBe('?tab=completeness&tambon=บ้านกลาง'));
+      await user.click(await screen.findByRole('button', { name: /^รพ\.สอง ไม่มีหมอคนที่ 2/ }));
+      await waitFor(() =>
+        expect(search()).toBe(
+          '?hospcode=GA3&doctorGap=missing_doctor2&detailState=synced&tab=list',
+        ),
+      );
 
       await act(() => router.navigate(-1));
-      expect(search()).toBe('?tab=analytics&tambon=บ้านกลาง');
+      expect(search()).toBe('?tab=completeness&tambon=บ้านกลาง');
       await act(() => router.navigate(-1));
       expect(search()).toBe('?tab=list&tambon=บ้านกลาง');
       expect(screen.getByLabelText('กรองตามตำบล')).toHaveValue('บ้านกลาง');
     }, 30_000);
 
     describe('when the next action arrives before the page has re-rendered (#59)', () => {
-      const analyticsTab = () => screen.getByRole('tab', { name: /3 หมอและกลุ่มโรค/ });
+      const completenessTab = () => screen.getByRole('tab', { name: /ความครบถ้วน/ });
       const tambonSelect = () => screen.getByLabelText('กรองตามตำบล');
       const detailSelect = () => screen.getByLabelText('กรองตามสถานะการดึงรายละเอียด');
 
@@ -769,11 +674,11 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
         await withUnflushedEvents(async () => {
           sendSelectChange(tambonSelect(), 'บ้านกลาง');
           await settleBeforeRender(() => search() === '?tab=list&tambon=บ้านกลาง');
-          sendMouseDown(analyticsTab());
-          await waitFor(() => expect(analyticsTab()).toHaveAttribute('aria-selected', 'true'));
+          sendMouseDown(completenessTab());
+          await waitFor(() => expect(completenessTab()).toHaveAttribute('aria-selected', 'true'));
         });
 
-        expect(search()).toBe('?tab=analytics&tambon=บ้านกลาง');
+        expect(search()).toBe('?tab=completeness&tambon=บ้านกลาง');
       });
 
       it('keeps the first filter when a second one is changed', async () => {
@@ -819,8 +724,8 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
         await filtersLoaded();
 
         await withUnflushedEvents(async () => {
-          sendMouseDown(analyticsTab());
-          await settleBeforeRender(() => search() === '?tab=analytics');
+          sendMouseDown(completenessTab());
+          await settleBeforeRender(() => search() === '?tab=completeness');
           void router.navigate(-1);
           await settleBeforeRender(() => search() === '?tab=list');
           // Long enough for React to render, so nothing is pending any more
