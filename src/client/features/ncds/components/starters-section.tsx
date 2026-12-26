@@ -68,7 +68,7 @@ export function StartersSection({
         >
           {bands && (
             <div className="min-w-0 px-3 py-4 sm:px-5">
-              <h3 className="text-[17px] font-semibold">จำแนกตามจำนวนผู้ที่อยู่ในความดูแล</h3>
+              <h3 className="text-[17px] font-semibold">ตามจำนวนผู้ที่อยู่ในความดูแล</h3>
               <p aria-hidden="true" className="mb-1 mt-2 text-sm text-kram-soft">
                 สัดส่วน อสม. ที่เริ่มงาน
               </p>
@@ -87,7 +87,7 @@ export function StartersSection({
             <div
               className={`min-w-0 px-3 py-4 sm:px-5 ${bands ? 'border-t border-kram-rule lg:border-l lg:border-t-0' : ''}`}
             >
-              <h3 className="mb-3 text-[17px] font-semibold">จำแนกตามเพศ</h3>
+              <h3 className="mb-3 text-[17px] font-semibold">ตามเพศ</h3>
               <StageLegend steps={getStageSteps(isRunning)} />
               <StageBars
                 groups={groups.map((g) => ({ ...g, name: `${g.name} ${formatCount(g.total)} คน` }))}

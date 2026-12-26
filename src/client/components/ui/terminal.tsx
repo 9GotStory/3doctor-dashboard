@@ -28,7 +28,7 @@ export function Terminal({
   maxHeight = 'max-h-96',
   autoScroll = true,
   onClear,
-  title = 'Terminal',
+  title = 'บันทึกการทำงาน',
   emptyState,
 }: TerminalProps) {
   const scrollRef = React.useRef<HTMLDivElement>(null);
@@ -45,14 +45,14 @@ export function Terminal({
         <div className="flex items-center gap-2">
           <TerminalIcon className="size-3" />
           <span>{title}</span>
-          {entries.length > 0 && <span className="text-zinc-600">· {entries.length} บรรทัด</span>}
+          {entries.length > 0 && <span className="text-zinc-600">{entries.length} บรรทัด</span>}
         </div>
         {onClear && entries.length > 0 && (
           <button
             onClick={onClear}
             className="text-zinc-500 hover:text-zinc-300 transition-colors"
-            title="ล้าง terminal"
-            aria-label="ล้าง terminal"
+            title="ล้างบันทึก"
+            aria-label="ล้างบันทึก"
           >
             <Trash2 className="size-3.5" />
           </button>
@@ -61,14 +61,14 @@ export function Terminal({
       <div
         ref={scrollRef}
         role="log"
-        aria-label={`${title} — ${entries.length} บรรทัด`}
+        aria-label={`${title} ${entries.length} บรรทัด`}
         // aria-live omitted intentionally: 9 rapid-fire technical lines would spam
         // screen readers. Toast (Sonner) already announces success/error at top level.
         // Users can still navigate to role="log" manually if they want details.
         className={`${maxHeight} overflow-y-auto p-3`}
       >
         {entries.length === 0 ? (
-          (emptyState ?? <div className="text-zinc-600 text-xs font-mono">พร้อมรับคำสั่ง...</div>)
+          (emptyState ?? <div className="text-zinc-600 text-xs font-mono">ยังไม่มีการทำงาน</div>)
         ) : (
           <pre className="text-xs font-mono whitespace-pre-wrap space-y-0.5">
             {entries.map((entry, i) => {

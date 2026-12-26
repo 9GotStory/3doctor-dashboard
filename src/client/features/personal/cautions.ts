@@ -21,7 +21,7 @@ function describeDisease({ cautions }: Completeness): string[] {
   ].filter(({ people }) => people > 0);
   return [
     recorded.length > 0
-      ? `ทะเบียนมีบันทึก${joinThaiList(recorded.map(({ name, people }) => `${name} ${formatCount(people)} คน`))} ตัวเลขนี้คือจำนวนที่บันทึกไว้ ไม่ใช่จำนวนผู้ป่วยจริง`
+      ? `ทะเบียนมีบันทึก${joinThaiList(recorded.map(({ name, people }) => `${name} ${formatCount(people)} คน`))} ซึ่งไม่ใช่จำนวนผู้ป่วยจริง`
       : '',
     dependentsWithoutDisease > 0
       ? `${DEPENDENTS} ${formatCount(dependentsWithoutDisease)} จาก ${formatCount(dependents)} คนไม่มีบันทึกโรคประจำตัว`
@@ -77,9 +77,9 @@ export const getCautions = (data: Completeness): string[] => {
     describeAssessment(data.units, UNEVEN),
     ...describeWithoutCode(data),
     codeDiffersFromVillage > 0
-      ? `ประชากร ${formatCount(codeDiffersFromVillage)} คนมีรหัสหน่วยบริการไม่ตรงกับหน่วยบริการที่ดูแลหมู่บ้านของตน หน้านี้จัดคนกลุ่มนี้ตามหมู่บ้าน`
+      ? `ประชากร ${formatCount(codeDiffersFromVillage)} คนมีรหัสหน่วยบริการไม่ตรงกับหมู่บ้าน หน้านี้จึงจัดตามหมู่บ้าน`
       : '',
     describeRepeatedIds(data),
-    'ระบบเก็บเฉพาะสถานะล่าสุดของแต่ละคน จึงยังบอกความเปลี่ยนแปลงตามเวลาไม่ได้ เช่น ผู้ที่เพิ่งเข้าทะเบียนหรือเปลี่ยนกลุ่ม และความครบถ้วนที่เพิ่มขึ้น',
+    'ระบบเก็บเฉพาะสถานะล่าสุดของแต่ละคน จึงยังบอกความเปลี่ยนแปลงตามเวลาไม่ได้',
   ].filter((caution) => caution !== '');
 };

@@ -67,7 +67,8 @@ export function PlaceTable({
   const columns: [Column<GroupRow>, ...Column<GroupRow>[]] = [
     { name: heading, cell: (row) => <RowTitle name={nameOf(row)} /> },
     ...FIGURES.map(([key, name]) => ({
-      name,
+      // On a phone the label stands next to its count
+      name: /\d$/.test(name) ? `${name} (คน)` : name,
       cell: (row: GroupRow) => formatCount(row[key]),
       isNumber: true,
     })),

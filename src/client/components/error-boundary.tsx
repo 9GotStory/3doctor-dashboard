@@ -56,7 +56,7 @@ export class ChunkErrorBoundary extends Component<Props, State> {
             {this.state.error?.message ?? 'อาจเกิดจากการเชื่อมต่อขัดข้อง'}
           </p>
           <Button onClick={this.handleReload} size="sm">
-            ลองใหม่อีกครั้ง
+            ลองใหม่
           </Button>
         </div>
       );

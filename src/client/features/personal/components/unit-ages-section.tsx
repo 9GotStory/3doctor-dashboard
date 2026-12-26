@@ -56,7 +56,7 @@ export function UnitAgesSection({ data }: { data: PersonalPopulationResponse }) 
   return (
     <section aria-labelledby="unit-ages-heading">
       <h2 id="unit-ages-heading" className="text-balance text-xl font-semibold lg:text-2xl">
-        {keepWords('กลุ่มอายุ จำแนกตามหน่วยบริการ')}
+        {keepWords('กลุ่มอายุรายหน่วยบริการ')}
       </h2>
       <div className="mt-4 rounded-xl border border-kram-rule bg-white px-3.5 py-4 sm:px-5">
         <ChartKey items={AGES.map(({ key, name }) => ({ name, color: AGE_COLORS[key] }))}>

@@ -19,14 +19,11 @@ import { countKnown, countWithResult, type ResultsTotal } from './results';
 import type { buildUnits } from './units';
 
 const WORK = 'อสม. คัดกรองสุขภาพผู้สูงอายุ 9 ด้าน และบันทึกผลแต่ละด้านว่าปกติหรือเสี่ยง';
-const LAST_YEAR =
-  'ผลของปีก่อนได้จากการเทียบชื่อ ตำบล และปีเกิดระหว่างสองปีงบประมาณ ผู้ที่ชื่อสะกดต่างกันหรือย้ายตำบลจึงแสดงว่าไม่มีผลของปีก่อน';
-const PRIORITY =
-  'กลุ่มที่ควรคัดกรองก่อน ได้แก่ ผู้ที่ปีก่อนพบความเสี่ยง ผู้ที่มีอายุ 80 ปีขึ้นไป และผู้ที่ติดบ้านหรือติดเตียงซึ่งเดินทางมารับการคัดกรองเองได้ยาก';
-const SMALL_GROUP = `กลุ่มที่มีไม่ถึง ${MIN_GROUP} คนแสดงเฉพาะจำนวน เพราะผู้สูงอายุเพียงคนเดียวทำให้สัดส่วนเปลี่ยนไปมาก`;
+const LAST_YEAR = 'ผลของปีก่อนเทียบจากชื่อ ตำบล และปีเกิด ผู้ที่สะกดชื่อต่างกันหรือย้ายตำบลจึงแสดงว่าไม่มีผลของปีก่อน';
+const PRIORITY = 'กลุ่มที่ควรคัดกรองก่อน ได้แก่ ผู้ที่ปีก่อนพบความเสี่ยง ผู้ที่มีอายุ 80 ปีขึ้นไป และผู้ที่ติดบ้านหรือติดเตียง';
+const SMALL_GROUP = `กลุ่มที่มีไม่ถึง ${MIN_GROUP} คนแสดงเฉพาะจำนวน เพราะคนเดียวก็ทำให้สัดส่วนเปลี่ยนมาก`;
 
-const describeAge = (budgetYear: string) =>
-  `อายุนับจากปี พ.ศ. ${Number(budgetYear) - 1} ลบด้วยปีเกิด และใช้วิธีเดียวกันทั้งสองบัญชี`;
+const describeAge = (budgetYear: string) => `อายุนับจากปี พ.ศ. ${Number(budgetYear) - 1} ลบด้วยปีเกิด`;
 
 function describeRepeats(total: ElderlyTotal): string[] {
   const { repeatedScreened, repeatedWaiting, onBothLists } = total.quality;
@@ -44,7 +41,7 @@ function describeRepeats(total: ElderlyTotal): string[] {
 const describeRiskWithoutDimension = ({ quality: { riskWithoutDimension } }: ElderlyTotal) =>
   when(
     riskWithoutDimension > 0,
-    `ต้นทางสรุปว่ามีความเสี่ยง ${formatCount(riskWithoutDimension)} คนโดยไม่ได้ระบุด้านที่พบ หน้านี้จึงนับเป็นผลปกติทุกด้าน`,
+    `ต้นทางสรุปว่า ${formatCount(riskWithoutDimension)} คนมีความเสี่ยงแต่ไม่ได้ระบุด้าน หน้านี้จึงนับเป็นผลปกติทุกด้าน`,
   );
 
 function describeRegistry(
@@ -55,9 +52,7 @@ function describeRegistry(
   }: Pick<ElderlySummaryResponse, 'registryStatus' | 'registryUpdatedAt'>,
 ): string[] {
   if (!registry) {
-    return [
-      `${explainRegistry(registryStatus)} จึงไม่ทราบเพศและกลุ่มศักยภาพ และไม่ทราบหมู่บ้านของผู้ที่คัดกรองแล้ว`,
-    ];
+    return [`${explainRegistry(registryStatus)} จึงไม่ทราบเพศ กลุ่มศักยภาพ และหมู่บ้านของผู้ที่คัดกรองแล้ว`];
   }
   const date = formatDataDateTime(registryUpdatedAt);
   return [
@@ -72,32 +67,32 @@ const getMeasuredDays = (total: ElderlyTotal, year: FiscalYearProgress, budgetYe
 /** Why there is no line, or what a line of few days means. */
 function describeDays(total: ElderlyTotal, year: FiscalYearProgress, budgetYear: string): string {
   if (total.trend === null) {
-    return 'ระบบบันทึกความคืบหน้ารายวันเป็นยอดรวมของหน่วยบริการ จึงไม่แสดงกราฟรายวันเมื่อกรองตามตำบล';
+    return 'ยอดรายวันบันทึกเป็นรายหน่วยบริการ จึงไม่มีกราฟรายวันเมื่อกรองตามตำบล';
   }
   const days = getMeasuredDays(total, year, budgetYear);
   const first = days[0]?.dateLabel;
   if (!first) {
     return year.isRunning
-      ? 'ยังไม่มีข้อมูลรายวันของปีงบประมาณนี้ กราฟความคืบหน้าจะแสดงหลังการซิงก์ครั้งถัดไป'
-      : 'ไม่มีข้อมูลรายวันของปีงบประมาณนี้ จึงแสดงได้เฉพาะยอดเมื่อสิ้นปี';
+      ? 'ยังไม่มีข้อมูลรายวันของปีงบประมาณนี้ กราฟจะแสดงหลังการซิงก์ครั้งถัดไป'
+      : 'ไม่มีข้อมูลรายวันของปีงบประมาณนี้ จึงแสดงเฉพาะยอดเมื่อสิ้นปี';
   }
   if (days.length > 1) {
-    return `ระบบบันทึกข้อมูลรายวันไว้ ${formatCount(days.length)} วัน ตั้งแต่วันที่ ${first}`;
+    return `กราฟรายวันมีข้อมูล ${formatCount(days.length)} วัน ตั้งแต่วันที่ ${first}`;
   }
-  return `${year.isRunning ? 'ระบบเริ่มบันทึกข้อมูลรายวันเมื่อ' : 'ระบบบันทึกข้อมูลรายวันไว้เฉพาะ'}วันที่ ${first} กราฟจึงมีข้อมูลจริงเพียง 1 วัน`;
+  return `กราฟรายวันมีข้อมูลเพียง 1 วัน คือวันที่ ${first}`;
 }
 
 function describeLastYear(total: ElderlyTotal, isRunning: boolean): string[] {
   const { yearOnYear } = total;
   if (!yearOnYear) return ['ไม่มีข้อมูลของปีก่อน จึงไม่ทราบว่าผู้สูงอายุคนใดเคยพบความเสี่ยง'];
   if (!hasLastYearResults(yearOnYear)) {
-    return ['ผู้สูงอายุในพื้นที่ที่เลือกไม่มีผลการคัดกรองของปีก่อน จึงไม่ทราบว่าคนใดเคยพบความเสี่ยง'];
+    return ['พื้นที่ที่เลือกไม่มีผลของปีก่อน จึงไม่ทราบว่าผู้สูงอายุคนใดเคยพบความเสี่ยง'];
   }
   return [
     LAST_YEAR,
     ...when(
       describeEstimate(total, isRunning) !== null,
-      'จำนวนที่คาดว่าจะพบความเสี่ยงถือว่าผู้รอคัดกรองมีผลในสัดส่วนเดียวกับผู้ที่คัดกรองแล้วซึ่งมีผลของปีก่อนแบบเดียวกัน',
+      'จำนวนที่คาดว่าจะพบความเสี่ยงคิดจากสัดส่วนที่พบในผู้ที่คัดกรองแล้วซึ่งมีผลของปีก่อนแบบเดียวกัน',
     ),
   ];
 }
@@ -117,18 +112,15 @@ export function buildProgressNotes(
   const hasDays = getMeasuredDays(total, year, budgetYear).length > 0;
   return [
     WORK,
-    ...when(
-      unknown > 0,
-      `ผู้ที่คัดกรองแล้ว ${formatCount(unknown)} คนมีผลไม่ครบทุกด้าน จึงไม่อยู่ในกลุ่มใดของแถบด้านบน`,
-    ),
+    ...when(unknown > 0, `ผู้ที่คัดกรองแล้ว ${formatCount(unknown)} คนมีผลไม่ครบทุกด้าน จึงไม่อยู่ในกลุ่มใด`),
     ...describeRiskWithoutDimension(total),
     ...when(isRunning && (hasDays || units.length > 1), PACE_NOTE),
     ...when(
       computeScreeningRate(total, year) !== null,
-      `อัตราต่อวัน${hasDays ? 'และเส้นประของกราฟ' : ''}ถือว่างานกระจายเท่ากันทุกวัน และไม่ใช่เป้าหมายที่ทางการกำหนด`,
+      `อัตราต่อวัน${hasDays ? 'และเส้นประของกราฟ' : ''}ถือว่างานกระจายเท่ากันทุกวัน ไม่ใช่เป้าหมายที่ทางการกำหนด`,
     ),
     describeDays(total, year, budgetYear),
-    ...when(units.length > 1, 'สัดส่วนที่คัดกรองแล้วคิดจากผู้สูงอายุทั้งหมดในบัญชีของหน่วยบริการนั้น'),
+    ...when(units.length > 1, 'สัดส่วนที่คัดกรองแล้วคิดจากผู้สูงอายุในบัญชีของหน่วยบริการนั้น'),
     ...when(
       withoutUnit > 0,
       `ผู้สูงอายุ ${formatCount(withoutUnit)} คนยังระบุหน่วยบริการไม่ได้ จึงไม่อยู่ในผลงานรายหน่วยบริการ`,
@@ -141,7 +133,7 @@ export function buildProgressNotes(
       total.withoutVolunteer > 0,
       `${waits} ${formatCount(total.withoutVolunteer)} คนไม่มีชื่อ อสม. หรือหน่วยบริการในบัญชี จึงไม่อยู่ในกราฟของ อสม.`,
     ),
-    ...when(total.waiting > 0, `${PRIORITY} ผู้สูงอายุหนึ่งคนอาจอยู่ได้หลายกลุ่ม แต่ยอดรวมนับเพียงครั้งเดียว`),
+    ...when(total.waiting > 0, `${PRIORITY} หนึ่งคนอยู่ได้หลายกลุ่ม แต่ยอดรวมนับครั้งเดียว`),
     ...describeLastYear(total, isRunning),
     describeAge(budgetYear),
     ...describeRegistry(total, data),
@@ -175,12 +167,9 @@ function describeSexGaps(
   return [
     ...when(
       compared.length < known.length,
-      `เทียบเพศหญิงกับเพศชายเฉพาะด้านที่แต่ละเพศมีผู้ที่ทราบผลตั้งแต่ ${MIN_GROUP} คนขึ้นไป`,
+      `เทียบเพศหญิงกับเพศชายเฉพาะด้านที่แต่ละเพศมีผู้ทราบผลตั้งแต่ ${MIN_GROUP} คนขึ้นไป`,
     ),
-    ...when(
-      unknown > 0,
-      `การเทียบเพศหญิงกับเพศชายไม่รวมผู้ที่ไม่ทราบเพศ ซึ่งมีไม่เกิน ${formatCount(unknown)} คนในแต่ละด้าน`,
-    ),
+    ...when(unknown > 0, `การเทียบเพศไม่รวมผู้ที่ไม่ทราบเพศ ซึ่งมีไม่เกิน ${formatCount(unknown)} คนในแต่ละด้าน`),
   ];
 }
 
@@ -191,7 +180,7 @@ function describeResultUnits(units: ElderlyResultsResponse['units']): string[] {
   return [
     ...when(
       known.some((unit) => unit.isSmall),
-      `หน่วยบริการที่ทราบผลไม่ถึง ${MIN_UNIT} คนอยู่ท้ายสุดและไม่ลงสี เพราะมีจำนวนน้อยเกินกว่าจะเทียบกับแห่งอื่น`,
+      `หน่วยบริการที่ทราบผลไม่ถึง ${MIN_UNIT} คนไม่ลงสี เพราะน้อยเกินกว่าจะเทียบกับแห่งอื่น`,
     ),
     ...when(
       withoutUnit > 0,
@@ -209,15 +198,15 @@ function describeRecords(
   if (compared === 0) return [`ไม่มี ${who} จึงไม่แสดงการบันทึกผลของ อสม.`];
   const { groups, others } = buildUniformGroups(units);
   return [
-    `การบันทึกผลของ อสม. นับเฉพาะ ${who} และนับเฉพาะผู้สูงอายุที่ทราบผล`,
+    `การบันทึกผลของ อสม. นับเฉพาะ ${who} และเฉพาะผู้สูงอายุที่ทราบผล`,
     ...when(
       uniform.normal.volunteers + uniform.risk.volunteers > 0,
-      'ผลที่เหมือนกันทุกคนอาจตรงกับสภาพจริงของผู้สูงอายุกลุ่มนั้น หรืออาจเกิดจากวิธีคัดกรองและวิธีบันทึก จึงควรทบทวนร่วมกับหน่วยบริการก่อนนำผลของแต่ละหน่วยบริการมาเปรียบเทียบกัน',
+      'ผลที่เหมือนกันทุกคนอาจตรงกับความจริงหรือเกิดจากวิธีคัดกรองและบันทึก จึงควรทบทวนกับหน่วยบริการก่อนเปรียบเทียบผล',
     ),
-    'อสม. ที่คัดกรองไม่ถึง 10 คนไม่มีทางอยู่ในช่วงร้อยละ 1–10 และ 91–99 สองช่วงนี้จึงมักมีน้อยกว่าช่วงอื่น',
+    'อสม. ที่คัดกรองไม่ถึง 10 คนไม่มีทางอยู่ในช่วงร้อยละ 1–10 และ 91–99 สองช่วงนี้จึงมักมีน้อย',
     ...when(
       groups.length > 0 && others > 0,
-      `หน่วยบริการ ${formatCount(others)} แห่งไม่มี อสม. ที่บันทึกผลเหมือนกันทุกคน จึงไม่อยู่ในกราฟรายหน่วยบริการ`,
+      `หน่วยบริการ ${formatCount(others)} แห่งไม่อยู่ในกราฟ เพราะไม่มี อสม. ที่บันทึกผลเหมือนกันทุกคน`,
     ),
   ];
 }
@@ -236,21 +225,21 @@ export function buildResultsNotes(
   const partly = screened - countWithResult(riskCounts);
   return [
     WORK,
-    `ข้อมูลต้นทางระบุเพียงด้านที่ 1 ถึงด้านที่ ${ELDERLY_DIMENSIONS.length} ชื่อด้านในหน้านี้เป็นชื่อที่ สสอ.สอง กำหนด`,
-    'สัดส่วนที่พบความเสี่ยงคิดจากผู้ที่คัดกรองแล้วและทราบผลของด้านนั้น',
+    `สสอ.สอง เป็นผู้กำหนดชื่อด้านในหน้านี้ เพราะต้นทางระบุเพียงด้านที่ 1 ถึงด้านที่ ${ELDERLY_DIMENSIONS.length}`,
+    'สัดส่วนที่พบความเสี่ยงคิดจากผู้ที่ทราบผลของด้านนั้น',
     ...when(
       partly > 0,
-      `ผู้ที่คัดกรองแล้ว ${formatCount(partly)} คนไม่พบความเสี่ยงในด้านที่ทราบผล แต่ทราบผลไม่ครบทุกด้าน จึงไม่นับในจำนวนด้านที่พบความเสี่ยง`,
+      `ผู้ที่คัดกรองแล้ว ${formatCount(partly)} คนทราบผลไม่ครบทุกด้านและยังไม่พบความเสี่ยง จึงไม่นับในจำนวนด้านที่พบความเสี่ยง`,
     ),
     ...(summary ? describeRiskWithoutDimension(summary) : []),
     ...when(
       isRunning && riskCounts.threeOrMore > 0,
-      'ผู้ที่พบความเสี่ยงตั้งแต่ 3 ด้านขึ้นไปควรได้รับการประเมินซ้ำที่หน่วยบริการก่อนผู้อื่น',
+      'ผู้ที่พบความเสี่ยงตั้งแต่ 3 ด้านขึ้นไปควรได้รับการประเมินซ้ำที่หน่วยบริการก่อน',
     ),
     ...describeSexGaps(results, registryStatus),
     describeAge(budgetYear),
     ...(details.some((detail) => detail.sinceLastYear)
-      ? [LAST_YEAR, 'การเทียบผลกับปีก่อนนับเฉพาะผู้ที่ทราบผลของด้านนั้นทั้งสองปี']
+      ? [LAST_YEAR, 'การเทียบกับปีก่อนนับเฉพาะผู้ที่ทราบผลของด้านนั้นทั้งสองปี']
       : ['ไม่มีข้อมูลของปีก่อน จึงไม่เทียบผลกับปีก่อน']),
     ...describeResultUnits(units),
     ...when(
@@ -260,7 +249,7 @@ export function buildResultsNotes(
       SMALL_GROUP,
     ),
     ...describeRecords(results, units),
-    'ข้อมูลที่ได้รับไม่ได้ระบุว่าผู้ที่พบความเสี่ยงได้รับการประเมินซ้ำหรือส่งต่อแล้วหรือไม่',
+    'ข้อมูลไม่ได้ระบุว่าผู้ที่พบความเสี่ยงได้รับการประเมินซ้ำหรือส่งต่อแล้วหรือไม่',
   ];
 }
 
@@ -268,12 +257,10 @@ export function buildResultsNotes(
 export function buildListNotes(
   total: ElderlyTotal,
   data: Pick<ElderlySummaryResponse, 'registryStatus' | 'registryUpdatedAt' | 'budgetYear'>,
-  isRunning: boolean,
 ): string[] {
   const { quality, registry } = total;
   return [
     PRIORITY,
-    `รายการของ อสม. เรียงจากผู้ที่มีผู้สูงอายุซึ่งควรคัดกรองก่อนมากที่สุด ส่วนรายหมู่บ้านเรียงจากแห่งที่มี${nameWaitingPeople(isRunning)}มากที่สุด`,
     describeAge(data.budgetYear),
     LAST_YEAR,
     ...describeRepeats(total),
@@ -289,9 +276,9 @@ export function buildListNotes(
     ...describeRegistry(total, data),
     ...(registry
       ? [
-          `ฐานข้อมูล อสม. มีผู้ที่อายุ 60 ปีขึ้นไป ${formatCount(registry.aged60)} คน ในจำนวนนี้ ${formatCount(registry.notListed)} คนไม่พบชื่อในบัญชีทั้งสอง`,
+          `ผู้ที่มีอายุ 60 ปีขึ้นไปในฐานข้อมูล อสม. ${formatCount(registry.notListed)} จาก ${formatCount(registry.aged60)} คนไม่มีชื่อในบัญชีคัดกรอง`,
         ]
       : []),
-    'ผู้ใช้ระดับอำเภอเห็นรายชื่อของทุกหน่วยบริการ ส่วนผู้ใช้ของหน่วยบริการเห็นรายชื่อของหน่วยบริการตนเองเท่านั้น หน้านี้และไฟล์ Excel ไม่มีเลขประจำตัวประชาชน',
+    'ผู้ใช้ของหน่วยบริการเห็นเฉพาะรายชื่อของหน่วยบริการตนเอง หน้านี้และไฟล์ Excel ไม่มีเลขประจำตัวประชาชน',
   ];
 }

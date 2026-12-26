@@ -8,10 +8,10 @@ export function NotFoundPage() {
       <PageTitle page="ไม่พบหน้า" />
       <div className="text-center">
         <p className="text-6xl font-extrabold text-primary mb-2">404</p>
-        <p className="text-xl font-semibold mb-1">ไม่พบหน้าที่คุณค้นหา</p>
-        <p className="text-muted-foreground mb-6">หน้าอาจถูกย้ายหรือลบไปแล้ว</p>
+        <p className="text-xl font-semibold mb-1">ไม่พบหน้านี้</p>
+        <p className="text-muted-foreground mb-6">ลิงก์อาจไม่ถูกต้อง หรือหน้านี้ถูกลบไปแล้ว</p>
         <Button asChild>
-          <Link to="/">กลับหน้าหลัก</Link>
+          <Link to="/">กลับหน้าแรก</Link>
         </Button>
       </div>
     </div>

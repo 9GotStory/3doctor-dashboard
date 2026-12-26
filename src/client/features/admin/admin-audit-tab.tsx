@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { formatCount } from '@/features/overview/format';
+import { formatCount, formatDataDateTime } from '@/features/overview/format';
 import {
   BUTTON,
   Choice,
@@ -13,6 +13,7 @@ import {
   type Column,
 } from '@/features/report/list-parts';
 import type { AdminAuditLogsResponse } from '@/types/api';
+import { nameEvent } from './audit-events';
 import { ListError, ListLoading } from './list-states';
 import { adminAuditLogsQueryOptions } from './queries';
 
@@ -21,19 +22,30 @@ type AuditRecord = AdminAuditLogsResponse['records'][number];
 const COLUMNS: readonly [Column<AuditRecord>, ...Column<AuditRecord>[]] = [
   {
     name: 'วันและเวลา',
-    cell: (r) => <span className="whitespace-nowrap">{r.timestampIct}</span>,
+    // Stored in Thai time, without its offset; the title keeps the seconds
+    cell: (r) => (
+      <span title={r.timestampIct} className="whitespace-nowrap">
+        {formatDataDateTime(`${r.timestampIct.replace(' ', 'T')}+07:00`) ?? r.timestampIct}
+      </span>
+    ),
   },
   {
     name: 'เหตุการณ์',
     cell: (r) => (
-      <span className="font-semibold wrap-anywhere lg:whitespace-nowrap">{r.action}</span>
+      <span title={r.action} className="font-semibold wrap-anywhere lg:whitespace-nowrap">
+        {nameEvent(r.action)}
+      </span>
     ),
   },
   {
     name: 'บัญชี',
     cell: (r) => <span className="wrap-anywhere lg:whitespace-nowrap">{r.email || 'ไม่ระบุ'}</span>,
   },
-  { name: 'ขอบเขต', cell: (r) => r.scope || 'ไม่ระบุ' },
+  {
+    name: 'ขอบเขต',
+    cell: (r) =>
+      r.scope === 'ALL' ? <span className="whitespace-nowrap">ทั้งอำเภอ</span> : r.scope || 'ไม่ระบุ',
+  },
   {
     name: 'รายละเอียด',
     cell: (r) => <span className="wrap-anywhere">{r.details || 'ไม่มี'}</span>,
@@ -112,7 +124,7 @@ export function AdminAuditTab() {
             <option value="">ทุกเหตุการณ์</option>
             {(data?.actions ?? [action].filter(Boolean)).map((name) => (
               <option key={name} value={name}>
-                {name}
+                {nameEvent(name)}
               </option>
             ))}
           </Choice>

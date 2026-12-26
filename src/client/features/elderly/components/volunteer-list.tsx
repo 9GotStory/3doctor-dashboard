@@ -25,7 +25,7 @@ import {
   SearchBox,
   type Column,
 } from '@/features/report/list-parts';
-import { PriorityNote, UnitChoice, VillageName, type ListArea } from './list-parts';
+import { Blank, PriorityNote, UnitChoice, VillageName, type ListArea } from './list-parts';
 
 interface Row {
   hash: string;
@@ -58,7 +58,7 @@ function buildRows({ volunteers, withoutVolunteer }: ElderlyVolunteersResponse):
       name: v.name || 'ไม่มีชื่อ อสม. ผู้รับผิดชอบ',
       unitName: nameUnit(v.unitCode, v.unitName),
       village: null,
-      place: '–',
+      place: '',
       screened: null,
       state: null,
     })),
@@ -91,7 +91,12 @@ export function VolunteerList({ state, ...area }: ListArea & { state: ScreenerSt
     { name: 'อสม. และหน่วยบริการ', cell: (row) => <RowTitle name={row.name} note={row.unitName} /> },
     {
       name: 'หมู่บ้าน',
-      cell: (row) => (row.village ? <VillageName village={row.village} /> : row.place),
+      cell: (row) =>
+        row.village ? (
+          <VillageName village={row.village} />
+        ) : (
+          row.place || <Blank>ไม่มีชื่อ อสม.</Blank>
+        ),
     },
     {
       name: `${getGroupName('waiting', isRunning)} (คน)`,
@@ -106,11 +111,15 @@ export function VolunteerList({ state, ...area }: ListArea & { state: ScreenerSt
     {
       name: 'คัดกรองแล้ว (คน)',
       isNumber: true,
-      cell: (row) => (row.screened === null ? '–' : formatCount(row.screened)),
+      cell: (row) =>
+        row.screened === null ? <Blank>ไม่มีชื่อ อสม.</Blank> : formatCount(row.screened),
     },
     {
       name: 'สถานะ',
-      cell: (row) => keepWords(steps.find((step) => step.key === row.state)?.short ?? '–'),
+      cell: (row) => {
+        const step = steps.find((s) => s.key === row.state);
+        return step ? keepWords(step.short) : <Blank>ไม่มีชื่อ อสม.</Blank>;
+      },
     },
     {
       name: 'ใบงาน',

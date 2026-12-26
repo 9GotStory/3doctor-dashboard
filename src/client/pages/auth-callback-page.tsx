@@ -95,7 +95,7 @@ export function AuthCallbackPage() {
           {status === 'exchanging' && (
             <>
               <Loader2 className="size-8 animate-spin motion-reduce:animate-none mx-auto text-primary" />
-              <p className="text-sm text-muted-foreground">กำลังเข้าสู่ระบบ...</p>
+              <p className="text-sm text-muted-foreground">กำลังเข้าสู่ระบบ…</p>
             </>
           )}
           {status === 'success' && (
@@ -116,7 +116,7 @@ export function AuthCallbackPage() {
                 onClick={() => void navigate('/login', { replace: true })}
                 className="text-sm text-primary hover:underline"
               >
-                กลับไปหน้าลงชื่อเข้าใช้
+                กลับไปหน้าเข้าสู่ระบบ
               </button>
             </>
           )}

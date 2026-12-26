@@ -82,8 +82,6 @@ export function buildVerdict(percents: JobPercents, progress: FiscalYearProgress
     names.length === JOBS.length ? `ทั้ง ${JOBS.length} งาน` : padLatinEnd(joinThaiList(names));
 
   if (behind.length === 0) return [`${subject(ahead)}เร็วกว่าเวลาที่ผ่านไป`];
-  if (ahead.length === 0) return [`${subject(behind)}ช้ากว่าเวลาที่ผ่านไป`];
-  // What lags is the finding; the others need no names when there are two of them
-  const others = ahead.length > 1 ? `อีก ${ahead.length} งาน` : subject(ahead);
-  return [`${subject(behind)}ช้ากว่าเวลาที่ผ่านไป `, `ส่วน${others}เร็วกว่า`];
+  // What lags is the finding; the chart shows the others
+  return [`${subject(behind)}ช้ากว่าเวลาที่ผ่านไป`];
 }

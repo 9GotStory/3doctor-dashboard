@@ -64,10 +64,10 @@ describe('buildVerdict', () => {
 
   it('names the jobs on each side', () => {
     expect(text(buildVerdict({ elderly: 58.1, ncds: 19.3, carb: 10.3 }, running))).toBe(
-      'งาน 5 บทบาท NCDs และงานนับคาร์บช้ากว่าเวลาที่ผ่านไป ส่วนงานคัดกรองผู้สูงอายุเร็วกว่า',
+      'งาน 5 บทบาท NCDs และงานนับคาร์บช้ากว่าเวลาที่ผ่านไป',
     );
     expect(text(buildVerdict({ elderly: 58.1, ncds: 50, carb: 10.3 }, running))).toBe(
-      'งานนับคาร์บช้ากว่าเวลาที่ผ่านไป ส่วนอีก 2 งานเร็วกว่า',
+      'งานนับคาร์บช้ากว่าเวลาที่ผ่านไป',
     );
   });
 

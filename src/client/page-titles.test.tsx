@@ -54,7 +54,7 @@ describe('browser tab titles', () => {
     ['/', 'แดชบอร์ด — 3Doctor สสอ.สอง'],
     ['/personal?hospcode=GA0000588&search=SYNTHETIC', 'ข้อมูลประชากร — 3Doctor สสอ.สอง'],
     ['/admin', 'จัดการระบบ — 3Doctor สสอ.สอง'],
-    ['/sync', 'Sync Console — 3Doctor สสอ.สอง'],
+    ['/sync', 'ซิงก์ข้อมูล — 3Doctor สสอ.สอง'],
     ['/login', 'เข้าสู่ระบบ — 3Doctor สสอ.สอง'],
     ['/auth/callback', 'เข้าสู่ระบบ — 3Doctor สสอ.สอง'],
     ['/no-such-page', 'ไม่พบหน้า — 3Doctor สสอ.สอง'],

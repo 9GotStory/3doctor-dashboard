@@ -257,7 +257,7 @@ export function AccountDialog({
       onClose();
     },
     onError: (error) => {
-      setProblem(error instanceof Error ? error.message : 'บันทึกไม่สำเร็จ โปรดลองใหม่อีกครั้ง');
+      setProblem(error instanceof Error ? error.message : 'บันทึกไม่สำเร็จ โปรดลองใหม่');
     },
   });
 

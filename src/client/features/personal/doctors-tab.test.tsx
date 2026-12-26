@@ -46,7 +46,7 @@ async function open(
 ) {
   request.mockResolvedValue(data);
   renderTab(start);
-  await screen.findByRole('heading', { name: 'การมีหมอครบ 3 คน' });
+  await screen.findByRole('heading', { name: 'ประชากรที่มีหมอครบ 3 คน' });
 }
 
 const readRows = (element: HTMLElement) =>
@@ -109,7 +109,7 @@ describe('DoctorsTab', () => {
     ).toHaveLength(8);
     expect(screen.getByText('ดูแล 30 คนขึ้นไป (อสม. 8 คน)')).toBeInTheDocument();
     expect(screen.getByText('อย่างน้อยครึ่งหนึ่งดูแลไม่เกิน 9 หลังคาเรือน')).toBeInTheDocument();
-    expect(screen.getByText(/^ไม่มีเกณฑ์กำหนด.*เปรียบเทียบเท่านั้น/)).toBeInTheDocument();
+    expect(screen.getByText(/^ไม่มีเกณฑ์ว่า.*เปรียบเทียบเท่านั้น/)).toBeInTheDocument();
     expect(listRequest).not.toHaveBeenCalled();
   });
 

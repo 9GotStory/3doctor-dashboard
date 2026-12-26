@@ -61,7 +61,7 @@ describe('the Excel file of the list (#107)', () => {
       บ้านเลขที่: '12/3',
       กลุ่มศักยภาพ: 'ติดบ้าน',
       ผลของปีก่อน: 'พบความเสี่ยง 4 ด้าน',
-      ผลการคัดกรองปีนี้: 'ยังรอคัดกรอง',
+      ผลการคัดกรองปีนี้: 'รอคัดกรอง',
     });
   });
 
@@ -115,7 +115,7 @@ describe('the Excel file of the list (#107)', () => {
 
 describe('describeResult', () => {
   it.each([
-    [null, 'waiting' as const, 'ยังรอคัดกรอง'],
+    [null, 'waiting' as const, 'รอคัดกรอง'],
     [Array(9).fill('normal'), 'normal' as const, 'ผลปกติทุกด้าน'],
     [[null, ...Array(8).fill('normal')], null, 'ไม่พบความเสี่ยงในด้านที่ทราบผล ไม่ทราบผลด้านความคิดความจำ'],
   ])('puts %j into words', (results, group, words) => {

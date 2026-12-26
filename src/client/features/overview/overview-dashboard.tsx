@@ -95,7 +95,7 @@ export function OverviewDashboard({
         'ภาพรวมหน่วยบริการ',
       );
     } catch (err) {
-      toast.error(`ส่งออกไม่สำเร็จ: ${err instanceof Error ? err.message : 'ไม่ทราบสาเหตุ'}`);
+      toast.error(`ดาวน์โหลดไฟล์ไม่สำเร็จ: ${err instanceof Error ? err.message : 'ไม่ทราบสาเหตุ'}`);
     } finally {
       setExporting(false);
     }
@@ -206,7 +206,7 @@ export function OverviewDashboard({
                 ) : (
                   <Download className="size-4" aria-hidden="true" />
                 )}
-                {exporting ? 'กำลังส่งออก…' : 'ส่งออก Excel'}
+                {exporting ? 'กำลังดาวน์โหลด…' : 'ดาวน์โหลด Excel'}
               </button>
             )}
           />

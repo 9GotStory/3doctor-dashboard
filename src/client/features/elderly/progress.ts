@@ -19,7 +19,7 @@ export const getCoverage = (work: Coverage) => (work.screened / countPeople(work
 
 const GROUP_NAMES: Record<ElderlyGroupChoice, string> = {
   all: 'ทุกกลุ่ม',
-  waiting: 'ยังรอคัดกรอง',
+  waiting: 'รอคัดกรอง',
   screened: 'คัดกรองแล้วทุกกลุ่ม',
   normal: 'คัดกรองแล้ว ผลปกติทุกด้าน',
   oneOrTwo: 'พบความเสี่ยง 1 ถึง 2 ด้าน',

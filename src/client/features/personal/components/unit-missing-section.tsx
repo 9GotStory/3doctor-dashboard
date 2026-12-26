@@ -137,7 +137,7 @@ export function UnitMissingSection({
   return (
     <section aria-labelledby="unit-missing-heading">
       <h2 id="unit-missing-heading" className="text-balance text-xl font-semibold lg:text-2xl">
-        {keepWords('ข้อมูลที่ยังขาด จำแนกตามหน่วยบริการ')}
+        {keepWords('ข้อมูลที่ยังขาดรายหน่วยบริการ')}
       </h2>
       <div className="mt-4 rounded-xl border border-kram-rule bg-white px-3.5 py-4 sm:px-5">
         <div className="mb-3">

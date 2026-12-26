@@ -32,7 +32,7 @@ describe('buildGroupRows (#104)', () => {
   it('puts everybody with a known result in one of the four groups', () => {
     const rows = buildGroupRows(makeTotal(), true);
     expect(rows.map((r) => [r.name, r.count])).toEqual([
-      ['ยังรอคัดกรอง', 40],
+      ['รอคัดกรอง', 40],
       ['คัดกรองแล้ว ผลปกติทุกด้าน', 32],
       ['พบความเสี่ยง 1 ถึง 2 ด้าน', 20],
       ['พบความเสี่ยงตั้งแต่ 3 ด้านขึ้นไป', 8],

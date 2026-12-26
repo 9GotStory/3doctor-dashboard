@@ -1,4 +1,4 @@
-import { isDistrictRole, ROLES } from '@shared/index';
+import { isDistrictRole, ROLES, type Role } from '@shared/index';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
@@ -14,40 +14,24 @@ import { Link, useLocation, useNavigate } from 'react-router';
 import { PageTitle } from '@/components/page-title';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { nameRole } from '@/features/admin/accounts';
 import { useAuth } from '@/hooks/use-auth';
 import { api } from '@/lib/api';
 import { clearReturnPath } from '@/lib/return-path';
 import { cn } from '@/lib/utils';
 
-const ROLE_CONFIG: Record<string, { label: string; ariaLabel: string; className: string }> = {
-  // aria-label includes visible text + Thai context — WCAG 2.5.3 Label in Name compliance
-  SUPER_ADMIN: {
-    label: 'Super Admin',
-    ariaLabel: 'Super Admin (ผู้ดูแลระบบ สสอ.สอง)',
-    className: 'bg-violet-100 text-violet-700 hover:bg-violet-100',
-  },
-  ADMIN: {
-    label: 'Admin',
-    ariaLabel: 'Admin (เจ้าหน้าที่ สสอ.สอง)',
-    className: 'bg-indigo-100 text-indigo-700 hover:bg-indigo-100',
-  },
-  UNIT_ADMIN: {
-    label: 'หัวหน้า',
-    ariaLabel: 'หัวหน้า (หัวหน้าหน่วย)',
-    className: 'bg-blue-100 text-blue-700 hover:bg-blue-100',
-  },
-  STAFF: {
-    label: 'เจ้าหน้าที่',
-    ariaLabel: 'เจ้าหน้าที่',
-    className: 'bg-emerald-100 text-emerald-700 hover:bg-emerald-100',
-  },
+const ROLE_BADGES: Record<Role, string> = {
+  SUPER_ADMIN: 'bg-violet-100 text-violet-700 hover:bg-violet-100',
+  ADMIN: 'bg-indigo-100 text-indigo-700 hover:bg-indigo-100',
+  UNIT_ADMIN: 'bg-blue-100 text-blue-700 hover:bg-blue-100',
+  STAFF: 'bg-emerald-100 text-emerald-700 hover:bg-emerald-100',
 };
 
 const DASHBOARD_NAMES = { heading: 'ติดตามงาน 3 หมอ', tabTitle: 'แดชบอร์ด' };
 const PAGE_NAMES: Record<string, { heading: string; tabTitle: string }> = {
   '/personal': { heading: 'ทะเบียนประชากร 3 หมอ', tabTitle: 'ข้อมูลประชากร' },
   '/admin': { heading: 'จัดการระบบ', tabTitle: 'จัดการระบบ' },
-  '/sync': { heading: 'Sync Console', tabTitle: 'Sync Console' },
+  '/sync': { heading: 'ซิงก์ข้อมูล', tabTitle: 'ซิงก์ข้อมูล' },
 };
 
 /** Controls on the dark masthead of `/`, `/personal` and `/admin` (DESIGN.md §2.5). */
@@ -62,7 +46,6 @@ export function Header() {
   const qc = useQueryClient();
   const isSuperAdmin = user?.role === ROLES.SUPER_ADMIN;
   const canViewPersonal = isDistrictRole(user);
-  const roleConfig = user?.role ? ROLE_CONFIG[user.role] : null;
 
   // Route-aware navigation: avoid showing nav to the page user is already on
   const onSyncPage = location.pathname === '/sync';
@@ -116,16 +99,13 @@ export function Header() {
 
         <div
           className={cn(
-            'flex items-center gap-2 flex-wrap',
-            isMasthead ? 'min-w-0' : 'flex-shrink-0 justify-end mt-1',
+            'flex min-w-0 items-center gap-2 flex-wrap',
+            !isMasthead && 'justify-end mt-1',
           )}
         >
-          {user && roleConfig && (
-            <Badge
-              className={isMasthead ? MASTHEAD_BADGE : roleConfig.className}
-              aria-label={roleConfig.ariaLabel}
-            >
-              {roleConfig.label}
+          {user?.role && (
+            <Badge className={isMasthead ? MASTHEAD_BADGE : ROLE_BADGES[user.role]}>
+              {nameRole(user.role)}
             </Badge>
           )}
 
@@ -168,9 +148,9 @@ export function Header() {
             )}
             {user && isSuperAdmin && !onSyncPage && (
               <Button variant="default" size="sm" asChild className={navButtonClass}>
-                <Link to="/sync" title="Sync Console">
+                <Link to="/sync" title="ซิงก์ข้อมูล">
                   <RefreshCw className="size-4" aria-hidden="true" />
-                  <span className="sr-only sm:not-sr-only">Sync Console</span>
+                  <span className="sr-only sm:not-sr-only">ซิงก์ข้อมูล</span>
                 </Link>
               </Button>
             )}
@@ -201,7 +181,7 @@ export function Header() {
             <Button variant="default" size="sm" asChild className="gap-1.5">
               <Link to="/login">
                 <LogIn className="size-4" aria-hidden="true" />
-                <span>ลงชื่อเข้าใช้</span>
+                <span>เข้าสู่ระบบ</span>
               </Link>
             </Button>
           )}

@@ -7,10 +7,10 @@ import type { ListFilters } from '../vulnerable';
 import { DOCTOR_GAP_COLORS } from './chart-colors';
 
 const SEGMENTS = [
-  ['complete', 'มีหมอครบ 3 คน'],
-  ['only2', 'ขาดเฉพาะหมอคนที่ 2'],
-  ['only3', 'ขาดเฉพาะหมอคนที่ 3'],
-  ['both2And3', 'ขาดหมอคนที่ 2 และ 3'],
+  ['complete', 'มีหมอครบ'],
+  ['only2', 'ขาดเฉพาะหมอคนที่ 2 (รพ.สต.)'],
+  ['only3', 'ขาดเฉพาะหมอคนที่ 3 (รพ.)'],
+  ['both2And3', 'ขาดทั้งหมอ รพ.สต. และ รพ.'],
   ['noDoctor1', 'ขาดหมอคนที่ 1 (อสม.)'],
 ] as const;
 
@@ -83,7 +83,7 @@ export function DoctorGapSection({
   return (
     <section aria-labelledby="doctor-gap-heading">
       <h2 id="doctor-gap-heading" className="text-balance text-xl font-semibold lg:text-2xl">
-        {keepWords('การมีหมอครบ 3 คน')}
+        {keepWords('ประชากรที่มีหมอครบ 3 คน')}
       </h2>
       {gaps.complete === data.people ? (
         <p className="mt-1">{keepWords(`${all} มีหมอครบ 3 คน${data.people > 1 ? 'ทุกคน' : ''}`)}</p>
@@ -99,7 +99,7 @@ export function DoctorGapSection({
           />
           <div className="mb-3 mt-7 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
             <h3 className="text-[17px] font-semibold">
-              {keepWords('ประชากรที่ยังไม่มีหมอ จำแนกตามหน่วยบริการ')}
+              {keepWords('ประชากรที่ยังไม่มีหมอ รายหน่วยบริการ')}
             </h3>
             <HeatScale label="ยังไม่มีหมอ (%)" scale={100} />
           </div>

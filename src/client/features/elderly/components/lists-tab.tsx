@@ -61,9 +61,7 @@ export function ListsTab({
       ) : (
         <PeopleList view={view} summaryUnits={summary.units} {...area} />
       )}
-      {summary.total && (
-        <DataNotes notes={buildListNotes(summary.total, summary, area.isRunning)} />
-      )}
+      {summary.total && <DataNotes notes={buildListNotes(summary.total, summary)} />}
     </section>
   );
 }

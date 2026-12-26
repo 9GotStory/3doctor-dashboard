@@ -26,13 +26,14 @@ import {
 } from '@/features/sync/queries';
 import { useAnimatedLogs } from '@/hooks/use-animated-logs';
 import { useElapsedSeconds } from '@/hooks/use-elapsed-seconds';
+import { formatDataDateTime } from '@/features/overview/format';
 import { api } from '@/lib/api';
 import { buildSyncBudgetYears, getCurrentBudgetYear, normalizeBudgetYear } from '@/lib/budget-year';
 import { runBrowserSync, type SyncProgress } from '@/lib/sync-client';
+import { describeSync, SYNC_NAMES } from '@/lib/sync-names';
 
 interface ModuleButton {
   key: 'NCDS' | 'CARB' | 'ELDERLY' | 'ALL';
-  label: string;
   icon: typeof Activity;
   color: string;
   estimate: string;
@@ -46,55 +47,62 @@ interface FetchVariables {
 const MODULES: ModuleButton[] = [
   {
     key: 'NCDS',
-    label: 'NCDs',
     icon: Activity,
     color: 'text-emerald-400',
-    estimate: '10-20 วินาที',
+    estimate: '10 ถึง 20 วินาที',
   },
   {
     key: 'CARB',
-    label: 'CARB',
     icon: Salad,
     color: 'text-orange-400',
-    estimate: '10-20 วินาที',
+    estimate: '10 ถึง 20 วินาที',
   },
   {
     key: 'ELDERLY',
-    label: 'ผู้สูงอายุ',
     icon: HeartPulse,
     color: 'text-violet-400',
-    estimate: '20-40 วินาที',
+    estimate: '20 ถึง 40 วินาที',
   },
   {
     key: 'ALL',
-    label: 'ทั้งหมด',
     icon: Layers,
     color: 'text-sky-400',
-    estimate: '60-90 วินาที',
+    estimate: '60 ถึง 90 วินาที',
   },
 ];
 
+const PHASES: Partial<Record<SyncProgress['phase'], string>> = {
+  fetching: 'ดึงไฟล์',
+  parsing: 'อ่านไฟล์',
+  touching: 'เทียบกับข้อมูลเดิม',
+  uploading: 'บันทึก',
+  committing: 'บันทึก',
+};
+
 function formatProgressDetail(progress: SyncProgress | null): string | null {
   if (!progress) return null;
-  const parts: string[] = [
-    `${progress.moduleKey} (${progress.moduleIndex}/${progress.moduleTotal})`,
-  ];
-  if (progress.phase === 'uploading' && progress.chunkIndex && progress.chunkTotal) {
-    parts.push(`ชุดที่ ${progress.chunkIndex}/${progress.chunkTotal}`);
-  } else if (progress.phase === 'fetching') {
-    parts.push('ดึงไฟล์จาก 3doctor');
-  } else if (progress.phase === 'parsing') {
-    parts.push('แปลงไฟล์ Excel');
-  } else if (progress.phase === 'touching') {
-    parts.push('ตรวจสอบความเปลี่ยนแปลง');
-  } else if (progress.phase === 'committing') {
-    parts.push('กำลังบันทึก D1');
-  }
-  if (progress.colo) {
-    parts.push(`colo=${progress.colo}`);
-  }
-  return parts.join(' · ');
+  const { moduleKey, moduleIndex, moduleTotal, phase, chunkIndex, chunkTotal } = progress;
+  const step = moduleTotal > 1 ? `${SYNC_NAMES[moduleKey]} (${moduleIndex}/${moduleTotal}) ` : '';
+  const chunk = phase === 'uploading' && chunkTotal ? `ชุดที่ ${chunkIndex}/${chunkTotal}` : '';
+  return `${step}${PHASES[phase] ?? ''}${chunk}`.trim();
 }
+
+const formatSyncTime = (value: string | undefined) =>
+  formatDataDateTime(value ?? null) ?? 'ยังไม่มีข้อมูล';
+
+/** The Worker stores a result with a sign and a dash for the log, such as `✅ สำเร็จ — 2 แถว`. */
+function LastStatus({ children: status = '' }: { children: string | undefined }) {
+  if (status === 'unknown') return null; // never synced
+  const isProblem = /^(❌|⚠️)/u.test(status);
+  return (
+    <div className={`mt-1 ${isProblem ? 'text-amber-400' : 'text-zinc-400'}`}>
+      {status.replace(/^(✅|❌|⚠️)\s*/u, '').replaceAll(' — ', ' ')}
+    </div>
+  );
+}
+
+/** The result takes the place of the loading toast, without its hint of how long it takes. */
+const SYNC_DONE = { id: 'sync', description: undefined };
 
 export function SyncConsolePage() {
   const qc = useQueryClient();
@@ -129,7 +137,7 @@ export function SyncConsolePage() {
     personalStopRef.current = false;
     setPersonalSyncMode('list');
     setLogEntries([]);
-    toast.loading('กำลังซิงก์รายชื่อประชากร (Stage 1)...', { id: 'personal-sync' });
+    toast.loading('กำลังซิงก์รายชื่อประชากร…', { id: 'personal-sync' });
 
     try {
       let cursor = 0;
@@ -152,26 +160,26 @@ export function SyncConsolePage() {
         totalScanned += res.rowsScanned;
         totalWritten += res.rowsWritten;
         appendLog(
-          `⏳ [PERSONAL Stage 1] ชุด #${batch}: ${cursor.toLocaleString('th-TH')}/${res.recordsTotal.toLocaleString('th-TH')} (+${res.rowsWritten} อัปเดต, ${res.rowsSkipped} คงเดิม, colo=${res.colo})`,
+          `ชุดที่ ${batch} อ่านแล้ว ${cursor.toLocaleString('th-TH')} จาก ${res.recordsTotal.toLocaleString('th-TH')} คน เปลี่ยน ${res.rowsWritten} คน (colo=${res.colo})`,
         );
 
         if (!res.hasMore || res.completed) {
           appendLog(
-            `✅ ซิงก์รายชื่อประชากรเสร็จสิ้น (${totalScanned.toLocaleString('th-TH')} ราย, อัปเดต ${totalWritten.toLocaleString('th-TH')} ราย, ปิดใช้งาน ${res.deactivatedCount} ราย)`,
+            `✅ ซิงก์รายชื่อครบ ${totalScanned.toLocaleString('th-TH')} คน เปลี่ยน ${totalWritten.toLocaleString('th-TH')} คน ไม่พบในระบบ 3 หมอแล้ว ${res.deactivatedCount} คน`,
           );
-          toast.success('🎉 ซิงก์รายชื่อประชากร (Stage 1) เสร็จสิ้น', { id: 'personal-sync' });
+          toast.success('ซิงก์รายชื่อประชากรแล้ว', { id: 'personal-sync' });
           break;
         }
       }
 
       if (personalStopRef.current) {
-        appendLog(`⚠️ หยุดชั่วคราวที่ offset=${cursor}`);
-        toast.info('หยุดซิงก์รายชื่อประชากรชั่วคราวแล้ว', { id: 'personal-sync' });
+        appendLog(`⚠️ หยุดแล้ว อ่านไป ${cursor.toLocaleString('th-TH')} คน`);
+        toast.info('หยุดซิงก์รายชื่อประชากรแล้ว', { id: 'personal-sync' });
       }
     } catch (err) {
       const safeMsg = maskPII(err instanceof Error ? err.message : String(err));
-      appendLog(`❌ ซิงก์รายชื่อประชากรล้มเหลว: ${safeMsg}`);
-      toast.error(`❌ ซิงก์รายชื่อประชากรล้มเหลว: ${safeMsg}`, { id: 'personal-sync' });
+      appendLog(`❌ ซิงก์รายชื่อไม่สำเร็จ: ${safeMsg}`);
+      toast.error(`ซิงก์รายชื่อประชากรไม่สำเร็จ: ${safeMsg}`, { id: 'personal-sync' });
     } finally {
       setPersonalSyncMode(null);
       void qc.invalidateQueries({ queryKey: ['personalSyncStatus'] });
@@ -185,7 +193,7 @@ export function SyncConsolePage() {
     personalStopRef.current = false;
     setPersonalSyncMode('detail');
     setLogEntries([]);
-    toast.loading(`กำลังดึงรายละเอียดประชากร (สูงสุด ${personalDetailLimit} ราย)...`, {
+    toast.loading(`กำลังดึงรายละเอียดประชากรไม่เกิน ${personalDetailLimit} คน…`, {
       id: 'personal-sync',
     });
 
@@ -207,29 +215,27 @@ export function SyncConsolePage() {
         totalEnriched += res.enrichedCount;
         totalFailed += res.failedCount;
         appendLog(
-          `⏳ [PERSONAL Stage 2] ชุด #${batch}: ดึงรายละเอียดแล้ว +${res.enrichedCount} (รวม ${totalEnriched}/${personalDetailLimit}), ไม่สำเร็จ ${totalFailed} (colo=${res.colo})`,
+          `ชุดที่ ${batch} ดึงแล้ว ${totalEnriched} จาก ${personalDetailLimit} คน ไม่สำเร็จ ${totalFailed} คน (colo=${res.colo})`,
         );
 
         if (!res.hasMore) {
-          appendLog(
-            `✅ ไม่มีรายการรอดึงแล้ว (ดึงรายละเอียดเพิ่ม ${totalEnriched} ราย, ไม่สำเร็จ ${totalFailed} ราย)`,
-          );
+          appendLog(`✅ ไม่มีผู้ที่รอดึงแล้ว ดึงเพิ่ม ${totalEnriched} คน ไม่สำเร็จ ${totalFailed} คน`);
           break;
         }
       }
 
       if (personalStopRef.current) {
-        appendLog(`⚠️ หยุดชั่วคราว (ดึงรายละเอียดเพิ่มแล้ว ${totalEnriched} ราย)`);
-        toast.info(`หยุดชั่วคราวแล้ว (เก็บเพิ่ม ${totalEnriched} ราย)`, { id: 'personal-sync' });
+        appendLog(`⚠️ หยุดแล้ว ดึงเพิ่ม ${totalEnriched} คน`);
+        toast.info(`หยุดแล้ว ดึงเพิ่ม ${totalEnriched} คน`, { id: 'personal-sync' });
       } else {
-        toast.success(`🎉 ดึงรายละเอียดประชากรเพิ่ม ${totalEnriched} รายเรียบร้อย`, {
+        toast.success(`ดึงรายละเอียดเพิ่ม ${totalEnriched} คนแล้ว`, {
           id: 'personal-sync',
         });
       }
     } catch (err) {
       const safeMsg = maskPII(err instanceof Error ? err.message : String(err));
-      appendLog(`❌ ดึงรายละเอียดประชากรล้มเหลว: ${safeMsg}`);
-      toast.error(`❌ ดึงรายละเอียดประชากรล้มเหลว: ${safeMsg}`, { id: 'personal-sync' });
+      appendLog(`❌ ดึงรายละเอียดไม่สำเร็จ: ${safeMsg}`);
+      toast.error(`ดึงรายละเอียดประชากรไม่สำเร็จ: ${safeMsg}`, { id: 'personal-sync' });
     } finally {
       setPersonalSyncMode(null);
       void qc.invalidateQueries({ queryKey: ['personalSyncStatus'] });
@@ -282,23 +288,22 @@ export function SyncConsolePage() {
       setLogEntries([]);
       setProgress(null);
       const cfg = MODULES.find((m) => m.key === moduleKey);
-      toast.loading(`กำลังดึงข้อมูล ${moduleKey} (ปีงบประมาณ ${budgetYear})...`, {
+      toast.loading(`กำลัง${describeSync(moduleKey, budgetYear)}…`, {
         id: 'sync',
-        description: cfg ? `ปกติใช้เวลา ${cfg.estimate}` : undefined,
+        description: cfg ? `ใช้เวลาประมาณ ${cfg.estimate}` : undefined,
       });
     },
     onSuccess: (res, { moduleKey, budgetYear }) => {
       invalidateAllQueries();
       if (res.success) {
-        toast.success(`🎉 เสร็จสิ้น ${moduleKey} (ปีงบประมาณ ${budgetYear})`, { id: 'sync' });
+        toast.success(`${describeSync(moduleKey, budgetYear)} แล้ว`, SYNC_DONE);
       } else {
-        const detail = res.error ? res.error : 'มีบาง module ล้มเหลว';
-        toast.error(`⚠️ ${moduleKey} (ปีงบประมาณ ${budgetYear}) — ${detail}`, { id: 'sync' });
+        toast.error(res.error ?? 'บางชุดข้อมูลซิงก์ไม่สำเร็จ', SYNC_DONE);
       }
     },
     onError: (err, { moduleKey, budgetYear }) => {
       const safeMessage = maskPII(err.message);
-      toast.error(`❌ ${moduleKey} (ปีงบประมาณ ${budgetYear}): ${safeMessage}`, { id: 'sync' });
+      toast.error(`${describeSync(moduleKey, budgetYear)} ไม่สำเร็จ: ${safeMessage}`, SYNC_DONE);
     },
     onSettled: () => {
       setProgress(null);
@@ -326,17 +331,12 @@ export function SyncConsolePage() {
         <Header />
         <Card className="bg-zinc-900 border-zinc-800">
           <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <div className="space-y-1">
-              <CardTitle className="text-zinc-100">Sync Console</CardTitle>
-              <CardDescription className="text-zinc-400">
-                ดึงข้อมูลจาก 3doctor.hss.moph.go.th — สำหรับ SUPER_ADMIN เท่านั้น
-              </CardDescription>
-            </div>
+            <CardTitle className="text-zinc-100">ผลงานจากระบบ 3 หมอ</CardTitle>
             <div className="flex items-center gap-2">
               <Calendar className="size-4 text-zinc-400 flex-shrink-0" aria-hidden="true" />
               <select
                 name="budgetYear"
-                aria-label="เลือกปีงบประมาณสำหรับ Sync"
+                aria-label="เลือกปีงบประมาณที่จะซิงก์"
                 value={targetBudgetYear}
                 onChange={(e) => setSelectedYear(e.target.value)}
                 disabled={fetchMutation.isPending}
@@ -356,18 +356,10 @@ export function SyncConsolePage() {
             <div className="flex flex-wrap items-center justify-between gap-2 bg-zinc-800/50 border border-zinc-800 rounded-lg px-4 py-2.5 text-xs">
               <div className="flex items-center gap-2 text-zinc-300">
                 <Clock className="size-3.5 text-sky-400 flex-shrink-0" aria-hidden="true" />
-                <span>
-                  Auto-Sync ทุกวัน (08:00 น.) ดึงข้อมูล{' '}
-                  <strong className="text-zinc-100 font-semibold">
-                    ปีงบประมาณ {resolvedCurrentYear}
-                  </strong>{' '}
-                  อัตโนมัติ (เปลี่ยนปีอัตโนมัติ 1 ต.ค.)
-                </span>
+                <span>ระบบซิงก์ปีงบประมาณ {resolvedCurrentYear} ให้เองทุกวัน เวลา 08.00 น.</span>
               </div>
               {targetBudgetYear !== resolvedCurrentYear && (
-                <span className="font-mono text-amber-400">
-                  กำลังเลือก Manual Sync ปี {targetBudgetYear}
-                </span>
+                <span className="text-amber-400">ปุ่มด้านล่างจะซิงก์ปีงบประมาณ {targetBudgetYear}</span>
               )}
             </div>
 
@@ -383,22 +375,15 @@ export function SyncConsolePage() {
                     onClick={() =>
                       fetchMutation.mutate({ moduleKey: m.key, budgetYear: targetBudgetYear })
                     }
-                    className="bg-zinc-800 border-zinc-700 hover:bg-zinc-700 text-zinc-100 h-auto py-4 flex flex-col gap-2 relative"
+                    className="bg-zinc-800 border-zinc-700 hover:bg-zinc-700 text-zinc-100 hover:text-zinc-100 h-auto py-4 flex flex-col gap-2 relative"
                   >
                     <Icon className={`size-6 ${m.color}`} aria-hidden="true" />
-                    <span className="text-sm font-semibold">{m.label}</span>
+                    <span className="text-sm font-semibold">{SYNC_NAMES[m.key]}</span>
                     {isActive && (
-                      <>
-                        <Loader2
-                          className="size-4 animate-spin motion-reduce:animate-none absolute top-2 right-2 text-zinc-400"
-                          aria-hidden="true"
-                        />
-                        {elapsed > 0 && (
-                          <span className="absolute bottom-1 right-2 text-[10px] font-mono text-zinc-400">
-                            {elapsed}s
-                          </span>
-                        )}
-                      </>
+                      <Loader2
+                        className="size-4 animate-spin motion-reduce:animate-none absolute top-2 right-2 text-zinc-400"
+                        aria-hidden="true"
+                      />
                     )}
                   </Button>
                 );
@@ -416,40 +401,39 @@ export function SyncConsolePage() {
                   aria-hidden="true"
                 />
                 <span className="text-zinc-200 font-medium">
-                  กำลังดึงข้อมูล {activeVars.moduleKey} (ปีงบประมาณ {activeVars.budgetYear})…
+                  กำลัง{describeSync(activeVars.moduleKey, activeVars.budgetYear)}…
                 </span>
-                {progressDetail && (
-                  <span className="text-sky-400 font-mono text-xs">{progressDetail}</span>
-                )}
-                <span className="text-zinc-400 font-mono text-xs tabular-nums">{elapsed}s</span>
+                {progressDetail && <span className="text-sky-400 text-xs">{progressDetail}</span>}
+                <span className="text-zinc-400 text-xs tabular-nums">{elapsed} วินาที</span>
                 <span className="text-zinc-500 text-xs sm:ml-auto">
-                  {MODULES.find((m) => m.key === activeVars.moduleKey)?.estimate} · อย่าปิดหน้านี้
+                  ใช้เวลาประมาณ {MODULES.find((m) => m.key === activeVars.moduleKey)?.estimate}{' '}
+                  โปรดอย่าปิดหน้านี้
                 </span>
               </div>
             )}
 
             {isLoading && (
               <p aria-live="polite" className="text-sm text-zinc-400">
-                กำลังโหลดสถานะปีงบประมาณ {targetBudgetYear}…
+                กำลังโหลดสถานะของปีงบประมาณ {targetBudgetYear}…
               </p>
             )}
 
             {status && !status.error && (
               <div className="space-y-2">
-                <div className="text-xs font-mono text-zinc-400">
-                  สถานะข้อมูลปีงบประมาณ {status.budgetYear ?? targetBudgetYear}
-                </div>
+                <h3 className="text-sm text-zinc-400">
+                  ข้อมูลล่าสุดของปีงบประมาณ {status.budgetYear ?? targetBudgetYear}
+                </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                   {(['NCDS', 'CARB', 'ELDERLY_WAIT', 'ELDERLY_OK'] as const).map((k) => {
                     const m = status[k];
                     return (
                       <div
                         key={k}
-                        className="bg-zinc-800/50 border border-zinc-800 rounded-lg p-3 text-xs font-mono"
+                        className="bg-zinc-800/50 border border-zinc-800 rounded-lg p-3 text-xs"
                       >
-                        <div className="text-zinc-400 mb-1">{k}</div>
-                        <div className="text-zinc-100">{m?.updatedAt ?? '—'}</div>
-                        <div className="text-zinc-500 mt-1 text-[10px]">{m?.lastStatus}</div>
+                        <div className="text-zinc-400 mb-1">{SYNC_NAMES[k]}</div>
+                        <div className="text-zinc-100">{formatSyncTime(m?.updatedAt)}</div>
+                        <LastStatus>{m?.lastStatus}</LastStatus>
                       </div>
                     );
                   })}
@@ -457,21 +441,20 @@ export function SyncConsolePage() {
               </div>
             )}
 
-            <Terminal entries={visibleLogs} onClear={() => setLogEntries([])} title="Sync Output" />
+            <Terminal entries={visibleLogs} onClear={() => setLogEntries([])} />
           </CardContent>
         </Card>
 
-        {/* Master Personal Registry Sync Card (Non-Fiscal-Year, ADR-0008) */}
+        {/* The registry has no fiscal year (ADR-0008) */}
         <Card className="bg-zinc-900 border-zinc-800 mt-6">
           <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div className="space-y-1">
               <CardTitle className="text-zinc-100 flex items-center gap-2">
                 <Users className="size-5 text-sky-400" aria-hidden="true" />
-                <span>ทะเบียนประชากร 3หมอ (Master — ไม่แยกปีงบประมาณ)</span>
+                <span>ทะเบียนประชากร 3 หมอ</span>
               </CardTitle>
               <CardDescription className="text-zinc-400">
-                ซิงก์ 2 ระยะ (Stage 1 รายชื่อทั้งหมด + Stage 2 รายละเอียดสังกัดหน่วยบริการ / 3 หมอ / 7 กลุ่มโรค)
-                — เข้ารหัสเลขบัตรฯ AES-256-GCM
+                ไม่แยกปีงบประมาณ ซิงก์รายชื่อก่อน แล้วจึงดึงรายละเอียดของแต่ละคน
               </CardDescription>
             </div>
             <div className="flex items-center gap-2">
@@ -479,7 +462,7 @@ export function SyncConsolePage() {
                 htmlFor="personal-detail-limit"
                 className="text-xs text-zinc-400 whitespace-nowrap"
               >
-                จำนวน Stage 2 ต่อรอบ:
+                ดึงรายละเอียดครั้งละ
               </label>
               <select
                 id="personal-detail-limit"
@@ -489,10 +472,10 @@ export function SyncConsolePage() {
                 disabled={Boolean(personalSyncMode) || fetchMutation.isPending}
                 className="h-10 sm:h-9 rounded-md border border-zinc-700 bg-zinc-800 px-3 text-base sm:text-sm text-zinc-100 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
               >
-                <option value={100}>100 ราย</option>
-                <option value={200}>200 ราย</option>
-                <option value={500}>500 ราย</option>
-                <option value={1000}>1,000 ราย</option>
+                <option value={100}>100 คน</option>
+                <option value={200}>200 คน</option>
+                <option value={500}>500 คน</option>
+                <option value={1000}>1,000 คน</option>
               </select>
             </div>
           </CardHeader>
@@ -500,37 +483,39 @@ export function SyncConsolePage() {
             {personalStatus && (
               <div className="space-y-2">
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                  <div className="bg-zinc-800/50 border border-zinc-800 rounded-lg p-3 text-xs font-mono">
-                    <div className="text-zinc-400">ประชากร (Active)</div>
+                  <div className="bg-zinc-800/50 border border-zinc-800 rounded-lg p-3 text-xs">
+                    <div className="text-zinc-400">ประชากรในทะเบียน</div>
                     <div className="text-zinc-100 text-base font-bold mt-0.5 tabular-nums">
                       {personalStatus.activeCount.toLocaleString('th-TH')}
                     </div>
-                    <div className="text-zinc-500 text-[10px] mt-0.5">
-                      ต้นทางล่าสุด: {personalStatus.recordsTotal.toLocaleString('th-TH')}
+                    <div className="text-zinc-400 mt-0.5">
+                      ต้นทางมี {personalStatus.recordsTotal.toLocaleString('th-TH')} คน
                     </div>
                   </div>
-                  <div className="bg-zinc-800/50 border border-zinc-800 rounded-lg p-3 text-xs font-mono">
-                    <div className="text-zinc-400">ดึงรายละเอียดแล้ว</div>
+                  <div className="bg-zinc-800/50 border border-zinc-800 rounded-lg p-3 text-xs">
+                    <div className="text-zinc-400">มีรายละเอียดแล้ว</div>
                     <div className="text-emerald-400 text-base font-bold mt-0.5 tabular-nums">
                       {personalStatus.detailSyncedCount.toLocaleString('th-TH')}
                     </div>
-                    <div className="text-zinc-500 text-[10px] mt-0.5">
-                      รอดึง: {personalStatus.detailPendingCount.toLocaleString('th-TH')} ราย
+                    <div className="text-zinc-400 mt-0.5">
+                      รอดึง {personalStatus.detailPendingCount.toLocaleString('th-TH')} คน
                     </div>
                   </div>
-                  <div className="bg-zinc-800/50 border border-zinc-800 rounded-lg p-3 text-xs font-mono">
+                  <div className="bg-zinc-800/50 border border-zinc-800 rounded-lg p-3 text-xs">
                     <div className="text-zinc-400">ซิงก์รายชื่อล่าสุด</div>
-                    <div className="text-zinc-100 mt-1">{personalStatus.lastListSyncAt}</div>
-                    <div className="text-zinc-500 text-[10px] mt-0.5">
-                      หน่วยบริการ: {personalStatus.hospcodeCount} แห่ง
+                    <div className="text-zinc-100 mt-1">
+                      {formatSyncTime(personalStatus.lastListSyncAt)}
+                    </div>
+                    <div className="text-zinc-400 mt-0.5">
+                      หน่วยบริการ {personalStatus.hospcodeCount} แห่ง
                     </div>
                   </div>
-                  <div className="bg-zinc-800/50 border border-zinc-800 rounded-lg p-3 text-xs font-mono">
-                    <div className="text-zinc-400">ซิงก์รายละเอียดล่าสุด</div>
-                    <div className="text-zinc-100 mt-1">{personalStatus.lastDetailSyncAt}</div>
-                    <div className="text-zinc-500 text-[10px] mt-0.5 truncate">
-                      {personalStatus.lastStatus}
+                  <div className="bg-zinc-800/50 border border-zinc-800 rounded-lg p-3 text-xs">
+                    <div className="text-zinc-400">ดึงรายละเอียดล่าสุด</div>
+                    <div className="text-zinc-100 mt-1">
+                      {formatSyncTime(personalStatus.lastDetailSyncAt)}
                     </div>
+                    <LastStatus>{personalStatus.lastStatus}</LastStatus>
                   </div>
                 </div>
                 {personalStatus.activeCount > 0 && (
@@ -551,7 +536,7 @@ export function SyncConsolePage() {
                 variant="outline"
                 disabled={fetchMutation.isPending || Boolean(personalSyncMode)}
                 onClick={() => void runPersonalListSyncFromBrowser()}
-                className="bg-zinc-800 border-zinc-700 hover:bg-zinc-700 text-zinc-100 gap-2"
+                className="bg-zinc-800 border-zinc-700 hover:bg-zinc-700 text-zinc-100 hover:text-zinc-100 gap-2"
               >
                 {personalSyncMode === 'list' ? (
                   <Loader2
@@ -561,7 +546,7 @@ export function SyncConsolePage() {
                 ) : (
                   <Users className="size-4 text-sky-400" aria-hidden="true" />
                 )}
-                <span>ซิงก์รายชื่อประชากร (Stage 1)</span>
+                <span>ซิงก์รายชื่อ</span>
               </Button>
 
               <Button
@@ -569,7 +554,7 @@ export function SyncConsolePage() {
                 variant="outline"
                 disabled={fetchMutation.isPending || Boolean(personalSyncMode)}
                 onClick={() => void runPersonalDetailSyncFromBrowser()}
-                className="bg-zinc-800 border-zinc-700 hover:bg-zinc-700 text-zinc-100 gap-2"
+                className="bg-zinc-800 border-zinc-700 hover:bg-zinc-700 text-zinc-100 hover:text-zinc-100 gap-2"
               >
                 {personalSyncMode === 'detail' ? (
                   <Loader2
@@ -579,7 +564,7 @@ export function SyncConsolePage() {
                 ) : (
                   <FileSearch className="size-4 text-emerald-400" aria-hidden="true" />
                 )}
-                <span>ดึงรายละเอียดเพิ่ม ({personalDetailLimit} ราย · Stage 2)</span>
+                <span>ดึงรายละเอียด {personalDetailLimit.toLocaleString('th-TH')} คน</span>
               </Button>
 
               {personalSyncMode && (
@@ -592,16 +577,9 @@ export function SyncConsolePage() {
                   className="gap-1.5"
                 >
                   <Square className="size-3.5" aria-hidden="true" />
-                  <span>หยุดชั่วคราว</span>
+                  <span>หยุด</span>
                 </Button>
               )}
-            </div>
-
-            <div className="bg-zinc-800/50 border border-zinc-800 rounded-lg px-4 py-2.5 text-xs text-zinc-400 font-mono">
-              💡 Backfill เต็มครั้งแรกหรืออัปเดตรายวันแนะนำรันผ่าน Thailand Runner:{' '}
-              <span className="text-zinc-200">
-                node scripts/th-sync-runner.mjs --module PERSONAL --detail-limit 2000
-              </span>
             </div>
           </CardContent>
         </Card>

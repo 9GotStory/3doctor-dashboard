@@ -41,7 +41,7 @@ export function VolunteerAgeSection({ data }: { data: PersonalDoctorsResponse })
           </CountColumns>
           <div className="min-w-0">
             <h3 className="mb-3 text-[17px] font-semibold">
-              {keepWords('อสม. ที่มีอายุ 60 ปีขึ้นไป จำแนกตามหน่วยบริการ')}
+              {keepWords('อสม. ที่มีอายุ 60 ปีขึ้นไป รายหน่วยบริการ')}
             </h3>
             <ul aria-label="ร้อยละของ อสม. ที่มีอายุ 60 ปีขึ้นไป จำแนกตามหน่วยบริการ" className="space-y-2">
               {getUnitVolunteerAges(volunteers).map((unit) => (

@@ -47,10 +47,10 @@ describe('buildNotes of the NCDs tab (#162)', () => {
     ]);
     expect(notes).toContain('หมอคนที่ 1 ในทะเบียน 3 หมอ');
     expect(notes).toContain('ข้อมูลวันที่ 24 ธ.ค. 2569 เวลา 03.20 น.');
-    expect(notes).toContain('ได้ 2 จาก 3 คน อีก 1 คนจึงไม่อยู่ในการเทียบ');
+    expect(notes).toContain('ได้ 2 จาก 3 คน อีก 1 คนไม่อยู่ในการเทียบ');
     expect(notes).toContain('ผู้ที่มีอายุ 35 ปีขึ้นไป');
     expect(notes).toContain('เกินร้อยละ 100 ได้');
-    expect(notes).toContain('ไม่รวม อสม. 1 คนที่ข้อมูลไม่ได้ระบุจำนวนประชาชน');
+    expect(notes).toContain('ไม่รวม อสม. 1 คนที่ไม่ได้ระบุจำนวนประชาชน');
     expect(notes).toContain('ไม่รวม อสม. 2 คนที่ข้อมูลไม่พอให้เทียบ');
     expect(notes).toContain('อาจสร้าง อสค. แล้ว แต่ยังไม่ได้บันทึกในระบบ 3 หมอ');
     expect(notes).toContain('กลุ่มที่มี อสม. ไม่ถึง 10 คน');
@@ -61,7 +61,7 @@ describe('buildNotes of the NCDs tab (#162)', () => {
     const entries: Parameters<typeof notesOf>[0] = [[makeVolunteer('000000'), makeCare()]];
     const loaded = notesOf(entries, { lastYear: LAST_YEAR });
     expect(loaded).toContain('มี 1 คนที่ปีนี้ยังไม่เริ่มงาน');
-    expect(loaded).toContain('ปีงบประมาณ 2569 มี อสม. 2 คนที่คัดกรองประชาชนแล้ว แต่ข้อมูลไม่ได้ระบุ');
+    expect(loaded).toContain('ปีงบประมาณ 2569 มี อสม. 2 คนที่ไม่ได้ระบุจำนวนประชาชน');
     expect(notesOf(entries)).toContain('ไม่มีข้อมูลของปีงบประมาณ 2569 ให้เทียบ');
     expect(notesOf(entries, { lastYear: undefined })).not.toContain('2569 ให้เทียบ');
   });
