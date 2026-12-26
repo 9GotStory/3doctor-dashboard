@@ -8,7 +8,7 @@ import type { PersonalPopulationResponse } from '@/types/api';
 import { countGroups, describeGroupGap, describeUnder60, getGroupBands } from '../population';
 import { COUNTED, SMALLEST_SHARE_BASE, type ListFilters } from '../vulnerable';
 import { ChartKey } from './chart-key';
-import { GROUPED, UNGROUPED } from './chart-colors';
+import { DEPENDENCY_COLORS, GROUPED, UNGROUPED } from './chart-colors';
 
 const GroupGapChart = lazy(() =>
   import('./group-gap-chart').then((m) => ({ default: m.GroupGapChart })),
@@ -21,7 +21,7 @@ function YearTable({ years }: { years: PersonalPopulationResponse['dependencyByA
   return (
     <div className="sr-only">
       <table>
-        <caption>ผู้ที่มีอายุ 60 ถึง 74 ปี จำแนกตามอายุและการจัดกลุ่ม</caption>
+        <caption>ผู้ที่มีอายุ 60 ถึง 74 ปีในทะเบียน จำแนกตามอายุและการจัดกลุ่ม</caption>
         <thead>
           <tr>
             <th scope="col">อายุ (ปี)</th>
@@ -59,10 +59,13 @@ export function GroupGapSection({
         {keepWords('ผู้สูงอายุกลุ่มใดยังไม่ได้จัดกลุ่ม')}
       </h2>
       <p className="mt-1 max-w-[90ch]">{keepWords(describeGroupGap(data))}</p>
+      {aged60 === 0 && under60 && <p className="mt-1 max-w-[90ch]">{keepWords(under60)}</p>}
       {aged60 > 0 && (
         <div className="mt-4 rounded-xl border border-kram-rule bg-white lg:grid lg:grid-cols-2">
           <div className="min-w-0 px-3.5 py-4 sm:px-5">
-            <h3 className="mb-2 text-[17px] font-semibold">ผู้ที่มีอายุ 60 ถึง 74 ปี จำแนกตามอายุรายปี</h3>
+            <h3 className="mb-2 text-[17px] font-semibold">
+              ผู้ที่มีอายุ 60 ถึง 74 ปีในทะเบียน จำแนกตามอายุรายปี
+            </h3>
             <ChartKey items={[GROUPED, UNGROUPED]}>แกนตั้งคือจำนวนคน</ChartKey>
             <div className="mt-3">
               <LazyChart height={CHART_HEIGHT}>
@@ -86,23 +89,25 @@ export function GroupGapSection({
           </div>
           <div className="min-w-0 border-t border-kram-rule px-3.5 py-4 sm:px-5 lg:border-l lg:border-t-0">
             <h3 className="mb-3 text-[17px] font-semibold">
-              {keepWords('กลุ่มของผู้สูงอายุที่จัดแล้ว จำแนกตามช่วงอายุ')}
+              {keepWords('ผู้สูงอายุในทะเบียนที่จัดกลุ่มแล้ว จำแนกตามช่วงอายุ')}
             </h3>
             <div className="space-y-5">
               {getGroupBands(data).map(({ name, social, homebound, bedridden, people }) =>
                 people < SMALLEST_SHARE_BASE ? (
                   <p key={name} className="text-[15px]">
                     <span className="font-semibold">{name}</span>{' '}
-                    {people === 0 ? 'ไม่มีผู้ที่จัดกลุ่มแล้ว' : `จัดกลุ่มแล้วเพียง ${formatCount(people)} คน`}
+                    {keepWords(
+                      people === 0 ? 'ไม่มีผู้ที่จัดกลุ่มแล้ว' : `จัดกลุ่มแล้วเพียง ${formatCount(people)} คน`,
+                    )}
                   </p>
                 ) : (
                   <SegmentedBar
                     key={name}
                     title={name}
                     segments={[
-                      { label: 'ติดสังคม', count: social, color: '#c9d3f0' },
-                      { label: 'ติดบ้าน', count: homebound, color: '#6c80c9' },
-                      { label: 'ติดเตียง', count: bedridden, color: '#1e2e5c' },
+                      { label: 'ติดสังคม', count: social, color: DEPENDENCY_COLORS.social },
+                      { label: 'ติดบ้าน', count: homebound, color: DEPENDENCY_COLORS.homebound },
+                      { label: 'ติดเตียง', count: bedridden, color: DEPENDENCY_COLORS.bedridden },
                     ]}
                   />
                 ),

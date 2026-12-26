@@ -31,7 +31,7 @@ function getNotes({ ageYear, unknownAge, ageBands, withoutHousehold }: PersonalP
     ...(reasons.length > 0
       ? [
           `ตัวเลขเรื่องบ้านและการอยู่คนเดียวในแท็บกลุ่มเปราะบางไม่รวมผู้ที่${joinThaiList(
-            reasons.map(({ people, reason }) => `${reason} ${formatCount(people)} คน`),
+            reasons.map(({ people, reason }) => `${reason} จำนวน ${formatCount(people)} คน`),
           )}`,
         ]
       : []),

@@ -3,8 +3,9 @@ import { formatCount, keepWords } from '@/features/overview/format';
 import { LazyChart } from '@/features/report/lazy-chart';
 import type { PersonalPopulationResponse } from '@/types/api';
 import { countAges, describeAges, describeChildren, getAgeRows, type AgeRow } from '../population';
-import { AGE_COLORS } from './chart-colors';
+import { AGE_COLORS, UNDER60_COLOR } from './chart-colors';
 import { ChartKey } from './chart-key';
+import { Fact } from './fact';
 
 const AgePyramidChart = lazy(() =>
   import('./age-pyramid-chart').then((m) => ({ default: m.AgePyramidChart })),
@@ -45,15 +46,6 @@ function AgeTable({ rows }: { rows: readonly AgeRow[] }) {
   );
 }
 
-function AgeFact({ people, children }: { people: number; children: string }) {
-  return (
-    <li>
-      <span className="block text-[22px] font-semibold leading-snug">{formatCount(people)} คน</span>
-      <span className="text-[15px] text-kram-soft">{keepWords(children)}</span>
-    </li>
-  );
-}
-
 /** How old the people in the registry are. */
 export function AgeSection({ data }: { data: PersonalPopulationResponse }) {
   const rows = useMemo(() => getAgeRows(data), [data]);
@@ -70,7 +62,7 @@ export function AgeSection({ data }: { data: PersonalPopulationResponse }) {
             <ChartKey
               items={[
                 { name: 'อายุ 60 ปีขึ้นไป', color: AGE_COLORS.aged60 },
-                { name: 'อายุต่ำกว่า 60 ปี', color: AGE_COLORS.aged15To59 },
+                { name: 'อายุต่ำกว่า 60 ปี', color: UNDER60_COLOR },
               ]}
             >
               แกนตั้งคือช่วงอายุ (ปี) แกนนอนคือจำนวนคน
@@ -86,14 +78,18 @@ export function AgeSection({ data }: { data: PersonalPopulationResponse }) {
           </div>
           <div className="min-w-0 border-t border-kram-rule px-3.5 py-4 sm:px-5 lg:border-l lg:border-t-0">
             <h3 className="mb-3 text-[17px] font-semibold">
-              {keepWords('ผู้สูงอายุและผู้ที่ใกล้จะเป็นผู้สูงอายุ')}
+              {keepWords('ผู้สูงอายุและผู้ที่ใกล้จะเป็นผู้สูงอายุในทะเบียน')}
             </h3>
             <ul className="space-y-3">
-              <AgeFact people={countAges(data, 60)}>มีอายุ 60 ปีขึ้นไป</AgeFact>
-              <AgeFact people={countAges(data, 80)}>มีอายุ 80 ปีขึ้นไป</AgeFact>
-              <AgeFact people={countAges(data, 55, 55)}>
+              <Fact count={countAges(data, 60)} unit="คน">
+                มีอายุ 60 ปีขึ้นไป
+              </Fact>
+              <Fact count={countAges(data, 80)} unit="คน">
+                มีอายุ 80 ปีขึ้นไป
+              </Fact>
+              <Fact count={countAges(data, 55, 55)} unit="คน">
                 มีอายุ 55 ถึง 59 ปี และจะมีอายุครบ 60 ปีภายใน 5 ปี
-              </AgeFact>
+              </Fact>
             </ul>
             <p className="mt-4 text-sm text-kram-soft">{keepWords(describeChildren(data))}</p>
           </div>

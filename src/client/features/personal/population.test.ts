@@ -24,7 +24,7 @@ const mixOf = (...units: Parameters<typeof makeUnitAges>[0][]) =>
 describe('describeAges', () => {
   it('says that the share is one of the registry, over the people of known age', () => {
     expect(describeAges(makePopulation())).toBe(
-      'ผู้ที่มีอายุ 60 ปีขึ้นไปมี 400 คน หรือร้อยละ 40.0 ของผู้ที่ทราบอายุในทะเบียน ช่วงอายุที่มีคนมากที่สุดคือ 40 ถึง 44 ปี สัดส่วนนี้คิดจากผู้ที่อยู่ในทะเบียน 3 หมอ ไม่ใช่จากประชากรทั้งอำเภอ',
+      'ผู้ที่มีอายุ 60 ปีขึ้นไปมี 400 คน หรือร้อยละ 40.0 ของผู้ที่มีข้อมูลอายุในทะเบียน ช่วงอายุที่มีคนมากที่สุดคือ 40 ถึง 44 ปี สัดส่วนนี้คิดจากผู้ที่อยู่ในทะเบียน 3 หมอ ไม่ใช่จากประชากรทั้งอำเภอ',
     );
     expect(describeAges(makePopulation({ people: 1000, unknownAge: 0 }))).toContain(
       'ร้อยละ 40.0 ของทะเบียน',
@@ -53,6 +53,9 @@ describe('describeChildren', () => {
     );
     expect(describeChildren(makePopulation({ ageBands: [band(0, 0), band(5, 9)] }))).toContain(
       'เพราะไม่มีเด็กอายุต่ำกว่า 5 ปีเลย ขณะที่',
+    );
+    expect(describeChildren(makePopulation({ ageBands: [band(0, 0), band(10, 500)] }))).toContain(
+      'ขณะที่มีเด็กอายุ 10 ถึง 14 ปี 500 คน',
     );
     expect(describeChildren(makePopulation({ ageBands: [band(0, 50), band(5, 55)] }))).toBe(
       'ทะเบียนอาจมีเด็กไม่ครบทุกคน จึงไม่ควรใช้แทนจำนวนเด็กของอำเภอ',
@@ -85,14 +88,14 @@ describe('getUnitAges', () => {
     ]);
     // Two people of unknown age are not in the base
     expect(units[0]).toMatchObject({
-      people: 500,
+      known: 500,
       shares: { aged60: 60, aged15To59: 40, under15: 0 },
     });
     for (const { shares } of units.slice(0, 3)) {
       expect(shares!.aged60 + shares!.aged15To59 + shares!.under15).toBeCloseTo(100, 10);
     }
     // Under ten people a share says little
-    expect(units[3]).toMatchObject({ people: 4, shares: null });
+    expect(units[3]).toMatchObject({ known: 4, shares: null });
   });
 });
 
@@ -117,11 +120,28 @@ describe('describeUnitAges', () => {
   it('counts units with hardly any children when there are many', () => {
     const few = { people: 1000, under15: 5, aged15To59: 495, aged60: 500 };
     const everywhere = describeUnitAges(mixOf(few, { ...few, key: 'GA2' }));
-    expect(everywhere).toMatch(/ร้อยละ 50\.0 เท่ากันในทะเบียนของทุกหน่วยบริการ .*แทบไม่มีเด็กอายุต่ำกว่า 15 ปี/);
+    expect(everywhere).toMatch(
+      /ร้อยละ 50\.0 เท่ากันในทะเบียนของหน่วยบริการ 2 แห่ง .*แทบไม่มีเด็กอายุต่ำกว่า 15 ปี/,
+    );
     expect(everywhere).not.toContain('ความแตกต่าง');
     expect(
       describeUnitAges(mixOf(...['GA1', 'GA2', 'GA3', 'GA4'].map((key) => ({ ...few, key })))),
     ).toContain('ส่วนทะเบียนของหน่วยบริการ 4 แห่งแทบไม่มีเด็กอายุต่ำกว่า 15 ปี');
+  });
+
+  it('takes the gap in percentage points, not the ratio, for a large difference', () => {
+    const between = (a: number, b: number) =>
+      describeUnitAges(
+        mixOf(
+          { people: 1000, under15: 60, aged15To59: 940 - a, aged60: a },
+          { key: 'GA2', people: 1000, under15: 60, aged15To59: 940 - b, aged60: b },
+        ),
+      );
+    expect(between(10, 22)).not.toContain('ความแตกต่าง');
+    expect(between(450, 890)).toContain('ความแตกต่างมากเช่นนี้');
+    // One person in many is not the same as nobody
+    expect(between(0, 0)).toContain('เท่ากัน');
+    expect(between(0, 1)).not.toContain('เท่ากัน');
   });
 
   it('compares nothing with fewer than two units', () => {
@@ -132,7 +152,7 @@ describe('describeUnitAges', () => {
 describe('describeGroupGap', () => {
   it('says who has no group yet and how far those aged 65 and over have come', () => {
     expect(describeGroupGap(makePopulation())).toBe(
-      'ผู้สูงอายุ 60 คนยังไม่ได้จัดกลุ่ม ในจำนวนนี้ 50 คนมีอายุ 60 ถึง 64 ปี ขณะที่ผู้ที่มีอายุ 65 ปีขึ้นไปจัดกลุ่มแล้วร้อยละ 94.4 ผู้ที่เพิ่งเข้าสู่วัยสูงอายุจึงเป็นกลุ่มที่ยังไม่ได้จัดกลุ่มมากที่สุด',
+      'ผู้สูงอายุในทะเบียน 60 คนยังไม่ได้จัดกลุ่ม ในจำนวนนี้ 50 คนมีอายุ 60 ถึง 64 ปี ขณะที่ผู้ที่มีอายุ 65 ปีขึ้นไปจัดกลุ่มแล้วร้อยละ 94.4 ผู้ที่เพิ่งเข้าสู่วัยสูงอายุจึงเป็นกลุ่มที่ยังไม่ได้จัดกลุ่มมากที่สุด',
     );
   });
 
@@ -142,14 +162,39 @@ describe('describeGroupGap', () => {
       { from: 80, social: 10, homebound: 0, bedridden: 0, none: 9 },
     ];
     expect(describeGroupGap(makePopulation({ dependencyByBand }))).toBe(
-      'ผู้สูงอายุ 10 คนยังไม่ได้จัดกลุ่ม ในจำนวนนี้ 1 คนมีอายุ 60 ถึง 64 ปี',
+      'ผู้สูงอายุในทะเบียน 10 คนยังไม่ได้จัดกลุ่ม ในจำนวนนี้ 1 คนมีอายุ 60 ถึง 64 ปี',
     );
+  });
+
+  it('does not single out the newly old when the others are behind them in share', () => {
+    const dependencyByBand = [
+      { from: 60, social: 1000, homebound: 0, bedridden: 0, none: 51 },
+      { from: 65, social: 1, homebound: 0, bedridden: 0, none: 49 },
+    ];
+    expect(describeGroupGap(makePopulation({ dependencyByBand }))).toBe(
+      'ผู้สูงอายุในทะเบียน 100 คนยังไม่ได้จัดกลุ่ม ในจำนวนนี้ 51 คนมีอายุ 60 ถึง 64 ปี',
+    );
+  });
+
+  it('does not say everybody of one person', () => {
+    const one = { from: 60, social: 0, homebound: 0, bedridden: 0, none: 1 };
+    const say = (...dependencyByBand: (typeof one)[]) =>
+      describeGroupGap(makePopulation({ dependencyByBand }));
+    expect(say(one)).toBe('ผู้สูงอายุในทะเบียน 1 คนยังไม่ได้จัดกลุ่ม ซึ่งมีอายุ 60 ถึง 64 ปี');
+    expect(say({ ...one, from: 70, none: 2 })).toMatch(/ซึ่งทุกคนมีอายุ 65 ปีขึ้นไป$/);
+    expect(say({ ...one, social: 1, none: 0 })).toBe('ผู้สูงอายุในทะเบียน 1 คนจัดกลุ่มแล้ว');
+  });
+
+  it('says when no age is known', () => {
+    expect(
+      describeGroupGap(makePopulation({ people: 5, unknownAge: 5, dependencyByBand: [] })),
+    ).toBe('ทะเบียนไม่มีปีเกิดที่ใช้ได้ จึงยังบอกไม่ได้ว่าผู้ใดเป็นผู้สูงอายุ');
   });
 
   it('covers a district where everybody has a group, and one without older people', () => {
     const all = [{ from: 60, social: 40, homebound: 0, bedridden: 0, none: 0 }];
     expect(describeGroupGap(makePopulation({ dependencyByBand: all }))).toBe(
-      'ผู้สูงอายุ 40 คนในทะเบียนจัดกลุ่มแล้วทุกคน',
+      'ผู้สูงอายุในทะเบียน 40 คนจัดกลุ่มแล้วทุกคน',
     );
     expect(describeGroupGap(makePopulation({ dependencyByBand: [] }))).toBe('ไม่พบผู้สูงอายุในทะเบียน');
   });
@@ -165,7 +210,7 @@ it('joins the groups of older people into three age bands', () => {
 
 it('says who under 60 carries a group', () => {
   expect(describeUnder60({ people: 12, dependents: 3 })).toBe(
-    'ผู้ที่มีอายุต่ำกว่า 60 ปี 12 คนมีกลุ่มของผู้สูงอายุบันทึกไว้ ในจำนวนนี้ 3 คนเป็นผู้ที่ติดบ้านหรือติดเตียง ซึ่งอาจเป็นผู้พิการหรือผู้ป่วยที่ต้องการการดูแลเช่นเดียวกัน',
+    'ผู้ที่มีอายุต่ำกว่า 60 ปีในทะเบียน 12 คนมีบันทึกว่าอยู่ในกลุ่มของผู้สูงอายุ ในจำนวนนี้ 3 คนเป็นผู้ที่ติดบ้านหรือติดเตียง ซึ่งอาจเป็นผู้พิการหรือผู้ป่วยที่ต้องการการดูแลเช่นเดียวกัน',
   );
   expect(describeUnder60({ people: 12, dependents: 0 })).toMatch(/ โดยไม่มีผู้ที่ติดบ้านหรือติดเตียง$/);
   expect(describeUnder60({ people: 0, dependents: 0 })).toBe('');

@@ -11,7 +11,7 @@ import {
 } from 'recharts';
 import { formatCount } from '@/features/overview/format';
 import { getAxisEnd, type AgeRow } from '../population';
-import { AGE_COLORS } from './chart-colors';
+import { AGE_COLORS, UNDER60_COLOR } from './chart-colors';
 
 const INK = '#161f3d';
 const SOFT = '#525d7a';
@@ -42,7 +42,7 @@ function AgeTooltip({
 export function AgePyramidChart({ rows, height }: { rows: AgeRow[]; height: number }) {
   const end = getAxisEnd(Math.max(...rows.flatMap((row) => [row.male, row.female])));
   const colors = rows.map((row) => (
-    <Cell key={row.from} fill={row.isAged60 ? AGE_COLORS.aged60 : AGE_COLORS.aged15To59} />
+    <Cell key={row.from} fill={row.isAged60 ? AGE_COLORS.aged60 : UNDER60_COLOR} />
   ));
   return (
     <>

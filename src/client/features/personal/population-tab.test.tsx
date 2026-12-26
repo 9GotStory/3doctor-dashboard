@@ -76,10 +76,10 @@ describe('PopulationTab', () => {
       'รพ.สต.บ้านสองอายุ 60 ปีขึ้นไป ร้อยละ 60.0 อายุ 15 ถึง 59 ปี ร้อยละ 40.0 อายุต่ำกว่า 15 ปี ร้อยละ 0.0',
       'รพ.สองอายุ 60 ปีขึ้นไป ร้อยละ 20.4 อายุ 15 ถึง 59 ปี ร้อยละ 64.3 อายุต่ำกว่า 15 ปี ร้อยละ 15.3',
       'รพ.สต.บ้านหนึ่งอายุ 60 ปีขึ้นไป ร้อยละ 20.0 อายุ 15 ถึง 59 ปี ร้อยละ 70.0 อายุต่ำกว่า 15 ปี ร้อยละ 10.0',
-      'สสช.บ้านสี่มีเพียง 4 คน',
-      'ยังระบุหน่วยบริการไม่ได้ไม่มีผู้ที่ทราบอายุ',
+      'สสช.บ้านสี่มีข้อมูลอายุเพียง 4 คน',
+      'ยังระบุหน่วยบริการไม่ได้ไม่มีข้อมูลอายุ',
     ]);
-    expect(screen.getByText(/^แถวที่มีไม่ถึง 10 คนแสดงเฉพาะจำนวน/)).toBeInTheDocument();
+    expect(screen.getByText(/^แถวที่มีข้อมูลอายุไม่ถึง 10 คนแสดงเฉพาะจำนวน/)).toBeInTheDocument();
   });
 
   it('opens the list of older people without a group', async () => {
@@ -119,8 +119,14 @@ describe('PopulationTab', () => {
         dependencyByBand: [{ from: 60, social: 40, homebound: 0, bedridden: 0, none: 0 }],
       }),
     );
-    expect(screen.getByText('ผู้สูงอายุ 40 คนในทะเบียนจัดกลุ่มแล้วทุกคน')).toBeInTheDocument();
+    expect(screen.getByText('ผู้สูงอายุในทะเบียน 40 คนจัดกลุ่มแล้วทุกคน')).toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('keeps the note on people under 60 when nobody is older', async () => {
+    await open(makePopulation({ dependencyByBand: [] }));
+    expect(screen.getByText(/^ผู้ที่มีอายุต่ำกว่า 60 ปีในทะเบียน 12 คน/)).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: /การจัดกลุ่ม/ })).not.toBeInTheDocument();
   });
 
   it('states in the notes how ages count and who is left out', async () => {
@@ -129,7 +135,7 @@ describe('PopulationTab', () => {
       /อายุนับจากปี พ\.ศ\. 2569 ลบด้วยปีเกิด จึงอาจต่างจากหน้าคัดกรองผู้สูงอายุ 1 ปี/,
       /ไม่มีปีเกิดที่ใช้ได้ 4 คน/,
       /ไม่ระบุเพศ 1 คน/,
-      /ไม่รวมผู้ที่ไม่มีบ้านเลขที่ 6 คน มีบ้านเลขที่เป็น 0 หรือ 999 3 คน และไม่ระบุหมู่ 1 คน/,
+      /ไม่รวมผู้ที่ไม่มีบ้านเลขที่ จำนวน 6 คน มีบ้านเลขที่เป็น 0 หรือ 999 จำนวน 3 คน และไม่ระบุหมู่ จำนวน 1 คน/,
     ]) {
       expect(screen.getByText(text)).toBeInTheDocument();
     }

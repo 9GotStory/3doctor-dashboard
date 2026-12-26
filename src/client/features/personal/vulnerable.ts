@@ -23,7 +23,7 @@ export const DEPENDENT_FILTERS: ListFilters = {
 
 export const countDependents = (counts: Counts) => counts.homebound + counts.bedridden;
 
-const sum = (values: readonly number[]) => values.reduce((a, b) => a + b, 0);
+export const sum = (values: readonly number[]) => values.reduce((a, b) => a + b, 0);
 
 /** The headline of the page, in parts that may each start a new line. */
 export function describeRegistry({ syncMeta, headline }: PersonalSummaryResponse): string[] {

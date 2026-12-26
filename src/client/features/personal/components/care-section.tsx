@@ -13,6 +13,7 @@ import {
   type Counts,
   type ListFilters,
 } from '../vulnerable';
+import { Fact } from './fact';
 
 const ROW = 'sm:grid sm:grid-cols-[190px_minmax(0,1fr)_150px] sm:items-center sm:gap-x-4';
 
@@ -63,15 +64,6 @@ function CareBars({ counts }: { counts: Counts }) {
   );
 }
 
-function HomeFact({ homes, children }: { homes: number; children: string }) {
-  return (
-    <li>
-      <span className="block text-[22px] font-semibold leading-snug">{formatCount(homes)} หลัง</span>
-      <span className="text-[15px] text-kram-soft">{keepWords(children)}</span>
-    </li>
-  );
-}
-
 /** Who homebound and bedridden people have to look after them. */
 export function CareSection({
   data,
@@ -118,15 +110,15 @@ export function CareSection({
               {keepWords(`บ้านของ${DEPENDENTS} ${formatCount(district.dependentHomes)} หลัง`)}
             </h3>
             <ul className="space-y-3">
-              <HomeFact homes={district.dependentHomesWithoutOsk}>
+              <Fact count={district.dependentHomesWithoutOsk} unit="หลัง">
                 ไม่มีบันทึกว่ามีสมาชิก อสค. อยู่ในบ้าน
-              </HomeFact>
-              <HomeFact homes={district.dependentHomesWithoutAdult}>
+              </Fact>
+              <Fact count={district.dependentHomesWithoutAdult} unit="หลัง">
                 มีเฉพาะผู้สูงอายุหรือเด็กตามทะเบียน ไม่มีผู้ที่มีอายุ 15 ถึง 59 ปี
-              </HomeFact>
-              <HomeFact homes={district.dependentHomesWithSeveral}>
+              </Fact>
+              <Fact count={district.dependentHomesWithSeveral} unit="หลัง">
                 {`มี${DEPENDENTS}ตั้งแต่ 2 คนขึ้นไป`}
-              </HomeFact>
+              </Fact>
             </ul>
             {district.dependentsInHomesWithoutOsk > 0 && (
               <div className="mt-4">

@@ -16,7 +16,7 @@ const AGES = [
 const ROW =
   'grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 lg:grid-cols-[210px_minmax(0,1fr)_76px] lg:items-center';
 
-function UnitRow({ unit: { name, people, shares } }: { unit: UnitAges }) {
+function UnitRow({ unit: { name, known, shares } }: { unit: UnitAges }) {
   return (
     <li className={`${ROW} py-1.5 text-[15px]`}>
       <span>{keepWords(name)}</span>
@@ -44,7 +44,7 @@ function UnitRow({ unit: { name, people, shares } }: { unit: UnitAges }) {
         </>
       ) : (
         <span className="whitespace-nowrap text-sm text-kram-soft lg:col-span-2">
-          {people === 0 ? 'ไม่มีผู้ที่ทราบอายุ' : `มีเพียง ${formatCount(people)} คน`}
+          {known === 0 ? 'ไม่มีข้อมูลอายุ' : `มีข้อมูลอายุเพียง ${formatCount(known)} คน`}
         </span>
       )}
     </li>
@@ -76,10 +76,10 @@ export function UnitAgesSection({ data }: { data: PersonalPopulationResponse }) 
             <span>100%</span>
           </p>
         </div>
-        {units.some((unit) => unit.shares === null && unit.people > 0) && (
+        {units.some((unit) => unit.shares === null && unit.known > 0) && (
           <p className="mt-3 text-sm text-kram-soft">
             {keepWords(
-              `แถวที่มีไม่ถึง ${SMALLEST_SHARE_BASE} คนแสดงเฉพาะจำนวน เพราะคนเพียงคนเดียวทำให้ร้อยละเปลี่ยนไปมาก`,
+              `แถวที่มีข้อมูลอายุไม่ถึง ${SMALLEST_SHARE_BASE} คนแสดงเฉพาะจำนวน เพราะคนเพียงคนเดียวทำให้ร้อยละเปลี่ยนไปมาก`,
             )}
           </p>
         )}
