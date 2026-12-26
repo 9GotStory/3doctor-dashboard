@@ -26,6 +26,7 @@ import {
   type SyncTouchResponse,
 } from '@shared/index';
 import type { LogEntry, ModuleKey } from '@/types/api';
+import { describeSync, SYNC_NAMES } from './sync-names';
 import {
   ApiError,
   CSRF_HEADER_NAME,
@@ -166,7 +167,8 @@ async function syncSingleModule(params: {
     onProgress,
   } = params;
 
-  emit(`── [${moduleKey}] ปีงบประมาณ ${budgetYear} (${moduleIndex}/${moduleTotal}) ──`);
+  const name = SYNC_NAMES[moduleKey];
+  emit(`── ${name} (${moduleIndex}/${moduleTotal})`);
   onProgress?.({ moduleKey, moduleIndex, moduleTotal, phase: 'fetching' });
 
   // 1. Fetch raw .xlsx bytes through Worker Proxy-Fetch (colo: "BKK") with transient 502/503/504 retry
@@ -188,9 +190,7 @@ async function syncSingleModule(params: {
     } catch (err) {
       if (attempt < maxFetchRetries) {
         const errMsg = maskPII(err instanceof Error ? err.message : String(err)).slice(0, 200);
-        emit(
-          `⚠️ [${moduleKey}] การเชื่อมต่อขัดข้อง (${errMsg}) — ลองใหม่ครั้งที่ ${attempt + 1}/${maxFetchRetries}...`,
-        );
+        emit(`⚠️ เชื่อมต่อไม่สำเร็จ (${errMsg}) ลองใหม่ครั้งที่ ${attempt + 1}/${maxFetchRetries}`);
         if (retryDelayMs > 0) await sleep(retryDelayMs);
         continue;
       }
@@ -217,13 +217,13 @@ async function syncSingleModule(params: {
 
     if (RETRYABLE_FETCH_STATUSES.has(rawRes.status) && attempt < maxFetchRetries) {
       emit(
-        `⚠️ [${moduleKey}] ดึงไฟล์ไม่สำเร็จ HTTP ${rawRes.status} (colo=${colo}): ${safeMsg} — ลองใหม่ครั้งที่ ${attempt + 1}/${maxFetchRetries}...`,
+        `⚠️ ดึงไฟล์ไม่สำเร็จ HTTP ${rawRes.status} (colo=${colo}): ${safeMsg} ลองใหม่ครั้งที่ ${attempt + 1}/${maxFetchRetries}`,
       );
       if (retryDelayMs > 0) await sleep(retryDelayMs);
       continue;
     }
 
-    emit(`❌ [${moduleKey}] ดึงไฟล์ไม่สำเร็จ HTTP ${rawRes.status} (colo=${colo}): ${safeMsg}`);
+    emit(`❌ ดึงไฟล์ไม่สำเร็จ HTTP ${rawRes.status} (colo=${colo}): ${safeMsg}`);
     onProgress?.({ moduleKey, moduleIndex, moduleTotal, phase: 'error', colo });
     return { moduleKey, status: 'failed', colo, error: safeMsg };
   }
@@ -233,20 +233,18 @@ async function syncSingleModule(params: {
   }
 
   if (colo !== 'BKK' && colo !== 'local') {
-    emit(`⚠️ [${moduleKey}] Worker ทำงานที่ colo=${colo} (คาดหวัง BKK สำหรับเส้นทางในประเทศไทย)`);
+    emit(`⚠️ ดึงผ่าน colo=${colo} แทน BKK ระบบ 3 หมออาจไม่ตอบ เพราะรับเฉพาะการเชื่อมต่อจากในประเทศไทย`);
   }
 
   const buffer = await rawRes.arrayBuffer();
-  emit(
-    `⏳ [${moduleKey}] ดาวน์โหลด ${buffer.byteLength.toLocaleString('th-TH')} bytes (${fileName}, colo=${colo}) — กำลังแปลงไฟล์ Excel...`,
-  );
+  emit(`ดึงไฟล์แล้ว ${buffer.byteLength.toLocaleString('th-TH')} ไบต์ (${fileName}, colo=${colo})`);
   onProgress?.({ moduleKey, moduleIndex, moduleTotal, phase: 'parsing', colo });
 
   // 2. Lazy-load SheetJS parser outside the main dashboard bundle (strips เลขบัตรประชาชน + SHA-256)
   const { parseExcelBuffer } = await import('@shared/excel-parser');
   const parsed = await parseExcelBuffer(buffer, moduleKey);
   emit(
-    `📋 [${moduleKey}] แปลงข้อมูลสำเร็จ ${parsed.rowCount.toLocaleString('th-TH')} แถว (hash=${parsed.contentHash.slice(0, 12)}…, colo=${colo})`,
+    `อ่านไฟล์แล้ว ${parsed.rowCount.toLocaleString('th-TH')} แถว (hash=${parsed.contentHash.slice(0, 12)})`,
   );
 
   // 3. Content-hash skip check (1 D1 row write when data is unchanged)
@@ -267,9 +265,7 @@ async function syncSingleModule(params: {
   });
 
   if (touch.skipped) {
-    emit(
-      `✅ [${moduleKey}] ข้อมูลไม่เปลี่ยนแปลง — ข้ามการเขียน D1 (${parsed.rowCount.toLocaleString('th-TH')} แถว, colo=${colo})`,
-    );
+    emit(`✅ ข้อมูลไม่เปลี่ยนแปลง ${parsed.rowCount.toLocaleString('th-TH')} แถว`);
     onProgress?.({
       moduleKey,
       moduleIndex,
@@ -324,7 +320,7 @@ async function syncSingleModule(params: {
         rows: slice,
       });
       emit(
-        `   → [${moduleKey}] อัปโหลดชุดที่ ${chunkIdx}/${totalChunks} (${chunkRes.receivedRows.toLocaleString('th-TH')}/${parsed.rowCount.toLocaleString('th-TH')} แถว)`,
+        `   บันทึกชุดที่ ${chunkIdx}/${totalChunks} (${chunkRes.receivedRows.toLocaleString('th-TH')}/${parsed.rowCount.toLocaleString('th-TH')} แถว)`,
       );
       onProgress?.({
         moduleKey,
@@ -353,9 +349,7 @@ async function syncSingleModule(params: {
       runId,
     });
 
-    emit(
-      `✅ [${moduleKey}] บันทึกสำเร็จ ${committed.rowCount.toLocaleString('th-TH')} แถว (updatedAt=${committed.updatedAt}, colo=${colo})`,
-    );
+    emit(`✅ บันทึกสำเร็จ ${committed.rowCount.toLocaleString('th-TH')} แถว`);
     onProgress?.({
       moduleKey,
       moduleIndex,
@@ -381,16 +375,16 @@ async function syncSingleModule(params: {
     const reason = maskPII(err instanceof Error ? err.message : String(err)).slice(0, 500);
     try {
       await postSyncJson<SyncAbortResponse>(fetchFn, '/api/sync/abort', { runId, reason });
-      emit(`⚠️ [${moduleKey}] ยกเลิก staging run ${runId} แล้ว (ข้อมูลเดิมยังอยู่ครบ)`);
+      emit(`⚠️ ยกเลิกการบันทึกแล้ว ข้อมูลเดิมยังอยู่ครบ (run ${runId})`);
     } catch (abortErr) {
       if (abortErr instanceof ApiError && abortErr.status === 401) {
         throw abortErr;
       }
       const abortMsg = maskPII(abortErr instanceof Error ? abortErr.message : String(abortErr));
-      emit(`⚠️ [${moduleKey}] ไม่สามารถยกเลิก staging run ${runId}: ${abortMsg}`);
+      emit(`⚠️ ยกเลิกการบันทึกไม่สำเร็จ (run ${runId}): ${abortMsg}`);
     }
 
-    emit(`❌ [${moduleKey}] ล้มเหลว: ${reason}`);
+    emit(`❌ ไม่สำเร็จ: ${reason}`);
     onProgress?.({ moduleKey, moduleIndex, moduleTotal, phase: 'error', colo });
     return { moduleKey, status: 'failed', colo, error: reason };
   }
@@ -431,9 +425,7 @@ export async function runBrowserSync(options: RunBrowserSyncOptions): Promise<Sy
     options.onLog?.(entry);
   };
 
-  emit(
-    `🕐 เริ่ม Sync ${options.moduleKey} ปีงบประมาณ ${budgetYear} (${modules.length} ชุดข้อมูล: ${modules.join(', ')})`,
-  );
+  emit(describeSync(options.moduleKey, budgetYear));
 
   const results: SyncModuleOutcome[] = [];
   for (let i = 0; i < modules.length; i++) {
@@ -457,7 +449,7 @@ export async function runBrowserSync(options: RunBrowserSyncOptions): Promise<Sy
         throw err;
       }
       const msg = maskPII(err instanceof Error ? err.message : String(err)).slice(0, 300);
-      emit(`❌ [${mod}] เกิดข้อผิดพลาด: ${msg}`);
+      emit(`❌ ไม่สำเร็จ: ${msg}`);
       options.onProgress?.({
         moduleKey: mod,
         moduleIndex: i + 1,
@@ -470,9 +462,8 @@ export async function runBrowserSync(options: RunBrowserSyncOptions): Promise<Sy
 
   const failed = results.filter((r) => r.status === 'failed');
   if (failed.length > 0) {
-    const succeeded = results.length - failed.length;
-    const summary = `ล้มเหลว ${failed.length}/${results.length} ชุดข้อมูล (${failed.map((f) => f.moduleKey).join(', ')})`;
-    emit(`⚠️ เสร็จสิ้นบางส่วน (${succeeded}/${results.length} สำเร็จ, ${failed.length} ล้มเหลว)`);
+    const summary = `ไม่สำเร็จ ${failed.length} จาก ${results.length} ชุดข้อมูล ได้แก่ ${failed.map((f) => SYNC_NAMES[f.moduleKey]).join(', ')}`;
+    emit(`⚠️ ${summary}`);
     return {
       success: false,
       budgetYear,
@@ -482,9 +473,7 @@ export async function runBrowserSync(options: RunBrowserSyncOptions): Promise<Sy
     };
   }
 
-  emit(
-    `🎉 เสร็จสิ้น ${options.moduleKey} ปีงบประมาณ ${budgetYear} (${results.length}/${results.length} ชุดข้อมูล)`,
-  );
+  emit(`✅ ซิงก์ครบ ${results.length} ชุดข้อมูล`);
   return {
     success: true,
     budgetYear,

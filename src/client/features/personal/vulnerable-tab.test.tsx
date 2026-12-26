@@ -246,7 +246,7 @@ describe('VulnerableTab', () => {
 
   it('explains living alone in the notes', async () => {
     await open();
-    expect(screen.getByText(/^“อยู่คนเดียว” หมายถึง/).closest('details')).not.toHaveAttribute('open');
+    expect(screen.getByText(/^“อยู่คนเดียว” คือ/).closest('details')).not.toHaveAttribute('open');
   });
 
   it('says that it loads, that it failed and that there is nothing yet', async () => {

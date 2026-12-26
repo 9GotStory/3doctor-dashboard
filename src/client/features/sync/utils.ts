@@ -6,17 +6,10 @@ export type LogLevel = 'success' | 'error' | 'warning' | 'info' | 'muted' | 'def
  */
 export function classifyLog(msg: string): LogLevel {
   if (!msg) return 'muted';
-  if (msg.startsWith('✅') || msg.startsWith('🎉')) return 'success';
+  if (msg.startsWith('✅')) return 'success';
   if (msg.startsWith('❌')) return 'error';
   if (msg.startsWith('⚠️')) return 'warning';
-  if (
-    msg.startsWith('⏳') ||
-    msg.startsWith('→') ||
-    msg.startsWith('──') ||
-    msg.startsWith('🕐') ||
-    msg.startsWith('📋')
-  )
-    return 'info';
+  if (msg.startsWith('──')) return 'info';
   if (msg.startsWith('─') || msg.startsWith('   ')) return 'muted';
   return 'default';
 }

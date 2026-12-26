@@ -129,7 +129,7 @@ export function DownloadError({ message }: { message: string | null }) {
       role="alert"
       className={message ? 'rounded-lg bg-kram-wash px-3 py-2 text-[15px]' : 'sr-only'}
     >
-      {message && `ดาวน์โหลดไฟล์ไม่สำเร็จ: ${message} โปรดลองใหม่อีกครั้ง`}
+      {message && `ดาวน์โหลดไฟล์ไม่สำเร็จ: ${message} โปรดลองใหม่`}
     </p>
   );
 }

@@ -211,7 +211,7 @@ export function PersonalListTab({
         >
           <p>
             {error instanceof ApiError && error.status === 400
-              ? keepWords('ลิงก์นี้มีตัวกรองที่ระบบไม่รู้จัก กรุณากด “ล้างตัวกรอง” แล้วเลือกใหม่')
+              ? keepWords('ลิงก์นี้มีตัวกรองที่ระบบไม่รู้จัก โปรดกด “ล้างตัวกรอง” แล้วเลือกใหม่')
               : error.message || 'โหลดรายชื่อไม่สำเร็จ'}
           </p>
           <button

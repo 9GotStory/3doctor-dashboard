@@ -38,9 +38,7 @@ describe('buildNotes of the CARB tab (#162)', () => {
   });
 
   it('says that the rate needed is not a target', () => {
-    expect(notesOf(makeSummary())).toContain(
-      'โดยถือว่างานกระจายเท่ากันทุกวัน และไม่ใช่เป้าหมายที่ทางการกำหนด',
-    );
+    expect(notesOf(makeSummary())).toContain('อัตราต่อวันคิดจากจำนวนวันที่เหลือ ไม่ใช่เป้าหมายที่ทางการกำหนด');
   });
 
   it('says which villages are unknown', () => {

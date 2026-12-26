@@ -129,9 +129,7 @@ function VillageChoice({
       disabled={hospcode === '' && village === ''}
       onChange={onChange}
     >
-      <option value="">
-        {hospcode === '' && village === '' ? 'โปรดเลือกหน่วยบริการก่อน' : 'ทุกหมู่บ้าน'}
-      </option>
+      <option value="">{hospcode === '' && village === '' ? 'เลือกหน่วยบริการก่อน' : 'ทุกหมู่บ้าน'}</option>
       {village !== '' && !own.some((v) => getVillageCode(v) === village) && (
         <option value={village}>
           {linked ? nameVillage(linked, true) : `หมู่ที่ ${linkedNo} ต.${linkedTambon}`}

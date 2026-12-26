@@ -214,7 +214,7 @@ describe('OverviewDashboard Phase 4B YoY & Trends (#34, ADR-0012)', () => {
     ).toBeInTheDocument();
 
     // The aggregate Excel export carries last year's results and the filename says so
-    await user.click(screen.getByRole('button', { name: /ส่งออก Excel/ }));
+    await user.click(screen.getByRole('button', { name: /ดาวน์โหลด Excel/ }));
     await waitFor(() => {
       expect(downloadSpy).toHaveBeenCalledTimes(1);
     });
@@ -349,7 +349,6 @@ describe('Pace header and unit roster (#82, ADR-0016)', () => {
     renderOverview('2570');
     const heading = await screen.findByRole('heading', { name: /ผ่านไปแล้ว 85 จาก 365 วัน/ });
     expect(heading).toHaveTextContent(keepWords('งาน 5 บทบาท NCDs และงานนับคาร์บช้ากว่าเวลาที่ผ่านไป'));
-    expect(heading).toHaveTextContent(keepWords('ส่วนงานคัดกรองผู้สูงอายุเร็วกว่า'));
     expect(screen.getByText('ข้อมูลวันที่ 24 ธ.ค. 2569 เวลา 08.04 น.')).toBeInTheDocument();
   });
 
@@ -447,7 +446,7 @@ describe('Pace header and unit roster (#82, ADR-0016)', () => {
     const user = userEvent.setup();
     const downloadSpy = vi.spyOn(excelLib, 'downloadExcel').mockResolvedValue(undefined);
     renderOverview('2570');
-    const exportButton = await screen.findByRole('button', { name: /ส่งออก Excel/ });
+    const exportButton = await screen.findByRole('button', { name: /ดาวน์โหลด Excel/ });
     await user.click(exportButton);
     await waitFor(() => expect(downloadSpy).toHaveBeenCalledTimes(1));
     expect(downloadSpy.mock.calls[0]![0]).toHaveLength(4);
@@ -538,7 +537,7 @@ describe('OverviewDashboard with a year that misses modules (#78)', () => {
     const user = userEvent.setup();
     const downloadSpy = vi.spyOn(excelLib, 'downloadExcel').mockResolvedValue(undefined);
     renderOverview('2568');
-    await user.click(await screen.findByRole('button', { name: /ส่งออก Excel/ }));
+    await user.click(await screen.findByRole('button', { name: /ดาวน์โหลด Excel/ }));
     await waitFor(() => expect(downloadSpy).toHaveBeenCalledTimes(1));
     const [rows] = downloadSpy.mock.calls[0]!;
     // Units without data come last

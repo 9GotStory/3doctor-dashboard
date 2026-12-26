@@ -25,7 +25,7 @@ const NEW_THIS_YEAR = { name: 'อสม. ใหม่ที่ยังไม�
 const STAGE_TEXT = {
   notStarted: { name: 'ยังไม่เริ่มนับคาร์บ', short: 'ยังไม่เริ่ม' },
   selfOnly: { name: 'นับเฉพาะของตนเอง', short: 'นับเฉพาะของตนเอง' },
-  citizensOnly: { name: 'นับเฉพาะให้ประชาชน', short: 'นับเฉพาะให้ประชาชน' },
+  citizensOnly: { name: 'นับให้ประชาชนเท่านั้น', short: 'นับให้ประชาชนเท่านั้น' },
   complete: { name: 'นับครบทั้ง 2 รายการ', short: 'นับครบ' },
 } as const satisfies Record<CarbStage, StageName>;
 

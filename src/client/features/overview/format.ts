@@ -85,8 +85,10 @@ export function padStart(text: string): string {
   return /^(?:[A-Za-z0-9“]|ต\.|อสม\.)/.test(text) ? ` ${text}` : text;
 }
 
-/** `ก ข และค` */
+/** `กและข`, or `ก ข และค`. Two items with a space or Latin text inside keep the space as well. */
 export function joinThaiList(items: readonly string[]): string {
+  if (items.length === 2 && items.every((item) => !/[\s\w.“”]/.test(item)))
+    return items.join('และ');
   return items.length > 1
     ? `${items.slice(0, -1).join(' ')} และ${padStart(items.at(-1) ?? '')}`
     : (items[0] ?? '');

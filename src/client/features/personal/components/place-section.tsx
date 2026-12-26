@@ -116,7 +116,7 @@ function PlaceChart({
           </Choice>
         </div>
         <ChoiceButtons
-          label="ระดับของแผนภูมิ"
+          label="ระดับของกราฟ"
           options={[
             ['unit', 'รายหน่วยบริการ'],
             ['village', 'รายหมู่บ้าน'],
@@ -183,7 +183,7 @@ export function PlaceSection({
         <ChoiceButtons
           label="รูปแบบ"
           options={[
-            ['chart', 'แผนภูมิ'],
+            ['chart', 'กราฟ'],
             ['table', 'ตารางสรุป'],
           ]}
           value={view.show}

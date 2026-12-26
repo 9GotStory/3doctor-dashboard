@@ -105,7 +105,7 @@ Opening one person's details in `/personal` also needs a `PERSONAL_PII_KEY` in `
 
 | ID | Test | Steps | Expected |
 | --- | --- | --- | --- |
-| D1 | Full Sync, Session Reuse & `X-CF-Colo` | Trigger `ALL` or `NCDs` on `/sync` | Reuses encrypted `moph_upstream_session` (`colo=BKK` / `local`), strips `เลขบัตรประชาชน`, commits atomically, captures daily `unit_progress_snapshots` |
+| D1 | Full Sync, Session Reuse & `X-CF-Colo` | Press `ทุกงาน` or `5 บทบาท NCDs` on `/sync` | Reuses encrypted `moph_upstream_session` (`colo=BKK` / `local`), strips `เลขบัตรประชาชน`, commits atomically, captures daily `unit_progress_snapshots` |
 | D2 | Content-hash skip & failure rollback | Re-sync unchanged dataset; inject chunk error | Unchanged skips via `/api/sync/touch` (1 row write); mid-sync error calls `/api/sync/abort` preserving prior committed data; a file with fewer than half of the rows in use is refused (`ROWS_DROPPED`) |
 | D3 | Fail-closed deploy guard dry-run | Run `node scripts/deploy-worker.mjs staging --dry-run` & `production --dry-run` | Verifies `.wrangler/deploy/config.json` target (`3doctor-staging` / `3doctor` + real D1 IDs) and blocks local/mismatched builds |
 

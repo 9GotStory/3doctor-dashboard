@@ -81,9 +81,23 @@ function ResultStrip({ results }: { results: NonNullable<Person['results']> }) {
   );
 }
 
+/** An empty cell: a dash on the page, in words for screen readers. */
+function Blank({ children }: { children: string }) {
+  return (
+    <>
+      <span aria-hidden="true" className="text-kram-soft">
+        –
+      </span>
+      <span className="sr-only">{children}</span>
+    </>
+  );
+}
+
+/** `isMixed`: people of both lists, so a row has to say what its อสม. did. */
 const getColumns = (
   isRunning: boolean,
   hasLastYear: boolean,
+  isMixed: boolean,
 ): readonly [Column<Person>, ...Column<Person>[]] => [
   { name: 'ชื่อ-นามสกุล', cell: (p) => <RowTitle name={`${p.prefix}${p.name}`} /> },
   { name: 'อายุ (ปี)', isNumber: true, cell: (p) => p.age ?? 'ไม่ทราบ' },
@@ -92,7 +106,9 @@ const getColumns = (
     cell: (p) => (
       <>
         {p.villageNo === null ? (
-          `ต.${p.tambon} (${UNKNOWN_VILLAGE_NAME})`
+          <>
+            ต.{p.tambon} <span className="sr-only">{UNKNOWN_VILLAGE_NAME}</span>
+          </>
         ) : (
           <VillageName village={{ ...p, villageNo: p.villageNo }} />
         )}
@@ -103,11 +119,11 @@ const getColumns = (
     ),
   },
   {
-    name: 'อสม. ผู้รับผิดชอบหรือผู้คัดกรอง',
+    name: 'อสม.',
     cell: (p) => (
       <>
-        {p.volunteer || 'ไม่มีชื่อ อสม.'}
-        {p.volunteer && (
+        {p.volunteer || <Blank>ไม่มีชื่อ อสม.</Blank>}
+        {isMixed && p.volunteer && (
           <span className="block text-sm text-kram-soft">
             {keepWords(p.group === 'waiting' ? 'ผู้รับผิดชอบ' : 'ผู้คัดกรอง')}
           </span>
@@ -115,8 +131,17 @@ const getColumns = (
       </>
     ),
   },
-  { name: 'กลุ่มศักยภาพ', cell: describeDependency },
-  { name: 'ผลของปีก่อน', cell: (p) => keepWords(describeLastYear(p, hasLastYear)) },
+  {
+    name: 'กลุ่มศักยภาพ',
+    cell: (p) => (p.dependency ? describeDependency(p) : <Blank>{describeDependency(p)}</Blank>),
+  },
+  {
+    name: 'ผลของปีก่อน',
+    cell: (p) => {
+      const text = describeLastYear(p, hasLastYear);
+      return hasLastYear && p.lastYearRisks !== null ? keepWords(text) : <Blank>{text}</Blank>;
+    },
+  },
   {
     name: 'ผลการคัดกรองปีนี้',
     cell: (p) => (
@@ -276,7 +301,7 @@ export function PeopleList({
             disabled={!unitCode}
             onChange={(value) => onChange({ village: value || null })}
           >
-            <option value="">{unitCode ? 'ทุกหมู่บ้าน' : 'โปรดเลือกหน่วยบริการก่อน'}</option>
+            <option value="">{unitCode ? 'ทุกหมู่บ้าน' : 'เลือกหน่วยบริการก่อน'}</option>
             {/* Of a link, or of another year: nobody of it is on the lists */}
             {village && !villages.some((v) => getVillageCode(v) === village) && (
               <option value={village}>{nameVillage(village)}</option>
@@ -418,7 +443,7 @@ export function PeopleList({
                 )}
                 <ListTable
                   caption="รายชื่อผู้สูงอายุ"
-                  columns={getColumns(isRunning, data.hasLastYear)}
+                  columns={getColumns(isRunning, data.hasLastYear, group === 'all')}
                   rows={data.records}
                   // The list has no public id, and names repeat
                   getKey={(_, i) => `${data.page}-${i}`}

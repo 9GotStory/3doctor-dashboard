@@ -69,7 +69,7 @@ export function GroupGapSection({
         <div className="mt-4 rounded-xl border border-kram-rule bg-white lg:grid lg:grid-cols-2">
           <div className="min-w-0 px-3.5 py-4 sm:px-5">
             <h3 className="mb-2 text-[17px] font-semibold">
-              {keepWords('จำนวนผู้ที่มีอายุ 60 ถึง 74 ปี จำแนกตามอายุ')}
+              {keepWords('ผู้ที่มีอายุ 60 ถึง 74 ปี ตามอายุ')}
             </h3>
             <ChartKey items={[GROUPED, UNGROUPED]} />
             <div className="mt-3">

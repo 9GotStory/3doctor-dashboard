@@ -82,13 +82,18 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
 
 ### Pace & Thai UI Copy ([ADR-0016](docs/adr/0016-pace-concept-and-visual-language.md))
 
-- **ถ้อยคำบนหน้าเว็บ (`Copy rules`, #162)**
+- **ถ้อยคำบนหน้าเว็บ (`Copy rules`, #162, #170)**
   Short words win. The rules are in DESIGN.md §2.6.
   - Counts of a whole: `935 จาก 1,096 คน`. _Avoid_: `935 คน จาก 1,096 คน`.
   - Not done: `ยังไม่เริ่ม`, and `ไม่ได้เริ่ม` for a year that has ended. _Avoid_: `ยังไม่ได้เริ่ม`, `คนใด`, `ผู้ใด` in labels.
   - Shares: `6.9%` in labels, keys, bars and tables; `ร้อยละ 6.9` inside a sentence.
   - Dates: `ข้อมูลวันที่ 25 ธ.ค. 2569 เวลา 08.04 น.` _Avoid_: `ข้อมูลล่าสุดเมื่อวันที่`.
   - Notes about method and limits: `วิธีอ่านข้อมูล`.
+  - One word for one thing: `เข้าสู่ระบบ`, `กลับหน้าแรก`, `ลองใหม่`, `โปรด`, `กราฟ`, `ดาวน์โหลด`, `ซิงก์`, `รอคัดกรอง`. _Avoid_: `ลงชื่อเข้าใช้`, `กลับหน้าหลัก`, `ลองใหม่อีกครั้ง`, `กรุณา`, `แผนภูมิ`, `ส่งออก`, `Sync`, `ยังรอคัดกรอง`.
+  - Split by something: `กลุ่มอายุรายหน่วยบริการ`, `ตามเพศ`. `จำแนกตาม` stays in captions for screen readers.
+  - Two plain items: `เยี่ยมบ้านและร่วมรณรงค์`. A space goes before `และ` in longer lists and next to Latin letters, digits and abbreviations.
+  - A label that ends in a digit never stands next to a count. _Avoid_: `ขาดหมอคนที่ 2 1 คน`.
+  - No code names on a page: say `ผลการคัดกรองผู้สูงอายุ`, not `ELDERLY_OK`; the name of an event, not `RUN_FETCH`. A code may stay in a `title` or in the sync log when it helps to find a fault.
 
 - **เวลาที่ผ่านไปของปีงบประมาณ (`Elapsed share`)**
   Days from 1 October up to and including today in Asia/Bangkok, divided by the days of that fiscal year (365 or 366). A past fiscal year is fully elapsed.
@@ -147,7 +152,7 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
   | `notStarted`, listed last year | อสม. เดิมที่ยังไม่เริ่ม |
   | `notStarted`, new this year | อสม. ใหม่ที่ยังไม่เริ่ม |
   | `selfOnly` | นับเฉพาะของตนเอง |
-  | `citizensOnly` | นับเฉพาะให้ประชาชน |
+  | `citizensOnly` | นับให้ประชาชนเท่านั้น |
   | `complete` | นับครบทั้ง 2 รายการ |
 
 - **ประชากรในพื้นที่รับผิดชอบ (`Area population`)**
@@ -160,7 +165,7 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
   The nine results of one screening (`ELDERLY_DIMENSIONS` in `src/shared/elderly-screening.ts`), in the order of the source columns: 1 ความคิดความจำ, 2 การเคลื่อนไหวของร่างกาย, 3 การขาดสารอาหาร, 4 การมองเห็น, 5 การได้ยิน, 6 ภาวะซึมเศร้า, 7 การกลั้นปัสสาวะ, 8 การปฏิบัติกิจวัตรประจำวัน, 9 สุขภาพช่องปาก. Each is `ปกติ` or `เสี่ยง`; any other value is no result. The source has numbers only, so the order still has to be checked against the official guide.
 
 - **กลุ่มตามผลการคัดกรอง (`Result group`)**
-  Everyone on the lists is in exactly one, except screened people whose results are not known: ยังรอคัดกรอง; คัดกรองแล้ว ผลปกติทุกด้าน; พบความเสี่ยง 1 ถึง 2 ด้าน; พบความเสี่ยงตั้งแต่ 3 ด้านขึ้นไป.
+  Everyone on the lists is in exactly one, except screened people whose results are not known: รอคัดกรอง; คัดกรองแล้ว ผลปกติทุกด้าน; พบความเสี่ยง 1 ถึง 2 ด้าน; พบความเสี่ยงตั้งแต่ 3 ด้านขึ้นไป.
 
 - **ความคืบหน้าของ อสม. (`ScreenerState`)**
   Read from the people an อสม. has screened and is still responsible for: คัดกรองครบแล้ว (nobody left waiting), คัดกรองแล้วบางส่วน (both), ยังไม่เริ่ม (nobody screened; ไม่ได้เริ่ม for a year that has ended).
@@ -221,10 +226,10 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
 
 - **RBAC Roles** *(Four-Tier Role-Based Access Control — [ADR-0008](docs/adr/0008-personal-registry-and-four-tier-rbac.md))*
   Frozen role enum `ROLES` and numeric hierarchy `ROLE_RANK` in `src/shared/auth.ts`, enforced by `hasRole()` and `requireAuth()` in `src/worker/middleware/auth.ts`:
-  - `SUPER_ADMIN` (rank `4`, UI badge `Super Admin`, on `/admin` `ผู้ดูแลระบบ`) — สสอ.สอง system administrators & operators; unrestricted district-wide view (`scope = []`), unmasked names, access to **ทะเบียนประชากร (`/personal`)**, and exclusive access to **Admin Portal (`/admin`)** and **Sync Console (`/sync`, `/api/sync/*`)**.
-  - `ADMIN` (rank `3`, UI badge `Admin`, on `/admin` `เจ้าหน้าที่ สสอ.สอง`) — สสอ.สอง district staff users; unrestricted district-wide view (`scope = []`), unmasked names, and read-only access to **ทะเบียนประชากร (`/personal`)**, without `/admin` or `/sync` access (`403`).
-  - `UNIT_ADMIN` (rank `2`, UI badge `หัวหน้า`, on `/admin` `หัวหน้าหน่วยบริการ`) — รพ.สต. unit heads; Service-Unit scoped Dashboard view with unmasked names inside that scope ([ADR-0019](docs/adr/0019-unit-users-read-names-of-their-own-unit.md)). Denied `/personal`, `/admin`, and `/sync` (`403`).
-  - `STAFF` (rank `1`, UI badge `เจ้าหน้าที่`, on `/admin` `เจ้าหน้าที่หน่วยบริการ`) — service-unit (รพ.สต.) staff only, because อสม. hold no account; same runtime scope and names as `UNIT_ADMIN`, reserved as a distinct role tier for auditing and future permission refinement. Denied `/personal`, `/admin`, and `/sync` (`403`).
+  - `SUPER_ADMIN` (rank `4`, shown as `ผู้ดูแลระบบ`) — สสอ.สอง system administrators & operators; unrestricted district-wide view (`scope = []`), unmasked names, access to **ทะเบียนประชากร (`/personal`)**, and exclusive access to **Admin Portal (`/admin`)** and **Sync Console (`/sync`, `/api/sync/*`)**.
+  - `ADMIN` (rank `3`, shown as `เจ้าหน้าที่ สสอ.สอง`) — สสอ.สอง district staff users; unrestricted district-wide view (`scope = []`), unmasked names, and read-only access to **ทะเบียนประชากร (`/personal`)**, without `/admin` or `/sync` access (`403`).
+  - `UNIT_ADMIN` (rank `2`, shown as `หัวหน้าหน่วยบริการ`) — รพ.สต. unit heads; Service-Unit scoped Dashboard view with unmasked names inside that scope ([ADR-0019](docs/adr/0019-unit-users-read-names-of-their-own-unit.md)). Denied `/personal`, `/admin`, and `/sync` (`403`).
+  - `STAFF` (rank `1`, shown as `เจ้าหน้าที่หน่วยบริการ`) — service-unit (รพ.สต.) staff only, because อสม. hold no account; same runtime scope and names as `UNIT_ADMIN`, reserved as a distinct role tier for auditing and future permission refinement. Denied `/personal`, `/admin`, and `/sync` (`403`).
   - _Avoid_: `USER`, `VIEWER`, `MANAGER`, `OWNER` (use exact enum names `SUPER_ADMIN`, `ADMIN`, `UNIT_ADMIN`, `STAFF`).
 
 - **ทะเบียนประชากร (`Personal Registry` / `PERSONAL` — [ADR-0008](docs/adr/0008-personal-registry-and-four-tier-rbac.md), [ADR-0013](docs/adr/0013-personal-analytics-and-elderly-unit-resolution.md))**
@@ -250,7 +255,7 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
   A real session that an operator's script creates for a fixed test account, on local or Staging only, so that signed-in pages can be checked without Google login. The Worker applies the same role, scope and name rules as for any user, so a check on Staging never captures a page that lists names.
   - _Avoid_: `login bypass`, `dev login`, or using one on Production.
 
-- **Sync Console (`/sync`)**
+- **Sync Console (`/sync`, on the page `ซิงก์ข้อมูล`)**
   `SUPER_ADMIN`-only administrative view (`src/client/pages/sync-console-page.tsx`, dark surface) backed by `/api/sync/*` (`src/worker/routes/sync.ts`) and `src/client/lib/sync-client.ts`. Reuses cached AES-256-GCM encrypted CodeIgniter 4 cookies in `moph_upstream_session` (`20-min` TTL, `#24`) for `POST /api/sync/fetch-raw` at `colo: "BKK"`, parses `.xlsx` externally via `@shared/excel-parser` (stripping `เลขบัตรประชาชน`), checks `POST /api/sync/touch`, or runs `stage` → `chunk` → atomic `commit` (`abort` on failure) and captures daily progress snapshots (`unit_progress_snapshots`). Supports module keys `NCDS`, `CARB`, `ELDERLY_WAIT`, `ELDERLY_OK`, `ELDERLY`, `ALL`, and `PERSONAL` (`PERSONAL_LIST` / `PERSONAL_DETAIL`).
   - _Avoid_: `sync.html` (legacy retired HTML file), `admin panel` (refer to `/admin` as Admin Portal and `/sync` as Sync Console), parsing `.xlsx` inside Worker requests, or assuming legacy CI3 `ci_session`-only login without CSRF refresh.
 

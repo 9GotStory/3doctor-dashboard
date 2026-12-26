@@ -61,7 +61,7 @@ describe('App routing, cookie auth guard, and OAuth callback', () => {
     });
 
     const signInButton = await screen.findByRole('button', {
-      name: /ลงชื่อเข้าใช้ด้วย Google/i,
+      name: /เข้าสู่ระบบด้วย Google/,
     });
     expect(signInButton).toBeEnabled();
     expect(screen.queryByText(/กำลังเตรียมระบบ/)).not.toBeInTheDocument();
@@ -112,7 +112,7 @@ describe('App routing, cookie auth guard, and OAuth callback', () => {
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/');
     });
-    expect(await screen.findByText('เจ้าหน้าที่')).toBeInTheDocument();
+    expect(await screen.findByText('เจ้าหน้าที่หน่วยบริการ')).toBeInTheDocument();
     expect(screen.queryByText(/PDPA/)).not.toBeInTheDocument();
   });
 
@@ -241,7 +241,7 @@ describe('App routing, cookie auth guard, and OAuth callback', () => {
     expect(await screen.findByText(/เข้าสู่ระบบไม่สำเร็จ/)).toBeInTheDocument();
     expect(screen.getByText(/user not authorized/)).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /กลับไปหน้าลงชื่อเข้าใช้/ }));
+    await user.click(screen.getByRole('button', { name: /กลับไปหน้าเข้าสู่ระบบ/ }));
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/login');
     });

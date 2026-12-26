@@ -19,7 +19,7 @@ export function LoginPage() {
       // Navigate to Google OAuth — top-level navigation, no iframe
       window.location.href = url;
     } catch (e) {
-      setErrorMessage(e instanceof Error ? e.message : 'ไม่สามารถเริ่ม OAuth ได้');
+      setErrorMessage(e instanceof Error ? e.message : 'เปิดหน้า Google ไม่สำเร็จ โปรดลองใหม่');
       setStatus('error');
     }
   }
@@ -36,9 +36,6 @@ export function LoginPage() {
           <CardDescription>สสอ.สอง · อำเภอสอง จังหวัดแพร่</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <p className="text-sm text-muted-foreground text-center">
-            กรุณาลงชื่อเข้าใช้ด้วย Google Account เพื่อเข้าถึงข้อมูล
-          </p>
           <div className="flex justify-center">
             <Button
               onClick={handleSignIn}
@@ -50,7 +47,7 @@ export function LoginPage() {
               {status === 'redirecting' ? (
                 <>
                   <Building2 className="size-5 animate-pulse" />
-                  กำลังเปลี่ยนเส้นทาง...
+                  กำลังเปิดหน้า Google…
                 </>
               ) : (
                 <>
@@ -72,7 +69,7 @@ export function LoginPage() {
                       d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
                     />
                   </svg>
-                  ลงชื่อเข้าใช้ด้วย Google
+                  เข้าสู่ระบบด้วย Google
                 </>
               )}
             </Button>
@@ -81,7 +78,7 @@ export function LoginPage() {
             <p className="text-sm text-destructive text-center">{errorMessage}</p>
           )}
           <p className="text-xs text-muted-foreground text-center">
-            ถ้าไม่สามารถเข้าใช้ได้ กรุณาติดต่อ สสอ. เพื่อขอสิทธิ์การเข้าถึง
+            หากเข้าสู่ระบบไม่ได้ โปรดติดต่อ สสอ.สอง เพื่อขอสิทธิ์
           </p>
         </CardContent>
       </Card>

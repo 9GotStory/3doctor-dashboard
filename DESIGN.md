@@ -49,10 +49,10 @@ Extracted from `src/client/components/layout/header.tsx` and the former `carb-ta
 
 | Surface / Concept | Tailwind Classes | Notes |
 | --- | --- | --- |
-| `SUPER_ADMIN` badge (`Super Admin`) | `bg-violet-100 text-violet-700 hover:bg-violet-100` | `aria-label="Super Admin (ผู้ดูแลระบบ สสอ.สอง)"` |
-| `ADMIN` badge (`Admin`) | `bg-indigo-100 text-indigo-700 hover:bg-indigo-100` | `aria-label="Admin (เจ้าหน้าที่ สสอ.สอง)"` |
-| `UNIT_ADMIN` badge (`หัวหน้า`) | `bg-blue-100 text-blue-700 hover:bg-blue-100` | `aria-label="หัวหน้า (หัวหน้าหน่วย)"` |
-| `STAFF` badge (`เจ้าหน้าที่`) | `bg-emerald-100 text-emerald-700 hover:bg-emerald-100` | `aria-label="เจ้าหน้าที่"` |
+| `SUPER_ADMIN` badge (`ผู้ดูแลระบบ`) | `bg-violet-100 text-violet-700 hover:bg-violet-100` | Names from `nameRole()`, the same as on `/admin` |
+| `ADMIN` badge (`เจ้าหน้าที่ สสอ.สอง`) | `bg-indigo-100 text-indigo-700 hover:bg-indigo-100` | |
+| `UNIT_ADMIN` badge (`หัวหน้าหน่วยบริการ`) | `bg-blue-100 text-blue-700 hover:bg-blue-100` | |
+| `STAFF` badge (`เจ้าหน้าที่หน่วยบริการ`) | `bg-emerald-100 text-emerald-700 hover:bg-emerald-100` | |
 | Status Done chip (`✓` / `✓ N คน`) | `bg-emerald-100 text-emerald-700` | Rounded pill (`rounded-full`); uses `text-emerald-700` for WCAG 2.1 AA contrast |
 | Status Pending chip | `bg-amber-50 text-amber-700` | Truncated pill (`max-w-[80px] truncate`, full text in `title`) |
 | Rejected View Link filters notice (`/`) | `border-b border-kram-rule bg-kram-wash text-kram-ink text-sm` | `role="status"` strip below the masthead with a dismiss button; one generic wording that never names the rejected value |
@@ -66,11 +66,11 @@ Extracted from `src/client/components/layout/header.tsx` and the former `carb-ta
 | Page wrapper | `dark min-h-screen bg-background text-foreground` | Activates Tailwind `.dark` variant |
 | Main console card | `bg-zinc-900 border-zinc-800` | Title `text-zinc-100`, description `text-zinc-400`; header stacks vertically on mobile (`flex-col sm:flex-row`) |
 | Fiscal year `<select>` | `h-10 sm:h-9 w-full sm:w-auto rounded-md border border-zinc-700 bg-zinc-800 px-3 text-base sm:text-sm text-zinc-100` | Paired with `Calendar` icon (`size-4 text-zinc-400`); marks current year with `(ปัจจุบัน)` |
-| Auto-Sync target year banner | `bg-zinc-800/50 border border-zinc-800 rounded-lg px-4 py-2.5 text-xs` | `Clock` icon (`size-3.5 text-sky-400`) + optional `font-mono text-amber-400` manual-year indicator |
+| Auto-Sync target year banner | `bg-zinc-800/50 border border-zinc-800 rounded-lg px-4 py-2.5 text-xs` | `Clock` icon (`size-3.5 text-sky-400`) + `text-amber-400` line when the buttons sync another year |
 | Module trigger buttons | `bg-zinc-800 border-zinc-700 hover:bg-zinc-700 text-zinc-100` | Module icons: NCDs `text-emerald-400`, CARB `text-orange-400`, Elderly `text-violet-400`, ALL `text-sky-400` |
-| Status cards & live banner | `bg-zinc-800/50 border border-zinc-800 rounded-lg` | Monospace timestamps (`font-mono text-xs`) and year-scoped status heading (`สถานะข้อมูลปีงบประมาณ {year}`) |
+| Status cards & live banner | `bg-zinc-800/50 border border-zinc-800 rounded-lg` | Dataset names from `SYNC_NAMES`, dates in Thai, a failed result in `text-amber-400`; heading `ข้อมูลล่าสุดของปีงบประมาณ {year}` |
 | `Terminal` log frame | `bg-black border border-zinc-800 rounded-lg` | Header bar `text-zinc-500 border-b border-zinc-800`, scroll viewport `max-h-96` |
-| Terminal log levels (`classifyLog`) | `success: text-emerald-400`, `error: text-red-400`, `warning: text-amber-400`, `info: text-sky-400`, `muted: text-zinc-500`, `default: text-zinc-200` | Emoji-prefix classification (`✅`/`🎉`, `❌`, `⚠️`, `⏳`/`→`/`──`/`🕐`/`📋`) |
+| Terminal log levels (`classifyLog`) | `success: text-emerald-400`, `error: text-red-400`, `warning: text-amber-400`, `info: text-sky-400`, `muted: text-zinc-500`, `default: text-zinc-200` | By the sign at the start of a line (`✅`, `❌`, `⚠️`, `──` for a dataset); other lines are plain |
 
 ### 2.4 Module & Chart Palette
 
@@ -175,7 +175,7 @@ Missing data is not a bad result: these charts use the indigo ramp and no red, y
 
 The rules of ADR-0021 on wording hold for every part of the page, above all "ในทะเบียน" and "ตามทะเบียน": the heading, the title or the button says it once, and labels under it may leave it out.
 
-### 2.6 Page Copy (#162)
+### 2.6 Page Copy (#162, #170)
 
 The Product Owner found the first version of these pages cluttered with text. A chart, its title and its key carry the message; words fill the gaps.
 
@@ -183,7 +183,8 @@ The Product Owner found the first version of these pages cluttered with text. A 
 - **Section heading:** a noun phrase (`ความคืบหน้าของงาน`), never a question or a sentence. A panel title says what the panel counts, such as `อสม. 1,096 คน`.
 - **No text that repeats a chart.** A line under a heading is allowed only for something the chart cannot show, and it is one short sentence.
 - **Buttons and tabs** name what opens, in a few words. No line tells the reader to press something that already looks like a button.
-- **Notes about method, sources and limits** go to one closed block at the end of the page, `วิธีอ่านข้อมูล` (`report/data-notes.tsx`). Each note is one sentence or two. A caution is never deleted, only moved.
+- **Notes about method, sources and limits** go to one closed block at the end of the page, `วิธีอ่านข้อมูล` (`report/data-notes.tsx`). Each note is one short sentence where it can be. What the chart already shows, such as its order or its full width, is not a note. A caution is never deleted, only moved or merged into another note.
+- **Empty cells** of a list show a grey `–`, with the words for screen readers.
 - **Empty panels** are not drawn when the section still has another panel; the notes say why. A section with nothing to show says so in one sentence. A failed load always shows its message and `ลองใหม่`.
 - **Screen readers** keep the full meaning: captions, table headers and `aria-label` may be longer than what is on the page.
 - Wording: see ถ้อยคำบนหน้าเว็บ in [GLOSSARY.md](GLOSSARY.md). Sentences follow Thai grammar: the classifier follows the number, `ที่` links a clause to its noun, lists end with `และ`.
@@ -197,7 +198,7 @@ Loaded via Google Fonts in `index.html` (`<html lang="th">`) and mapped in `src/
 | Role | Font Stack | Loaded Weights | Usage |
 | --- | --- | --- | --- |
 | `--font-sans` | `'Sarabun', 'Inter', system-ui, -apple-system, sans-serif` | `400, 500, 600, 700, 800` | All Thai & English UI copy, headings, labels, tables |
-| `--font-mono` | `'IBM Plex Mono', 'JetBrains Mono', monospace` | `500, 600` | Organization eyebrow (`สำนักงานสาธารณสุขอำเภอสอง`), Sync Console status cards, elapsed timer (`{elapsed}s`), `Terminal` log output |
+| `--font-mono` | `'IBM Plex Mono', 'JetBrains Mono', monospace` | `500, 600` | Organization eyebrow (`สำนักงานสาธารณสุขอำเภอสอง`), `Terminal` log output |
 
 - **Type Scale Patterns:**
   - Page `<h1>` (`Header`): `text-xl sm:text-3xl font-extrabold leading-snug`
@@ -254,18 +255,18 @@ Primary mobile breakpoint: **`useIsMobile()` → `(max-width: 767px)`** (`src/cl
 
 - **Filter Bar Mobile Grid:** `grid grid-cols-2 sm:flex gap-2 sm:gap-3` with full-width search input (`col-span-2 sm:flex-1`) and full-width controls below.
 - **Touch Targets & iOS Zoom Prevention:**
-  - Native `<select>` controls — including Dashboard `เลือกปีงบประมาณ`, Sync Console `เลือกปีงบประมาณสำหรับ Sync`, and table status/result filters — use **`h-10 sm:h-9`** (`40px` mobile touch target) and **`text-base sm:text-sm`** (`16px` mobile font size preventing iOS Safari focus zoom).
+  - Native `<select>` controls — including Dashboard `เลือกปีงบประมาณ`, Sync Console `เลือกปีงบประมาณที่จะซิงก์`, and table status/result filters — use **`h-10 sm:h-9`** (`40px` mobile touch target) and **`text-base sm:text-sm`** (`16px` mobile font size preventing iOS Safari focus zoom).
   - Primary `Button size="lg"` is `h-10` (`40px`); interactive filter pills and toggles maintain `min-h-10` (`40px`); heatmap cells are `min-h-12` (`48px`).
-- **Compact Mobile Header & Tabs:** Long button labels (`กลับหน้าแรก`, `ข้อมูลประชากร`, `จัดการระบบ`, `Sync Console`, `ออกจากระบบ`, `Excel`) collapse to icon-only on `<640px` (`hidden sm:inline`). The three sections of คัดกรองผู้สูงอายุ (`ความคืบหน้า`, `ผลการคัดกรอง`, `รายชื่อและใบงาน`) are underlined tabs that fit `390px` and scroll sideways below that.
+- **Compact Mobile Header & Tabs:** Long button labels (`กลับหน้าแรก`, `ข้อมูลประชากร`, `จัดการระบบ`, `ซิงก์ข้อมูล`, `ออกจากระบบ`, `Excel`) collapse to icon-only on `<640px` (`hidden sm:inline`). The three sections of คัดกรองผู้สูงอายุ (`ความคืบหน้า`, `ผลการคัดกรอง`, `รายชื่อและใบงาน`) are underlined tabs that fit `390px` and scroll sideways below that.
 - **Lists of people and work sheets (`features/report/list-parts.tsx`):** A white filter panel with labelled fields (`min-h-10`), then the filters in use as removable chips and the count (on `/personal` one sentence that names both, with a clear button), and the list. A table from `1024px`, one card per row below that; never a table that scrolls sideways. The nine dimension results are numbered squares, dark for at risk and dashed for unknown, with the same result in words above them. A button that cannot be used for a moment gets `aria-disabled`, so that it keeps the keyboard focus.
 
 ---
 
 ## 7. Accessibility & Motion Guidelines
 
-- **WCAG 2.5.3 Label in Name:** Role badges in `Header` include the visible label prefix inside `aria-label` (e.g., `Super Admin (ผู้ดูแลระบบ สสอ.สอง)`, `Admin (เจ้าหน้าที่ สสอ.สอง)`, `หัวหน้า (หัวหน้าหน่วย)`).
+- **WCAG 2.5.3 Label in Name:** Role badges in `Header` show the full role name, so they need no `aria-label`.
 - **WAI-ARIA Patterns:**
-  - Fiscal year `<select>` controls carry explicit Thai `aria-label` attributes (`เลือกปีงบประมาณ` on Dashboard, `เลือกปีงบประมาณสำหรับ Sync` on Sync Console), while accompanying `Calendar` and `Clock` icons are marked `aria-hidden="true"`.
+  - Fiscal year `<select>` controls carry explicit Thai `aria-label` attributes (`เลือกปีงบประมาณ` on Dashboard, `เลือกปีงบประมาณที่จะซิงก์` on Sync Console), while accompanying `Calendar` and `Clock` icons are marked `aria-hidden="true"`.
   - `TambonMultiSelect` uses the disclosure pattern (`aria-expanded`, `role="group"`, Escape-to-close, click-outside-to-close, auto-focus first checkbox).
   - `Terminal` uses `role="log"` with line-count `aria-label` and intentionally omits `aria-live` to avoid screen-reader spam (top-level status is announced via Sonner toasts).
   - Comparison charts expose `role="img"` and textual `aria-label` summaries; heatmap cells expose keyboard focus (`tabIndex={0}`) and full Thai `aria-label` counts.

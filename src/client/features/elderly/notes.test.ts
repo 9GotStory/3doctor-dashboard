@@ -38,7 +38,7 @@ const resultsNotes = (
 const listNotes = (
   overrides: Partial<ElderlyTotal> = {},
   summary: Partial<ElderlySummaryResponse> = {},
-) => buildListNotes(makeTotal(overrides), makeSummary(summary), true).join('\n');
+) => buildListNotes(makeTotal(overrides), makeSummary(summary)).join('\n');
 
 describe('notes of ความคืบหน้า (#162)', () => {
   it('says what the lines mean, and what the daily figures are', () => {
@@ -46,11 +46,11 @@ describe('notes of ความคืบหน้า (#162)', () => {
     expect(notes).toContain('ผู้สูงอายุ 9 ด้าน');
     expect(notes).toContain('เส้นวันนี้');
     expect(notes).toContain('อัตราต่อวันและเส้นประของกราฟถือว่างานกระจายเท่ากันทุกวัน');
-    expect(notes).toContain('เมื่อวันที่ 24 ธ.ค. 2569 กราฟจึงมีข้อมูลจริงเพียง 1 วัน');
-    expect(progressNotes({ trend: null })).toContain('ไม่แสดงกราฟรายวันเมื่อกรองตามตำบล');
+    expect(notes).toContain('มีข้อมูลเพียง 1 วัน คือวันที่ 24 ธ.ค. 2569');
+    expect(progressNotes({ trend: null })).toContain('ไม่มีกราฟรายวันเมื่อกรองตามตำบล');
     expect(progressNotes({ trend: [] })).toContain('จะแสดงหลังการซิงก์ครั้งถัดไป');
     const trend = ['2026-12-23', '2026-12-24'].map((date) => ({ date, screened: 1, waiting: 1 }));
-    expect(progressNotes({ trend })).toContain('รายวันไว้ 2 วัน ตั้งแต่วันที่ 23 ธ.ค. 2569');
+    expect(progressNotes({ trend })).toContain('มีข้อมูล 2 วัน ตั้งแต่วันที่ 23 ธ.ค. 2569');
   });
 
   it('counts whom the charts leave out', () => {
@@ -80,25 +80,25 @@ describe('notes of ความคืบหน้า (#162)', () => {
     expect(notes).toContain('กราฟตามผลของปีก่อนไม่รวมผู้ที่คัดกรองแล้วแต่ไม่ทราบผล 2 คน');
     // ติดเตียง has five people
     expect(notes).toContain('กลุ่มที่มีไม่ถึง 10 คนแสดงเฉพาะจำนวน');
-    expect(notes).toContain('ในสัดส่วนเดียวกับผู้ที่คัดกรองแล้ว');
+    expect(notes).toContain('คิดจากสัดส่วนที่พบในผู้ที่คัดกรองแล้ว');
   });
 
   it('says why a chart is not there', () => {
     const notes = progressNotes({}, { registryStatus: 'failed' });
-    expect(notes).toContain('โหลดฐานข้อมูล อสม. ไม่สำเร็จ จึงไม่ทราบเพศและกลุ่มศักยภาพ');
+    expect(notes).toContain('โหลดฐานข้อมูล อสม. ไม่สำเร็จ จึงไม่ทราบเพศ กลุ่มศักยภาพ');
     expect(notes).toContain('ไม่มีข้อมูลของปีก่อน');
     expect(notes).not.toMatch(/กลุ่มที่มีไม่ถึง|กราฟตาม/);
     const nobody = { risk: 0, normal: 0, waiting: 0, notListed: 0 };
     expect(
       progressNotes({ yearOnYear: makeYearOnYear({ risk: nobody, normal: nobody }) }),
-    ).toContain('ไม่มีผลการคัดกรองของปีก่อน');
+    ).toContain('พื้นที่ที่เลือกไม่มีผลของปีก่อน');
   });
 
   it('speaks of a today line only where one is drawn', () => {
     const [unit] = makeSummary().units;
     const alone = progressNotes({ trend: null }, { units: [unit!] });
     expect(alone).not.toMatch(/เส้นวันนี้|เส้นประ/);
-    expect(alone).toContain('อัตราต่อวันถือว่างานกระจายเท่ากันทุกวัน และไม่ใช่เป้าหมาย');
+    expect(alone).toContain('อัตราต่อวันถือว่างานกระจายเท่ากันทุกวัน ไม่ใช่เป้าหมาย');
     const two = [makeUnit(), makeUnit({ unitCode: '90002', unitName: 'รพ.สต.สอง' })];
     expect(progressNotes({ trend: null }, { units: two })).toContain('เส้นวันนี้');
   });
@@ -108,7 +108,7 @@ describe('notes of ความคืบหน้า (#162)', () => {
       { trend: [{ date: '2026-08-31', screened: 80, waiting: 20 }], withoutVolunteer: 3 },
       { budgetYear: '2569' },
     );
-    expect(notes).toContain('ไว้เฉพาะวันที่ 31 ส.ค. 2569');
+    expect(notes).toContain('คือวันที่ 31 ส.ค. 2569');
     expect(notes).toContain('ผู้ที่ไม่ได้รับการคัดกรอง 3 คนไม่มีชื่อ อสม.');
     expect(notes).not.toMatch(/เส้นวันนี้|อัตราต่อวัน|ผู้รอ|คาดว่า/);
   });
@@ -117,11 +117,11 @@ describe('notes of ความคืบหน้า (#162)', () => {
 describe('notes of ผลการคัดกรอง (#162)', () => {
   it('says where the names, the shares and the comparisons come from', () => {
     const notes = resultsNotes();
-    expect(notes).toContain('ชื่อด้านในหน้านี้เป็นชื่อที่ สสอ.สอง กำหนด');
-    expect(notes).toContain('ควรได้รับการประเมินซ้ำที่หน่วยบริการก่อนผู้อื่น');
+    expect(notes).toContain('ชื่อด้านในหน้านี้ สสอ.สอง เป็นผู้กำหนด');
+    expect(notes).toContain('ควรได้รับการประเมินซ้ำที่หน่วยบริการก่อน');
     expect(notes).toContain('ผู้ที่ไม่ทราบเพศ ซึ่งมีไม่เกิน 20 คนในแต่ละด้าน');
     expect(notes).toContain('เฉพาะผู้ที่ทราบผลของด้านนั้นทั้งสองปี');
-    expect(notes).toContain('หน่วยบริการที่ทราบผลไม่ถึง 50 คนอยู่ท้ายสุดและไม่ลงสี');
+    expect(notes).toContain('หน่วยบริการที่ทราบผลไม่ถึง 50 คนไม่ลงสี');
     expect(notes).toContain('กลุ่มที่มีไม่ถึง 10 คน');
     expect(notes).toContain('ไม่ได้ระบุว่าผู้ที่พบความเสี่ยงได้รับการประเมินซ้ำหรือส่งต่อแล้วหรือไม่');
   });
@@ -129,8 +129,8 @@ describe('notes of ผลการคัดกรอง (#162)', () => {
   it('asks for a second look at uniform results, without calling them a mistake', () => {
     const notes = resultsNotes();
     expect(notes).toContain('นับเฉพาะ อสม. ที่คัดกรองตั้งแต่ 5 คนขึ้นไป');
-    expect(notes).toContain('จึงควรทบทวนร่วมกับหน่วยบริการ');
-    expect(notes).toContain('หน่วยบริการ 1 แห่งไม่มี อสม. ที่บันทึกผลเหมือนกันทุกคน');
+    expect(notes).toContain('จึงควรทบทวนกับหน่วยบริการ');
+    expect(notes).toContain('หน่วยบริการ 1 แห่งไม่อยู่ในกราฟ เพราะไม่มี อสม. ที่บันทึกผลเหมือนกันทุกคน');
     expect(notes).not.toMatch(/ผิด|บกพร่อง/);
     const nobody = { volunteers: 0, people: 0 };
     const screeners = { all: 3, compared: 0, uniform: { normal: nobody, risk: nobody } };
@@ -143,9 +143,9 @@ describe('notes of ผลการคัดกรอง (#162)', () => {
     const units = [...makeResults().units, makeResultsUnit({ unitCode: '', screened: 4 })];
     const summary = makeTotal({ quality: { ...quality, riskWithoutDimension: 7 } });
     const notes = resultsNotes({ screened: 103 }, { units }, true, summary);
-    expect(notes).toContain('ผู้ที่คัดกรองแล้ว 3 คนไม่พบความเสี่ยงในด้านที่ทราบผล');
+    expect(notes).toContain('ผู้ที่คัดกรองแล้ว 3 คนทราบผลไม่ครบทุกด้านและยังไม่พบความเสี่ยง');
     expect(notes).toContain('ผู้ที่คัดกรองแล้ว 4 คนไม่ทราบหน่วยบริการ');
-    expect(notes).toContain('ต้นทางสรุปว่ามีความเสี่ยง 7 คน');
+    expect(notes).toContain('ต้นทางสรุปว่า 7 คนมีความเสี่ยงแต่ไม่ได้ระบุด้าน');
   });
 
   it('says why women and men, or two years, are not compared', () => {
@@ -159,12 +159,12 @@ describe('notes of ผลการคัดกรอง (#162)', () => {
     expect(missing).toContain('ไม่มีข้อมูลของปีก่อน จึงไม่เทียบผลกับปีก่อน');
     const sex = { female: { risk: 2, normal: 3 }, male: { risk: 10, normal: 50 } };
     const few = resultsNotes({ details: change({ sex }) });
-    expect(few).toContain('เฉพาะด้านที่แต่ละเพศมีผู้ที่ทราบผลตั้งแต่ 10 คนขึ้นไป');
+    expect(few).toContain('เฉพาะด้านที่แต่ละเพศมีผู้ทราบผลตั้งแต่ 10 คนขึ้นไป');
     expect(few).not.toContain('ไม่ทราบเพศ');
   });
 
   it('asks nobody to act on a year that has ended', () => {
-    expect(resultsNotes({}, { budgetYear: '2569' }, false)).not.toContain('ก่อนผู้อื่น');
+    expect(resultsNotes({}, { budgetYear: '2569' }, false)).not.toContain('ประเมินซ้ำที่หน่วยบริการก่อน');
   });
 });
 
@@ -178,22 +178,21 @@ describe('notes of รายชื่อและใบงาน (ADR-0020)', ()
     expect(notes).toContain('ผู้ที่คัดกรองแล้ว 5 คนยังระบุหน่วยบริการไม่ได้');
   });
 
-  it('says how age is counted, how the lists are sorted and how old the registry is', () => {
+  it('says how age is counted and how old the registry is', () => {
     const notes = listNotes({ registry: makeRegistry() });
     expect(notes).toContain('อายุนับจากปี พ.ศ. 2569');
-    expect(notes).toContain('รายหมู่บ้านเรียงจากแห่งที่มีผู้รอคัดกรองมากที่สุด');
     expect(notes).toContain('ข้อมูลวันที่ 24 ธ.ค. 2569 เวลา 03.20 น.');
     expect(notes).toContain('ผู้สูงอายุ 5 คนยังเทียบกับฐานข้อมูลนี้ไม่ได้');
   });
 
   it('says who sees which names', () => {
-    expect(listNotes()).toContain('เห็นรายชื่อของหน่วยบริการตนเองเท่านั้น');
+    expect(listNotes()).toContain('เห็นเฉพาะรายชื่อของหน่วยบริการตนเอง');
     expect(listNotes()).toContain('ไม่มีเลขประจำตัวประชาชน');
   });
 
   it('says so when the registry is missing', () => {
     expect(listNotes({}, { registryStatus: 'failed' })).toContain(
-      'โหลดฐานข้อมูล อสม. ไม่สำเร็จ จึงไม่ทราบเพศและกลุ่มศักยภาพ',
+      'โหลดฐานข้อมูล อสม. ไม่สำเร็จ จึงไม่ทราบเพศ กลุ่มศักยภาพ',
     );
   });
 });

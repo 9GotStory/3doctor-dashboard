@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { describeDataDates, formatDataDateTime, formatShortPercent, keepWords } from './format';
+import {
+  describeDataDates,
+  formatDataDateTime,
+  formatShortPercent,
+  joinThaiList,
+  keepWords,
+} from './format';
 
 describe('formatShortPercent', () => {
   it('never rounds an unfinished job to 100% or a started one to 0%', () => {
@@ -8,6 +14,19 @@ describe('formatShortPercent', () => {
     expect(formatShortPercent(0.3)).toBe('<1%');
     expect(formatShortPercent(99.7)).toBe('>99%');
     expect(formatShortPercent(100)).toBe('100%');
+  });
+});
+
+describe('joinThaiList', () => {
+  it.each([
+    [[], ''],
+    [['ก'], 'ก'],
+    [['เยี่ยมบ้าน', 'ร่วมรณรงค์'], 'เยี่ยมบ้านและร่วมรณรงค์'],
+    [['ก', 'ข', 'ค'], 'ก ข และค'],
+    [['ต.บ้านกลาง', 'ต.บ้านหนุน'], 'ต.บ้านกลาง และ ต.บ้านหนุน'],
+    [['งานนับคาร์บ', 'งาน 5 บทบาท NCDs'], 'งานนับคาร์บ และงาน 5 บทบาท NCDs'],
+  ])('joins %j', (items, text) => {
+    expect(joinThaiList(items)).toBe(text);
   });
 });
 
@@ -46,7 +65,7 @@ describe('data dates', () => {
       ),
     ).toEqual([
       'ข้อมูล 5 บทบาท NCDs เป็นของวันที่ 20 ธ.ค. 2569',
-      'ยังไม่มีข้อมูลนับคาร์บ และผู้สูงอายุที่รอคัดกรองในปีงบประมาณนี้',
+      'ยังไม่มีข้อมูลนับคาร์บและผู้สูงอายุที่รอคัดกรองในปีงบประมาณนี้',
     ]);
   });
 });

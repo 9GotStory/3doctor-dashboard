@@ -121,6 +121,11 @@ describe('SyncConsolePage', () => {
       </QueryClientProvider>,
     );
 
+    // The stored result loses the sign and the dash that the log needs
+    expect(await screen.findByText('สำเร็จ 2 แถว')).toBeInTheDocument();
+    expect(screen.getByText('30 ก.ย. 2569 เวลา 17.00 น.')).toBeInTheDocument();
+    expect(screen.queryByText(/Stage|Master|ELDERLY_|NCDS|AES/)).not.toBeInTheDocument();
+
     const ncdsButton = await screen.findByRole('button', { name: /NCDs/i });
     const user = userEvent.setup();
     await user.click(ncdsButton);
@@ -129,6 +134,7 @@ describe('SyncConsolePage', () => {
       () => {
         const logRegion = screen.getByRole('log');
         expect(logRegion.textContent).toContain('colo=BKK');
+        expect(logRegion.textContent).toContain('ซิงก์ 5 บทบาท NCDs ปีงบประมาณ 2569');
         expect(logRegion.textContent).toContain('บันทึกสำเร็จ');
       },
       { timeout: 4000 },
@@ -174,11 +180,11 @@ describe('SyncConsolePage', () => {
         />
       </QueryClientProvider>,
     );
-    await userEvent.setup().click(await screen.findByRole('button', { name: /Stage 2/ }));
+    await userEvent.setup().click(await screen.findByRole('button', { name: /^ดึงรายละเอียด/ }));
 
     await waitFor(() => {
       expect(screen.getByRole('log').textContent).toContain(
-        'ไม่มีรายการรอดึงแล้ว (ดึงรายละเอียดเพิ่ม 17 ราย, ไม่สำเร็จ 2 ราย)',
+        'ไม่มีผู้ที่รอดึงแล้ว ดึงเพิ่ม 17 คน ไม่สำเร็จ 2 คน',
       );
     });
     expect(batches).toEqual([

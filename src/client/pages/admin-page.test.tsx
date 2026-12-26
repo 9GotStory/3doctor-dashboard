@@ -150,8 +150,13 @@ describe('AdminPage (/admin — 3 tabs, Tier 2 UI)', () => {
     // Switch to Audit Log tab -> shows audit record
     await user.click(screen.getByRole('tab', { name: 'บันทึกการใช้งาน' }));
     await waitFor(() => {
-      expect(screen.getAllByText('ADMIN_USER_CREATE').length).toBeGreaterThan(0);
+      expect(screen.getByRole('cell', { name: 'เพิ่มบัญชี' })).toBeInTheDocument();
     });
+    expect(screen.getByText('23 ธ.ค. 2569 เวลา 10.00 น.')).toHaveAttribute(
+      'title',
+      '2026-12-23 10:00:00',
+    );
+    expect(screen.getByRole('cell', { name: 'ทั้งอำเภอ' })).toBeInTheDocument();
   }, 15_000);
 
   it('hides sync rows in the audit log until asked, and always says how many are hidden (#75)', async () => {

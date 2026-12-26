@@ -64,7 +64,7 @@ describe('VolunteerStartSection (#168)', () => {
     renderSection();
     await screen.findByRole('button');
     expect(textOf(section())).toContain(
-      'อสม. 30 จาก 100 คนยังไม่เริ่มทั้ง 3 งาน และดูแลร้อยละ 70.0 ของผู้สูงอายุที่รอคัดกรอง',
+      'อสม. 30 จาก 100 คน ยังไม่เริ่มทั้ง 3 งาน และดูแลร้อยละ 70.0 ของผู้สูงอายุที่รอคัดกรอง',
     );
     const [volunteers, waiting] = within(section()).getAllByRole('list');
     expect(within(volunteers!).getAllByRole('listitem').map(textOf)).toEqual([

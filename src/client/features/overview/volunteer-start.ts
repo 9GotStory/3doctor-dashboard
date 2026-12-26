@@ -39,14 +39,14 @@ export function describeStart(figures: VolunteersStarted, isRunning: boolean): s
   const all = countVolunteers(figures);
   const [none, , , allThree] = figures.volunteers;
   if (none === 0) {
-    return `อสม. ทั้ง ${formatCount(all)} คนเริ่ม${allThree === all ? 'ครบ 3 งานแล้ว' : 'แล้วอย่างน้อย 1 งาน'}`;
+    return `อสม. ทั้ง ${formatCount(all)} คน เริ่ม${allThree === all ? 'ครบ 3 งานแล้ว' : 'แล้วอย่างน้อย 1 งาน'}`;
   }
   const who =
     none === all ? `ทั้ง ${formatCount(all)}` : `${formatCount(none)} จาก ${formatCount(all)}`;
   const held = figures.waiting[0];
   const share =
     held > 0 ? ` และดูแล${describeShare((held / countWaiting(figures)) * 100)} ของ${waiting}` : '';
-  return `อสม. ${who} คน${notStarted}ทั้ง 3 งาน${share}`;
+  return `อสม. ${who} คน ${notStarted}ทั้ง 3 งาน${share}`;
 }
 
 /** Most people waiting with อสม. who have started none first, then most of those อสม. */

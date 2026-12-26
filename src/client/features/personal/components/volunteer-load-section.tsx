@@ -81,7 +81,7 @@ export function VolunteerLoadSection({
           ) : (
             <div className="grid gap-x-8 gap-y-6 rounded-xl border border-kram-rule bg-white px-3.5 py-4 sm:px-5 lg:grid-cols-2">
               <CountColumns
-                title={`${all} จำแนกตามจำนวนประชากรที่ดูแล`}
+                title={`${all} ตามจำนวนประชากรที่ดูแล`}
                 caption="จำนวนประชากรในทะเบียนที่ อสม. หนึ่งคนดูแล"
                 axis="ประชากรที่ดูแล"
                 columns={getPeopleHistogram(volunteers)}
@@ -94,7 +94,7 @@ export function VolunteerLoadSection({
                 />
               </CountColumns>
               <CountColumns
-                title={`${all} จำแนกตามจำนวนหลังคาเรือนที่ดูแล`}
+                title={`${all} ตามจำนวนหลังคาเรือนที่ดูแล`}
                 caption="จำนวนหลังคาเรือนในทะเบียนที่ อสม. หนึ่งคนดูแล"
                 axis="หลังคาเรือนที่ดูแล"
                 columns={getHouseholdHistogram(volunteers)}

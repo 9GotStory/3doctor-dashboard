@@ -199,13 +199,13 @@ describe('the sections under the units (#105)', () => {
     ).toEqual([
       '84',
       'หมู่ที่ 1 บ้านตัวอย่าง ต.บ้านกลางรพ.สต.ตัวอย่างหนึ่ง',
-      'นางทดลอง ตัวอย่างผู้รับผิดชอบ',
+      'นางทดลอง ตัวอย่าง',
       'ติดบ้าน',
       'พบความเสี่ยง 4 ด้าน',
-      'ยังรอคัดกรอง',
+      'รอคัดกรอง',
     ]);
     // The bar of the header stands for everyone who waits, not for a part of them
-    expect(screen.getByRole('button', { name: /^ยังรอคัดกรอง/ })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: /^รอคัดกรอง/ })).toHaveAttribute(
       'aria-pressed',
       'false',
     );
@@ -290,7 +290,7 @@ describe('the sections under the units (#105)', () => {
       within(outcomes)
         .getAllByRole('columnheader')
         .map((th) => th.textContent),
-    ).toEqual(['ผลของปีงบประมาณ 2569', 'พบความเสี่ยง', 'ผลปกติทุกด้าน', 'ยังรอคัดกรอง', 'ไม่มีชื่อในบัญชีแล้ว']);
+    ).toEqual(['ผลของปีงบประมาณ 2569', 'พบความเสี่ยง', 'ผลปกติทุกด้าน', 'รอคัดกรอง', 'ไม่มีชื่อในบัญชีแล้ว']);
 
     const ages = screen.getByRole('table', { name: /จำแนกตามช่วงอายุ/ });
     expect(within(ages).getByRole('row', { name: /90 ปีขึ้นไป/ })).toHaveTextContent(
@@ -435,7 +435,7 @@ describe('the results (#106)', () => {
     renderElderly(results);
     await region('ความเสี่ยงที่พบ');
     expect(screen.queryByText(/^เพศหญิง/)).toBeNull();
-    expect(screen.getByText(/เฉพาะด้านที่แต่ละเพศมีผู้ที่ทราบผลตั้งแต่ 10 คน/)).toBeInTheDocument();
+    expect(screen.getByText(/เฉพาะด้านที่แต่ละเพศมีผู้ทราบผลตั้งแต่ 10 คน/)).toBeInTheDocument();
   });
 
   it('gives no percentage for a few people at risk last year', async () => {
@@ -486,7 +486,7 @@ describe('ElderlyDashboard (#104)', () => {
         .getAllByRole('button')
         .map((b) => b.textContent),
     ).toEqual([
-      expect.stringMatching(/^ยังรอคัดกรอง40 คน/),
+      expect.stringMatching(/^รอคัดกรอง40 คน/),
       expect.stringMatching(/^คัดกรองแล้ว ผลปกติทุกด้าน32 คน/),
       expect.stringMatching(/^พบความเสี่ยง 1 ถึง 2 ด้าน20 คน/),
       expect.stringMatching(/^พบความเสี่ยงตั้งแต่ 3 ด้านขึ้นไป8 คน/),
@@ -564,7 +564,7 @@ describe('ElderlyDashboard (#104)', () => {
     renderElderly();
     const table = await screen.findByRole('table', { name: /แต่ละวันที่มีข้อมูล/ });
     expect(within(table).getByRole('row', { name: /24 ธ\.ค\. 2569/ })).toHaveTextContent('60.0%');
-    expect(screen.getByText(/กราฟจึงมีข้อมูลจริงเพียง 1 วัน/)).toBeInTheDocument();
+    expect(screen.getByText(/กราฟรายวันมีข้อมูลเพียง 1 วัน/)).toBeInTheDocument();
     // Both labels of the finals have a place of their own
     expect(await screen.findByText('ปี 2569 94.0%')).toBeInTheDocument();
     expect(screen.getByText('ปี 2568 87.0%')).toBeInTheDocument();
@@ -581,7 +581,7 @@ describe('ElderlyDashboard (#104)', () => {
   it('says that a tambon filter leaves no daily figures', async () => {
     showSummary({ total: makeTotal({ trend: null }) });
     renderElderly();
-    expect(await screen.findByText(/ไม่แสดงกราฟรายวันเมื่อกรองตามตำบล/)).toBeInTheDocument();
+    expect(await screen.findByText(/ไม่มีกราฟรายวันเมื่อกรองตามตำบล/)).toBeInTheDocument();
   });
 
   it('keeps the picked unit across the three views and the tabs', async () => {
@@ -675,9 +675,7 @@ describe('ElderlyDashboard (#104)', () => {
   it('counts nobody as screened in a village while the registry cannot be read', async () => {
     showSummary({ registryStatus: 'failed' });
     renderElderly();
-    expect(
-      await screen.findByText('โหลดฐานข้อมูล อสม. ไม่สำเร็จ จึงแสดงเฉพาะผู้ที่ยังรอคัดกรอง'),
-    ).toBeVisible();
+    expect(await screen.findByText('โหลดฐานข้อมูล อสม. ไม่สำเร็จ จึงแสดงเฉพาะผู้ที่รอคัดกรอง')).toBeVisible();
     // One message with its button, however many charts need the registry
     expect(screen.getAllByRole('button', { name: 'ลองใหม่' })).toHaveLength(1);
     const table = screen.getByRole('table', { name: /จำนวนผู้สูงอายุของ/ });
@@ -753,7 +751,7 @@ describe('รายชื่อและใบงาน (#107)', () => {
         .getAllByRole('button')
         .map((chip) => chip.textContent),
     ).toEqual([
-      'เลิกกรอง ยังรอคัดกรอง',
+      'เลิกกรอง รอคัดกรอง',
       'เลิกกรอง รพ.สต.ตัวอย่างสอง',
       'เลิกกรอง หมู่ที่ 7 บ้านทดสอบ',
       'เลิกกรอง ไม่มีผลของปีก่อน',
@@ -773,7 +771,7 @@ describe('รายชื่อและใบงาน (#107)', () => {
     renderElderly(list);
     await user.selectOptions(await choose('ด้านที่พบความเสี่ยง'), 'ด้านที่ 4 การมองเห็น');
     await waitFor(() => expect(lastQuery()).toMatchObject({ group: 'screened', dimension: 4 }));
-    await user.selectOptions(await choose('กลุ่ม'), 'ยังรอคัดกรอง');
+    await user.selectOptions(await choose('กลุ่ม'), 'รอคัดกรอง');
     expect(history).toHaveBeenLastCalledWith({ group: 'waiting', dimension: null }, 'replace');
     expect(await choose('ด้านที่พบความเสี่ยง')).toHaveValue('');
   });
@@ -815,10 +813,28 @@ describe('รายชื่อและใบงาน (#107)', () => {
     renderElderly({ ...list, group: 'screened' });
     expect(
       await screen.findByText(
-        'พบความเสี่ยงด้านความคิดความจำ และการมองเห็น ไม่ทราบผลด้านการเคลื่อนไหวของร่างกาย',
+        'พบความเสี่ยงด้านความคิดความจำและการมองเห็น ไม่ทราบผลด้านการเคลื่อนไหวของร่างกาย',
       ),
     ).toBeVisible();
     expect(screen.getByText('คัดกรองแล้ว แต่ไม่ทราบผลทุกด้าน')).toBeVisible();
+  });
+
+  it('leaves an unknown value out of sight, but not away from screen readers', async () => {
+    people.mockResolvedValue(
+      makePeople({
+        records: [
+          makePerson({ volunteer: '', dependency: null, lastYearRisks: null }),
+          makePerson({ name: 'คัดแล้ว ตัวอย่าง', group: 'normal', volunteer: 'นางคัด' }),
+        ],
+        total: 2,
+      }),
+    );
+    renderElderly({ ...list, group: 'all' });
+    for (const text of ['ไม่มีชื่อ อสม.', 'ไม่มีข้อมูลกลุ่ม']) {
+      expect(await screen.findByText(text)).toHaveClass('sr-only');
+    }
+    // Both lists on view: the row says what its อสม. did
+    expect(screen.getByText('ผู้คัดกรอง')).toBeVisible();
   });
 
   it('downloads the whole filtered list, not the page on view', async () => {

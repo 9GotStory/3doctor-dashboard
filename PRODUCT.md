@@ -24,10 +24,10 @@ Authentication uses **same-origin Google OAuth 2.0 Authorization Code + PKCE (S2
 
 | Role | UI Badge | Audience | Dashboard (`/`) Visibility | PDPA Name Masking | ทะเบียนประชากร (`/personal`) | Admin (`/admin`) & Sync (`/sync`) |
 | --- | --- | --- | --- | --- | --- | --- |
-| `SUPER_ADMIN` | `Super Admin` | ผู้ดูแลระบบ สสอ.สอง | All subdistricts (`ตำบล`) district-wide | **Unmasked** | **Allowed** (read-only) | **Allowed** (`/admin`, `/sync`) |
-| `ADMIN` | `Admin` | เจ้าหน้าที่ สสอ.สอง | All subdistricts (`ตำบล`) district-wide | **Unmasked** | **Allowed** (read-only) | Denied (redirected to `/`, API `403`) |
-| `UNIT_ADMIN` | `หัวหน้า` | หัวหน้า รพ.สต. | Assigned service unit(s) only (`users.unit_code` → `villages`) | **Unmasked** inside the assigned service unit(s) ([ADR-0019](docs/adr/0019-unit-users-read-names-of-their-own-unit.md)) | Denied (redirected to `/`, API `403`) | Denied (redirected to `/`, API `403`) |
-| `STAFF` | `เจ้าหน้าที่` | เจ้าหน้าที่ รพ.สต. (อสม. hold no account) | Assigned service unit(s) only (`users.unit_code` → `villages`) | **Unmasked** inside the assigned service unit(s) ([ADR-0019](docs/adr/0019-unit-users-read-names-of-their-own-unit.md)) | Denied (redirected to `/`, API `403`) | Denied (redirected to `/`, API `403`) |
+| `SUPER_ADMIN` | `ผู้ดูแลระบบ` | ผู้ดูแลระบบ สสอ.สอง | All subdistricts (`ตำบล`) district-wide | **Unmasked** | **Allowed** (read-only) | **Allowed** (`/admin`, `/sync`) |
+| `ADMIN` | `เจ้าหน้าที่ สสอ.สอง` | เจ้าหน้าที่ สสอ.สอง | All subdistricts (`ตำบล`) district-wide | **Unmasked** | **Allowed** (read-only) | Denied (redirected to `/`, API `403`) |
+| `UNIT_ADMIN` | `หัวหน้าหน่วยบริการ` | หัวหน้า รพ.สต. | Assigned service unit(s) only (`users.unit_code` → `villages`) | **Unmasked** inside the assigned service unit(s) ([ADR-0019](docs/adr/0019-unit-users-read-names-of-their-own-unit.md)) | Denied (redirected to `/`, API `403`) | Denied (redirected to `/`, API `403`) |
+| `STAFF` | `เจ้าหน้าที่หน่วยบริการ` | เจ้าหน้าที่ รพ.สต. (อสม. hold no account) | Assigned service unit(s) only (`users.unit_code` → `villages`) | **Unmasked** inside the assigned service unit(s) ([ADR-0019](docs/adr/0019-unit-users-read-names-of-their-own-unit.md)) | Denied (redirected to `/`, API `403`) | Denied (redirected to `/`, API `403`) |
 
 ---
 
@@ -88,7 +88,7 @@ All client-side Excel exports include the active fiscal year in the filename (`<
 - **Hybrid `colo: "BKK"` Pipeline (ADR-0007):**
   - **Manual Sync (`src/client/lib/sync-client.ts`):** `SUPER_ADMIN` browser in Thailand calls `POST /api/sync/fetch-raw` (Worker Proxy-Fetch executes CI4 login + CSRF refresh + Excel export using Worker Secrets and streams raw `.xlsx` + `X-CF-Colo` back in `< 2ms` CPU). The browser lazy-loads `@shared/excel-parser` (SheetJS), strips `เลขบัตรประชาชน`, computes deterministic SHA-256 `contentHash`, calls `POST /api/sync/touch` (1-row D1 skip if unchanged), or runs `stage` (refuses a file that lost more than half of the rows in use, ADR-0024) → chunked `chunk` (250 rows) → atomic `commit` (`sync_meta.active_run_id` swap + automatic `abort` on failure).
   - **Automated Daily Sync (`scripts/th-sync-runner.mjs`):** Runs daily on a Thailand host via a systemd user timer (`08:00 ICT`, after `00:00 UTC` D1 quota reset) authenticating with `Authorization: Bearer <SYNC_RUNNER_TOKEN>` (timing-safe SHA-256 comparison), targeting `getCurrentBudgetYear()` automatically (Oct-1 rollover in `Asia/Bangkok`).
-- **Observability:** Year-specific 4-module `sync_meta` status cards (`NCDS`, `CARB`, `ELDERLY_WAIT`, `ELDERLY_OK`), live elapsed timer, chunk progress + `X-CF-Colo` banner, Sonner toasts, and color-coded `Terminal` log output.
+- **Observability:** Year-specific 4-module `sync_meta` status cards (`5 บทบาท NCDs`, `นับคาร์บ`, `ผู้สูงอายุที่รอคัดกรอง`, `ผลการคัดกรองผู้สูงอายุ`), live elapsed timer, chunk progress + `X-CF-Colo` banner, Sonner toasts, and color-coded `Terminal` log output.
 
 ### 3.5 `ทะเบียนประชากร 3 หมอ` (`/personal`, `SUPER_ADMIN` & `ADMIN` only, Read-Only — [ADR-0008](docs/adr/0008-personal-registry-and-four-tier-rbac.md), [ADR-0013](docs/adr/0013-personal-analytics-and-elderly-unit-resolution.md))
 - **Excluded from `/` Dashboard:** Never appears in the general Dashboard tabs and inaccessible to `UNIT_ADMIN` / `STAFF` (`403`).

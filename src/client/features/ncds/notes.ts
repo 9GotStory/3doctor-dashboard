@@ -37,25 +37,25 @@ interface NotesInput {
 
 /** What a reader has to know before relying on the page. Notes without a case stay out. */
 export function buildNotes(input: NotesInput): string[] {
-  const { records, units, withoutUnit, citizens, lastYear, budgetYear, isRunning } = input;
+  const { records, withoutUnit, citizens, lastYear, budgetYear, isRunning } = input;
   if (records.length === 0) return [];
   const previousYear = Number(budgetYear) - 1;
   const { groups, unknown } = groupBySex(records);
 
   return [
     'งาน NCDs มี 6 รายการ คือ การคัดกรองตนเองและงานตาม 5 บทบาท',
-    `อสม. แต่ละคนอยู่ในขั้นเดียว ตามงานแรกที่${isRunning ? 'ยังไม่ทำ' : 'ไม่ได้ทำ'} โดยเรียงจากคัดกรองตนเอง คัดกรองประชาชน ให้คำแนะนำ และงานที่เหลือ ส่วนผู้ที่ไม่มีผลงานเลยอยู่ในขั้น${isRunning ? 'ยังไม่เริ่มงาน' : 'ไม่ได้เริ่มงาน'}`,
+    `ขั้นของ อสม. คืองานแรกที่${isRunning ? 'ยังไม่ทำ' : 'ไม่ได้ทำ'} เรียงจากคัดกรองตนเอง คัดกรองประชาชน ให้คำแนะนำ และงานที่เหลือ`,
     ...when(isRunning, PACE_NOTE),
     ...(lastYear ? [describeLastYear(lastYear, budgetYear, isRunning)] : []),
     ...when(lastYear === null, `ไม่มีข้อมูลของปีงบประมาณ ${previousYear} ให้เทียบ`),
     ...(groups.length > 0
       ? [
-          `เพศของ อสม. ดูจากคำนำหน้าชื่อ${unknown > 0 ? ` กราฟตามเพศจึงไม่รวม อสม. ${formatCount(unknown)} คนที่คำนำหน้าชื่อไม่ได้บอกเพศ` : ''}`,
+          `เพศของ อสม. ดูจากคำนำหน้าชื่อ${unknown > 0 ? ` จึงไม่รวม อสม. ${formatCount(unknown)} คนที่คำนำหน้าชื่อไม่ได้บอกเพศ` : ''}`,
         ]
       : ['คำนำหน้าชื่อของ อสม. ไม่ได้บอกเพศ จึงไม่แสดงกราฟตามเพศ']),
     ...when(
       hasColumns(buildCitizensBins(citizens, lastYear?.citizens ?? null)),
-      `กราฟจำนวนประชาชนที่ อสม. แต่ละคนคัดกรอง ไม่รวม อสม. ที่${isRunning ? 'ยังไม่คัดกรอง' : 'ไม่ได้คัดกรอง'}ประชาชน`,
+      `กราฟจำนวนประชาชนไม่รวม อสม. ที่${isRunning ? 'ยังไม่คัดกรอง' : 'ไม่ได้คัดกรอง'}ประชาชน`,
     ),
     ...[
       { year: budgetYear, count: citizens.unstated },
@@ -63,14 +63,10 @@ export function buildNotes(input: NotesInput): string[] {
     ].flatMap(({ year, count }) =>
       when(
         count > 0,
-        `ปีงบประมาณ ${year} มี อสม. ${formatCount(count)} คนที่คัดกรองประชาชนแล้ว แต่ข้อมูลไม่ได้ระบุจำนวน จึงไม่อยู่ในกราฟของปีนั้น`,
+        `ปีงบประมาณ ${year} มี อสม. ${formatCount(count)} คนที่ไม่ได้ระบุจำนวนประชาชน จึงไม่อยู่ในกราฟของปีนั้น`,
       ),
     ),
     ...buildCareNotes(input),
-    ...when(
-      units.length > 1,
-      `กราฟรายหน่วยบริการเรียงจากหน่วยที่มีสัดส่วน อสม. ที่${isRunning ? 'ยังไม่เริ่มงาน' : 'ไม่ได้เริ่มงาน'}มากที่สุด ส่วนตารางงานทั้ง 6 รายการเรียงจากหน่วยที่คืบหน้าน้อยที่สุด`,
-    ),
     ...when(
       withoutUnit > 0,
       `อสม. ${formatCount(withoutUnit)} คนยังไม่ทราบหน่วยบริการ จึงไม่อยู่ในผลงานรายหน่วยบริการ`,
@@ -89,9 +85,8 @@ function buildCareNotes({
   lastYear,
   isRunning,
 }: NotesInput): string[] {
-  const source =
-    'ฐานข้อมูล อสม. คือข้อมูลหมอคนที่ 1 ในทะเบียน 3 หมอ ซึ่งบอกว่า อสม. แต่ละคนดูแลใคร และคนเหล่านั้นอาศัยอยู่ในหมู่บ้านใด';
-  const hidden = 'จึงไม่แสดงกราฟที่ใช้จำนวนผู้ที่อยู่ในความดูแลและกราฟรายหมู่บ้าน';
+  const source = 'ฐานข้อมูล อสม. คือข้อมูลหมอคนที่ 1 ในทะเบียน 3 หมอ ซึ่งบอกว่า อสม. แต่ละคนดูแลใครในหมู่บ้านใด';
+  const hidden = 'จึงไม่แสดงกราฟผู้ที่อยู่ในความดูแลและกราฟรายหมู่บ้าน';
   if (!careOf) {
     return [source, ...when(isCareEmpty, `ฐานข้อมูล อสม. ยังไม่มีข้อมูลของพื้นที่นี้ ${hidden}`)];
   }
@@ -112,21 +107,18 @@ function buildCareNotes({
   return [
     `${source}${date ? ` ข้อมูลวันที่ ${date}` : ''}`,
     ...when(!isRunning, 'ฐานข้อมูล อสม. เป็นข้อมูลปัจจุบัน ไม่ใช่ข้อมูลของปีงบประมาณที่เลือก'),
-    matched.length < records.length
-      ? `จับคู่ อสม. กับฐานข้อมูลนี้ได้ ${formatCount(matched.length)} จาก ${formatCount(records.length)} คน อีก ${formatCount(records.length - matched.length)} คนจึงไม่อยู่ในการเทียบกับผู้ที่อยู่ในความดูแล แต่ยังนับรวมในยอดอื่นทุกยอด`
-      : 'จับคู่ อสม. กับฐานข้อมูลนี้ได้ครบทุกคน',
-    'การเทียบจำนวนประชาชนที่คัดกรอง นับเฉพาะผู้ที่มีอายุ 35 ปีขึ้นไปในความดูแล',
-    'ต้นทางไม่ได้ระบุว่าคัดกรองผู้ใด สัดส่วนที่คัดกรองจึงเกินร้อยละ 100 ได้ โดยแถบจะหยุดที่ร้อยละ 100',
     ...when(
-      unstated > 0,
-      `การเทียบจำนวนประชาชนที่คัดกรองไม่รวม อสม. ${formatCount(unstated)} คนที่ข้อมูลไม่ได้ระบุจำนวนประชาชน`,
+      matched.length < records.length,
+      `จับคู่ อสม. กับฐานข้อมูลนี้ได้ ${formatCount(matched.length)} จาก ${formatCount(records.length)} คน อีก ${formatCount(records.length - matched.length)} คนไม่อยู่ในการเทียบกับผู้ที่อยู่ในความดูแล แต่นับในยอดอื่น`,
     ),
+    'สัดส่วนที่คัดกรองเทียบกับผู้ที่มีอายุ 35 ปีขึ้นไปในความดูแล และเกินร้อยละ 100 ได้ เพราะต้นทางไม่ได้ระบุว่าคัดกรองผู้ใด',
+    ...when(unstated > 0, `สัดส่วนที่คัดกรองไม่รวม อสม. ${formatCount(unstated)} คนที่ไม่ได้ระบุจำนวนประชาชน`),
     ...when(coverage === null, 'ข้อมูลไม่พอให้เทียบกับผู้ที่อยู่ในความดูแล จึงไม่แสดงกราฟสัดส่วนที่คัดกรองแล้ว'),
     ...when(
       (coverage?.leftOut ?? 0) > 0,
       `กราฟสัดส่วนที่คัดกรองแล้วไม่รวม อสม. ${formatCount(coverage?.leftOut ?? 0)} คนที่ข้อมูลไม่พอให้เทียบ`,
     ),
-    'ผู้มีโรคเรื้อรัง ผู้สูงอายุติดบ้านหรือติดเตียง และสมาชิก อสค. นับตามที่บันทึกไว้ในฐานข้อมูล อสม.',
+    'ผู้มีโรคเรื้อรัง ผู้สูงอายุติดบ้านหรือติดเตียง และสมาชิก อสค. นับตามที่บันทึกในฐานข้อมูล อสม.',
     ...when(
       matched.some((r) => (careOf.get(r)?.oskMembers ?? 0) > 0 && !readNcdsItems(r)[OSK_ITEM]),
       `อสม. ที่ดูแลสมาชิก อสค. อาจสร้าง อสค. แล้ว แต่${isRunning ? 'ยัง' : ''}ไม่ได้บันทึกในระบบ 3 หมอ`,
@@ -135,10 +127,10 @@ function buildCareNotes({
       buildLoadBands(records, careOf).some((b) => b.volunteers > 0 && b.volunteers < SMALL_GROUP),
       `กลุ่มที่มี อสม. ไม่ถึง ${SMALL_GROUP} คน ไม่ควรนำสัดส่วนไปเทียบกับกลุ่มอื่น`,
     ),
-    'หมู่บ้านของ อสม. คือหมู่บ้านที่ผู้ที่อยู่ในความดูแลส่วนใหญ่อาศัยอยู่',
+    'หมู่บ้านของ อสม. คือหมู่บ้านที่มีผู้อยู่ในความดูแลมากที่สุด',
     ...when(
       unmatchedUnits.length > 0,
-      `ยังจับคู่ อสม. กับฐานข้อมูล อสม. ไม่ได้ จึงไม่มีกราฟรายหมู่บ้านของ ${joinThaiList(unmatchedUnits.map((u) => u.name))}`,
+      `ยังจับคู่ อสม. ไม่ได้ จึงไม่มีกราฟรายหมู่บ้านของ ${joinThaiList(unmatchedUnits.map((u) => u.name))}`,
     ),
   ];
 }

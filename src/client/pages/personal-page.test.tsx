@@ -226,7 +226,7 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
 
     expect(await screen.findByRole('heading', { name: /ทะเบียนประชากร 3 หมอ/ })).toBeInTheDocument();
     // ADMIN must NOT see Sync Console button
-    expect(screen.queryByRole('link', { name: /Sync Console/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /ซิงก์ข้อมูล/ })).not.toBeInTheDocument();
     // Strictly read-only: no Edit or Delete button
     expect(screen.queryByRole('button', { name: /แก้ไข|บันทึก|ลบ/i })).not.toBeInTheDocument();
 
@@ -300,7 +300,7 @@ describe('PersonalPage & 4-tier RBAC route guards (/personal)', () => {
     );
     // ADMIN sees ข้อมูลประชากร link on Dashboard, does NOT see Sync Console
     expect(await screen.findByRole('link', { name: /ข้อมูลประชากร/ })).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /Sync Console/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /ซิงก์ข้อมูล/ })).not.toBeInTheDocument();
   });
 
   it('reads the figures of a tab only when it opens, and drills down with doctorGap (ADR-0013, #36)', async () => {
