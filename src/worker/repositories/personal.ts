@@ -18,6 +18,7 @@ import {
   type PersonalSyncStatusResponse,
 } from '@shared/index';
 import {
+  SQL_HOMEBOUND_OR_BEDRIDDEN,
   SQL_OSK_MEMBER,
   buildPersonalWhere,
   DOCTOR_GAPS,
@@ -746,6 +747,14 @@ export async function queryPersonalSummary(db: D1Database): Promise<PersonalSumm
          GROUP BY osk_status
          ORDER BY cnt DESC, osk_status ASC`,
       ),
+      db.prepare(
+        `SELECT
+           COALESCE(SUM(NOT (${DOCTOR_GAPS.missing_any})), 0) AS with_three_doctors,
+           COALESCE(SUM(${SQL_HOMEBOUND_OR_BEDRIDDEN}), 0) AS dependents,
+           COALESCE(SUM(${SQL_HOMEBOUND_OR_BEDRIDDEN} AND (${DOCTOR_GAPS.missing_any})), 0) AS dependents_without_three
+         FROM personal_records pr
+         WHERE pr.is_active = 1 AND pr.detail_synced_at IS NOT NULL`,
+      ),
     ]),
   ]);
 
@@ -770,6 +779,16 @@ export async function queryPersonalSummary(db: D1Database): Promise<PersonalSumm
   const tambonRows = (batchResults[1]?.results ?? []) as Array<{ value: string; cnt: number }>;
   const statusRows = (batchResults[2]?.results ?? []) as Array<{ value: string; cnt: number }>;
   const elderlyRows = (batchResults[3]?.results ?? []) as Array<{ value: string; cnt: number }>;
+  const headlineRow = batchResults[5]?.results[0] as {
+    with_three_doctors: number;
+    dependents: number;
+    dependents_without_three: number;
+  };
+  const villages = new Set(
+    placeRows
+      .filter((row) => units.villageOf(row.tambon, row.village_no))
+      .map((row) => `${row.tambon}|${row.village_no}`),
+  );
   const oskRows = (batchResults[4]?.results ?? []) as Array<{ value: string; cnt: number }>;
 
   return {
@@ -782,6 +801,12 @@ export async function queryPersonalSummary(db: D1Database): Promise<PersonalSumm
     statuses: statusRows.map((r) => ({ value: r.value, count: Number(r.cnt) || 0 })),
     elderlyGroups: elderlyRows.map((r) => ({ value: r.value, count: Number(r.cnt) || 0 })),
     oskStatuses: oskRows.map((r) => ({ value: r.value, count: Number(r.cnt) || 0 })),
+    headline: {
+      villages: villages.size,
+      withThreeDoctors: headlineRow.with_three_doctors,
+      dependents: headlineRow.dependents,
+      dependentsWithoutThreeDoctors: headlineRow.dependents_without_three,
+    },
   };
 }
 

@@ -1,0 +1,140 @@
+import { PERSONAL_DOCTOR_GAP_FILTERS, type PersonalDoctorGapFilter } from '@shared/index';
+import { MEASURE_KEYS, type MeasureKey } from './vulnerable';
+
+/** What the URL of `/personal` holds (ADR-0014). Names and values never change once released. */
+
+export type PersonalTab = 'vulnerable' | 'analytics' | 'list';
+
+/** Filters of `GET /api/personal`; a blank value means no filter. */
+export interface PersonalUrlFilters {
+  page: number;
+  hospcode: string;
+  tambon: string;
+  /** `<tambon>|<หมู่>` */
+  village: string;
+  status: string;
+  ageBand: string;
+  elderlyGroup: string;
+  oskStatus: string;
+  disease: string;
+  doctorGap: '' | PersonalDoctorGapFilter;
+  /** The four below are `1` or blank. */
+  livingAlone: string;
+  homeWithoutOsk: string;
+  noPhone: string;
+  noHospcode: string;
+  /** Opaque key of an อสม. */
+  volunteer: string;
+  detailState: 'all' | 'synced' | 'pending';
+  activeState: 'active' | 'inactive' | 'all';
+}
+
+/** Search text can hold a name or national ID, so it never comes from or enters the URL. */
+export type PersonalFilters = PersonalUrlFilters & { search: string };
+
+export const NO_FILTERS: PersonalUrlFilters = {
+  page: 1,
+  hospcode: '',
+  tambon: '',
+  village: '',
+  status: '',
+  ageBand: '',
+  elderlyGroup: '',
+  oskStatus: '',
+  disease: '',
+  doctorGap: '',
+  livingAlone: '',
+  homeWithoutOsk: '',
+  noPhone: '',
+  noHospcode: '',
+  volunteer: '',
+  detailState: 'all',
+  activeState: 'active',
+};
+
+const FILTER_NAMES = Object.keys(NO_FILTERS) as (keyof PersonalUrlFilters)[];
+
+export const hasFilters = (filters: PersonalUrlFilters) =>
+  FILTER_NAMES.some((name) => name !== 'page' && filters[name] !== NO_FILTERS[name]);
+
+/**
+ * A value that the API does not know stays, and the API refuses it: dropping it here would show more
+ * people than the link was made for.
+ */
+export function parseFilters(params: URLSearchParams): PersonalUrlFilters {
+  const text = (name: keyof PersonalUrlFilters) => params.get(name) ?? '';
+  const page = Number.parseInt(text('page'), 10);
+  const detailState = text('detailState');
+  const activeState = text('activeState');
+  return {
+    page: page >= 1 ? page : 1,
+    hospcode: text('hospcode'),
+    tambon: text('tambon'),
+    village: text('village'),
+    status: text('status'),
+    ageBand: text('ageBand'),
+    elderlyGroup: text('elderlyGroup'),
+    oskStatus: text('oskStatus'),
+    disease: text('disease'),
+    doctorGap: PERSONAL_DOCTOR_GAP_FILTERS.find((gap) => gap === text('doctorGap')) ?? '',
+    livingAlone: text('livingAlone'),
+    homeWithoutOsk: text('homeWithoutOsk'),
+    noPhone: text('noPhone'),
+    noHospcode: text('noHospcode'),
+    volunteer: text('volunteer'),
+    detailState: detailState === 'synced' || detailState === 'pending' ? detailState : 'all',
+    activeState: activeState === 'inactive' || activeState === 'all' ? activeState : 'active',
+  };
+}
+
+/** Sets filters in the query string of the list tab; a default value leaves it. */
+export function setFilters(params: URLSearchParams, change: Partial<PersonalUrlFilters>) {
+  for (const name of FILTER_NAMES) {
+    const value = change[name];
+    if (value === undefined) continue;
+    if (value === NO_FILTERS[name]) params.delete(name);
+    else params.set(name, String(value));
+  }
+  params.set('tab', 'list');
+}
+
+/** Links from before the tabs had names of their own carry the filters of the list and no `tab`. */
+export function parseTab(params: URLSearchParams): PersonalTab {
+  const tab = params.get('tab');
+  if (tab === 'list' || tab === 'analytics' || tab === 'vulnerable') return tab;
+  return FILTER_NAMES.some((name) => params.has(name)) ? 'list' : 'vulnerable';
+}
+
+/** What the section on where vulnerable groups are shows. */
+export interface PlaceView {
+  measure: MeasureKey;
+  show: 'chart' | 'table';
+  /** Units or villages in the chart, units or tambons in the table. */
+  by: 'unit' | 'village' | 'tambon';
+  /** Key of the unit whose villages show, or blank for all. */
+  unit: string;
+}
+
+const NO_PLACE: PlaceView = { measure: 'dependents', show: 'chart', by: 'unit', unit: '' };
+
+export function parsePlace(params: URLSearchParams): PlaceView {
+  const show = params.get('show') === 'table' ? 'table' : 'chart';
+  const other = show === 'table' ? 'tambon' : 'village';
+  const by = params.get('by') === other ? other : 'unit';
+  return {
+    measure: MEASURE_KEYS.find((key) => key === params.get('measure')) ?? NO_PLACE.measure,
+    show,
+    by,
+    unit: by === 'village' ? (params.get('unit') ?? '') : '',
+  };
+}
+
+export function setPlace(params: URLSearchParams, change: Partial<PlaceView>) {
+  for (const name of Object.keys(NO_PLACE) as (keyof PlaceView)[]) {
+    const value = change[name];
+    if (value === undefined) continue;
+    if (value === NO_PLACE[name]) params.delete(name);
+    else params.set(name, value);
+  }
+  params.set('tab', 'vulnerable');
+}

@@ -73,7 +73,7 @@ The figures of the tabs, measured the same way, best of six requests. Start to e
 | `GET /api/personal/volunteers` | 0.7 s | 160,000 |
 | `GET /api/personal/completeness` | 0.5 s | 200,000 |
 
-No page reads them yet. Each is for one tab, to be read when that tab opens and never when `/personal` opens.
+Each is for one tab, read when that tab opens. กลุ่มเปราะบาง is the first tab ([Issue #113](https://github.com/9GotStory/3doctor-dashboard/issues/113)), so a bare `/personal` reads `vulnerable` beside the summary. The tabs of the other figures do not exist yet.
 
 ## Alternatives Considered
 

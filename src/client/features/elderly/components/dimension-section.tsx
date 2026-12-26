@@ -14,7 +14,7 @@ import {
 } from '../results';
 import { SCREENED_COLOR } from '../units';
 import { DimensionDetail } from './dimension-detail';
-import { ListButton } from './list-button';
+import { ListButton } from '@/features/report/list-button';
 
 const ROW_HEIGHT = 40;
 

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   Bar,
@@ -14,34 +14,19 @@ import {
   Activity,
   AlertCircle,
   ArrowUpRight,
-  Download,
   HeartHandshake,
   Info,
-  Loader2,
-  Search,
   Stethoscope,
   UserX,
 } from 'lucide-react';
-import { toast } from 'sonner';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/card-skeleton';
-import { Input } from '@/components/ui/input';
-import { MobileCardList } from '@/components/ui/mobile-card-list';
 import { useIsMobile } from '@/hooks/use-media-query';
-import { downloadExcel, formatLocalDate } from '@/lib/excel';
-import { formatUnitName } from '@/lib/unit';
-import type {
-  PersonalAnalyticsDiseaseRow,
-  PersonalAnalyticsGroupRow,
-  PersonalDoctorGapFilter,
-} from '@/types/api';
+import type { PersonalAnalyticsDiseaseRow, PersonalDoctorGapFilter } from '@/types/api';
 import { personalAnalyticsQueryOptions } from './queries';
 
 export interface PersonalAnalyticsDrilldownPatch {
-  hospcode?: string;
-  tambon?: string;
   elderlyGroup?: string;
   oskStatus?: string;
   disease?: string;
@@ -49,9 +34,6 @@ export interface PersonalAnalyticsDrilldownPatch {
   detailState?: 'all' | 'synced' | 'pending';
 }
 
-type GroupViewMode = 'unit' | 'tambon';
-
-const EMPTY_GROUPS: PersonalAnalyticsGroupRow[] = [];
 const DISEASE_BAR_PALETTE = [
   '#0d9488',
   '#0284c7',
@@ -66,27 +48,6 @@ const DISEASE_BAR_PALETTE = [
 function percent1(part: number, total: number): number {
   if (total <= 0) return 0;
   return Math.round((part / total) * 1000) / 10;
-}
-
-function getGroupRowMeta(
-  row: PersonalAnalyticsGroupRow,
-  groupMode: GroupViewMode,
-): { shortLabel: string; drillScope: PersonalAnalyticsDrilldownPatch | null } {
-  const shortLabel =
-    groupMode === 'unit' && !row.isUnassigned ? formatUnitName(row.label) : row.label;
-  if (groupMode === 'unit') {
-    return {
-      shortLabel,
-      drillScope: { hospcode: row.key, detailState: 'synced' },
-    };
-  }
-  if (row.isUnassigned) {
-    return { shortLabel, drillScope: null };
-  }
-  return {
-    shortLabel,
-    drillScope: { tambon: row.key, detailState: 'synced' },
-  };
 }
 
 function DiseaseTooltip({
@@ -117,9 +78,6 @@ export function PersonalAnalyticsTab({
   onDrillDown: (patch: PersonalAnalyticsDrilldownPatch) => void;
 }) {
   const isMobile = useIsMobile();
-  const [groupMode, setGroupMode] = useState<GroupViewMode>('unit');
-  const [search, setSearch] = useState('');
-  const [exporting, setExporting] = useState(false);
 
   const { data, isPending, isError, error, refetch } = useQuery({
     ...personalAnalyticsQueryOptions,
@@ -137,58 +95,6 @@ export function PersonalAnalyticsTab({
     () => (data?.diseases ?? []).find((d) => d.code === 'dise_no')?.count ?? 0,
     [data?.diseases],
   );
-
-  const activeRows = useMemo(() => {
-    const raw =
-      groupMode === 'unit' ? (data?.byUnit ?? EMPTY_GROUPS) : (data?.byTambon ?? EMPTY_GROUPS);
-    const q = search.trim().toLowerCase();
-    if (!q) return raw;
-    return raw.filter((row) => {
-      const formatted =
-        groupMode === 'unit' && !row.isUnassigned ? formatUnitName(row.label) : row.label;
-      return (
-        row.label.toLowerCase().includes(q) ||
-        formatted.toLowerCase().includes(q) ||
-        row.key.toLowerCase().includes(q)
-      );
-    });
-  }, [data?.byUnit, data?.byTambon, groupMode, search]);
-
-  async function handleExport() {
-    if (exporting || activeRows.length === 0) return;
-    setExporting(true);
-    try {
-      await new Promise((r) => setTimeout(r, 0));
-      const exportRows = activeRows.map((row, idx) => ({
-        ลำดับ: idx + 1,
-        ...(groupMode === 'unit'
-          ? {
-              รหัสหน่วยบริการ: row.hospcode || '-',
-              หน่วยบริการ: row.label,
-            }
-          : {
-              ตำบล: row.label,
-            }),
-        'ดึงรายละเอียดแล้ว (ราย)': row.total,
-        'กลุ่มติดเตียง (ราย)': row.elderlyBedridden,
-        'กลุ่มติดบ้าน (ราย)': row.elderlyHome,
-        'กลุ่มติดสังคม (ราย)': row.elderlySocial,
-        'สมาชิก อสค. (ราย)': row.oskMember,
-        'มีโรคเรื้อรัง 7 กลุ่ม (ราย)': row.withChronicDisease,
-        'ขาดหมอคนที่ 1 อสม. (ราย)': row.missingDoctor1,
-        'ขาดหมอคนที่ 2 รพ.สต. (ราย)': row.missingDoctor2,
-        'ขาดหมอคนที่ 3 รพ. (ราย)': row.missingDoctor3,
-        'ขาดหมออย่างน้อย 1 คน (ราย)': row.missingAnyDoctor,
-      }));
-      const filename = `personal_analytics_${groupMode}_${formatLocalDate()}.xlsx`;
-      const sheetName = groupMode === 'unit' ? 'วิเคราะห์รายหน่วยบริการ' : 'วิเคราะห์รายตำบล';
-      await downloadExcel(exportRows, filename, sheetName);
-    } catch (err) {
-      toast.error(`ส่งออกล้มเหลว: ${err instanceof Error ? err.message : 'ไม่ทราบสาเหตุ'}`);
-    } finally {
-      setExporting(false);
-    }
-  }
 
   if (isPending) {
     return (
@@ -540,347 +446,6 @@ export function PersonalAnalyticsTab({
             <p className="text-xs text-muted-foreground tabular-nums">
               หมายเหตุ: ไม่ทราบ / ไม่ระบุโรคจำนวน {unknownDiseaseCount.toLocaleString('th-TH')} ราย
             </p>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Row 4: Toggleable Unit / Tambon Summary Matrix + Zero-PII Aggregate Excel Export */}
-      <Card>
-        <CardHeader className="space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <div>
-              <CardTitle className="text-base">ตารางสรุปกลุ่มเปราะบาง &amp; ช่องว่าง 3 หมอ</CardTitle>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                ส่งออกเฉพาะยอดรวมเชิงสถิติ (ไม่มีรายชื่อหรือเลขบัตรประชาชน) · คลิกเจาะดูเพื่อกรองเข้าแท็บทะเบียนรายชื่อ
-              </p>
-            </div>
-            <div
-              role="group"
-              aria-label="มุมมองตารางสรุป"
-              className="inline-flex items-center rounded-lg border bg-muted/40 p-0.5 gap-0.5 self-start sm:self-auto"
-            >
-              <button
-                type="button"
-                aria-pressed={groupMode === 'unit'}
-                onClick={() => setGroupMode('unit')}
-                className={`min-h-10 sm:min-h-8 px-3 rounded-md text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                  groupMode === 'unit'
-                    ? 'bg-primary text-primary-foreground shadow-xs'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                รายหน่วยบริการ
-              </button>
-              <button
-                type="button"
-                aria-pressed={groupMode === 'tambon'}
-                onClick={() => setGroupMode('tambon')}
-                className={`min-h-10 sm:min-h-8 px-3 rounded-md text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                  groupMode === 'tambon'
-                    ? 'bg-primary text-primary-foreground shadow-xs'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                รายตำบล
-              </button>
-            </div>
-          </div>
-
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div className="relative flex-1 sm:max-w-xs">
-              <Search
-                className="absolute left-2.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none"
-                aria-hidden="true"
-              />
-              <Input
-                type="search"
-                name="analyticsSearch"
-                autoComplete="off"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={groupMode === 'unit' ? 'ค้นหาหน่วยบริการ / รหัส…' : 'ค้นหาตำบล…'}
-                className="pl-8 h-10 sm:h-9 text-base sm:text-sm"
-                aria-label="ค้นหาในตารางวิเคราะห์กลุ่มเปราะบาง"
-              />
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={handleExport}
-              disabled={exporting || activeRows.length === 0}
-              className="gap-1.5 h-10 sm:h-9 self-start sm:self-auto"
-            >
-              {exporting ? (
-                <Loader2
-                  className="size-4 animate-spin motion-reduce:animate-none"
-                  aria-hidden="true"
-                />
-              ) : (
-                <Download className="size-4" aria-hidden="true" />
-              )}
-              <span>{exporting ? 'กำลังส่งออก…' : 'ส่งออก Excel สรุปยอด'}</span>
-            </Button>
-          </div>
-        </CardHeader>
-
-        <CardContent>
-          {activeRows.length === 0 ? (
-            <div className="py-10 text-center text-sm text-muted-foreground">
-              ไม่พบข้อมูลตามคำค้นหาที่เลือก
-            </div>
-          ) : (
-            <>
-              {/* Desktop Table */}
-              <div className="hidden md:block overflow-x-auto rounded-lg border">
-                <table className="w-full min-w-[920px] border-separate border-spacing-0 text-sm">
-                  <thead>
-                    <tr className="bg-muted">
-                      <th
-                        scope="col"
-                        className="sticky left-0 z-20 min-w-[215px] border-b border-r bg-muted px-3 py-3 text-left text-xs font-semibold"
-                      >
-                        {groupMode === 'unit' ? 'หน่วยบริการ' : 'ตำบล'}
-                      </th>
-                      <th
-                        scope="col"
-                        className="border-b px-2 py-3 text-right text-xs font-semibold"
-                      >
-                        ดึงรายละเอียด
-                      </th>
-                      <th
-                        scope="col"
-                        className="border-b px-2 py-3 text-right text-xs font-semibold"
-                      >
-                        ติดเตียง
-                      </th>
-                      <th
-                        scope="col"
-                        className="border-b px-2 py-3 text-right text-xs font-semibold"
-                      >
-                        ติดบ้าน
-                      </th>
-                      <th
-                        scope="col"
-                        className="border-b px-2 py-3 text-right text-xs font-semibold"
-                      >
-                        อสค.
-                      </th>
-                      <th
-                        scope="col"
-                        className="border-b px-2 py-3 text-right text-xs font-semibold"
-                      >
-                        7 กลุ่มโรค
-                      </th>
-                      <th
-                        scope="col"
-                        className="border-b px-2 py-3 text-right text-xs font-semibold"
-                      >
-                        ขาดหมอ 1
-                      </th>
-                      <th
-                        scope="col"
-                        className="border-b px-2 py-3 text-right text-xs font-semibold"
-                      >
-                        ขาดหมอ 2
-                      </th>
-                      <th
-                        scope="col"
-                        className="border-b px-2 py-3 text-right text-xs font-semibold"
-                      >
-                        ขาดหมอ 3
-                      </th>
-                      <th
-                        scope="col"
-                        className="border-b px-3 py-3 text-center text-xs font-semibold"
-                      >
-                        เจาะดูรายชื่อ
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {activeRows.map((row) => {
-                      const { shortLabel, drillScope } = getGroupRowMeta(row, groupMode);
-
-                      return (
-                        <tr
-                          key={row.key || '__unassigned__'}
-                          className={`group ${row.isUnassigned ? 'bg-muted/30' : ''}`}
-                        >
-                          <th
-                            scope="row"
-                            title={row.label}
-                            className={`sticky left-0 z-10 border-b border-r px-3 py-2.5 text-left align-middle text-xs font-semibold group-last:border-b-0 ${
-                              row.isUnassigned ? 'bg-muted' : 'bg-card'
-                            }`}
-                          >
-                            <div className="flex items-center gap-1.5">
-                              <span className="max-w-[185px] truncate">{shortLabel}</span>
-                              {row.isUnassigned && (
-                                <Badge variant="outline" className="text-[11px] py-0 px-1.5">
-                                  ไม่ระบุ
-                                </Badge>
-                              )}
-                            </div>
-                            {groupMode === 'unit' && row.hospcode && (
-                              <div className="mt-0.5 text-[11px] font-mono font-normal text-muted-foreground">
-                                {row.hospcode}
-                              </div>
-                            )}
-                          </th>
-                          <td className="border-b px-2 py-2.5 text-right tabular-nums font-semibold group-last:border-b-0">
-                            {row.total.toLocaleString('th-TH')}
-                          </td>
-                          <td className="border-b px-2 py-2.5 text-right tabular-nums group-last:border-b-0">
-                            <span
-                              className={
-                                row.elderlyBedridden > 0
-                                  ? 'font-semibold text-red-700'
-                                  : 'text-muted-foreground'
-                              }
-                            >
-                              {row.elderlyBedridden.toLocaleString('th-TH')}
-                            </span>
-                          </td>
-                          <td className="border-b px-2 py-2.5 text-right tabular-nums group-last:border-b-0">
-                            {row.elderlyHome.toLocaleString('th-TH')}
-                          </td>
-                          <td className="border-b px-2 py-2.5 text-right tabular-nums text-teal-700 font-medium group-last:border-b-0">
-                            {row.oskMember.toLocaleString('th-TH')}
-                          </td>
-                          <td className="border-b px-2 py-2.5 text-right tabular-nums text-orange-700 font-medium group-last:border-b-0">
-                            {row.withChronicDisease.toLocaleString('th-TH')}
-                          </td>
-                          <td className="border-b px-2 py-2.5 text-right tabular-nums group-last:border-b-0">
-                            {row.missingDoctor1.toLocaleString('th-TH')}
-                          </td>
-                          <td className="border-b px-2 py-2.5 text-right tabular-nums group-last:border-b-0">
-                            {row.missingDoctor2.toLocaleString('th-TH')}
-                          </td>
-                          <td className="border-b px-2 py-2.5 text-right tabular-nums group-last:border-b-0">
-                            {row.missingDoctor3.toLocaleString('th-TH')}
-                          </td>
-                          <td className="border-b px-3 py-2 text-center align-middle group-last:border-b-0">
-                            {drillScope ? (
-                              <div className="inline-flex items-center gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => onDrillDown(drillScope)}
-                                  aria-label={`ดูรายชื่อทั้งหมดของ ${shortLabel}`}
-                                  className="px-2 py-1 rounded text-xs font-medium bg-slate-100 text-slate-800 hover:bg-slate-200 scroll-ml-[225px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                >
-                                  ทั้งหมด
-                                </button>
-                                {row.missingAnyDoctor > 0 && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      onDrillDown({ ...drillScope, doctorGap: 'missing_any' })
-                                    }
-                                    aria-label={`ดูรายชื่อที่ขาดหมอของ ${shortLabel}`}
-                                    className="px-2 py-1 rounded text-xs font-medium bg-red-50 text-red-800 hover:bg-red-100 scroll-ml-[225px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                  >
-                                    ขาดหมอ
-                                  </button>
-                                )}
-                              </div>
-                            ) : (
-                              <span className="text-xs text-muted-foreground">—</span>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Mobile Card List (<768px) */}
-              <div className="md:hidden">
-                <MobileCardList
-                  records={activeRows}
-                  getKey={(row) => row.key || '__unassigned__'}
-                  page={1}
-                  totalPages={1}
-                  pageSize={Math.max(1, activeRows.length)}
-                  total={activeRows.length}
-                  startIndex={0}
-                  onPageChange={() => {}}
-                  renderCard={(row) => {
-                    const { shortLabel, drillScope } = getGroupRowMeta(row, groupMode);
-
-                    return (
-                      <div className="space-y-2.5">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="font-semibold text-sm truncate">{shortLabel}</div>
-                            {groupMode === 'unit' && row.hospcode && (
-                              <div className="text-xs font-mono text-muted-foreground">
-                                {row.hospcode}
-                              </div>
-                            )}
-                          </div>
-                          <Badge variant="secondary" className="tabular-nums flex-shrink-0">
-                            {row.total.toLocaleString('th-TH')} ราย
-                          </Badge>
-                        </div>
-
-                        <div className="grid grid-cols-3 gap-2 text-center">
-                          <div className="min-w-0 rounded-lg bg-muted/40 p-1.5">
-                            <div className="text-[11px] text-muted-foreground">ติดเตียง/บ้าน</div>
-                            <div className="font-bold text-xs sm:text-sm break-words tabular-nums text-violet-700">
-                              {row.elderlyBedridden.toLocaleString('th-TH')}/
-                              {row.elderlyHome.toLocaleString('th-TH')}
-                            </div>
-                          </div>
-                          <div className="min-w-0 rounded-lg bg-muted/40 p-1.5">
-                            <div className="text-[11px] text-muted-foreground">7 โรค / อสค.</div>
-                            <div className="font-bold text-xs sm:text-sm break-words tabular-nums text-teal-700">
-                              {row.withChronicDisease.toLocaleString('th-TH')}/
-                              {row.oskMember.toLocaleString('th-TH')}
-                            </div>
-                          </div>
-                          <div className="min-w-0 rounded-lg bg-muted/40 p-1.5">
-                            <div className="text-[11px] text-muted-foreground">ขาดหมอ 1/2/3</div>
-                            <div className="font-bold text-xs sm:text-sm break-words tabular-nums text-red-700">
-                              {row.missingDoctor1.toLocaleString('th-TH')}/
-                              {row.missingDoctor2.toLocaleString('th-TH')}/
-                              {row.missingDoctor3.toLocaleString('th-TH')}
-                            </div>
-                          </div>
-                        </div>
-
-                        {drillScope && (
-                          <div className="flex flex-wrap gap-1.5 pt-1">
-                            <button
-                              type="button"
-                              onClick={() => onDrillDown(drillScope)}
-                              aria-label={`ดูรายชื่อของ ${shortLabel}`}
-                              className="inline-flex items-center gap-1 min-h-10 px-3 rounded-md text-xs font-medium bg-slate-100 text-slate-800 hover:bg-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                            >
-                              ดูรายชื่อ <ArrowUpRight className="size-3" aria-hidden="true" />
-                            </button>
-                            {row.missingAnyDoctor > 0 && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  onDrillDown({ ...drillScope, doctorGap: 'missing_any' })
-                                }
-                                aria-label={`ขาดหมอ (${row.missingAnyDoctor.toLocaleString('th-TH')}) ของ ${shortLabel}`}
-                                className="inline-flex items-center gap-1 min-h-10 px-3 rounded-md text-xs font-medium bg-red-50 text-red-800 hover:bg-red-100 tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                              >
-                                ขาดหมอ ({row.missingAnyDoctor.toLocaleString('th-TH')}){' '}
-                                <ArrowUpRight className="size-3" aria-hidden="true" />
-                              </button>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  }}
-                />
-              </div>
-            </>
           )}
         </CardContent>
       </Card>

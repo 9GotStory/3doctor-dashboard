@@ -57,6 +57,7 @@ export type {
   PersonalListResponse,
   PersonalSummaryResponse,
   PersonalSyncDetailBatchRequest,
+  PersonalVulnerableResponse,
   PersonalSyncDetailBatchResponse,
   PersonalSyncListBatchRequest,
   PersonalSyncListBatchResponse,

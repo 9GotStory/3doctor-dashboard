@@ -1,5 +1,6 @@
 import {
   personalPopulationResponseSchema,
+  personalSummaryResponseSchema,
   personalVulnerableResponseSchema,
   UNASSIGNED_HOSPCODE_FILTER,
   type RegistryGroupCounts,
@@ -86,6 +87,23 @@ describe('GET /api/personal/vulnerable (ADR-0021)', () => {
       dependentHomesWithoutAdult: 3,
       dependentHomesWithSeveral: 1,
     } satisfies RegistryGroupCounts);
+  });
+
+  it('gives the headline of the page the same numbers', async () => {
+    const res = await get('/api/personal/summary');
+    const { headline } = personalSummaryResponseSchema.parse(await res.json());
+    const { district } = await vulnerable();
+
+    expect(headline).toEqual({
+      // หมู่ 9 is no village of the district
+      villages: 2,
+      withThreeDoctors: await totalOf({}).then(
+        async (all) => all - (await totalOf({ doctorGap: 'missing_any' })),
+      ),
+      dependents: district.homebound + district.bedridden,
+      dependentsWithoutThreeDoctors: district.dependentsWithoutThreeDoctors,
+    });
+    expect(headline.withThreeDoctors).toBe(11);
   });
 
   it('says who older people live with', async () => {

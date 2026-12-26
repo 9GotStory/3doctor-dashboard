@@ -316,7 +316,7 @@ describe('App routing, cookie auth guard, and OAuth callback', () => {
     it('returns to the open view when the session expires during use', async () => {
       signedInAs = 'SUPER_ADMIN';
       const { router } = renderAtPath('/personal?tab=analytics&doctorGap=missing_any');
-      await screen.findByRole('heading', { name: /ทะเบียนประชากร 3หมอ/ });
+      await screen.findByRole('heading', { name: /ทะเบียนประชากร 3 หมอ/ });
 
       signedInAs = null;
       window.dispatchEvent(new CustomEvent(UNAUTHORIZED_EVENT));
