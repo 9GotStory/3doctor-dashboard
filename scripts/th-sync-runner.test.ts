@@ -759,3 +759,73 @@ describe('th-sync-runner.mjs --force (Forced Re-Resolve, #48)', () => {
     expect(result.stdout).toMatch(/--force\s+Forced Re-Resolve/);
   });
 });
+
+describe('th-sync-runner.mjs --accept-fewer-rows (#165)', () => {
+  const syntheticWorkbook = buildSyntheticWorkbookBuffer([
+    ['รายงาน NCDs'],
+    [''],
+    ['คำนำหน้า', 'ชื่อ-นามสกุล', 'ตำบล'],
+    ['นาง', 'ทดสอบ หนึ่ง', 'บ้านกลาง'],
+  ]);
+
+  /** Mock Worker that refuses a short file unless the operator accepted it. */
+  async function startRefusingWorker() {
+    const calls: Array<{ path: string; json: Record<string, unknown> }> = [];
+    const url = await startMockServer((req, body, res) => {
+      const path = req.url ?? '/';
+      const json = JSON.parse(body) as Record<string, unknown>;
+      calls.push({ path, json });
+      if (path === '/api/sync/fetch-raw') {
+        res.writeHead(200, { 'X-CF-Colo': 'BKK' });
+        res.end(syntheticWorkbook);
+        return;
+      }
+      const isRefused = path === '/api/sync/stage' && json.acceptFewerRows !== true;
+      const replies: Record<string, unknown> = {
+        '/api/sync/touch': { matched: false, skipped: false },
+        '/api/sync/stage': { runId: 'run-short', status: 'staged' },
+        '/api/sync/chunk': { runId: 'run-short', inserted: 1, receivedRows: 1 },
+        '/api/sync/commit': { runId: 'run-short', rowCount: 1, updatedAt: '24/12/2569 09:00' },
+      };
+      res.writeHead(isRefused ? 409 : 200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify(
+          isRefused
+            ? { error: { code: 'ROWS_DROPPED', message: 'ไฟล์จากต้นทางมีเพียง 1 แถว' } }
+            : replies[path],
+        ),
+      );
+    });
+    return { url, calls };
+  }
+
+  const run = (url: string, args: string[]) =>
+    runRunnerCli(
+      ['--year', '2570', '--retry-delay-ms', '0', '--inter-module-delay-ms', '0', ...args],
+      { WORKER_URL: url, SYNC_RUNNER_TOKEN: 'synthetic-short-file-token' },
+    );
+
+  it('fails the module when the Worker refuses a short file, so the timer tries again', async () => {
+    const worker = await startRefusingWorker();
+    const result = await run(worker.url, ['--module', 'NCDS']);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('ไฟล์จากต้นทางมีเพียง 1 แถว');
+    expect(worker.calls.filter((c) => c.path === '/api/sync/fetch-raw')).toHaveLength(2);
+    expect(worker.calls.some((c) => c.path === '/api/sync/chunk')).toBe(false);
+  });
+
+  it('commits the short file with the option', async () => {
+    const worker = await startRefusingWorker();
+    const result = await run(worker.url, ['--module', 'NCDS', '--accept-fewer-rows']);
+    expect(result.status).toBe(0);
+    expect(worker.calls.at(-1)?.path).toBe('/api/sync/commit');
+  });
+
+  it('needs an explicit module, before any network request', async () => {
+    const worker = await startRefusingWorker();
+    const result = await run(worker.url, ['--module', 'ALL', '--accept-fewer-rows']);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('--accept-fewer-rows requires an explicit --module');
+    expect(worker.calls).toHaveLength(0);
+  });
+});

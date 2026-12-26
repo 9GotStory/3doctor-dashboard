@@ -20,7 +20,7 @@
  * Usage:
  *   node scripts/th-sync-runner.mjs [--url <origin>] [--module ALL|NCDS|CARB|ELDERLY_WAIT|ELDERLY_OK|ELDERLY]
  *     [--year <YYYY_BE>] [--chunk-size 250] [--max-retries 2] [--retry-delay-ms 5000]
- *     [--inter-module-delay-ms 2000] [--force] [--dry-run] [--now <ISO>]
+ *     [--inter-module-delay-ms 2000] [--force] [--accept-fewer-rows] [--dry-run] [--now <ISO>]
  */
 
 import { pathToFileURL } from 'node:url';
@@ -40,7 +40,7 @@ const MAX_FAILED_DETAIL_BATCHES_IN_A_ROW = 10;
 const REQUEST_TIMEOUT_MS = 60_000;
 
 const PERSONAL_MODULE_MODES = new Set(['PERSONAL', 'PERSONAL_LIST', 'PERSONAL_DETAIL']);
-const FORCE_MODULE_ARGS = ['NCDS', 'CARB', 'ELDERLY_WAIT', 'ELDERLY_OK', 'ELDERLY'];
+const EXPLICIT_MODULE_ARGS = ['NCDS', 'CARB', 'ELDERLY_WAIT', 'ELDERLY_OK', 'ELDERLY'];
 
 function createTimeoutSignal(ms) {
   if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
@@ -97,6 +97,7 @@ export function parseCliArgs(argv, env = process.env) {
     batchDelayMs: DEFAULT_PERSONAL_BATCH_DELAY_MS,
     dryRun: false,
     force: false,
+    acceptFewerRows: false,
     nowIso: (env.SYNC_NOW_ISO ?? '').trim(),
     help: false,
   };
@@ -189,6 +190,9 @@ export function parseCliArgs(argv, env = process.env) {
       case '--force':
         opts.force = true;
         break;
+      case '--accept-fewer-rows':
+        opts.acceptFewerRows = true;
+        break;
       case '--now':
         opts.nowIso = next().trim();
         break;
@@ -201,14 +205,15 @@ export function parseCliArgs(argv, env = process.env) {
   return opts;
 }
 
-/** Fails before any network request unless `--force` has an explicit dataset module or `ELDERLY`. */
-function assertForceModule(moduleArg) {
-  if (FORCE_MODULE_ARGS.includes(moduleArg)) return;
-  const personalHint = PERSONAL_MODULE_MODES.has(moduleArg)
-    ? '. To re-fetch personal registry details, use --force-refresh instead'
-    : '';
+/** Fails before any network request unless the option has an explicit dataset module or `ELDERLY`. */
+function assertExplicitModule(option, moduleArg) {
+  if (EXPLICIT_MODULE_ARGS.includes(moduleArg)) return;
+  const personalHint =
+    option === '--force' && PERSONAL_MODULE_MODES.has(moduleArg)
+      ? '. To re-fetch personal registry details, use --force-refresh instead'
+      : '';
   throw new Error(
-    `--force requires an explicit --module (one of ${FORCE_MODULE_ARGS.join(', ')})${personalHint}`,
+    `${option} requires an explicit --module (one of ${EXPLICIT_MODULE_ARGS.join(', ')})${personalHint}`,
   );
 }
 
@@ -268,6 +273,7 @@ async function syncSingleModuleOnce({
   chunkSize,
   dryRun,
   force,
+  acceptFewerRows,
   shared,
   log,
 }) {
@@ -346,6 +352,7 @@ async function syncSingleModuleOnce({
       expectedRows: parsed.rowCount,
       source: 'runner',
       colo,
+      ...(acceptFewerRows ? { acceptFewerRows: true } : {}),
     },
     maskPII,
   );
@@ -693,6 +700,8 @@ export async function runSyncRunner(
         '  --batch-delay-ms <ms>          Delay between Personal Worker batches (default: 1000)',
         '  --force                        Forced Re-Resolve: skip /api/sync/touch and re-ingest unchanged data to match service units again',
         '                                 (requires --module NCDS | CARB | ELDERLY_WAIT | ELDERLY_OK | ELDERLY; do not use in scheduled timers)',
+        '  --accept-fewer-rows            Use a file that lost more than half of its rows, after checking the source',
+        '                                 (requires --module as --force does; do not use in scheduled timers)',
         '  --dry-run                      Fetch, parse, and check /api/sync/touch without committing (with --force: fetch and parse only)',
         '  --now <ISO>                    Override clock for fiscal year rollover testing',
       ].join('\n'),
@@ -700,7 +709,8 @@ export async function runSyncRunner(
     return { ok: true, results: [] };
   }
 
-  if (opts.force) assertForceModule(opts.moduleArg);
+  if (opts.force) assertExplicitModule('--force', opts.moduleArg);
+  if (opts.acceptFewerRows) assertExplicitModule('--accept-fewer-rows', opts.moduleArg);
 
   const log = createSafeLogger(maskPII, opts.token, logStream);
 
@@ -784,6 +794,7 @@ export async function runSyncRunner(
           chunkSize: opts.chunkSize,
           dryRun: opts.dryRun,
           force: opts.force,
+          acceptFewerRows: opts.acceptFewerRows,
           shared,
           log,
         });

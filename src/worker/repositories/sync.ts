@@ -67,11 +67,18 @@ export type SyncRepoErrorCode =
   | 'SYNC_RUN_ALREADY_COMMITTED'
   | 'MODULE_KEY_MISMATCH'
   | 'FORBIDDEN_PII_FIELD'
-  | 'ROW_COUNT_MISMATCH';
+  | 'ROW_COUNT_MISMATCH'
+  | 'ROWS_DROPPED';
 
 export type SyncRepoResult<T> =
   | { ok: true; data: T }
-  | { ok: false; status: 400 | 404 | 409; code: SyncRepoErrorCode; message: string };
+  | {
+      ok: false;
+      status: 400 | 404 | 409;
+      code: SyncRepoErrorCode;
+      message: string;
+      rowsInUse?: number;
+    };
 
 function pad2(n: number): string {
   return String(n).padStart(2, '0');
@@ -226,12 +233,65 @@ export interface StageSyncRunInput {
   source: SyncSource;
   colo: string;
   nowMs: number;
+  /** Skips the check for lost rows. */
+  acceptFewerRows?: boolean;
 }
+
+/** With fewer rows than this in use, losing half of them can be ordinary work. */
+const MIN_GUARDED_ROWS = 100;
+const MIN_KEPT_SHARE = 0.5;
+
+/**
+ * The source sometimes sends a file with a small part of its usual rows (ADR-0024). Returns the
+ * number of rows in use when the new file looks like one, after noting the refusal in `sync_meta`.
+ */
+async function refuseShrunkenFile(
+  db: D1Database,
+  { budgetYear, moduleKey, expectedRows, nowMs }: StageSyncRunInput,
+): Promise<number | null> {
+  const inUse = await db
+    .prepare(
+      `SELECT row_count FROM sync_meta
+       WHERE budget_year = ? AND module_key = ? AND active_run_id IS NOT NULL`,
+    )
+    .bind(budgetYear, moduleKey)
+    .first<{ row_count: number }>();
+  const rowsInUse = Number(inUse?.row_count) || 0;
+  if (rowsInUse < MIN_GUARDED_ROWS || expectedRows >= rowsInUse * MIN_KEPT_SHARE) return null;
+
+  await db
+    .prepare(
+      `UPDATE sync_meta
+       SET last_run = ?, last_status = ? || ' (ใช้ข้อมูลเก่า ณ ' || updated_at || ')'
+       WHERE budget_year = ? AND module_key = ?`,
+    )
+    .bind(
+      formatThaiDateTimeSecond(nowMs),
+      `⚠️ ไม่บันทึกไฟล์ใหม่ เพราะมีเพียง ${formatRows(expectedRows)} แถว จากเดิม ${formatRows(rowsInUse)} แถว`,
+      budgetYear,
+      moduleKey,
+    )
+    .run();
+  return rowsInUse;
+}
+
+const formatRows = (count: number) => count.toLocaleString('en-US');
 
 export async function stageSyncRun(
   db: D1Database,
   input: StageSyncRunInput,
-): Promise<SyncStageResponse> {
+): Promise<SyncRepoResult<SyncStageResponse>> {
+  const rowsInUse = input.acceptFewerRows ? null : await refuseShrunkenFile(db, input);
+  if (rowsInUse !== null) {
+    return {
+      ok: false,
+      status: 409,
+      code: 'ROWS_DROPPED',
+      message: `ไฟล์จากต้นทางมีเพียง ${formatRows(input.expectedRows)} แถว จากที่ใช้อยู่ ${formatRows(rowsInUse)} แถว จึงไม่บันทึก และใช้ข้อมูลเดิมต่อ`,
+      rowsInUse,
+    };
+  }
+
   const runId = crypto.randomUUID();
   const startedAt = new Date(input.nowMs).toISOString();
 
@@ -256,10 +316,13 @@ export async function stageSyncRun(
     .run();
 
   return {
-    runId,
-    budgetYear: input.budgetYear,
-    moduleKey: input.moduleKey,
-    status: 'staged',
+    ok: true,
+    data: {
+      runId,
+      budgetYear: input.budgetYear,
+      moduleKey: input.moduleKey,
+      status: 'staged',
+    },
   };
 }
 
