@@ -1,3 +1,4 @@
+import { SYNC_NAMES } from '@/lib/sync-names';
 import type { DashboardOverviewResponse } from '@/types/api';
 
 export const BUDDHIST_ERA_OFFSET = 543;
@@ -124,10 +125,10 @@ export function formatDataDateTime(value: string | null): string | null {
 }
 
 const MODULE_NAMES = [
-  ['ncds', '5 บทบาท NCDs'],
-  ['carb', 'นับคาร์บ'],
-  ['elderlyWait', 'ผู้สูงอายุที่รอคัดกรอง'],
-  ['elderlyOk', 'ผลการคัดกรองผู้สูงอายุ'],
+  ['ncds', SYNC_NAMES.NCDS],
+  ['carb', SYNC_NAMES.CARB],
+  ['elderlyWait', SYNC_NAMES.ELDERLY_WAIT],
+  ['elderlyOk', SYNC_NAMES.ELDERLY_OK],
 ] as const;
 
 /**

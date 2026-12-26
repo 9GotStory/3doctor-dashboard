@@ -225,7 +225,7 @@ export function buildResultsNotes(
   const partly = screened - countWithResult(riskCounts);
   return [
     WORK,
-    `ต้นทางระบุเพียงด้านที่ 1 ถึง ${ELDERLY_DIMENSIONS.length} ชื่อด้านในหน้านี้ สสอ.สอง เป็นผู้กำหนด`,
+    `สสอ.สอง เป็นผู้กำหนดชื่อด้านในหน้านี้ เพราะต้นทางระบุเพียงด้านที่ 1 ถึงด้านที่ ${ELDERLY_DIMENSIONS.length}`,
     'สัดส่วนที่พบความเสี่ยงคิดจากผู้ที่ทราบผลของด้านนั้น',
     ...when(
       partly > 0,

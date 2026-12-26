@@ -117,7 +117,7 @@ describe('notes of ความคืบหน้า (#162)', () => {
 describe('notes of ผลการคัดกรอง (#162)', () => {
   it('says where the names, the shares and the comparisons come from', () => {
     const notes = resultsNotes();
-    expect(notes).toContain('ชื่อด้านในหน้านี้ สสอ.สอง เป็นผู้กำหนด');
+    expect(notes).toContain('สสอ.สอง เป็นผู้กำหนดชื่อด้านในหน้านี้');
     expect(notes).toContain('ควรได้รับการประเมินซ้ำที่หน่วยบริการก่อน');
     expect(notes).toContain('ผู้ที่ไม่ทราบเพศ ซึ่งมีไม่เกิน 20 คนในแต่ละด้าน');
     expect(notes).toContain('เฉพาะผู้ที่ทราบผลของด้านนั้นทั้งสองปี');

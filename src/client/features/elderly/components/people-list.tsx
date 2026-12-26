@@ -48,7 +48,7 @@ import {
   SearchBox,
   type Column,
 } from '@/features/report/list-parts';
-import { UnitChoice, VillageName, type ListArea, type ListChange } from './list-parts';
+import { Blank, UnitChoice, VillageName, type ListArea, type ListChange } from './list-parts';
 
 type PeopleFilters = Pick<ElderlyView, 'group' | 'only' | 'dimension' | 'village'>;
 
@@ -78,18 +78,6 @@ function ResultStrip({ results }: { results: NonNullable<Person['results']> }) {
         </span>
       ))}
     </span>
-  );
-}
-
-/** An empty cell: a dash on the page, in words for screen readers. */
-function Blank({ children }: { children: string }) {
-  return (
-    <>
-      <span aria-hidden="true" className="text-kram-soft">
-        –
-      </span>
-      <span className="sr-only">{children}</span>
-    </>
   );
 }
 

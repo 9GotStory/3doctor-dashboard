@@ -41,7 +41,11 @@ const COLUMNS: readonly [Column<AuditRecord>, ...Column<AuditRecord>[]] = [
     name: 'บัญชี',
     cell: (r) => <span className="wrap-anywhere lg:whitespace-nowrap">{r.email || 'ไม่ระบุ'}</span>,
   },
-  { name: 'ขอบเขต', cell: (r) => (r.scope === 'ALL' ? 'ทั้งอำเภอ' : r.scope || 'ไม่ระบุ') },
+  {
+    name: 'ขอบเขต',
+    cell: (r) =>
+      r.scope === 'ALL' ? <span className="whitespace-nowrap">ทั้งอำเภอ</span> : r.scope || 'ไม่ระบุ',
+  },
   {
     name: 'รายละเอียด',
     cell: (r) => <span className="wrap-anywhere">{r.details || 'ไม่มี'}</span>,

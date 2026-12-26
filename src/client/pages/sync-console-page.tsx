@@ -88,10 +88,11 @@ function formatProgressDetail(progress: SyncProgress | null): string | null {
 }
 
 const formatSyncTime = (value: string | undefined) =>
-  formatDataDateTime(value ?? null) ?? 'ยังไม่เคยซิงก์';
+  formatDataDateTime(value ?? null) ?? 'ยังไม่มีข้อมูล';
 
 /** The Worker stores a result with a sign and a dash for the log, such as `✅ สำเร็จ — 2 แถว`. */
 function LastStatus({ children: status = '' }: { children: string | undefined }) {
+  if (status === 'unknown') return null; // never synced
   const isProblem = /^(❌|⚠️)/u.test(status);
   return (
     <div className={`mt-1 ${isProblem ? 'text-amber-400' : 'text-zinc-400'}`}>
@@ -99,6 +100,9 @@ function LastStatus({ children: status = '' }: { children: string | undefined })
     </div>
   );
 }
+
+/** The result takes the place of the loading toast, without its hint of how long it takes. */
+const SYNC_DONE = { id: 'sync', description: undefined };
 
 export function SyncConsolePage() {
   const qc = useQueryClient();
@@ -189,7 +193,7 @@ export function SyncConsolePage() {
     personalStopRef.current = false;
     setPersonalSyncMode('detail');
     setLogEntries([]);
-    toast.loading(`กำลังดึงรายละเอียดประชากร ${personalDetailLimit} คน…`, {
+    toast.loading(`กำลังดึงรายละเอียดประชากรไม่เกิน ${personalDetailLimit} คน…`, {
       id: 'personal-sync',
     });
 
@@ -292,16 +296,14 @@ export function SyncConsolePage() {
     onSuccess: (res, { moduleKey, budgetYear }) => {
       invalidateAllQueries();
       if (res.success) {
-        toast.success(`${describeSync(moduleKey, budgetYear)} แล้ว`, { id: 'sync' });
+        toast.success(`${describeSync(moduleKey, budgetYear)} แล้ว`, SYNC_DONE);
       } else {
-        toast.error(res.error ?? 'บางชุดข้อมูลซิงก์ไม่สำเร็จ', { id: 'sync' });
+        toast.error(res.error ?? 'บางชุดข้อมูลซิงก์ไม่สำเร็จ', SYNC_DONE);
       }
     },
     onError: (err, { moduleKey, budgetYear }) => {
       const safeMessage = maskPII(err.message);
-      toast.error(`${describeSync(moduleKey, budgetYear)} ไม่สำเร็จ: ${safeMessage}`, {
-        id: 'sync',
-      });
+      toast.error(`${describeSync(moduleKey, budgetYear)} ไม่สำเร็จ: ${safeMessage}`, SYNC_DONE);
     },
     onSettled: () => {
       setProgress(null);
@@ -373,7 +375,7 @@ export function SyncConsolePage() {
                     onClick={() =>
                       fetchMutation.mutate({ moduleKey: m.key, budgetYear: targetBudgetYear })
                     }
-                    className="bg-zinc-800 border-zinc-700 hover:bg-zinc-700 text-zinc-100 h-auto py-4 flex flex-col gap-2 relative"
+                    className="bg-zinc-800 border-zinc-700 hover:bg-zinc-700 text-zinc-100 hover:text-zinc-100 h-auto py-4 flex flex-col gap-2 relative"
                   >
                     <Icon className={`size-6 ${m.color}`} aria-hidden="true" />
                     <span className="text-sm font-semibold">{SYNC_NAMES[m.key]}</span>
@@ -534,7 +536,7 @@ export function SyncConsolePage() {
                 variant="outline"
                 disabled={fetchMutation.isPending || Boolean(personalSyncMode)}
                 onClick={() => void runPersonalListSyncFromBrowser()}
-                className="bg-zinc-800 border-zinc-700 hover:bg-zinc-700 text-zinc-100 gap-2"
+                className="bg-zinc-800 border-zinc-700 hover:bg-zinc-700 text-zinc-100 hover:text-zinc-100 gap-2"
               >
                 {personalSyncMode === 'list' ? (
                   <Loader2
@@ -552,7 +554,7 @@ export function SyncConsolePage() {
                 variant="outline"
                 disabled={fetchMutation.isPending || Boolean(personalSyncMode)}
                 onClick={() => void runPersonalDetailSyncFromBrowser()}
-                className="bg-zinc-800 border-zinc-700 hover:bg-zinc-700 text-zinc-100 gap-2"
+                className="bg-zinc-800 border-zinc-700 hover:bg-zinc-700 text-zinc-100 hover:text-zinc-100 gap-2"
               >
                 {personalSyncMode === 'detail' ? (
                   <Loader2

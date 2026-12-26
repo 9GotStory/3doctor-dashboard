@@ -75,14 +75,14 @@ export const COLUMNS: readonly Column[] = [
   },
   {
     field: 'doctor2',
-    missing: 'ไม่มีหมอคนที่ 2',
+    missing: 'ไม่มีหมอคนที่ 2 (รพ.สต.)',
     name: 'หมอคนที่ 2',
     counter: 'คน',
     filters: { doctorGap: 'missing_doctor2' },
   },
   {
     field: 'doctor3',
-    missing: 'ไม่มีหมอคนที่ 3',
+    missing: 'ไม่มีหมอคนที่ 3 (รพ.)',
     name: 'หมอคนที่ 3',
     counter: 'คน',
     filters: { doctorGap: 'missing_doctor3' },

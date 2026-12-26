@@ -124,7 +124,7 @@ pnpm deploy:staging
      --command "SELECT COUNT(*) AS forbidden_count FROM elderly_wait_records WHERE instr(record_json, 'เลขบัตรประชาชน') > 0;"
    ```
 6. **Live `colo: "BKK"` Manual Sync & TH Sync Runner:**
-   - Trigger `NCDs` (or `ALL`) from `/sync` for the current fiscal year (`2570`) → verify `Terminal` shows `colo=BKK` and commits rows; click again to confirm `/api/sync/touch` skip.
+   - Press `5 บทบาท NCDs` (or `ทุกงาน`) on `/sync` for the current fiscal year (`2570`) → verify `Terminal` shows `colo=BKK` and commits rows; click again to confirm `/api/sync/touch` skip.
    - Run headless runner test from Thailand:
      ```bash
      WORKER_URL=https://<staging-worker-domain> SYNC_RUNNER_TOKEN=<staging-token> \

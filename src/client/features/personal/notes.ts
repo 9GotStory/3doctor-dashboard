@@ -38,7 +38,7 @@ const getRegistryNotes = (ageYear: number) => [
 const SMALL_GROUPS = `กลุ่มที่มีไม่ถึง ${SMALLEST_SHARE_BASE} รายแสดงเฉพาะจำนวน เพราะรายเดียวก็ทำให้ร้อยละเปลี่ยนมาก`;
 
 const LIVING_ALONE =
-  '“อยู่คนเดียว” คือไม่มีผู้อื่นในทะเบียนที่อยู่บ้านเลขที่เดียวกัน แต่อาจมีญาติที่ไม่ได้อยู่ในทะเบียน จึงควรตรวจสอบก่อนใช้';
+  '“อยู่คนเดียว” คือไม่มีผู้อื่นในทะเบียนที่มีตำบล หมู่ และบ้านเลขที่เดียวกัน แต่อาจมีญาติที่ไม่ได้อยู่ในทะเบียน จึงควรตรวจสอบก่อนใช้';
 
 const USABLE_PHONE = 'เบอร์โทรศัพท์ที่ใช้ได้คือเลข 10 หลักที่ขึ้นต้นด้วย 0';
 
@@ -74,7 +74,7 @@ export function buildVulnerableNotes(data: PersonalVulnerableResponse): string[]
     `อสค. คืออาสาสมัครประจำครอบครัว ${NO_OSK}`,
     ...when(
       unitsWithFewOsk > 0,
-      `หน่วยบริการ ${formatCount(unitsWithFewOsk)} แห่งแทบไม่มีบันทึก อสค. ซึ่งอาจเป็นเพราะยังไม่ได้บันทึก`,
+      `หน่วยบริการ ${formatCount(unitsWithFewOsk)} แห่งแทบไม่มีบันทึก อสค. ซึ่งอาจเป็นเพราะยังไม่ได้บันทึก ไม่ใช่ไม่มีผู้ดูแล`,
     ),
     'หมอ 3 คนคือ หมอคนที่ 1 (อสม.) หมอคนที่ 2 (รพ.สต.) และหมอคนที่ 3 (รพ.)',
     DISEASE,
@@ -117,7 +117,7 @@ export function buildPopulationNotes(data: PersonalPopulationResponse): string[]
     ...unlessBlank(describeUnder60(under60WithGroup)),
     ...when(
       reasons.length > 0,
-      `ตัวเลขเรื่องบ้านในแท็บกลุ่มเปราะบางไม่รวมผู้ที่${joinThaiList(
+      `ตัวเลขเรื่องบ้านและการอยู่คนเดียวในแท็บกลุ่มเปราะบางไม่รวมผู้ที่${joinThaiList(
         reasons.map(({ people, reason }) => `${reason} จำนวน ${formatCount(people)} คน`),
       )}`,
     ),
@@ -141,7 +141,7 @@ export function buildDoctorsNotes(data: PersonalDoctorsResponse): string[] {
     ),
     // Definitions of an อสม. and of their households (ADR-0021, decisions 4 and 8)
     'อสม. นับตามชื่อหมอคนที่ 1 ในแต่ละตำบล ชื่อซ้ำในตำบลเดียวกันจึงนับเป็นคนเดียว และผู้ที่ดูแลสองตำบลนับเป็นสองคน',
-    'หน่วยบริการของ อสม. คือแห่งที่มีผู้อยู่ในความดูแลมากที่สุด',
+    'หน่วยบริการของ อสม. คือแห่งที่มีผู้ที่อยู่ในความดูแลมากที่สุด',
     'หลังคาเรือนนับจากบ้านเลขที่และหมู่ที่ไม่ซ้ำกัน ไม่นับผู้ที่ไม่มีบ้านเลขที่ มีเลขเป็น 0 หรือ 999 หรือไม่ระบุหมู่',
     ...when(
       total > 0,

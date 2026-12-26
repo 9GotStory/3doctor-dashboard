@@ -25,6 +25,7 @@ import {
   type SyncStageResponse,
   type SyncTouchResponse,
 } from '@shared/index';
+import { joinThaiList } from '@/features/overview/format';
 import type { LogEntry, ModuleKey } from '@/types/api';
 import { describeSync, SYNC_NAMES } from './sync-names';
 import {
@@ -233,7 +234,9 @@ async function syncSingleModule(params: {
   }
 
   if (colo !== 'BKK' && colo !== 'local') {
-    emit(`⚠️ ดึงผ่าน colo=${colo} แทน BKK ระบบ 3 หมออาจไม่ตอบ เพราะรับเฉพาะการเชื่อมต่อจากในประเทศไทย`);
+    emit(
+      `⚠️ ดึงผ่าน colo=${colo} แทน BKK ครั้งต่อไประบบ 3 หมออาจไม่ตอบ เพราะรับเฉพาะการเชื่อมต่อจากในประเทศไทย`,
+    );
   }
 
   const buffer = await rawRes.arrayBuffer();
@@ -462,7 +465,7 @@ export async function runBrowserSync(options: RunBrowserSyncOptions): Promise<Sy
 
   const failed = results.filter((r) => r.status === 'failed');
   if (failed.length > 0) {
-    const summary = `ไม่สำเร็จ ${failed.length} จาก ${results.length} ชุดข้อมูล ได้แก่ ${failed.map((f) => SYNC_NAMES[f.moduleKey]).join(', ')}`;
+    const summary = `ไม่สำเร็จ ${failed.length} จาก ${results.length} ชุดข้อมูล ได้แก่ ${joinThaiList(failed.map((f) => SYNC_NAMES[f.moduleKey]))}`;
     emit(`⚠️ ${summary}`);
     return {
       success: false,

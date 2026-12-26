@@ -48,7 +48,7 @@ describe('CompletenessTab', () => {
     const user = userEvent.setup();
     renderTab();
     const cell = await screen.findByRole('button', {
-      name: 'รพ.สอง ไม่มีหมอคนที่ 2 75% จำนวน 591 จาก 791 คน ดูรายชื่อ',
+      name: 'รพ.สอง ไม่มีหมอคนที่ 2 (รพ.สต.) 75% จำนวน 591 จาก 791 คน ดูรายชื่อ',
     });
     expect(within(cell).getByText('75%')).toHaveClass('underline');
     cell.focus();
@@ -72,7 +72,9 @@ describe('CompletenessTab', () => {
   it('counts people in a small unit, and says when nobody should have the field', async () => {
     renderTab();
     const small = within(await screen.findByRole('row', { name: /^สสช\.บ้านสี่/ }));
-    expect(small.getByRole('button', { name: /ไม่มีหมอคนที่ 2 4 จาก 5 คน/ })).toBeInTheDocument();
+    expect(
+      small.getByRole('button', { name: /ไม่มีหมอคนที่ 2 \(รพ\.สต\.\) 4 จาก 5 คน/ }),
+    ).toBeInTheDocument();
     expect(small.getByText(/ยังไม่ได้จัดกลุ่ม ไม่มีผู้ที่มีอายุในช่วงนี้$/)).toBeInTheDocument();
     expect(screen.queryByRole('row', { name: /บ้านเจ็ด/ })).not.toBeInTheDocument();
   });
