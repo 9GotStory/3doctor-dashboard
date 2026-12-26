@@ -3,6 +3,12 @@ import { formatCount } from './format';
 
 type UnitRow = DashboardOverviewUnitRow;
 
+/** The service unit when only one is on view, which decides the form of the page (ADR-0026). */
+export function getOnlyUnit(units: readonly UnitRow[]): UnitRow | undefined {
+  const mapped = units.filter((row) => !row.isUnmapped);
+  return mapped.length === 1 ? mapped[0] : undefined;
+}
+
 /** Positions in `ncdsDone` and `carbDone`, which keep the order of the source columns. */
 export const NCDS_ITEM_LABELS = [
   'คัดกรองตนเอง',

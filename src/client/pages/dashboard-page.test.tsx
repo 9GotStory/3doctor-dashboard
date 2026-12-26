@@ -17,6 +17,7 @@ import {
   settleBeforeRender,
   withUnflushedEvents,
 } from '../test/unflushed-events';
+import { keepWords } from '@/features/overview/format';
 import { makeSummary } from '@/features/elderly/test-fixtures';
 import { DashboardPage } from './dashboard-page';
 
@@ -56,6 +57,20 @@ async function openFromRow(
 
 const openNcdsOf = (user: ReturnType<typeof userEvent.setup>, unitName: string) =>
   openFromRow(user, unitName, /^หน้า 5 บทบาท NCDs ของ/);
+
+const ONE_UNIT = {
+  budgetYear: '2570',
+  tambons: ['บ้านกลาง'],
+  units: [
+    {
+      code: '6415',
+      name: 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านวังดิน',
+      tambon: 'บ้านกลาง',
+      coveredTambons: ['บ้านกลาง'],
+      villageCount: 3,
+    },
+  ],
+};
 
 describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
   const superAdmin: AuthUser = {
@@ -248,7 +263,7 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
     vi.restoreAllMocks();
   });
 
-  it('defaults SUPER_ADMIN to ภาพรวมหน่วยบริการ tab, states people without a unit, and supports drill-down to NCDs', async () => {
+  it('defaults SUPER_ADMIN to ภาพรวม tab, states people without a unit, and supports drill-down to NCDs', async () => {
     vi.spyOn(api, 'getMe').mockResolvedValue(superAdmin);
     const user = userEvent.setup();
     renderDashboard(superAdmin);
@@ -273,53 +288,66 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
     expect(screen.getByRole('button', { name: /หน่วยบริการ: รพ\.สต\.บ้านวังดิน/ })).toBeInTheDocument();
   }, 15_000);
 
-  it('hides ภาพรวมหน่วยบริการ tab & UnitMultiSelect for single-unit STAFF and lands directly on NCDs', async () => {
+  it('lands single-unit STAFF on the overview of their unit, without a unit filter (#173)', async () => {
     vi.spyOn(api, 'getMe').mockResolvedValue(singleUnitStaff);
-    vi.spyOn(api, 'getDashboardUnits').mockResolvedValue({
-      budgetYear: '2570',
-      tambons: ['บ้านกลาง'],
-      units: [
-        {
-          code: '6415',
-          name: 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านวังดิน',
-          tambon: 'บ้านกลาง',
-          coveredTambons: ['บ้านกลาง'],
-          villageCount: 3,
-        },
-      ],
+    vi.spyOn(api, 'getDashboardUnits').mockResolvedValue(ONE_UNIT);
+    const overview = await api.getDashboardOverview();
+    vi.spyOn(api, 'getDashboardOverview').mockResolvedValue({
+      ...overview,
+      units: overview.units.slice(0, 1),
     });
-    vi.spyOn(api, 'getNcdsJson').mockResolvedValue({
-      budgetYear: '2570',
-      updatedAt: '2026-10-15T08:00:00Z',
-      lastStatus: 'ok',
-      total: 1,
-      records: [
-        {
-          unit_code: '6415',
-          คำนำหน้า: 'นาง',
-          'ชื่อ-นามสกุล': 'อสม. หนึ่ง',
-          ตำบล: 'บ้านกลาง',
-          สังกัดหน่วยบริการ: 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านวังดิน',
-          สถานะการคัดกรองตนเอง: 'ดำเนินการสำเร็จ',
-        },
-      ],
-    });
+    const ncds = vi.spyOn(api, 'getNcdsJson');
 
     renderDashboard(singleUnitStaff);
 
     expect(
-      await screen.findByRole('heading', { name: 'ผลงานของหน่วยบริการ' }, { timeout: 5_000 }),
+      await screen.findByRole(
+        'heading',
+        { name: keepWords('ผู้รอคัดกรองรายหมู่บ้าน') },
+        { timeout: 5_000 },
+      ),
     ).toBeInTheDocument();
-    expect(screen.queryByRole('tab', { name: /ภาพรวมหน่วยบริการ/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { selected: true })).toHaveTextContent(/^ภาพรวม$/);
+    expect(ncds).not.toHaveBeenCalled();
     expect(
       screen.queryByRole('button', { name: /หน่วยบริการ: ทุกหน่วยบริการ/ }),
     ).not.toBeInTheDocument();
     expect(screen.getByText(/หน่วยบริการ: รพ\.สต\.บ้านวังดิน/)).toBeInTheDocument();
+  }, 15_000);
+
+  it('shows single-unit STAFF only the card of their unit on the NCDs tab', async () => {
+    vi.spyOn(api, 'getMe').mockResolvedValue(singleUnitStaff);
+    vi.spyOn(api, 'getDashboardUnits').mockResolvedValue(ONE_UNIT);
+    const { records, ...ncds } = await api.getNcdsJson();
+    vi.spyOn(api, 'getNcdsJson').mockResolvedValue({ ...ncds, records: records.slice(0, 1) });
+
+    const { search } = renderDashboard(singleUnitStaff, '/?tab=ncds');
+
+    expect(
+      await screen.findByRole('heading', { name: 'ผลงานของหน่วยบริการ' }, { timeout: 5_000 }),
+    ).toBeInTheDocument();
+    expect(search()).toBe('?tab=ncds');
     // With one unit in scope there is nothing to compare, so only its card shows
     expect(screen.queryByRole('group', { name: 'มุมมอง' })).not.toBeInTheDocument();
   }, 15_000);
 
-  it('lands multi-unit UNIT_ADMIN immediately on ภาพรวมหน่วยบริการ without flashing NCDs and cascades Tambon -> Unit dropdown', async () => {
+  it('tells a reader without an active unit why there are no figures, and asks for none', async () => {
+    const noUnit = { ...singleUnitStaff, tambon: '', unitCode: '', unitNames: [] };
+    vi.spyOn(api, 'getMe').mockResolvedValue(noUnit);
+    vi.spyOn(api, 'getDashboardUnits').mockResolvedValue({
+      budgetYear: '2570',
+      tambons: [],
+      units: [],
+    });
+    renderDashboard(noUnit);
+
+    expect(await screen.findByText(/บัญชีนี้ไม่มีหน่วยบริการที่ใช้ได้/)).toBeInTheDocument();
+    expect(screen.queryByText('รพ.สต.บ้านวังดิน')).not.toBeInTheDocument();
+    expect(api.getDashboardOverview).not.toHaveBeenCalled();
+    expect(api.getVolunteersStarted).not.toHaveBeenCalled();
+  });
+
+  it('lands multi-unit UNIT_ADMIN immediately on ภาพรวม without flashing NCDs and cascades Tambon -> Unit dropdown', async () => {
     const multiUnitAdmin: AuthUser = {
       authorized: true,
       email: 'multi-unit@example.test',
@@ -349,19 +377,6 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
 
   describe('View Link (ADR-0014)', () => {
     const NOTICE = 'ตัวกรองบางรายการในลิงก์ใช้ไม่ได้ จึงแสดงข้อมูลตามสิทธิ์ของคุณ';
-    const ONE_UNIT = {
-      budgetYear: '2570',
-      tambons: ['บ้านกลาง'],
-      units: [
-        {
-          code: '6415',
-          name: 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านวังดิน',
-          tambon: 'บ้านกลาง',
-          coveredTambons: ['บ้านกลาง'],
-          villageCount: 3,
-        },
-      ],
-    };
     const yearSelect = () => screen.getByLabelText('เลือกปีงบประมาณ');
     const activeTab = () => screen.getByRole('tab', { selected: true });
 
@@ -374,7 +389,7 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
         '2569',
       );
       expect(yearSelect()).toHaveValue('2570');
-      expect(activeTab()).toHaveTextContent('ภาพรวมหน่วยบริการ');
+      expect(activeTab()).toHaveTextContent(/^ภาพรวม$/);
       expect(screen.getByRole('button', { name: 'ตำบล: บ้านกลาง' })).toBeInTheDocument();
       expect(
         screen.getByRole('button', { name: /หน่วยบริการ: รพ\.สต\.บ้านวังดิน/ }),
@@ -401,7 +416,7 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
 
       await act(() => router.navigate(-1));
       await waitFor(() => expect(search()).toBe(''));
-      expect(activeTab()).toHaveTextContent('ภาพรวมหน่วยบริการ');
+      expect(activeTab()).toHaveTextContent(/^ภาพรวม$/);
       expect(yearSelect()).toHaveValue('2570');
 
       await act(() => router.navigate(1));
@@ -524,7 +539,7 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
       });
       await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
       expect(search()).toBe('');
-      expect(activeTab()).toHaveTextContent('ภาพรวมหน่วยบริการ');
+      expect(activeTab()).toHaveTextContent(/^ภาพรวม$/);
     });
 
     it('clears all filters in a single update', async () => {
@@ -673,13 +688,13 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
       expect(api.getDashboardUnits).not.toHaveBeenCalledWith('2566');
     });
 
-    it('opens the default tab silently when a single-unit user follows tab=overview', async () => {
+    it('opens a shared tab=overview link for a single-unit user, with its comparison (#173)', async () => {
       vi.spyOn(api, 'getMe').mockResolvedValue(singleUnitStaff);
       vi.spyOn(api, 'getDashboardUnits').mockResolvedValue(ONE_UNIT);
       const { search } = renderDashboard(singleUnitStaff, '/?tab=overview&compare=2569');
 
-      await waitFor(() => expect(search()).toBe(''));
-      expect(activeTab()).toHaveTextContent('5 บทบาท NCDs');
+      await waitFor(() => expect(search()).toBe('?compare=2569'));
+      expect(activeTab()).toHaveTextContent(/^ภาพรวม$/);
       expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
     });
 

@@ -13,10 +13,15 @@ export const countWaiting = ({ waiting, waitingUnmatched }: VolunteersStarted) =
   sum(waiting) + waitingUnmatched;
 
 /** Words that change once the fiscal year has ended. */
-export const startWords = (isRunning: boolean) => ({
-  notStarted: isRunning ? 'ยังไม่เริ่ม' : 'ไม่ได้เริ่ม',
-  waiting: isRunning ? 'ผู้สูงอายุที่รอคัดกรอง' : 'ผู้สูงอายุที่ไม่ได้คัดกรอง',
-});
+export function startWords(isRunning: boolean) {
+  const notScreened = isRunning ? 'รอคัดกรอง' : 'ไม่ได้คัดกรอง';
+  return {
+    notStarted: isRunning ? 'ยังไม่เริ่ม' : 'ไม่ได้เริ่ม',
+    notScreened,
+    waiting: `ผู้สูงอายุที่${notScreened}`,
+    perVillage: isRunning ? 'ผู้รอคัดกรองรายหมู่บ้าน' : 'ผู้ที่ไม่ได้คัดกรองของแต่ละหมู่บ้าน',
+  };
+}
 
 /** The people of a unit who wait with other อสม., and อสม. who have started all three. */
 export const REST_COLOR = '#d5dcf1';

@@ -2,11 +2,13 @@ import { PACE_NOTE } from '@/features/report/pace-legend';
 import type { DashboardOverviewResponse, DashboardOverviewUnitRow } from '@/types/api';
 import { formatCount, joinThaiList } from './format';
 import type { FiscalYearProgress } from './pace';
+import { getOnlyUnit } from './roster';
+import { startWords } from './volunteer-start';
 
-function describeUnmapped(row: DashboardOverviewUnitRow): string[] {
+function describeUnmapped(row: DashboardOverviewUnitRow, waiting: string): string[] {
   const parts = [
     ...(row.elderlyScreened > 0 ? [`ผู้สูงอายุที่คัดกรองแล้ว ${formatCount(row.elderlyScreened)} คน`] : []),
-    ...(row.elderlyWait > 0 ? [`ผู้สูงอายุที่รอคัดกรอง ${formatCount(row.elderlyWait)} คน`] : []),
+    ...(row.elderlyWait > 0 ? [`${waiting} ${formatCount(row.elderlyWait)} คน`] : []),
     ...(row.ncdsTotal > 0 ? [`อสม. ในงาน NCDs ${formatCount(row.ncdsTotal)} คน`] : []),
     ...(row.carbTotal > 0 ? [`อสม. ในงานนับคาร์บ ${formatCount(row.carbTotal)} คน`] : []),
   ];
@@ -18,16 +20,22 @@ export function buildNotes(data: DashboardOverviewResponse, year: FiscalYearProg
   const { totals, units } = data;
   const volunteers = totals.ncdsTotal || totals.carbTotal;
   const unmapped = units.find((row) => row.isUnmapped);
+  const isOneUnit = getOnlyUnit(units) !== undefined;
+  const words = startWords(year.isRunning);
   return [
     ...(year.isRunning ? [PACE_NOTE] : []),
     'งานคัดกรองผู้สูงอายุคิดจากผู้ที่คัดกรองแล้ว ส่วนงาน 5 บทบาท NCDs คือค่าเฉลี่ยของ 6 รายการ และงานนับคาร์บคือค่าเฉลี่ยของ 2 รายการ',
-    `อสม. ที่${year.isRunning ? 'ยังไม่เริ่ม' : 'ไม่ได้เริ่ม'} คือผู้ที่ไม่มีผลงานในรายการใดของงานนั้น`,
-    '“รอคัดกรองมากที่สุด” คือหน่วยบริการกลุ่มเล็กที่สุดที่มีผู้รอคัดกรองรวมกันถึง 2 ใน 3 ของทั้งหมด',
+    `อสม. ที่${words.notStarted} คือผู้ที่ไม่มีผลงานในรายการใดของงานนั้น`,
+    ...(isOneUnit
+      ? []
+      : ['“รอคัดกรองมากที่สุด” คือหน่วยบริการกลุ่มเล็กที่สุดที่มีผู้รอคัดกรองรวมกันถึง 2 ใน 3 ของทั้งหมด']),
     'การเริ่มงานนับจากผลงานในระบบ 3 หมอ ผลคัดกรองที่เจ้าหน้าที่บันทึกแทนไม่นับเป็นผลงานของ อสม.',
     '“จับคู่ อสม. ไม่ได้” คือผู้สูงอายุที่ไม่มีชื่อ อสม. หรือชื่อ อสม. ไม่ตรงกับผู้ใดหรือตรงกับหลายคนในหน่วยบริการเดียวกัน โดยเทียบเฉพาะ อสม. ในพื้นที่ที่เลือก',
     `ข้อมูลครอบคลุม ${formatCount(totals.villageCount)} หมู่บ้าน${volunteers > 0 ? ` และ อสม. ${formatCount(volunteers)} คน` : ''}`,
-    ...(unmapped ? describeUnmapped(unmapped) : []),
-    'สสอ.สอง เป็นผู้กำกับติดตาม จึงไม่อยู่ในรายการหน่วยบริการ',
+    ...(unmapped
+      ? describeUnmapped(unmapped, startWords(year.isRunning || !isOneUnit).waiting)
+      : []),
+    ...(isOneUnit ? [] : ['สสอ.สอง เป็นผู้กำกับติดตาม จึงไม่อยู่ในรายการหน่วยบริการ']),
     'ผลงานของแต่ละวันคือยอดที่เพิ่มขึ้นจากการซิงก์ครั้งก่อน',
   ];
 }

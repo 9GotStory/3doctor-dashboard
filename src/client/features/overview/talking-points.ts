@@ -13,6 +13,18 @@ export function formatVillage(village: WaitVillage, withTambon: boolean): string
   return withTambon && village.tambon ? `ต.${village.tambon} ${place}` : place;
 }
 
+/** People waiting whose village is known, apart from the others, and the longest bar. */
+export function splitWaitVillages(waitVillages: readonly WaitVillage[]) {
+  const villages = waitVillages.filter((v) => v.villageNo !== null);
+  return {
+    villages,
+    withoutVillage: waitVillages
+      .filter((v) => v.villageNo === null)
+      .reduce((sum, v) => sum + v.count, 0),
+    most: Math.max(1, ...villages.map((v) => v.count)),
+  };
+}
+
 function elderlyPoint(
   row: DashboardOverviewUnitRow,
   rows: readonly DashboardOverviewUnitRow[],

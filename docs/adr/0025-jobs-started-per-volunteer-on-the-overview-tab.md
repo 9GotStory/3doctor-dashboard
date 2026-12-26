@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-26
 - **Scope:** Overview tab (`การเริ่มงานของ อสม.`), `GET /api/dashboard/volunteers-started`
+- **Amended by:** [ADR-0026](0026-overview-of-one-service-unit.md) (decision 6, when one service unit is on view)
 - **Related:** [ADR-0009](0009-admin-portal-area-master-data-and-service-unit-scoping.md), [ADR-0017](0017-volunteer-care-counts-on-the-ncds-tab.md), [ADR-0020](0020-elderly-tab-definitions-and-person-level-registry-use.md), [ADR-0023](0023-source-data-is-read-only-and-unit-scope-of-screening-results.md), [Issue #168](https://github.com/9GotStory/3doctor-dashboard/issues/168)
 
 ---

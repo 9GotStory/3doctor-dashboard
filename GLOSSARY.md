@@ -45,8 +45,12 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
 
 ### Dashboard Modules & Clinical Concepts
 
-- **ภาพรวมหน่วยบริการ (`Executive Overview` — [ADR-0010](docs/adr/0010-dashboard-unit-analytics-and-executive-overview.md), [ADR-0012](docs/adr/0012-yoy-comparison-and-unit-progress-snapshots.md))**
-  Default dashboard tab for district roles (`SUPER_ADMIN`/`ADMIN`) and multi-unit users, backed by pure-SQL `GET /api/dashboard/overview` (pace header, 17-unit roster, drill-down, Zero-PII aggregate Excel export; [ADR-0016](docs/adr/0016-pace-concept-and-visual-language.md)), **Jobs started per อสม.** (`การเริ่มงานของ อสม.`; `GET /api/dashboard/volunteers-started`, [ADR-0025](docs/adr/0025-jobs-started-per-volunteer-on-the-overview-tab.md)), opt-in marker for the result of an earlier year (`เทียบกับปีงบประมาณ`), and lazy collapsible **Work by Period** (`ผลงานตามช่วงเวลา`: work added in 7, 30 or 90 days or the whole year, and the units without added work; `GET /api/dashboard/trends`, `unit_progress_snapshots`, [ADR-0024](docs/adr/0024-work-by-period-and-shrunken-source-files.md)).
+- **ภาพรวม (`Executive Overview` — [ADR-0010](docs/adr/0010-dashboard-unit-analytics-and-executive-overview.md), [ADR-0012](docs/adr/0012-yoy-comparison-and-unit-progress-snapshots.md))**
+  Default dashboard tab for every reader, backed by pure-SQL `GET /api/dashboard/overview` (pace header, 17-unit roster, drill-down, Zero-PII aggregate Excel export; [ADR-0016](docs/adr/0016-pace-concept-and-visual-language.md)), **Jobs started per อสม.** (`การเริ่มงานของ อสม.`; `GET /api/dashboard/volunteers-started`, [ADR-0025](docs/adr/0025-jobs-started-per-volunteer-on-the-overview-tab.md)), opt-in marker for the result of an earlier year (`เทียบกับปีงบประมาณ`), and lazy collapsible **Work by Period** (`ผลงานตามช่วงเวลา`: work added in 7, 30 or 90 days or the whole year, and the units without added work; `GET /api/dashboard/trends`, `unit_progress_snapshots`, [ADR-0024](docs/adr/0024-work-by-period-and-shrunken-source-files.md)).
+
+- **ภาพรวมอำเภอ / ภาพรวมของหน่วยบริการ** *([ADR-0026](docs/adr/0026-overview-of-one-service-unit.md))*
+  Two forms of the `ภาพรวม` tab. **ภาพรวมอำเภอ** compares several service units. **ภาพรวมของหน่วยบริการ** shows one service unit. A list of its อสม. by name, with the jobs each has started, is not built yet. The number of units on view decides which form shows, not the role of the reader.
+  - _Avoid_: `ภาพรวมหน่วยบริการ` for either form, because it reads as one unit but compares them all.
 
 - **5 บทบาท NCDs** *(NCDs Module — ต่อสู้โรค NCDs)*
   Dashboard module (`NCDS`, table `ncds_records`, endpoint `GET /api/ncds`, upstream export `export-osm-ncds` with dynamic `report_budget=<budgetYear>`) tracking non-communicable disease volunteer activities across **6 status columns** per อสม. (`NCDS_STATUS_COLUMNS` in `src/shared/ncds-stage.ts`; short names in `NCDS_ITEM_LABELS`):

@@ -1,6 +1,7 @@
 import type { DashboardOverviewResponse } from '@/types/api';
 import { formatCount } from '../format';
 import { CARB_ITEM_LABELS, NCDS_ITEM_LABELS } from '../roster';
+import type { startWords } from '../volunteer-start';
 
 type Totals = DashboardOverviewResponse['totals'];
 
@@ -19,6 +20,7 @@ export function buildPaceRows(
   totals: Totals,
   previous: Totals | undefined,
   withItems: boolean,
+  { notStarted, notScreened }: ReturnType<typeof startWords>,
 ): PaceRow[] {
   const job = (row: Omit<PaceRow, 'kind'>): PaceRow => ({ kind: 'job', ...row });
   const items = (
@@ -47,7 +49,7 @@ export function buildPaceRows(
       id: 'elderly',
       name: 'คัดกรองผู้สูงอายุ',
       percent: totals.elderlyCoveragePercent,
-      note: `รอคัดกรอง ${formatCount(totals.elderlyWait)} คน`,
+      note: `${notScreened} ${formatCount(totals.elderlyWait)} คน`,
       previousPercent: previous?.elderlyCoveragePercent,
     }),
     ...gap('gap-ncds'),
@@ -55,7 +57,7 @@ export function buildPaceRows(
       id: 'ncds',
       name: '5 บทบาท NCDs',
       percent: totals.ncdsAvgPercent,
-      note: `อสม. ที่ยังไม่เริ่ม ${formatCount(totals.ncdsNotStarted)} คน`,
+      note: `อสม. ที่${notStarted} ${formatCount(totals.ncdsNotStarted)} คน`,
       previousPercent: previous?.ncdsAvgPercent,
     }),
     ...items(
@@ -70,7 +72,7 @@ export function buildPaceRows(
       id: 'carb',
       name: 'นับคาร์บ',
       percent: totals.carbAvgPercent,
-      note: `อสม. ที่ยังไม่เริ่ม ${formatCount(totals.carbNotStarted)} คน`,
+      note: `อสม. ที่${notStarted} ${formatCount(totals.carbNotStarted)} คน`,
       previousPercent: previous?.carbAvgPercent,
     }),
     ...items(

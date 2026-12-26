@@ -5,7 +5,7 @@ Single Cloudflare Worker (React 19 Static Assets + Hono API) + Cloudflare D1 (**
 ## 📚 คู่มือและเอกสาร SSOT
 
 ### คู่มือใช้งาน, ผู้ดูแล และปฏิบัติการ
-- **[docs/USER_GUIDE.md](docs/USER_GUIDE.md)** — คู่มือสำหรับเจ้าหน้าที่ทุกคน (เข้าสู่ระบบ, ภาพรวมหน่วยบริการ, YoY, NCDs, CARB, ผู้สูงอายุ, ทะเบียนประชากร `/personal` และการแก้ปัญหาเบื้องต้น)
+- **[docs/USER_GUIDE.md](docs/USER_GUIDE.md)** — คู่มือสำหรับเจ้าหน้าที่ทุกคน (เข้าสู่ระบบ, ภาพรวม, YoY, NCDs, CARB, ผู้สูงอายุ, ทะเบียนประชากร `/personal` และการแก้ปัญหาเบื้องต้น)
 - **[docs/ADMIN_GUIDE.md](docs/ADMIN_GUIDE.md)** — คู่มือสำหรับ `SUPER_ADMIN` (หน้า `/admin` 3 แท็บ, 4-Tier RBAC, Service-Unit Scoping, `/sync`, Auto-Sync รายวัน/รายสัปดาห์ และฐานข้อมูล D1)
 - **[docs/deployment.md](docs/deployment.md)** — คู่มือ Provision D1, Worker Secrets, Remote Migrations, Legacy Import, Deploy (`pnpm deploy:staging` / `pnpm deploy:production`), Systemd Timers และ Rollback
 - **[docs/MANUAL_TEST_PLAN.md](docs/MANUAL_TEST_PLAN.md)** — แผนการทดสอบอัตโนมัติ (`pnpm verify`), offline browser QA และ live staging/production verification
@@ -16,7 +16,7 @@ Single Cloudflare Worker (React 19 Static Assets + Hono API) + Cloudflare D1 (**
 - **[PRODUCT.md](PRODUCT.md)** — As-Is Product Truth & Core Modules (v6.x)
 - **[DESIGN.md](DESIGN.md)** — As-Is Design System Snapshot (Open `DESIGN.md` Spec — Mandatory PO Design Approval Gate)
 - **[GLOSSARY.md](GLOSSARY.md)** — Canonical Domain Vocabulary & 18-Table D1 Entity Mapping
-- **[docs/adr/](docs/adr/)** — Architecture Decision Records (`0001`–`0025`)
+- **[docs/adr/](docs/adr/)** — Architecture Decision Records (`0001`–`0026`)
 - **[docs/agents/](docs/agents/)** — Issue Tracker (`issue-tracker.md`), Triage Labels (`triage-labels.md`), Domain Metadata (`domain.md`)
 - **[docs/archive/README.md](docs/archive/README.md)** — ดัชนีเอกสารประวัติศาสตร์ v4.x–v5.x และไฟล์ legacy HTML
 
@@ -32,7 +32,7 @@ Single Cloudflare Worker (React 19 Static Assets + Hono API) + Cloudflare D1 (**
 
 | Route | สิทธิ์ที่เข้าถึงได้ | ความสามารถหลัก |
 | --- | --- | --- |
-| `/` | ทุก Role ที่ `active = 1` | Dashboard หลายปีงบประมาณ: **ภาพรวมหน่วยบริการ** (+ YoY & ผลงานตามช่วงเวลา), **5 บทบาท NCDs**, **นับคาร์บ**, **คัดกรองผู้สูงอายุ** (ความคืบหน้า + ผลการคัดกรอง + รายชื่อและใบงาน) |
+| `/` | ทุก Role ที่ `active = 1` | Dashboard หลายปีงบประมาณ: **ภาพรวม** ของอำเภอหรือของหน่วยบริการแห่งเดียว (+ YoY & ผลงานตามช่วงเวลา), **5 บทบาท NCDs**, **นับคาร์บ**, **คัดกรองผู้สูงอายุ** (ความคืบหน้า + ผลการคัดกรอง + รายชื่อและใบงาน) |
 | `/personal` | `SUPER_ADMIN`, `ADMIN` | **ทะเบียนประชากร 3 หมอ** (Read-Only): แท็บ `กลุ่มเปราะบาง` (ผู้ดูแลของผู้ที่ติดบ้านหรือติดเตียง จำนวนรายหน่วยบริการและหมู่บ้าน + ดาวน์โหลด Excel เฉพาะยอดรวม), แท็บ `ประชากรในทะเบียน` (โครงสร้างอายุ และผู้สูงอายุที่ยังไม่ได้จัดกลุ่ม), แท็บ `3 หมอและ อสม.` (หน่วยบริการที่ประชากรยังมีหมอไม่ครบ จำนวนประชากรที่ อสม. แต่ละคนดูแล และอายุของ อสม.), แท็บ `ความครบถ้วน` (ช่องข้อมูลที่ยังบันทึกไม่ครบรายหน่วยบริการ และข้อควรระวังเมื่ออ่านข้อมูล) และแท็บ `ทะเบียนรายชื่อ` (ตัวกรอง + สรุปยอด Excel เฉพาะยอดรวม + Detail Modal ถอดรหัส CID พร้อม audit log) |
 | `/admin` | `SUPER_ADMIN` เท่านั้น | **Admin Portal** 3 แท็บ: จัดการผู้ใช้งาน (`users`), ดูหน่วยบริการและหมู่บ้านที่รับผิดชอบ ซึ่งแก้ไขที่ `thaiphc` และดูบันทึกการใช้งาน (`audit_log`) |
 | `/sync` | `SUPER_ADMIN` เท่านั้น | **ซิงก์ข้อมูล** (Sync Console) (Dark operational surface): ดึงข้อมูลผ่าน Worker Proxy-Fetch (`colo: "BKK"`), แปลง `.xlsx` นอก Worker, `content_hash` skip, atomic `sync_run_id` swap และ 2-Stage `PERSONAL` sync |
@@ -130,7 +130,7 @@ Timers รันจาก sync checkout แยกที่มีเฉพาะ 
 ├── docs/
 │   ├── USER_GUIDE.md, ADMIN_GUIDE.md, deployment.md, MANUAL_TEST_PLAN.md
 │   ├── agent-workflow.md
-│   ├── adr/                 ← Architecture Decision Records (`0001`–`0025`)
+│   ├── adr/                 ← Architecture Decision Records (`0001`–`0026`)
 │   ├── agents/              ← issue-tracker, triage-labels, domain metadata
 │   └── archive/             ← legacy-index.html + historical v4.x–v5.x plans
 └── README.md
@@ -191,6 +191,6 @@ gitleaks git . --redact=100
 - ✅ **v5.x (`gas-deployed/v5.7.0`)** — OAuth PKCE, React mobile responsive UI, Multi-year fiscal year partitioning & CI4 sync (archived baseline)
 - ✅ **v6.0 (Phase 1)** — Single Cloudflare Worker + Static Assets + D1 migration, Hybrid `colo: "BKK"` sync, `PERSONAL` registry + 4-Tier RBAC + AES-256-GCM + encrypted `moph_upstream_session` cache
 - ✅ **v6.x (Phase 2)** — `/admin` Portal, Song District 8 ตำบล / 85 หมู่บ้าน master data & Service-Unit Scoping
-- ✅ **v6.x (Phase 3)** — `ภาพรวมหน่วยบริการ` Executive Overview tab, cascading `ตำบล` + `หน่วยบริการ` filters & per-unit analytics heatmaps
+- ✅ **v6.x (Phase 3)** — `ภาพรวม` Executive Overview tab, cascading `ตำบล` + `หน่วยบริการ` filters & per-unit analytics heatmaps
 - ✅ **v6.x (Phase 4A–4C)** — Paid D1 read indexes, Lazy Elderly Wait & Village/อสม. Action Plan, opt-in YoY comparison + Daily Progress Snapshots, `/personal` Vulnerable-Group & 3-Doctor Analytics tab + `elderly_ok` Tier 2.5 unit-resolution boost
 - ✅ **v6.x (Ops Hardening)** — Fail-closed `pnpm deploy:staging` / `pnpm deploy:production` deploy guard scripts & weekly `PERSONAL` incremental refresh systemd timer
