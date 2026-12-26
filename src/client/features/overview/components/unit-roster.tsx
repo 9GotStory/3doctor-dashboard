@@ -23,9 +23,14 @@ interface Job {
   name: string;
   /** Fits a third of a phone screen. */
   shortName: string;
-  basis: string;
   percent: (row: UnitRow) => number | null;
-  remaining: { label: string; count: (row: UnitRow) => number; total: (row: UnitRow) => number };
+  /** `subject` is for screen readers: sighted readers have the column header. */
+  remaining: {
+    subject: string;
+    label: string;
+    count: (row: UnitRow) => number;
+    total: (row: UnitRow) => number;
+  };
 }
 
 const JOBS: readonly Job[] = [
@@ -33,10 +38,10 @@ const JOBS: readonly Job[] = [
     tab: 'elderly',
     name: 'คัดกรองผู้สูงอายุ',
     shortName: 'ผู้สูงอายุ',
-    basis: 'สัดส่วนที่คัดกรองแล้ว',
     percent: (row) => row.elderlyCoveragePercent,
     remaining: {
-      label: 'รอคัดกรอง',
+      subject: 'ผู้สูงอายุที่',
+      label: 'รอ',
       count: (row) => row.elderlyWait,
       total: (row) => row.elderlyWait + row.elderlyScreened,
     },
@@ -45,10 +50,10 @@ const JOBS: readonly Job[] = [
     tab: 'ncds',
     name: '5 บทบาท NCDs',
     shortName: 'NCDs',
-    basis: 'ค่าเฉลี่ยของ 6 รายการ',
     percent: (row) => row.ncdsAvgPercent,
     remaining: {
-      label: 'อสม. ที่ยังไม่เริ่ม',
+      subject: 'อสม. ที่',
+      label: 'ยังไม่เริ่ม',
       count: (row) => row.ncdsNotStarted,
       total: (row) => row.ncdsTotal,
     },
@@ -57,10 +62,10 @@ const JOBS: readonly Job[] = [
     tab: 'carb',
     name: 'นับคาร์บ',
     shortName: 'นับคาร์บ',
-    basis: 'ค่าเฉลี่ยของ 2 รายการ',
     percent: (row) => row.carbAvgPercent,
     remaining: {
-      label: 'อสม. ที่ยังไม่เริ่ม',
+      subject: 'อสม. ที่',
+      label: 'ยังไม่เริ่ม',
       count: (row) => row.carbNotStarted,
       total: (row) => row.carbTotal,
     },
@@ -73,24 +78,14 @@ const FOCUS_RING =
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kram-fill';
 
 function Remaining({ job, row }: { job: Job; row: UnitRow }) {
-  const { label, count, total } = job.remaining;
+  const { subject, label, count, total } = job.remaining;
   return (
     <>
-      {keepWords(label)} <b className="font-semibold text-kram-ink">{formatCount(count(row))}</b>{' '}
-      จาก {formatCount(total(row))} คน
+      <span className="sr-only">{keepWords(subject)}</span>
+      {label} <b className="font-semibold text-kram-ink">{formatCount(count(row))}</b> จาก{' '}
+      {formatCount(total(row))} คน
     </>
   );
-}
-
-function describeUnit(row: UnitRow): string {
-  const volunteers = row.ncdsTotal || row.carbTotal;
-  return [
-    joinThaiList(row.coveredTambons.map((t) => `ต.${t}`)),
-    `${formatCount(row.villageCount)} หมู่บ้าน`,
-    ...(volunteers > 0 ? [`อสม. ${formatCount(volunteers)} คน`] : []),
-  ]
-    .filter(Boolean)
-    .join(' ');
 }
 
 function UnitItem({
@@ -127,7 +122,9 @@ function UnitItem({
           <strong className="block font-semibold leading-snug">
             {formatUnitName(row.unitName)}
           </strong>
-          <span className="text-sm text-kram-soft">{describeUnit(row)}</span>
+          <span className="text-sm text-kram-soft">
+            {joinThaiList(row.coveredTambons.map((t) => `ต.${t}`))}
+          </span>
         </span>
         {JOBS.map((job) => {
           const percent = job.percent(row);
@@ -189,16 +186,6 @@ function UnitItem({
   );
 }
 
-function describeUnmapped(row: UnitRow): string | null {
-  const parts = [
-    ...(row.elderlyScreened > 0 ? [`ผู้สูงอายุที่คัดกรองแล้ว ${formatCount(row.elderlyScreened)} คน`] : []),
-    ...(row.elderlyWait > 0 ? [`ผู้สูงอายุที่รอคัดกรอง ${formatCount(row.elderlyWait)} คน`] : []),
-    ...(row.ncdsTotal > 0 ? [`อสม. ในงาน NCDs ${formatCount(row.ncdsTotal)} คน`] : []),
-    ...(row.carbTotal > 0 ? [`อสม. ในงานนับคาร์บ ${formatCount(row.carbTotal)} คน`] : []),
-  ];
-  return parts.length === 0 ? null : `ยอดรวมด้านบนรวม${joinThaiList(parts)} ซึ่งยังระบุหน่วยบริการไม่ได้`;
-}
-
 const SELECT_CLASS = `min-h-10 w-full rounded-lg border border-kram-control bg-white px-2.5 text-base text-kram-ink lg:text-[15px] ${FOCUS_RING}`;
 
 export function UnitRoster({
@@ -222,42 +209,28 @@ export function UnitRoster({
   const [openUnit, setOpenUnit] = useState<string | null>(null);
 
   const rows = units.filter((row) => !row.isUnmapped);
-  const unmapped = units.find((row) => row.isUnmapped);
-  // A past year has no "today" to be behind of, and a job without data has nothing to ask about
-  const canAsk: Record<RosterFilter, boolean> = {
-    all: true,
-    slow: progress.isRunning,
-    wait: rows.some((row) => row.elderlyWait > 0),
-    visit: rows.some((row) => row.ncdsTotal > 0),
-    carb: rows.some((row) => row.carbTotal > 0),
-  };
-  const filters = ROSTER_FILTERS.filter(({ key }) => canAsk[key]);
-  const filter = filters.find(({ key }) => key === selectedFilter) ?? ROSTER_FILTERS[0]!;
   const matching = (key: RosterFilter) =>
     rows.filter((row) =>
       matchesFilter(row, key, { elapsedPercent: progress.elapsedPercent, rows }),
     );
-  const shown = sortUnits(matching(filter.key), sort);
+  // A past year has no "today" to be behind of; a filter that finds nothing says nothing
+  const filters = ROSTER_FILTERS.map(({ key, label }) => ({
+    key,
+    label,
+    matches: matching(key),
+  })).filter(
+    ({ key, matches }) =>
+      key === 'all' || (matches.length > 0 && (key !== 'slow' || progress.isRunning)),
+  );
+  const filter = filters.find(({ key }) => key === selectedFilter) ?? filters[0]!;
+  const shown = sortUnits(filter.matches, sort);
   const todayPercent = progress.isRunning ? progress.elapsedPercent : null;
-  const footnotes = [
-    unmapped && describeUnmapped(unmapped),
-    'สสอ.สอง เป็นผู้กำกับติดตาม จึงไม่อยู่ในรายการหน่วยบริการ',
-  ].filter(Boolean);
-
   return (
     <section aria-labelledby="unit-roster-heading">
       <div className="flex flex-wrap items-end justify-between gap-x-5 gap-y-3">
-        <div>
-          <h2
-            id="unit-roster-heading"
-            className="text-[21px] font-semibold leading-snug lg:text-2xl"
-          >
-            หน่วยบริการ {formatCount(rows.length)} แห่ง
-          </h2>
-          <p className="text-[15px] text-kram-soft">
-            กดที่ชื่อหน่วยบริการเพื่อดูประเด็นหารือและรายละเอียดของแต่ละงาน
-          </p>
-        </div>
+        <h2 id="unit-roster-heading" className="text-[21px] font-semibold leading-snug lg:text-2xl">
+          หน่วยบริการ {formatCount(rows.length)} แห่ง
+        </h2>
         <div className="flex w-full flex-wrap items-end gap-2.5 lg:w-auto">
           <label className="grid min-w-0 flex-1 gap-0.5 text-sm text-kram-soft">
             เรียงตาม
@@ -282,7 +255,7 @@ export function UnitRoster({
         aria-label="กรองหน่วยบริการ"
         className="mb-3 mt-4 flex flex-wrap gap-2 text-[15px]"
       >
-        {filters.map(({ key, label }) => (
+        {filters.map(({ key, label, matches }) => (
           <button
             key={key}
             type="button"
@@ -294,8 +267,7 @@ export function UnitRoster({
                 : 'border-kram-control bg-white hover:border-kram-fill'
             }`}
           >
-            {keepWords(label)}{' '}
-            <b className="ml-1 font-semibold">{formatCount(matching(key).length)}</b>
+            {keepWords(label)} <b className="ml-1 font-semibold">{formatCount(matches.length)}</b>
           </button>
         ))}
       </div>
@@ -305,21 +277,21 @@ export function UnitRoster({
         </p>
       )}
 
-      <p className="mb-2.5 flex items-center gap-3 text-sm text-kram-soft">
-        <span className="flex w-[84px] shrink-0">
-          <Meter
-            percent={46}
-            todayPercent={todayPercent}
-            previousPercent={previousYear ? 92 : null}
-          />
-        </span>
-        <span>
-          แถบแสดงสัดส่วนงานที่ทำแล้ว
-          {progress.isRunning &&
-            ` ขีดสีเหลืองแสดงวันนี้ ซึ่งเวลาผ่านไปแล้วร้อยละ ${Math.round(progress.elapsedPercent)} ของปีงบประมาณ`}
-          {previousYear && ` วงกลมแสดงผลงานเมื่อสิ้นปีงบประมาณ ${previousYear}`}
-        </span>
-      </p>
+      {(progress.isRunning || previousYear) && (
+        <p className="mb-2.5 flex items-center gap-3 text-sm text-kram-soft">
+          <span className="flex w-[84px] shrink-0">
+            <Meter
+              percent={46}
+              todayPercent={todayPercent}
+              previousPercent={previousYear ? 92 : null}
+            />
+          </span>
+          {[
+            ...(progress.isRunning ? ['ขีดสีส้มคือวันนี้'] : []),
+            ...(previousYear ? [`วงกลมคือสิ้นปีงบประมาณ ${previousYear}`] : []),
+          ].join(' ')}
+        </p>
+      )}
 
       <div className="rounded-xl border border-kram-rule bg-white">
         <div
@@ -328,19 +300,12 @@ export function UnitRoster({
         >
           <span>หน่วยบริการ</span>
           {JOBS.map((job) => (
-            <span key={job.tab}>
-              {keepWords(job.name)}
-              <span className="block text-sm font-normal text-kram-soft">
-                {keepWords(job.basis)}
-              </span>
-            </span>
+            <span key={job.tab}>{keepWords(job.name)}</span>
           ))}
         </div>
         {shown.length === 0 ? (
           <p className="border-kram-rule px-5 py-9 text-center text-kram-soft lg:border-t">
-            {rows.length === 0
-              ? 'ไม่มีหน่วยบริการในพื้นที่ที่เลือก'
-              : 'ไม่มีหน่วยบริการที่ตรงกับตัวกรองนี้ กด “ทุกหน่วยบริการ” เพื่อดูทั้งหมด'}
+            ไม่มีหน่วยบริการในพื้นที่ที่เลือก
           </p>
         ) : (
           <ul className="overflow-hidden rounded-b-xl max-lg:rounded-t-xl">
@@ -359,9 +324,6 @@ export function UnitRoster({
           </ul>
         )}
       </div>
-      <p className="mt-3.5 max-w-[80ch] text-sm text-kram-soft">
-        {keepWords(footnotes.join(' ส่วน '))}
-      </p>
     </section>
   );
 }

@@ -44,7 +44,7 @@ const COLUMNS: readonly [Column<UnitArea>, ...Column<UnitArea>[]] = [
     name: 'หมู่บ้านที่รับผิดชอบ',
     cell: ({ unit, count, tambons }) =>
       count === 0 ? (
-        'ไม่มีหมู่บ้านที่รับผิดชอบ'
+        'ไม่มี'
       ) : (
         <>
           <p className="font-semibold">{formatCount(count)} หมู่บ้าน</p>
@@ -82,7 +82,7 @@ export function AdminUnitsTab() {
   if (isPending) return <ListLoading label="หน่วยบริการ" />;
   if (isError) return <ListError label="รายการหน่วยบริการ" onRetry={() => void refetch()} />;
 
-  const { units, villageCount, tambonsWithoutUnit } = getUnitAreas(data);
+  const { units, tambonsWithoutUnit } = getUnitAreas(data);
   const shown = filterUnits(units, search, tambon);
   const missing = joinThaiList(
     tambonsWithoutUnit.map(
@@ -97,13 +97,11 @@ export function AdminUnitsTab() {
           {keepWords('หน่วยบริการและหมู่บ้านที่รับผิดชอบ')}
         </h2>
         <p className="mt-1 max-w-[90ch]">
-          {keepWords(
-            `อำเภอสองมีหน่วยบริการ ${formatCount(units.length)} แห่ง และหมู่บ้าน ${formatCount(villageCount)} แห่ง ข้อมูลนี้มาจาก thaiphc หากพบว่าไม่ถูกต้อง ให้แก้ไขที่ต้นทาง แล้วหน้านี้จะเปลี่ยนตามเมื่อนำเข้าข้อมูลพื้นที่ครั้งถัดไป`,
-          )}
+          {keepWords('ข้อมูลจาก thaiphc หากไม่ถูกต้อง ให้แก้ไขที่ต้นทาง หน้านี้จะเปลี่ยนตามเมื่อนำเข้าข้อมูลครั้งถัดไป')}
         </p>
         {missing && (
           <p className="mt-3 max-w-[90ch] rounded-lg bg-kram-wash px-3 py-2">
-            หมู่บ้านที่ยังไม่มีหน่วยบริการรับผิดชอบใน thaiphc ได้แก่ {missing}
+            หมู่บ้านที่ยังไม่มีหน่วยบริการ ได้แก่ {missing}
           </p>
         )}
       </div>
@@ -126,7 +124,7 @@ export function AdminUnitsTab() {
         <p role="status" className="mb-2 text-[15px]">
           {shown.length === 0
             ? 'ไม่พบหน่วยบริการตามที่ค้นหา'
-            : `แสดงหน่วยบริการ ${formatCount(shown.length)} จาก ${formatCount(units.length)} แห่ง`}
+            : `แสดง ${formatCount(shown.length)} จาก ${formatCount(units.length)} แห่ง`}
         </p>
         {shown.length > 0 && (
           <div className={LIST_FRAME}>

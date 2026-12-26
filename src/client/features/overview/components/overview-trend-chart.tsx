@@ -5,7 +5,7 @@ import { ChunkErrorBoundary } from '@/components/error-boundary';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/card-skeleton';
-import { BUDDHIST_ERA_OFFSET, formatPercent, keepWords, THAI_SHORT_MONTHS } from '../format';
+import { BUDDHIST_ERA_OFFSET, formatPercent, THAI_SHORT_MONTHS } from '../format';
 import { dashboardTrendsQueryOptions, type TrendDaysRange } from '../queries';
 import type { TrendChartDatum } from './trend-line-chart';
 
@@ -79,8 +79,8 @@ export function OverviewTrendChart({
 
   const latestPoint = chartData[chartData.length - 1];
   const chartAriaLabel = latestPoint
-    ? `กราฟเส้นแนวโน้มความก้าวหน้าตามเวลา จำนวน ${chartData.length} วัน ล่าสุด ${latestPoint.fullDate}: NCDs ${formatPercent(latestPoint.ncdsAvgPercent)}, นับคาร์บ ${formatPercent(latestPoint.carbAvgPercent)}, คัดกรองผู้สูงอายุ ${formatPercent(latestPoint.elderlyCoveragePercent)}`
-    : 'กราฟเส้นแนวโน้มความก้าวหน้าตามเวลา';
+    ? `กราฟแนวโน้มรายวัน จำนวน ${chartData.length} วัน ล่าสุด ${latestPoint.fullDate}: NCDs ${formatPercent(latestPoint.ncdsAvgPercent)}, นับคาร์บ ${formatPercent(latestPoint.carbAvgPercent)}, คัดกรองผู้สูงอายุ ${formatPercent(latestPoint.elderlyCoveragePercent)}`
+    : 'กราฟแนวโน้มรายวัน';
 
   return (
     <Card className="py-0 gap-0 overflow-hidden rounded-xl border-kram-rule text-kram-ink shadow-none">
@@ -97,11 +97,8 @@ export function OverviewTrendChart({
           <div className="min-w-0">
             <div className="flex items-center gap-2 font-semibold text-base">
               <TrendingUp className="size-4 text-kram-fill flex-shrink-0" aria-hidden="true" />
-              <span>แนวโน้มความก้าวหน้าตามเวลา</span>
+              <span>แนวโน้มรายวัน</span>
             </div>
-            <p className="text-sm text-kram-soft mt-0.5">
-              {keepWords('กราฟรายวันของงานคัดกรองผู้สูงอายุ งาน 5 บทบาท NCDs และงานนับคาร์บ')}
-            </p>
           </div>
           <span className="inline-flex items-center gap-1 text-sm font-medium text-kram-fill flex-shrink-0">
             <span>{expanded ? 'ซ่อนกราฟ' : 'แสดงกราฟ'}</span>
@@ -116,10 +113,7 @@ export function OverviewTrendChart({
 
       {expanded && (
         <CardContent id={panelId} className="pt-2 pb-5 px-4 sm:px-6 space-y-4 border-t">
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
-            <p className="text-sm text-kram-soft">
-              ค่าเฉลี่ยของหน่วยบริการและตำบลที่เลือก ระบบบันทึกวันละครั้งหลังซิงก์ข้อมูล
-            </p>
+          <div className="flex justify-end pt-2">
             <div
               role="group"
               aria-label="ช่วงเวลาย้อนหลัง"
@@ -146,7 +140,7 @@ export function OverviewTrendChart({
 
           {isLoading ? (
             <div role="status">
-              <span className="sr-only">กำลังโหลดข้อมูลแนวโน้มความก้าวหน้า…</span>
+              <span className="sr-only">กำลังโหลดข้อมูลแนวโน้ม…</span>
               <Skeleton className="h-[240px] md:h-[280px] w-full rounded-lg" />
             </div>
           ) : isError || data?.error ? (
@@ -158,7 +152,7 @@ export function OverviewTrendChart({
                 <AlertCircle className="size-4 flex-shrink-0" aria-hidden="true" />
                 <span>
                   {data?.error ??
-                    (error instanceof Error ? error.message : 'ไม่สามารถโหลดข้อมูลแนวโน้มความก้าวหน้าได้')}
+                    (error instanceof Error ? error.message : 'โหลดข้อมูลแนวโน้มไม่สำเร็จ')}
                 </span>
               </div>
               <Button
@@ -175,25 +169,15 @@ export function OverviewTrendChart({
             </div>
           ) : chartData.length === 0 ? (
             <div className="rounded-lg border border-dashed bg-muted/20 px-4 py-8 text-center space-y-1.5">
-              <p className="text-sm font-medium text-foreground">
-                {days === 365
-                  ? 'ยังไม่มีประวัติรายวันในช่วงทั้งปีที่เลือก'
-                  : `ยังไม่มีประวัติรายวันในช่วง ${days} วันที่เลือก`}
-              </p>
-              <p className="text-sm text-kram-soft max-w-md mx-auto">
-                ระบบจะบันทึกภาพรวมความก้าวหน้าอัตโนมัติทุกวันหลังการซิงก์ข้อมูลเสร็จสิ้น เมื่อมีการซิงก์รอบถัดไป
-                เส้นแนวโน้มจะปรากฏขึ้นที่นี่โดยอัตโนมัติ
-              </p>
+              <p className="text-sm font-medium text-foreground">ยังไม่มีข้อมูลรายวันในช่วงนี้</p>
+              <p className="text-sm text-kram-soft max-w-md mx-auto">ระบบบันทึกวันละครั้งหลังซิงก์ข้อมูล</p>
             </div>
           ) : (
             <div className="space-y-3">
               {chartData.length === 1 && latestPoint && (
                 <div className="flex items-start gap-2 rounded-lg border bg-muted/30 px-3 py-2 text-sm text-kram-soft">
                   <Info className="size-4 flex-shrink-0 mt-0.5 text-kram-fill" aria-hidden="true" />
-                  <span>
-                    ขณะนี้มีจุดข้อมูลตั้งต้น 1 วัน ({latestPoint.fullDate})
-                    เส้นแนวโน้มจะเชื่อมต่ออัตโนมัติในรอบการซิงก์วันถัดไป
-                  </span>
+                  <span>มีข้อมูลเพียงวันเดียว ({latestPoint.fullDate})</span>
                 </div>
               )}
 

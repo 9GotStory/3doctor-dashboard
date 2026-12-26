@@ -52,14 +52,14 @@ describe('OverviewTrendChart on-demand charting library', () => {
   it('shows the card header immediately and loads the charting library only after expanding', async () => {
     renderTrendChart();
 
-    const toggle = screen.getByRole('button', { name: /แนวโน้มความก้าวหน้าตามเวลา/ });
+    const toggle = screen.getByRole('button', { name: /แนวโน้มรายวัน/ });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(recharts.loaded).toBe(false);
 
     await userEvent.setup().click(toggle);
 
     expect(
-      await screen.findByRole('img', { name: /กราฟเส้นแนวโน้มความก้าวหน้าตามเวลา จำนวน 1 วัน/ }),
+      await screen.findByRole('img', { name: /กราฟแนวโน้มรายวัน จำนวน 1 วัน/ }),
     ).toBeInTheDocument();
     expect(recharts.loaded).toBe(true);
   });
@@ -85,7 +85,7 @@ describe('OverviewTrendChart on-demand charting library', () => {
       ],
     });
     renderTrendChart();
-    await userEvent.setup().click(screen.getByRole('button', { name: /แนวโน้มความก้าวหน้าตามเวลา/ }));
+    await userEvent.setup().click(screen.getByRole('button', { name: /แนวโน้มรายวัน/ }));
 
     expect(
       await screen.findByRole('img', {

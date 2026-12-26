@@ -55,19 +55,19 @@ describe('buildVerdict', () => {
 
   it('says when all three jobs are ahead, or all behind', () => {
     expect(text(buildVerdict({ elderly: 58, ncds: 40, carb: 30 }, running))).toBe(
-      'ทั้งสามงานคืบหน้าเร็วกว่าเวลาที่ผ่านไป',
+      'ทั้ง 3 งานเร็วกว่าเวลาที่ผ่านไป',
     );
     expect(text(buildVerdict({ elderly: 8, ncds: 4, carb: 3 }, running))).toBe(
-      'ทั้งสามงานยังคืบหน้าช้ากว่าเวลาที่ผ่านไป',
+      'ทั้ง 3 งานช้ากว่าเวลาที่ผ่านไป',
     );
   });
 
   it('names the jobs on each side', () => {
     expect(text(buildVerdict({ elderly: 58.1, ncds: 19.3, carb: 10.3 }, running))).toBe(
-      'งานคัดกรองผู้สูงอายุคืบหน้าเร็วกว่าเวลาที่ผ่านไป ส่วนงาน 5 บทบาท NCDs และงานนับคาร์บยังช้ากว่า',
+      'งาน 5 บทบาท NCDs และงานนับคาร์บช้ากว่าเวลาที่ผ่านไป ส่วนงานคัดกรองผู้สูงอายุเร็วกว่า',
     );
     expect(text(buildVerdict({ elderly: 58.1, ncds: 50, carb: 10.3 }, running))).toBe(
-      'งานคัดกรองผู้สูงอายุ และงาน 5 บทบาท NCDs คืบหน้าเร็วกว่าเวลาที่ผ่านไป ส่วนงานนับคาร์บยังช้ากว่า',
+      'งานนับคาร์บช้ากว่าเวลาที่ผ่านไป ส่วนอีก 2 งานเร็วกว่า',
     );
   });
 
@@ -78,10 +78,10 @@ describe('buildVerdict', () => {
 
   it('leaves out jobs without data', () => {
     expect(text(buildVerdict({ elderly: 58, ncds: null, carb: null }, running))).toBe(
-      'งานคัดกรองผู้สูงอายุคืบหน้าเร็วกว่าเวลาที่ผ่านไป',
+      'งานคัดกรองผู้สูงอายุเร็วกว่าเวลาที่ผ่านไป',
     );
     expect(text(buildVerdict({ elderly: null, ncds: 4, carb: null }, running))).toBe(
-      'งาน 5 บทบาท NCDs ยังคืบหน้าช้ากว่าเวลาที่ผ่านไป',
+      'งาน 5 บทบาท NCDs ช้ากว่าเวลาที่ผ่านไป',
     );
     expect(text(buildVerdict({ elderly: null, ncds: null, carb: null }, running))).toBe(
       'ยังไม่มีข้อมูลของปีงบประมาณนี้',
@@ -90,7 +90,7 @@ describe('buildVerdict', () => {
 
   it('states the result of a past year without a pace verdict', () => {
     expect(text(buildVerdict({ elderly: 93.8, ncds: 97.6, carb: null }, past))).toBe(
-      'งานคัดกรองผู้สูงอายุทำได้ร้อยละ 93.8 และงาน 5 บทบาท NCDs ทำได้ร้อยละ 97.6',
+      'งานคัดกรองผู้สูงอายุทำได้ร้อยละ 93.8 และงาน 5 บทบาท NCDs ร้อยละ 97.6',
     );
   });
 });

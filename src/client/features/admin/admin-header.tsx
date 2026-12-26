@@ -2,16 +2,16 @@ import { formatCount } from '@/features/overview/format';
 import type { AdminOverviewResponse } from '@/types/api';
 import { RetryNote } from './list-states';
 
-/** Sentences about the areas and the log. What is missing is named only when something is. */
+/** Counts of the areas and the log. What is missing is named only when something is. */
 function describeSystem(overview: AdminOverviewResponse): string[] {
   const { activeUnits, unitsWithHospcode9, totalVillages, mappedVillages } = overview;
   const withoutCode = activeUnits - unitsWithHospcode9;
   const withoutUnit = totalVillages - mappedVillages;
   return [
-    `มีหน่วยบริการ ${formatCount(activeUnits)} แห่ง และหมู่บ้าน ${formatCount(totalVillages)} แห่ง`,
-    ...(withoutUnit > 0 ? [`หมู่บ้านที่ยังไม่มีหน่วยบริการรับผิดชอบมี ${formatCount(withoutUnit)} แห่ง`] : []),
-    ...(withoutCode > 0 ? [`หน่วยบริการที่ไม่มีรหัส 9 หลักมี ${formatCount(withoutCode)} แห่ง`] : []),
-    `ใน 7 วันที่ผ่านมามีบันทึกการใช้งาน ${formatCount(overview.recentAuditCount)} รายการ`,
+    `หน่วยบริการ ${formatCount(activeUnits)} แห่ง หมู่บ้าน ${formatCount(totalVillages)} แห่ง`,
+    ...(withoutUnit > 0 ? [`หมู่บ้านที่ยังไม่มีหน่วยบริการ ${formatCount(withoutUnit)} แห่ง`] : []),
+    ...(withoutCode > 0 ? [`หน่วยบริการที่ไม่มีรหัส 9 หลัก ${formatCount(withoutCode)} แห่ง`] : []),
+    `บันทึกการใช้งานใน 7 วัน ${formatCount(overview.recentAuditCount)} รายการ`,
   ];
 }
 
@@ -31,8 +31,7 @@ export function AdminHeader({
       {overview ? (
         <>
           <p className="text-[22px] font-semibold leading-normal lg:text-[30px]">
-            <span className="inline-block">เปิดใช้งานอยู่ {formatCount(overview.activeUsers)} บัญชี</span>{' '}
-            <span className="inline-block">จากทั้งหมด {formatCount(overview.totalUsers)} บัญชี</span>
+            เปิดใช้งาน {formatCount(overview.activeUsers)} จาก {formatCount(overview.totalUsers)} บัญชี
           </p>
           <p className="mt-1.5 text-[15px] text-kram-pale">
             {describeSystem(overview).map((sentence) => (

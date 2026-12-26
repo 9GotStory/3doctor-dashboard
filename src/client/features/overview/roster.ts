@@ -21,10 +21,10 @@ export type RosterFilter = 'all' | 'slow' | 'wait' | 'visit' | 'carb';
 
 export const ROSTER_FILTERS: ReadonlyArray<{ key: RosterFilter; label: string }> = [
   { key: 'all', label: 'ทุกหน่วยบริการ' },
-  { key: 'slow', label: 'ช้ากว่าเวลาที่ผ่านไปทั้งสามงาน' },
-  { key: 'wait', label: 'ผู้สูงอายุรอคัดกรองมากที่สุด' },
+  { key: 'slow', label: 'ช้ากว่าเวลาทั้ง 3 งาน' },
+  { key: 'wait', label: 'รอคัดกรองมากที่สุด' },
   { key: 'visit', label: 'ยังไม่มีผลงานเยี่ยมบ้านและรณรงค์' },
-  { key: 'carb', label: 'ยังไม่มีการชวนประชาชนนับคาร์บ' },
+  { key: 'carb', label: 'ยังไม่ชวนประชาชนนับคาร์บ' },
 ];
 
 /** The fewest units that together hold two thirds of the elderly backlog. */
@@ -44,7 +44,7 @@ export function describeMostWaiting(rows: readonly UnitRow[]): string {
   const codes = unitsHoldingMostWaiting(rows);
   const sum = (list: readonly UnitRow[]) => list.reduce((n, r) => n + r.elderlyWait, 0);
   const held = sum(rows.filter((r) => codes.has(r.unitCode)));
-  return `หน่วยบริการกลุ่มนี้มีผู้สูงอายุที่รอคัดกรองรวมกัน ${formatCount(held)} คน จาก ${formatCount(sum(rows))} คนของทุกหน่วยบริการในรายการ`;
+  return `รอคัดกรองรวมกัน ${formatCount(held)} จาก ${formatCount(sum(rows))} คน`;
 }
 
 export function matchesFilter(

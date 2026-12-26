@@ -135,7 +135,7 @@ describe('AdminPage (/admin — 3 tabs, Tier 2 UI)', () => {
 
     await waitFor(
       () => {
-        expect(screen.getByText('เปิดใช้งานอยู่ 3 บัญชี')).toBeInTheDocument();
+        expect(screen.getByText(/^เปิดใช้งาน 3 จาก/)).toBeInTheDocument();
         expect(screen.getAllByText('super@example.test').length).toBeGreaterThan(0);
       },
       { timeout: 5000 },

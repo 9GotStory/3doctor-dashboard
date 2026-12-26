@@ -24,7 +24,6 @@ function groupByTambon(villages: readonly AdminVillageItem[]): TambonVillages[] 
 /** What thaiphc has now, by tambon: units that were switched off are left out. */
 export function getUnitAreas(data: AdminAreasResponse): {
   units: UnitArea[];
-  villageCount: number;
   tambonsWithoutUnit: TambonVillages[];
 } {
   const { villages } = data;
@@ -45,7 +44,6 @@ export function getUnitAreas(data: AdminAreasResponse): {
   const listed = new Set(units.map(({ unit }) => unit.code));
   return {
     units,
-    villageCount: villages.length,
     tambonsWithoutUnit: groupByTambon(villages.filter((v) => !listed.has(v.unitCode))),
   };
 }
