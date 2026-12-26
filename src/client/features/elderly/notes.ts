@@ -26,7 +26,7 @@ const PRIORITY =
 const SMALL_GROUP = `กลุ่มที่มีไม่ถึง ${MIN_GROUP} คนแสดงเฉพาะจำนวน เพราะผู้สูงอายุเพียงคนเดียวทำให้สัดส่วนเปลี่ยนไปมาก`;
 
 const describeAge = (budgetYear: string) =>
-  `อายุนับจากปี พ.ศ. ${Number(budgetYear) - 1} ลบด้วยปีเกิดทั้งสองบัญชี`;
+  `อายุนับจากปี พ.ศ. ${Number(budgetYear) - 1} ลบด้วยปีเกิด และใช้วิธีเดียวกันทั้งสองบัญชี`;
 
 function describeRepeats(total: ElderlyTotal): string[] {
   const { repeatedScreened, repeatedWaiting, onBothLists } = total.quality;
