@@ -20,7 +20,7 @@ function describeChart(items: readonly ItemPace[], previousYear: string): string
     .join(', ');
 }
 
-/** The share of volunteers who did each item, with its legend and what the "today" line means. */
+/** The share of volunteers who did each item, with its legend. */
 export function ItemPacePanel({
   items,
   total,
@@ -38,11 +38,7 @@ export function ItemPacePanel({
 
   return (
     <>
-      <PaceLegend
-        done="สัดส่วน อสม. ที่ทำแล้ว"
-        year={year}
-        previousYear={hasPrevious ? previousYear : null}
-      />
+      <PaceLegend done="อสม. ที่ทำแล้ว" year={year} previousYear={hasPrevious ? previousYear : null} />
       <div className="mt-2">
         <LazyChart height={itemPaceChartHeight(items.length)}>
           <div
@@ -59,11 +55,6 @@ export function ItemPacePanel({
           </div>
         </LazyChart>
       </div>
-      {year.isRunning && (
-        <p className="mt-1 max-w-[95ch] text-sm text-kram-soft">
-          เส้นวันนี้ถือว่างานกระจายเท่ากันตลอดปี ใช้ดูจังหวะของงานเท่านั้น ไม่ใช่เป้าหมายที่ทางการกำหนด
-        </p>
-      )}
     </>
   );
 }

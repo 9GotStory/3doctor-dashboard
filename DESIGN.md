@@ -178,6 +178,21 @@ The rules of ADR-0021 on wording apply to every title and note, above all "ใ�
 
 ---
 
+### 2.6 Page Copy (#162)
+
+The Product Owner found the first version of these pages cluttered with text. A chart, its title and its key carry the message; words fill the gaps.
+
+- **Headline:** one short finding per page, on one line at 1440px. The line above it gives the day of the fiscal year, the line under it the date of the data.
+- **Section heading:** a noun phrase (`ความคืบหน้าของงาน`), never a question or a sentence. A panel title says what the panel counts, such as `อสม. 1,096 คน`.
+- **No text that repeats a chart.** A line under a heading is allowed only for something the chart cannot show, and it is one short sentence.
+- **Buttons and tabs** name what opens, in a few words. No line tells the reader to press something that already looks like a button.
+- **Notes about method, sources and limits** go to one closed block at the end of the page, `วิธีอ่านข้อมูล` (`report/data-notes.tsx`). Each note is one sentence or two. A caution is never deleted, only moved.
+- **Empty panels** are not drawn when the section still has another panel; the notes say why. A section with nothing to show says so in one sentence. A failed load always shows its message and `ลองใหม่`.
+- **Screen readers** keep the full meaning: captions, table headers and `aria-label` may be longer than what is on the page.
+- Wording: see ถ้อยคำบนหน้าเว็บ in [GLOSSARY.md](GLOSSARY.md). Sentences follow Thai grammar: the classifier follows the number, `ที่` links a clause to its noun, lists end with `และ`.
+
+---
+
 ## 3. Typography & Numeric Formatting
 
 Loaded via Google Fonts in `index.html` (`<html lang="th">`) and mapped in `src/client/index.css`:

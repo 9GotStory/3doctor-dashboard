@@ -39,7 +39,7 @@ function renderCarb(props: Props = {}) {
 }
 
 const plain = (text: string | null) => (text ?? '').replaceAll('\u00a0', '');
-const findPace = () => screen.findByRole('region', { name: /คืบหน้าทันกับเวลา/ });
+const findPace = () => screen.findByRole('region', { name: 'ความคืบหน้าของงาน' });
 
 describe('CarbDashboard (#94)', () => {
   beforeEach(() => {
@@ -53,22 +53,20 @@ describe('CarbDashboard (#94)', () => {
     vi.restoreAllMocks();
   });
 
-  it('opens with the day, the headline, the known units, the data date and last year', async () => {
+  it('opens with the day, one finding and the date of the data', async () => {
     renderCarb();
     const heading = await screen.findByRole('heading', { name: /ปีงบประมาณ 2570 ผ่านไปแล้ว 85/ });
-    expect(plain(heading.textContent)).toContain(
-      'อสม. 80 คน จาก 100 คน ยังไม่ได้เริ่มนับคาร์บ ประชาชนได้รับการนับคาร์บแล้ว 90 คน ขณะที่ตลอดปีงบประมาณ 2569 นับได้ 1,000 คน',
-    );
-    // Volunteers without a unit are not a unit
-    expect(screen.getByText(/24 ธ\.ค\. 2569 เวลา 08\.04 น\. จากหน่วยบริการ 1 แห่ง/)).toBeVisible();
-    expect(screen.getByText(/มี 45 คนที่ปีนี้ยังไม่ได้เริ่มนับคาร์บ/)).toBeVisible();
+    expect(plain(heading.textContent)).toContain('อสม. 80 จาก 100 คน ยังไม่เริ่มนับคาร์บ');
+    expect(screen.getByText('ข้อมูลวันที่ 24 ธ.ค. 2569 เวลา 08.04 น.')).toBeVisible();
   });
 
   it('gives the five stages in figures', async () => {
     renderCarb();
     const table = await screen.findByRole('table', { name: 'อสม. 100 คน จำแนกตามขั้นของงาน' });
     expect(within(table).getAllByRole('row').slice(1)).toHaveLength(5);
-    expect(within(table).getByRole('row', { name: /เพิ่งมีชื่อในบัญชีปีนี้/ })).toHaveTextContent('2020.0');
+    expect(within(table).getByRole('row', { name: /อสม\. ใหม่ที่ยังไม่เริ่ม/ })).toHaveTextContent(
+      '2020.0',
+    );
   });
 
   it('puts the work beside time, last year and the population', async () => {
@@ -81,9 +79,8 @@ describe('CarbDashboard (#94)', () => {
     ).toBeVisible();
     expect(within(pace).getByText('วันละ 1.1 คน')).toBeVisible();
     expect(within(pace).getByText('วันละ 3.3 คน')).toBeVisible();
-    expect(within(pace).getByText(/เวลาที่เหลืออีก 280 วัน/)).toBeVisible();
-    expect(within(pace).getByText('ร้อยละ 7.5')).toBeVisible();
-    expect(within(pace).getByText(/นับได้ 1,000 คน หรือร้อยละ 83\.3/)).toBeVisible();
+    expect(within(pace).getByText('90 คน (7.5% ของประชากรในทะเบียน)')).toBeVisible();
+    expect(within(pace).getByText(/2569 1,000 คน \(83\.3%/)).toBeVisible();
   });
 
   it('leaves the comparisons out when the year before is unknown', async () => {
@@ -92,15 +89,14 @@ describe('CarbDashboard (#94)', () => {
     );
     renderCarb();
     const pace = await findPace();
-    expect(screen.getByText('ไม่มีข้อมูลของปีงบประมาณ 2569 ให้เทียบ')).toBeVisible();
-    expect(pace).not.toHaveTextContent('2569 นับได้');
-    expect(within(pace).queryByRole('heading', { name: /ต้องเร่งเท่าใด/ })).toBeNull();
+    expect(pace).not.toHaveTextContent('2569');
+    expect(within(pace).queryByRole('heading', { name: /ผลงานเท่าปีก่อน/ })).toBeNull();
   });
 
   it('shows no rate and no "today" for a year that has ended', async () => {
     vi.mocked(api.getCarbSummary).mockResolvedValue(makeSummary({ budgetYear: '2569' }));
     renderCarb({ budgetYear: '2569' });
-    const pace = await screen.findByRole('region', { name: /เมื่อสิ้นปีงบประมาณ 2569/ });
+    const pace = await screen.findByRole('region', { name: 'ผลงานเมื่อสิ้นปี' });
     expect(pace).not.toHaveTextContent(/วันละ|วันนี้|ปีนี้|คืบหน้า/);
   });
 
@@ -110,11 +106,11 @@ describe('CarbDashboard (#94)', () => {
     );
     renderCarb();
     const pace = await findPace();
-    expect(within(pace).getByText(/จึงยังเทียบกับประชากรไม่ได้/)).toBeVisible();
-    expect(pace).not.toHaveTextContent(/\b0 คน|ร้อยละ 0\.0/);
+    expect(within(pace).getByText('ข้อมูลไม่ได้ระบุจำนวนประชาชน')).toBeVisible();
+    expect(pace).not.toHaveTextContent(/\b0 คน|\b0\.0%/);
   });
 
-  it('shows a share above 100% as it is, and says why it can be', async () => {
+  it('shows a share above 100% as it is', async () => {
     const total = makeTotal();
     vi.mocked(api.getCarbSummary).mockResolvedValue(
       makeSummary({
@@ -123,8 +119,7 @@ describe('CarbDashboard (#94)', () => {
     );
     renderCarb();
     const pace = await findPace();
-    expect(within(pace).getByText('ร้อยละ 150.0')).toBeVisible();
-    expect(within(pace).getByText(/สัดส่วนจึงเกินร้อยละ 100 ได้/)).toBeVisible();
+    expect(within(pace).getByText(/^90 คน \(150\.0%/)).toBeVisible();
   });
 
   it('splits the volunteers and the people in care in text, with no names or buttons (#95)', async () => {
@@ -164,30 +159,24 @@ describe('CarbDashboard (#94)', () => {
       }),
     );
     renderCarb();
-    const bottleneck = await screen.findByRole('region', { name: /งานช้าเพราะ อสม\. ยังไม่ได้เริ่ม/ });
+    const bottleneck = await screen.findByRole('region', { name: 'การนับคาร์บให้ประชาชน' });
     for (const text of [
-      'อสม. 100 คน จำแนกตามการนับคาร์บให้ประชาชน',
-      'นับให้ประชาชนแล้ว 15 คน (ร้อยละ 15.0)',
-      'อสม. ที่ยังไม่ได้นับให้ประชาชน ดูแล 900 คน (ร้อยละ 75.0)',
-      'ได้รับแล้ว 90 คน (ร้อยละ 30.0)',
-      'จาก อสม. ทั้งหมด 100 คน จับคู่กับทะเบียนได้ 88 คน',
-      'ไม่ถึงครึ่งหนึ่งของปีก่อน 5 คน (ร้อยละ 50.0)',
-      'รวม 80 คน เทียบกับ 200 คนตลอดปีก่อน',
+      'นับแล้ว 15 คน (15.0%)',
+      'อสม. ผู้ดูแลยังไม่นับ 900 คน (75.0%)',
+      'ได้รับการนับแล้ว 90 คน (30.0%)',
+      'อสม. 10 คนที่นับทั้งสองปี',
+      'ไม่ถึงครึ่ง 5 คน (50.0%)',
     ]) {
       expect(bottleneck).toHaveTextContent(text);
     }
-    const groups = screen.getByRole('region', { name: /ควรเริ่มติดตาม อสม\. กลุ่มใดก่อน/ });
-    expect(groups).toHaveTextContent('ผู้ป่วยเบาหวานร้อยละ 40.0');
-    expect(groups).toHaveTextContent('อสม. ที่ทำครบ 2 รายการแล้ว ดูแล 40 คน (ร้อยละ 40.0)');
-    expect(groups).toHaveTextContent('แสดงเป็นยอดรวมเท่านั้น');
-    expect(within(groups).queryByRole('button')).toBeNull();
+    expect(within(bottleneck).queryByRole('button')).toBeNull();
   });
 
-  it('says that no volunteer is matched instead of showing empty bars (#95)', async () => {
+  it('leaves out the panels that need a match, and says so once (#162)', async () => {
     renderCarb();
     await findPace();
-    expect(screen.getAllByText(/ยังจับคู่ อสม\. ของพื้นที่นี้/)).toHaveLength(3);
-    expect(screen.queryByText(/ผู้ที่อยู่ในความดูแล 0 คน/)).toBeNull();
+    expect(screen.getAllByText(/ยังจับคู่ อสม\. ของพื้นที่นี้/)).toHaveLength(1);
+    expect(screen.queryByText(/ในความดูแลของ อสม\. 0 คน/)).toBeNull();
   });
 
   it('draws the head counts of each year on their own, with the share of the people in care (#96)', async () => {
@@ -201,23 +190,18 @@ describe('CarbDashboard (#94)', () => {
       }),
     );
     renderCarb();
-    const section = await screen.findByRole('region', { name: /แต่ละคนนับคาร์บให้ประชาชนได้กี่คน/ });
-    expect(section).toHaveTextContent('นับได้คนละ 14 ถึง 22 คน');
+    const section = await screen.findByRole('region', { name: 'จำนวนประชาชนที่ อสม. แต่ละคนนับให้' });
     expect(
-      within(section).getByRole('heading', { name: /2570 มี อสม\. 15 คนที่นับคาร์บ/ }),
+      within(section).getByRole('heading', { name: 'ปีงบประมาณ 2570 (อสม. 15 คน)' }),
     ).toBeVisible();
     expect(
-      within(section).getByRole('heading', {
-        name: /2569 มี อสม\. 70 คนที่นับคาร์บให้ประชาชนและระบุจำนวนไว้/,
-      }),
+      within(section).getByRole('heading', { name: 'ปีงบประมาณ 2569 (อสม. 70 คน)' }),
     ).toBeVisible();
     const table = within(section).getByRole('table', { name: /จำแนกตามจำนวนประชาชน/ });
     expect(within(table).getByRole('row', { name: /^14 คน/ })).toHaveTextContent('14 คน030');
-    // 72 were done last year, and two of them state no head count
-    expect(section).toHaveTextContent('ปีงบประมาณ 2569 มี อสม. 2 คนที่นับคาร์บให้ประชาชนแล้ว');
-    expect(section).toHaveTextContent('มาตราส่วนต่างกัน');
-    expect(section).toHaveTextContent('มีข้อมูลให้เทียบ 13 คน มี 3 คนที่นับได้ตั้งแต่ครึ่งหนึ่ง');
-    expect(section).toHaveTextContent('ไม่รวม อสม. 2 คนที่ข้อมูลไม่พอให้เทียบ');
+    expect(
+      within(section).getByRole('heading', { name: 'สัดส่วนที่นับแล้วของผู้ที่อยู่ในความดูแล' }),
+    ).toBeVisible();
   });
 
   it('has no list of volunteers, no search and no export (#96)', async () => {
@@ -268,7 +252,7 @@ describe('CarbDashboard (#94)', () => {
       ],
     });
   }
-  const findUnits = () => screen.findByRole('region', { name: /ควรติดตามหน่วยบริการ/ });
+  const findUnits = () => screen.findByRole('region', { name: 'ผลงานรายหน่วยบริการ' });
 
   it('opens the card of a unit picked in either view, and keeps it when the view changes (#97)', async () => {
     vi.mocked(api.getCarbSummary).mockResolvedValue(makeTwoUnits());
@@ -293,7 +277,6 @@ describe('CarbDashboard (#94)', () => {
     expect(within(reach).getByRole('row', { name: /^หน่วยบี/ })).toHaveTextContent(
       '130100ร้อยละ 130.00',
     );
-    expect(section).toHaveTextContent('สัดส่วนจึงเกินร้อยละ 100 ได้');
 
     await userEvent.click(within(section).getByRole('button', { name: 'หน่วยเอ' }));
     expect(within(section).getByRole('article', { name: 'ข้อมูลของ หน่วยเอ' })).toBeVisible();
@@ -312,7 +295,7 @@ describe('CarbDashboard (#94)', () => {
     expect(within(section).queryByText('0 แห่ง')).toBeNull();
     await userEvent.click(within(section).getByRole('button', { name: 'เทียบกับประชากร' }));
     expect(within(section).queryByRole('table', { name: /เทียบกับประชากร/ })).toBeNull();
-    expect(within(section).getAllByText(/ฐานข้อมูล อสม\. ยังไม่มีข้อมูล/)).toHaveLength(2);
+    expect(within(section).getByText(/ฐานข้อมูล อสม\. ยังไม่มีข้อมูล/)).toBeVisible();
   });
 
   it('explains a registry without people instead of showing zero', async () => {
@@ -332,7 +315,7 @@ describe('CarbDashboard (#94)', () => {
     renderCarb();
     const pace = await findPace();
     await userEvent.click(within(pace).getByRole('button', { name: 'ลองใหม่' }));
-    expect(await within(pace).findByText('ร้อยละ 7.5')).toBeVisible();
+    expect(await within(pace).findByText(/^90 คน \(7\.5%/)).toBeVisible();
     expect(pace).toHaveFocus();
   });
 

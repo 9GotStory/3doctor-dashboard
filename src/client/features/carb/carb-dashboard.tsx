@@ -1,8 +1,8 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import type { DashboardUnitOption } from '@/types/api';
-import { keepWords } from '@/features/overview/format';
 import { getFiscalYearProgress } from '@/features/overview/pace';
 import { CareNotice } from '@/features/report/care-notice';
+import { DataNotes } from '@/features/report/data-notes';
 import {
   ReloadingNotice,
   REPORT_CONTENT,
@@ -12,10 +12,10 @@ import {
 import { StageHeader } from '@/features/report/stage-header';
 import { BottleneckSection } from './components/bottleneck-section';
 import { DistributionSection } from './components/distribution-section';
-import { FollowUpSection } from './components/follow-up-section';
 import { PaceSection } from './components/pace-section';
 import { UnitSection } from './components/unit-section';
-import { buildHeadline, buildStageRows, describeLastYear } from './progress';
+import { buildNotes } from './notes';
+import { buildHeadline, buildStageRows } from './progress';
 import { carbSummaryQueryOptions } from './queries';
 
 const EMPTY_STRING_ARRAY: string[] = [];
@@ -51,14 +51,12 @@ export function CarbDashboard({
 
   const { total } = data;
   const year = getFiscalYearProgress(data.budgetYear);
-  const careNotice = (problem: 'empty' | 'unmatched') =>
+  const careNotice =
     data.careStatus === 'failed' ? (
       <CareNotice problem="failed" isRetrying={isFetching} onRetry={refetch} />
     ) : (
-      <CareNotice problem={problem} />
+      <CareNotice problem="empty" />
     );
-  // The registry can know the area without knowing any of its volunteers
-  const careProblem = total?.care ? 'unmatched' : 'empty';
 
   return (
     <>
@@ -66,25 +64,12 @@ export function CarbDashboard({
       <div className="font-looped tabular-nums text-kram-ink" aria-busy={isPlaceholderData}>
         <StageHeader
           label="ขั้นของงานนับคาร์บ"
-          lead="งานนับคาร์บมี 2 รายการ ได้แก่ การนับคาร์บของตนเองและการนับคาร์บให้ประชาชน"
-          headline={buildHeadline(total, data.budgetYear, year.isRunning)}
+          headline={buildHeadline(total, year.isRunning)}
           rows={total ? buildStageRows(total, year.isRunning) : []}
           total={total?.volunteers ?? 0}
-          unitCount={data.units.filter((u) => u.unitCode !== '' && u.volunteers > 0).length}
           year={year}
           budgetYear={data.budgetYear}
           updatedAt={data.updatedAt}
-          lastYearNote={
-            total?.lastYear ? (
-              <p>{keepWords(describeLastYear(total.lastYear, data.budgetYear, year.isRunning))}</p>
-            ) : (
-              <p className="text-kram-pale">
-                {keepWords(
-                  `ไม่มีข้อมูลของปีงบประมาณ ${Number(data.budgetYear) - 1} ${total?.yearOnYear ? 'ในพื้นที่ที่เลือก' : ''}ให้เทียบ`,
-                )}
-              </p>
-            )
-          }
         />
 
         {total && (
@@ -93,30 +78,23 @@ export function CarbDashboard({
               total={total}
               year={year}
               budgetYear={data.budgetYear}
-              registryUpdatedAt={data.registryUpdatedAt}
-              careNotice={careNotice('empty')}
+              careNotice={careNotice}
             />
-            <BottleneckSection total={total} year={year} careNotice={careNotice(careProblem)} />
-            <FollowUpSection
-              total={total}
-              isRunning={year.isRunning}
-              careNotice={careNotice(careProblem)}
-            />
+            <BottleneckSection total={total} isRunning={year.isRunning} />
             <DistributionSection
               total={total}
               budgetYear={data.budgetYear}
               isRunning={year.isRunning}
-              careNotice={careNotice('empty')}
             />
             <UnitSection
               summaryUnits={data.units}
-              citizensCounted={total.citizensCounted}
               unitOptions={unitOptions}
               tambons={tambons}
               year={year}
               budgetYear={data.budgetYear}
-              careNotice={careNotice('empty')}
+              careNotice={careNotice}
             />
+            <DataNotes notes={buildNotes(data, year, unitOptions, tambons)} />
           </div>
         )}
       </div>

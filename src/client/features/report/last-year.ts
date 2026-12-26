@@ -17,14 +17,14 @@ export function describeLastYearEnd(
   { itemCount, start }: { itemCount: number; start: string },
 ): string {
   const lead = `เมื่อสิ้นปีงบประมาณ ${last.budgetYear} `;
-  if (last.complete === 0) return `${lead}ไม่มี อสม. คนใดทำครบทั้ง ${itemCount} รายการ`;
+  if (last.complete === 0) return `${lead}ไม่มี อสม. ที่ทำครบทั้ง ${itemCount} รายการ`;
 
   const year = isRunning ? 'ปีนี้' : `ปีงบประมาณ ${budgetYear} `;
-  const done = `${lead}อสม. ${formatCount(last.complete)} คน จาก ${formatCount(last.total)} คน ทำครบทั้ง ${itemCount} รายการ`;
+  const done = `${lead}อสม. ${formatCount(last.complete)} จาก ${formatCount(last.total)} คน ทำครบทั้ง ${itemCount} รายการ`;
   if (last.completeStillListed === 0) return `${done} แต่ไม่มีผู้ใดอยู่ในบัญชีของ${year}`.trimEnd();
 
   const listed = `${done} ในจำนวนนี้${isRunning ? 'ยัง' : ''}อยู่ในบัญชีของ${year.trimEnd()} ${formatCount(last.completeStillListed)} คน`;
   if (last.completeNotStarted === 0) return `${listed} และทุกคน${start}แล้ว`;
   const idle = `และมี ${formatCount(last.completeNotStarted)} คนที่`;
-  return isRunning ? `${listed} ${idle}ปีนี้ยังไม่ได้${start}` : `${listed} ${idle}ไม่ได้${start}ในปีนั้น`;
+  return isRunning ? `${listed} ${idle}ปีนี้ยังไม่${start}` : `${listed} ${idle}ไม่ได้${start}ในปีนั้น`;
 }

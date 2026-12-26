@@ -82,6 +82,14 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
 
 ### Pace & Thai UI Copy ([ADR-0016](docs/adr/0016-pace-concept-and-visual-language.md))
 
+- **ถ้อยคำบนหน้าเว็บ (`Copy rules`, #162)**
+  Short words win. The rules are in DESIGN.md §2.6.
+  - Counts of a whole: `935 จาก 1,096 คน`. _Avoid_: `935 คน จาก 1,096 คน`.
+  - Not done: `ยังไม่เริ่ม`, and `ไม่ได้เริ่ม` for a year that has ended. _Avoid_: `ยังไม่ได้เริ่ม`, `คนใด`, `ผู้ใด` in labels.
+  - Shares: `6.9%` in labels, keys, bars and tables; `ร้อยละ 6.9` inside a sentence.
+  - Dates: `ข้อมูลวันที่ 25 ธ.ค. 2569 เวลา 08.04 น.` _Avoid_: `ข้อมูลล่าสุดเมื่อวันที่`.
+  - Notes about method and limits: `วิธีอ่านข้อมูล`.
+
 - **เวลาที่ผ่านไปของปีงบประมาณ (`Elapsed share`)**
   Days from 1 October up to and including today in Asia/Bangkok, divided by the days of that fiscal year (365 or 366). A past fiscal year is fully elapsed.
 
@@ -123,18 +131,15 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
 **นับคาร์บ ([ADR-0018](docs/adr/0018-carb-tab-figures.md))**
 
 - **ขั้นของงานนับคาร์บ (`CarbStage`)**
-  How far one อสม. has got through the two items (`getCarbStage()` in `src/shared/carb-stage.ts`). The page splits the first stage in two when the fiscal year before is known; otherwise it reads ยังไม่ได้เริ่มนับคาร์บ. For a year that has ended the names leave out ยัง and ปีนี้.
+  How far one อสม. has got through the two items (`getCarbStage()` in `src/shared/carb-stage.ts`). The page splits the first stage in two when the fiscal year before is known; otherwise it reads ยังไม่เริ่มนับคาร์บ. For a year that has ended ยังไม่ becomes ไม่ได้.
 
-  | Stage | Thai name | Short name |
-  | --- | --- | --- |
-  | `notStarted`, listed last year | อยู่ในบัญชีตั้งแต่ปีก่อน และปีนี้ยังไม่ได้เริ่มนับคาร์บ | ยังไม่ได้เริ่ม (มีชื่อตั้งแต่ปีก่อน) |
-  | `notStarted`, new this year | เพิ่งมีชื่อในบัญชีปีนี้ และยังไม่ได้เริ่มนับคาร์บ | ยังไม่ได้เริ่ม (เพิ่งมีชื่อปีนี้) |
-  | `selfOnly` | นับคาร์บของตนเองแล้ว แต่ยังไม่ได้นับให้ประชาชน | ยังไม่ได้นับให้ประชาชน |
-  | `citizensOnly` | นับคาร์บให้ประชาชนแล้ว แต่ยังไม่ได้นับของตนเอง | ยังไม่ได้นับคาร์บของตนเอง |
-  | `complete` | ทำครบทั้ง 2 รายการแล้ว | ทำครบ 2 รายการแล้ว |
-
-- **กลุ่มที่ควรติดตาม (`Follow-up groups`)**
-  Three groups in order of readiness: `selfOnly`, then not started and listed last year, then not started and new this year. The page gives their size, never names.
+  | Stage | Thai name |
+  | --- | --- |
+  | `notStarted`, listed last year | อสม. เดิมที่ยังไม่เริ่ม |
+  | `notStarted`, new this year | อสม. ใหม่ที่ยังไม่เริ่ม |
+  | `selfOnly` | นับเฉพาะของตนเอง |
+  | `citizensOnly` | นับเฉพาะให้ประชาชน |
+  | `complete` | นับครบทั้ง 2 รายการ |
 
 - **ประชากรในพื้นที่รับผิดชอบ (`Area population`)**
   Everyone in the 3-doctor registry who lives in the villages of a service unit. It is a base to compare with.

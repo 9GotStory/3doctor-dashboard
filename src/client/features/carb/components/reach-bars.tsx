@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { describeShare, formatCount, keepWords, NO_DATA_LABEL } from '@/features/overview/format';
+import { describeShare, formatCount, NO_DATA_LABEL } from '@/features/overview/format';
 import type { FiscalYearProgress } from '@/features/overview/pace';
 import type { TrackedUnit } from '@/features/report/tracked-units';
 import { UnitTracks } from '@/features/report/unit-tracks';
@@ -84,42 +84,17 @@ export function ReachBars({
     (): TrackedUnit[] => rows.map((row) => ({ ...row, lines: describeReach(row, previousYear) })),
     [rows, previousYear],
   );
-  const unstated = rows.reduce((sum, row) => sum + row.unstated, 0);
-  const isAbove = rows.some((row) => Math.max(row.percent ?? 0, row.previousPercent ?? 0) > 100);
   return (
     <>
-      <p className="mb-3 max-w-[70ch] text-sm text-kram-soft">
-        {keepWords(
-          'แต่ละแถบแสดงจำนวนประชาชนที่ได้รับการนับคาร์บเป็นร้อยละของประชากรในพื้นที่รับผิดชอบ เรียงจากหน่วยบริการที่มีร้อยละน้อยที่สุด',
-        )}
-      </p>
       <UnitTracks
         units={tracks}
-        done="ประชาชนที่ได้รับการนับคาร์บ"
+        done="สัดส่วนของประชากรที่ได้รับการนับ"
         year={year}
         previousYear={previousYear}
         selected={selected}
         onSelect={onSelect}
       />
       <ReachTable units={rows} previousYear={previousYear} />
-      <p className="mt-1 max-w-[80ch] text-sm text-kram-soft">
-        {keepWords(
-          [
-            'ใช้ประชากรเป็นฐานเทียบเท่านั้น ไม่ใช่เป้าหมาย',
-            ...(year.isRunning
-              ? ['เส้นวันนี้ถือว่างานกระจายเท่ากันตลอดปี ใช้ดูจังหวะของงานเท่านั้น']
-              : ['ทะเบียน 3 หมอเป็นข้อมูลปัจจุบัน ไม่ใช่ข้อมูลของปีงบประมาณที่เลือก']),
-            ...(unstated > 0
-              ? [
-                  `อสม. ${formatCount(unstated)} คนนับคาร์บให้ประชาชนโดยไม่ได้ระบุจำนวน แถบจึงไม่รวมผลงานของกลุ่มนี้`,
-                ]
-              : []),
-            ...(isAbove
-              ? ['ทะเบียนยังไม่ครบทุกคน สัดส่วนจึงเกินร้อยละ 100 ได้ ในกรณีนั้นแถบหรือวงกลมจะอยู่ที่ร้อยละ 100']
-              : []),
-          ].join(' '),
-        )}
-      </p>
     </>
   );
 }

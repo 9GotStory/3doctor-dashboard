@@ -5,7 +5,7 @@ import { stageChartHeight, type StageRow } from './stage-rows';
 const PALE = '#c9d3f0';
 const TRACK = '#2f4079';
 const BAR = '#f4f6fc';
-const LABEL_WIDTH = 430;
+const LABEL_WIDTH = 210;
 const THICKNESS = 16;
 /** Below this bar width the full stage name no longer fits above the bar. */
 const NARROW_BAR = 380;
@@ -97,7 +97,7 @@ function StageTooltip({
     <div className="max-w-[300px] rounded-lg border border-kram-control bg-white px-3.5 py-2.5 text-sm text-kram-ink shadow-lg">
       <p className="whitespace-normal text-[15px] font-semibold">{keepWords(row.name)}</p>
       <p>
-        อสม. {formatCount(row.count)} คน จาก {formatCount(row.total)} คน
+        อสม. {formatCount(row.count)} จาก {formatCount(row.total)} คน
       </p>
       <p>คิดเป็นร้อยละ {row.percent.toFixed(1)}</p>
     </div>
