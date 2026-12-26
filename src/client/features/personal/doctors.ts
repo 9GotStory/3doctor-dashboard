@@ -4,19 +4,18 @@ import type { PersonalDoctorsResponse } from '@/types/api';
 import {
   COUNTED,
   DEPENDENTS,
+  getShare,
   getUnitName,
   joinUnitNames,
   SMALLEST_SHARE_BASE,
   sum,
+  unassignedLast,
   type ListFilters,
 } from './vulnerable';
 
 type Doctors = PersonalDoctorsResponse;
 type Volunteers = Doctors['volunteers'];
 type Unit = Doctors['units'][number];
-
-const unassignedLast = (a: { isUnassigned: boolean }, b: { isUnassigned: boolean }) =>
-  Number(a.isUnassigned) - Number(b.isUnassigned);
 
 /** The three doctors, and how the figures and the list count the people without each of them. */
 export const DOCTORS = [
@@ -137,8 +136,7 @@ export const getGapRows = ({ units }: Doctors): GapRow[] =>
       cells: DOCTORS.map((doctor) => ({
         doctor,
         missing: unit[doctor.missing],
-        percent:
-          unit.people < SMALLEST_SHARE_BASE ? null : (unit[doctor.missing] / unit.people) * 100,
+        percent: getShare(unit[doctor.missing], unit.people),
         filters: { ...COUNTED, hospcode: unit.key, doctorGap: doctor.doctorGap },
       })),
     }))
@@ -302,7 +300,7 @@ export const getUnitVolunteerAges = ({ units }: Volunteers): UnitVolunteerAges[]
       isUnassigned: unit.isUnassigned ?? false,
       knownAge: unit.knownAge,
       aged60: unit.aged60,
-      percent: unit.knownAge < SMALLEST_SHARE_BASE ? null : (unit.aged60 / unit.knownAge) * 100,
+      percent: getShare(unit.aged60, unit.knownAge),
     }))
     .toSorted(
       (a, b) =>

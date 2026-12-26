@@ -1,22 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  describeFields,
-  describeMissing,
-  getCautions,
-  getFieldShares,
-  getMissingRows,
-} from './completeness';
+import { describeFields, describeMissing, getFieldShares, getMissingRows } from './completeness';
 import { makeCompleteness, makeFields } from './test-fixtures';
-
-const cautionsOf = (changes: Partial<ReturnType<typeof makeCompleteness>['cautions']>) => {
-  const data = makeCompleteness();
-  return Object.fromEntries(
-    getCautions({ ...data, cautions: { ...data.cautions, ...changes } }).map((c) => [
-      c.title,
-      c.text,
-    ]),
-  );
-};
 
 describe('getFieldShares', () => {
   it('starts with the most complete field and leaves out the homes with an อสค. member', () => {
@@ -43,7 +27,7 @@ describe('getFieldShares', () => {
 describe('describeFields', () => {
   it('names both ends, and says what the figures of disease and phone are worth', () => {
     expect(describeFields(makeCompleteness())).toBe(
-      'ช่องที่มีข้อมูลครบมากที่สุดคือหมอคนที่ 3 (รพ.) ซึ่งมีข้อมูลร้อยละ 100.0 ส่วนช่องที่ขาดข้อมูลมากที่สุดคือเบอร์โทรศัพท์ที่ใช้ได้ ซึ่งมีข้อมูลเพียงร้อยละ 6.6 ประชากรในทะเบียนร้อยละ 91.0 ไม่มีบันทึกโรคประจำตัว ตัวเลขโรคในทะเบียนนี้จึงใช้บอกความชุกของโรคไม่ได้ เบอร์โทรศัพท์มีบันทึกไว้ 120 คน แต่ใช้ได้เพียง 66 คน',
+      'ช่องที่มีข้อมูลครบมากที่สุดคือหมอคนที่ 3 (รพ.) ซึ่งมีข้อมูลร้อยละ 100.0 ส่วนช่องที่ขาดข้อมูลมากที่สุดคือเบอร์โทรศัพท์ที่ใช้ได้ ซึ่งมีข้อมูลเพียงร้อยละ 6.6 ประชากรในทะเบียนร้อยละ 91.0 ไม่มีบันทึกโรคประจำตัว ตัวเลขโรคในทะเบียนนี้จึงใช้บอกความชุกของโรคไม่ได้ ประชากร 120 คนมีเบอร์โทรศัพท์ในทะเบียน แต่ใช้ได้เพียง 66 คน',
     );
   });
 
@@ -67,6 +51,13 @@ describe('describeFields', () => {
   });
 });
 
+it('does not speak of every field when one has no share', () => {
+  const district = makeFields(1000, { group60To64: [1, 9] });
+  expect(describeFields(makeCompleteness({ district }))).toMatch(
+    /^ข้อมูลทุกช่องที่คิดเป็นร้อยละได้มีบันทึกไว้ร้อยละ 100\.0 เท่ากัน/,
+  );
+});
+
 describe('getMissingRows', () => {
   const rows = getMissingRows(makeCompleteness());
 
@@ -76,6 +67,18 @@ describe('getMissingRows', () => {
       'รพ.สต.บ้านหนึ่ง',
       'สสช.บ้านสี่',
       'ยังระบุหน่วยบริการไม่ได้',
+    ]);
+  });
+
+  it('does not rank a unit by its homes without an อสค. member', () => {
+    const [unit] = makeCompleteness().units;
+    const units = [
+      { ...unit!, key: 'homes', fields: makeFields(791, { homesWithOsk: [0, 300] }) },
+      { ...unit!, key: 'doctors', fields: makeFields(791, { doctor2: [600, 791] }) },
+    ];
+    expect(getMissingRows(makeCompleteness({ units })).map((row) => row.code)).toEqual([
+      'doctors',
+      'homes',
     ]);
   });
 
@@ -113,6 +116,18 @@ describe('describeMissing', () => {
     );
   });
 
+  it('leaves a space after a doctor number', () => {
+    const units = [300, 0].map((recorded, i) => ({
+      ...makeCompleteness().units[0]!,
+      key: `GA${i}`,
+      people: 300,
+      fields: makeFields(300, { doctor2: [recorded, 300], doctor3: [recorded, 300] }),
+    }));
+    expect(describeMissing(getMissingRows(makeCompleteness({ units })))).toContain(
+      'การบันทึกหมอคนที่ 2 และหมอคนที่ 3 ต่างกันมาก',
+    );
+  });
+
   it('does not say so of even units, or of homes without an อสค. member', () => {
     const { units } = makeCompleteness();
     const even = units.map((unit) => ({
@@ -120,58 +135,5 @@ describe('describeMissing', () => {
       fields: { ...unit.fields, unitCode: unit.fields.doctor1 },
     }));
     expect(describeMissing(getMissingRows(makeCompleteness({ units: even })))).toMatch(/^ตารางนี้/);
-  });
-});
-
-describe('getCautions', () => {
-  it('counts what the reader should mind', () => {
-    const cautions = cautionsOf({});
-    expect(cautions['ทะเบียนไม่ใช่ประชากรทั้งอำเภอ']).toContain('มีเด็กอายุต่ำกว่า 5 ปีเพียง 5 คน');
-    expect(cautions['โรคประจำตัว']).toBe(
-      'ทะเบียนมีบันทึกโรคเบาหวาน 60 คน และโรคความดันโลหิตสูง 12 คน ตัวเลขนี้บอกเพียงว่าบันทึกไว้เท่าใด ไม่ใช่จำนวนผู้ป่วยจริง ผู้ที่ติดบ้านหรือติดเตียง 14 คนจาก 20 คนไม่มีบันทึกโรคประจำตัว',
-    );
-    expect(cautions['การประเมินผู้สูงอายุ']).toContain('ตั้งแต่ร้อยละ 1.0 ถึงร้อยละ 16.7');
-    expect(cautions['หน่วยบริการของประชากร']).toBe(
-      'ประชากร 204 คนไม่มีรหัสหน่วยบริการในทะเบียน ในจำนวนนี้ 200 คนเป็นประชากรทั้งหมดของ รพ.สต.บ้านหนึ่ง หน้านี้จัด 200 คนเข้าหน่วยบริการตามหมู่บ้านที่อาศัยอยู่แล้ว ส่วนอีก 4 คนยังระบุหน่วยบริการจากหมู่บ้านไม่ได้ นอกจากนี้ ประชากร 7 คนมีรหัสหน่วยบริการไม่ตรงกับหน่วยบริการที่ดูแลหมู่บ้านของตน หน้านี้จัดคนกลุ่มนี้ตามหมู่บ้าน',
-    );
-    expect(cautions['เลขประจำตัวประชาชนที่ซ้ำกัน']).toBe(
-      'เลขประจำตัวประชาชน 3 เลขปรากฏมากกว่า 1 รายการในทะเบียน ในจำนวนนี้ 2 เลขปรากฏในหลายหมู่บ้าน จึงอาจเป็นผู้ที่ย้ายที่อยู่แล้วแต่รายการเดิมยังไม่ถูกนำออก',
-    );
-  });
-
-  it('leaves out what has no finding', () => {
-    const data = makeCompleteness();
-    const titles = getCautions({
-      ...data,
-      units: data.units.slice(0, 1),
-      cautions: {
-        ...data.cautions,
-        diabetes: 0,
-        hypertension: 0,
-        dependentsWithoutDisease: 0,
-        repeatedIds: 0,
-        repeatedIdsInSeveralVillages: 0,
-        codeDiffersFromVillage: 0,
-        withoutUnitCode: 0,
-        withoutUnitCodeResolved: 0,
-      },
-    }).map((caution) => caution.title);
-    expect(titles).toEqual(['ทะเบียนไม่ใช่ประชากรทั้งอำเภอ', 'ความเปลี่ยนแปลงตามเวลา']);
-  });
-
-  it('puts every part alone too', () => {
-    const units = (changes: Parameters<typeof cautionsOf>[0]) =>
-      cautionsOf(changes)['หน่วยบริการของประชากร'];
-    expect(units({ withoutUnitCode: 200, codeDiffersFromVillage: 0 })).toBe(
-      'ประชากร 200 คนไม่มีรหัสหน่วยบริการในทะเบียน ซึ่งเป็นประชากรทั้งหมดของ รพ.สต.บ้านหนึ่ง หน้านี้จัดทุกคนเข้าหน่วยบริการตามหมู่บ้านที่อาศัยอยู่แล้ว',
-    );
-    expect(units({ withoutUnitCode: 0 })).toMatch(/^ประชากร 7 คนมีรหัส/);
-    const ids = (changes: Parameters<typeof cautionsOf>[0]) =>
-      cautionsOf(changes)['เลขประจำตัวประชาชนที่ซ้ำกัน'];
-    expect(ids({ repeatedIdsInSeveralVillages: 0 })).toMatch(/ในทะเบียน$/);
-    expect(ids({ repeatedIdsInSeveralVillages: 3 })).toContain('โดยทุกเลขปรากฏในหลายหมู่บ้าน');
-    expect(cautionsOf({ dependentsWithoutDisease: 20 })['โรคประจำตัว']).toContain(
-      'ผู้ที่ติดบ้านหรือติดเตียงทั้ง 20 คนไม่มีบันทึก',
-    );
   });
 });

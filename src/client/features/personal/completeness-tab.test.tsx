@@ -72,8 +72,8 @@ describe('CompletenessTab', () => {
   it('counts people in a small unit, and says when nobody should have the field', async () => {
     renderTab();
     const small = within(await screen.findByRole('row', { name: /^สสช\.บ้านสี่/ }));
-    expect(small.getByText('4 คน')).toBeInTheDocument();
-    expect(small.getByText(/ยังไม่ได้จัดกลุ่ม ไม่มีข้อมูล$/)).toBeInTheDocument();
+    expect(small.getByRole('button', { name: /ไม่มีหมอคนที่ 2 4 คน จาก 5 คน/ })).toBeInTheDocument();
+    expect(small.getByText(/ยังไม่ได้จัดกลุ่ม ไม่มีผู้ที่มีอายุในช่วงนี้$/)).toBeInTheDocument();
     expect(screen.queryByRole('row', { name: /บ้านเจ็ด/ })).not.toBeInTheDocument();
   });
 

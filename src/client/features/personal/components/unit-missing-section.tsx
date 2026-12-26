@@ -1,10 +1,5 @@
 import { useState } from 'react';
-import {
-  formatCount,
-  formatShortPercent,
-  keepWords,
-  NO_DATA_LABEL,
-} from '@/features/overview/format';
+import { formatCount, formatShortPercent, keepWords } from '@/features/overview/format';
 import { HeatCell, HeatScale } from '@/features/report/heat-cell';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import type { PersonalCompletenessResponse } from '@/types/api';
@@ -26,6 +21,9 @@ interface HeatProps {
   onOpenList: (filters: ListFilters) => void;
 }
 
+const describeNobody = ({ counter }: MissingCell['column']) =>
+  counter === 'หลัง' ? 'ไม่มีบ้านที่นับได้' : 'ไม่มีผู้ที่มีอายุในช่วงนี้';
+
 function Cell({
   unitName,
   cell: { column, missing, base, percent, filters },
@@ -42,8 +40,8 @@ function Cell({
   const figure = base === 0 ? '–' : percent === null ? count : formatShortPercent(percent);
   const amount =
     base === 0
-      ? NO_DATA_LABEL
-      : `${percent === null ? '' : `${figure} `}จำนวน ${count} จาก ${formatCount(base)} ${column.counter}`;
+      ? describeNobody(column)
+      : `${percent === null ? '' : `${figure} จำนวน `}${count} จาก ${formatCount(base)} ${column.counter}`;
   return (
     <HeatCell
       figure={figure}
@@ -146,6 +144,9 @@ export function UnitMissingSection({
   const notes = [
     'ช่องการจัดกลุ่มคิดจากผู้ที่มีอายุ 60 ถึง 64 ปี ช่อง อสค. คิดจากจำนวนบ้านในทะเบียน ช่องอื่นคิดจากประชากรทุกคนของหน่วยบริการในทะเบียน',
     'บ้านที่ไม่มีบันทึกสมาชิก อสค. อาจไม่มีสมาชิกจริงหรือยังไม่ได้บันทึก',
+    ...(cells.some((cell) => cell.base === 0)
+      ? ['เครื่องหมาย – หมายถึงไม่มีผู้ที่มีอายุในช่วงนั้น หรือไม่มีบ้านที่นับได้']
+      : []),
     ...(cells.some((cell) => cell.base > 0 && cell.percent === null)
       ? [
           `ช่องที่คิดจากจำนวนไม่ถึง ${SMALLEST_SHARE_BASE} แสดงเป็นจำนวนและไม่ลงสี เพราะคนหรือบ้านเพียงรายเดียวทำให้ร้อยละเปลี่ยนไปมาก`,

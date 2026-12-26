@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { keepWords } from '@/features/overview/format';
 import { DataNotes } from '@/features/report/data-notes';
 import type { PersonalCompletenessResponse } from '@/types/api';
-import { getCautions } from './completeness';
+import { getCautions } from './cautions';
 import { FieldShareSection } from './components/field-share-section';
 import { TabFigures } from './components/tab-figures';
 import { UnitMissingSection } from './components/unit-missing-section';

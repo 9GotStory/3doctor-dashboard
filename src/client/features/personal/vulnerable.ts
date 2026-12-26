@@ -12,6 +12,14 @@ export type ListFilters = Partial<PersonalUrlFilters>;
 /** Below this a share says little and can point at a person (DESIGN.md). */
 export const SMALLEST_SHARE_BASE = 10;
 
+/** In percent. `null` when the base is too small for a share. */
+export const getShare = (part: number, base: number) =>
+  base < SMALLEST_SHARE_BASE ? null : (part / base) * 100;
+
+/** Orders people without a service unit after every unit. */
+export const unassignedLast = (a: { isUnassigned: boolean }, b: { isUnassigned: boolean }) =>
+  Number(a.isUnassigned) - Number(b.isUnassigned);
+
 export const DEPENDENTS = 'ผู้ที่ติดบ้านหรือติดเตียง';
 
 /** Figures count people with details fetched, so every list they open does too (ADR-0021). */
@@ -271,7 +279,7 @@ export function rankUnits(
       hasVillages: villages.some((v) => v.unitKey === unit.key && measure.count(v) > 0),
     }))
     .filter((unit) => !unit.isUnassigned || unit.count > 0)
-    .toSorted((a, b) => Number(a.isUnassigned) - Number(b.isUnassigned));
+    .toSorted(unassignedLast);
 }
 
 /** The API reads two digits, as `normalizeVillageNo` does. */

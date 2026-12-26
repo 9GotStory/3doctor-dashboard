@@ -671,43 +671,16 @@ describe('Personal Registry sync & read-only routes + 4-tier RBAC (ADR-0008)', (
     const app = createApp({ now: () => FIXED_NOW_MS });
     const testEnv = buildPersonalEnv();
 
-    // RBAC: UNIT_ADMIN / STAFF -> 403; runner -> 401; SUPER_ADMIN & ADMIN -> 200
-    expect(
-      (
-        await app.request(
-          '/api/personal/completeness',
-          { headers: { Cookie: cookies.superCookie } },
-          testEnv,
-        )
-      ).status,
-    ).toBe(200);
-    expect(
-      (
-        await app.request(
-          '/api/personal/completeness',
-          { headers: { Cookie: cookies.unitCookie } },
-          testEnv,
-        )
-      ).status,
-    ).toBe(403);
-    expect(
-      (
-        await app.request(
-          '/api/personal/completeness',
-          { headers: { Cookie: cookies.staffCookie } },
-          testEnv,
-        )
-      ).status,
-    ).toBe(403);
-    expect(
-      (
-        await app.request(
-          '/api/personal/completeness',
-          { headers: { Authorization: `Bearer ${TEST_RUNNER_TOKEN}` } },
-          testEnv,
-        )
-      ).status,
-    ).toBe(401);
+    for (const [headers, status] of [
+      [{ Cookie: cookies.superCookie }, 200],
+      [{ Cookie: cookies.adminCookie }, 200],
+      [{ Cookie: cookies.unitCookie }, 403],
+      [{ Cookie: cookies.staffCookie }, 403],
+      [{ Authorization: `Bearer ${TEST_RUNNER_TOKEN}` }, 401],
+    ] as const) {
+      const res = await app.request('/api/personal/completeness', { headers }, testEnv);
+      expect(res.status).toBe(status);
+    }
 
     // doctorGap filters exclude pending row (800004) and filter each doctor tier accurately
     const d1Res = await app.request(
