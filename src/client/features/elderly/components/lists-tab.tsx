@@ -3,7 +3,7 @@ import { keepWords } from '@/features/overview/format';
 import { ChoiceButtons } from '@/features/report/unit-picking';
 import type { ElderlySheets, ElderlyView } from '@/lib/dashboard-view';
 import { buildNotes } from '../notes';
-import { DataNotes } from './data-notes';
+import { DataNotes } from '@/features/report/data-notes';
 import type { ListArea } from './list-parts';
 import { PeopleList } from './people-list';
 import { VillageList } from './village-list';

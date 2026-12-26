@@ -18,7 +18,7 @@ import {
   type ResultsTotal,
 } from '../results';
 import { NORMAL_COLOR, SCREENED_COLOR } from '../units';
-import { ListButton } from './list-button';
+import { ListButton } from '@/features/report/list-button';
 
 const AgeRiskChart = lazy(() =>
   import('./age-risk-chart').then((m) => ({ default: m.AgeRiskChart })),

@@ -1,20 +1,6 @@
 import { queryOptions } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import type { PersonalDoctorGapFilter } from '@/types/api';
-
-export interface PersonalListQueryParams {
-  page: number;
-  hospcode: string;
-  tambon: string;
-  status: string;
-  elderlyGroup: string;
-  oskStatus: string;
-  disease: string;
-  doctorGap: '' | PersonalDoctorGapFilter;
-  detailState: 'all' | 'synced' | 'pending';
-  activeState: 'active' | 'inactive' | 'all';
-  search: string;
-}
+import type { PersonalFilters } from './view';
 
 export const personalSummaryQueryOptions = queryOptions({
   queryKey: ['personalSummary'] as const,
@@ -28,23 +14,23 @@ export const personalAnalyticsQueryOptions = queryOptions({
   staleTime: 60_000,
 });
 
-export const personalListQueryOptions = (params: PersonalListQueryParams) =>
+export const personalVulnerableQueryOptions = queryOptions({
+  queryKey: ['personalVulnerable'] as const,
+  queryFn: () => api.getPersonalVulnerable(),
+  staleTime: 60_000,
+});
+
+export const personalListQueryOptions = (filters: PersonalFilters) =>
   queryOptions({
-    queryKey: ['personalList', params] as const,
+    queryKey: ['personalList', filters] as const,
     queryFn: () =>
-      api.getPersonalList({
-        page: params.page,
-        hospcode: params.hospcode || undefined,
-        tambon: params.tambon || undefined,
-        status: params.status || undefined,
-        elderlyGroup: params.elderlyGroup || undefined,
-        oskStatus: params.oskStatus || undefined,
-        disease: params.disease || undefined,
-        doctorGap: params.doctorGap || undefined,
-        detailState: params.detailState !== 'all' ? params.detailState : undefined,
-        activeState: params.activeState,
-        search: params.search || undefined,
-      }),
+      api.getPersonalList(
+        Object.fromEntries(
+          Object.entries(filters)
+            .filter(([name, value]) => value !== '' && !(name === 'detailState' && value === 'all'))
+            .map(([name, value]) => [name, String(value)]),
+        ),
+      ),
     staleTime: 30_000,
   });
 

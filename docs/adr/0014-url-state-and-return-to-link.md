@@ -27,6 +27,13 @@ Links that have been sent cannot be corrected later, so what may appear in a URL
    - `dimension` ([Issue #106](https://github.com/9GotStory/3doctor-dashboard/issues/106)): on the list of people, only those at risk in this one of the nine dimensions, `1` to `9`. It has the name and the numbers of the API filter. It is ignored with the groups `waiting` and `normal`, where nobody can be at risk.
    - `village` (#107): on the list of people, `<tambon>|<village number>`, as the API filter. It counts only together with one service unit, or for a reader who has one unit. A tambon outside the reader's scope gives the notice of decision 1.
    - `state` (#105): with `sheets=volunteers`, the อสม. to show: `finished` (#107), `partWay` or `notStarted`. Absent means every อสม.
+   _Amended 2026-12-26 ([Issue #113](https://github.com/9GotStory/3doctor-dashboard/issues/113)):_ the URL of `/personal`.
+   - `tab`: `vulnerable`, `analytics` or `list`. The page always writes it. Without it the page opens กลุ่มเปราะบาง, or the list when the URL has a filter of the list, because the list was the first tab when those links were made.
+   - The filters of the list have the names and values of `GET /api/personal`. The API refuses an unknown value and the page says so. The page never drops one, except an unknown `doctorGap`, `detailState` or `activeState`, as before.
+   - `measure`: with `tab=vulnerable`, the group in the ranking: `incomplete`, `noOsk` or `aged80Alone`. Absent means homebound or bedridden people.
+   - `show=table`: the summary table in place of the chart.
+   - `by`: `village` with the chart, `tambon` with the table. Absent means service units.
+   - `unit`: with `by=village`, the unit whose villages show, by the value of the `hospcode` filter.
 3. **Free text never enters a page URL.** `/personal` search and table search stay in component state, because URLs persist in browser history, are copied into chats and are sent as referrers.
 4. **Tab changes and drill-downs push history; filter changes replace it.**
 5. **The destination survives login in `sessionStorage`.** It is single use, limited to `/`, `/personal`, `/admin` and `/sync`, always stripped of `search`, and validated on write and on read. Explicit logout clears it. PKCE and OAuth `state` do not change.

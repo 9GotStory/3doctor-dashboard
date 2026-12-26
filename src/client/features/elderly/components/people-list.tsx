@@ -32,7 +32,7 @@ import { explainRegistry, TRAIT_NAMES } from '../priority';
 import { countPeople, getGroupName } from '../progress';
 import { elderlyPeopleQueryOptions } from '../queries';
 import type { ElderlySummaryUnit } from '../units';
-import { useDownload } from '../use-download';
+import { useDownload } from '@/features/report/use-download';
 import { usePage } from '../use-page';
 import { saveExcel } from '../work-sheets';
 import {
@@ -46,12 +46,9 @@ import {
   Pager,
   RowTitle,
   SearchBox,
-  UnitChoice,
-  VillageName,
   type Column,
-  type ListArea,
-  type ListChange,
-} from './list-parts';
+} from '@/features/report/list-parts';
+import { UnitChoice, VillageName, type ListArea, type ListChange } from './list-parts';
 
 type PeopleFilters = Pick<ElderlyView, 'group' | 'only' | 'dimension' | 'village'>;
 

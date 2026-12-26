@@ -46,7 +46,6 @@ import type {
   NcdsResponse,
   PersonalAnalyticsResponse,
   PersonalDetailResponse,
-  PersonalDoctorGapFilter,
   PersonalListResponse,
   PersonalSummaryResponse,
   PersonalSyncDetailBatchRequest,
@@ -54,6 +53,7 @@ import type {
   PersonalSyncListBatchRequest,
   PersonalSyncListBatchResponse,
   PersonalSyncStatusResponse,
+  PersonalVulnerableResponse,
   SyncStatusResponse,
   TambonsResponse,
   User,
@@ -432,32 +432,9 @@ export const api = {
   // Personal Registry (SUPER_ADMIN / ADMIN read-only)
   getPersonalSummary: () => apiGet<PersonalSummaryResponse>('/personal/summary'),
   getPersonalAnalytics: () => apiGet<PersonalAnalyticsResponse>('/personal/analytics'),
-  getPersonalList: (params: {
-    page?: number;
-    hospcode?: string;
-    tambon?: string;
-    status?: string;
-    elderlyGroup?: string;
-    oskStatus?: string;
-    disease?: string;
-    doctorGap?: PersonalDoctorGapFilter;
-    detailState?: 'all' | 'synced' | 'pending';
-    activeState?: 'active' | 'inactive' | 'all';
-    search?: string;
-  }) =>
-    apiGet<PersonalListResponse>('/personal', {
-      page: params.page ? String(params.page) : undefined,
-      hospcode: params.hospcode,
-      tambon: params.tambon,
-      status: params.status,
-      elderlyGroup: params.elderlyGroup,
-      oskStatus: params.oskStatus,
-      disease: params.disease,
-      doctorGap: params.doctorGap,
-      detailState: params.detailState,
-      activeState: params.activeState,
-      search: params.search,
-    }),
+  getPersonalVulnerable: () => apiGet<PersonalVulnerableResponse>('/personal/vulnerable'),
+  getPersonalList: (params: Record<string, string>) =>
+    apiGet<PersonalListResponse>('/personal', params),
   getPersonalDetail: (personalId: string) =>
     apiGet<PersonalDetailResponse>(`/personal/${encodeURIComponent(personalId)}`),
 

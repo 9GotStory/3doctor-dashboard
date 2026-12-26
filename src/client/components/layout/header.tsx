@@ -45,12 +45,12 @@ const ROLE_CONFIG: Record<string, { label: string; ariaLabel: string; className:
 
 const DASHBOARD_NAMES = { heading: 'ติดตามงาน 3 หมอ', tabTitle: 'แดชบอร์ด' };
 const PAGE_NAMES: Record<string, { heading: string; tabTitle: string }> = {
-  '/personal': { heading: 'ทะเบียนประชากร 3หมอ', tabTitle: 'ข้อมูลประชากร' },
+  '/personal': { heading: 'ทะเบียนประชากร 3 หมอ', tabTitle: 'ข้อมูลประชากร' },
   '/admin': { heading: 'จัดการระบบ', tabTitle: 'จัดการระบบ' },
   '/sync': { heading: 'Sync Console', tabTitle: 'Sync Console' },
 };
 
-/** Controls on the dark `/` masthead (DESIGN.md §2.5); the other pages keep the light header. */
+/** Controls on the dark masthead of `/` and `/personal` (DESIGN.md §2.5). */
 const MASTHEAD_BUTTON =
   'border border-kram-edge bg-kram-line text-white shadow-none hover:bg-white hover:text-kram focus-visible:border-white focus-visible:ring-white/60';
 const MASTHEAD_BADGE = 'bg-kram-line text-white hover:bg-kram-line text-sm font-medium';
@@ -68,9 +68,9 @@ export function Header() {
   const onSyncPage = location.pathname === '/sync';
   const onPersonalPage = location.pathname === '/personal';
   const onAdminPage = location.pathname === '/admin';
-  const onDashboard = location.pathname === '/';
+  const isMasthead = location.pathname === '/' || onPersonalPage;
   const page = PAGE_NAMES[location.pathname] ?? DASHBOARD_NAMES;
-  const navButtonClass = cn('gap-1.5 h-10 sm:h-8', onDashboard && [MASTHEAD_BUTTON, 'sm:h-9']);
+  const navButtonClass = cn('gap-1.5 h-10 sm:h-8', isMasthead && [MASTHEAD_BUTTON, 'sm:h-9']);
 
   const logoutMutation = useMutation({
     mutationFn: () => api.logout(),
@@ -90,11 +90,11 @@ export function Header() {
       <header
         className={cn(
           'flex justify-between gap-2 sm:gap-3 flex-wrap',
-          onDashboard ? 'items-center py-3' : 'items-start mb-4 sm:mb-6',
+          isMasthead ? 'items-center py-3' : 'items-start mb-4 sm:mb-6',
         )}
       >
         <div className="min-w-0">
-          {onDashboard ? (
+          {isMasthead ? (
             <div className="flex flex-wrap items-baseline gap-x-2.5">
               <h1 className="text-lg font-bold leading-snug">{page.heading}</h1>
               <p className="text-[15px] text-kram-pale">สสอ.สอง จังหวัดแพร่</p>
@@ -112,11 +112,6 @@ export function Header() {
               </h1>
             </>
           )}
-          {onPersonalPage && (
-            <p className="hidden sm:block text-base text-muted-foreground mt-1">
-              อำเภอสอง จังหวัดแพร่ • สำหรับเจ้าหน้าที่ สสอ.สอง (อ่านอย่างเดียว)
-            </p>
-          )}
           {onAdminPage && (
             <p className="hidden sm:block text-base text-muted-foreground mt-1">
               อำเภอสอง จังหวัดแพร่ • จัดการผู้ใช้งาน หน่วยบริการ พื้นที่รับผิดชอบ และบันทึกการใช้งาน
@@ -127,12 +122,12 @@ export function Header() {
         <div
           className={cn(
             'flex items-center gap-2 flex-wrap',
-            onDashboard ? 'min-w-0' : 'flex-shrink-0 justify-end mt-1',
+            isMasthead ? 'min-w-0' : 'flex-shrink-0 justify-end mt-1',
           )}
         >
           {user && roleConfig && (
             <Badge
-              className={onDashboard ? MASTHEAD_BADGE : roleConfig.className}
+              className={isMasthead ? MASTHEAD_BADGE : roleConfig.className}
               aria-label={roleConfig.ariaLabel}
             >
               {roleConfig.label}
@@ -143,7 +138,7 @@ export function Header() {
             <span
               className={cn(
                 'hidden md:inline max-w-[180px] truncate',
-                onDashboard ? 'text-sm text-kram-pale' : 'text-xs text-muted-foreground',
+                isMasthead ? 'text-sm text-kram-pale' : 'text-xs text-muted-foreground',
               )}
               title={user.email}
             >

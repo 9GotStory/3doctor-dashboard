@@ -45,7 +45,7 @@ interface Condition {
 
 const SQL_BIRTH_YEAR = 'CAST(pr.birth_year_be AS INTEGER)';
 
-const SQL_HOMEBOUND_OR_BEDRIDDEN = "pr.elderly_group IN ('กลุ่มติดบ้าน', 'กลุ่มติดเตียง')";
+export const SQL_HOMEBOUND_OR_BEDRIDDEN = "pr.elderly_group IN ('กลุ่มติดบ้าน', 'กลุ่มติดเตียง')";
 const SQL_WITHOUT_GROUP = "pr.elderly_group NOT IN ('กลุ่มติดสังคม', 'กลุ่มติดบ้าน', 'กลุ่มติดเตียง')";
 
 /** Ten digits that start with 0. Hyphens and spaces between them do not count. */

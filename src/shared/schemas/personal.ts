@@ -95,6 +95,15 @@ export const personalSummaryResponseSchema = z.object({
   statuses: z.array(personalCountBucketSchema),
   elderlyGroups: z.array(personalCountBucketSchema),
   oskStatuses: z.array(personalCountBucketSchema),
+  /** For the headline of the page. The counts of people are of those with details fetched. */
+  headline: z.object({
+    /** Villages of the district where somebody is registered. */
+    villages: z.number().int().nonnegative(),
+    withThreeDoctors: z.number().int().nonnegative(),
+    /** Homebound or bedridden people. */
+    dependents: z.number().int().nonnegative(),
+    dependentsWithoutThreeDoctors: z.number().int().nonnegative(),
+  }),
 });
 
 const personalUnitFields = {

@@ -26,9 +26,9 @@ The registry (`personal_records`) does not answer this alone:
    2. The unit with the unit code of the registry row (`hospcode`), only when the first step finds no unit.
    3. Nobody is dropped. A person without a unit stays in every total, in the last group, "ยังระบุหน่วยบริการไม่ได้".
 
-   Only an active village and an active unit count, and the district office is never a unit. When the code and the village name different units, the village wins, and the data notes give the number of such people.
+   Only an active village and an active unit count, and the district office is never a unit. When the code and the village name different units, the village wins, and the data notes give the number of such people, on the tab that reads `completeness`.
 3. **Age.** The calendar year (พ.ศ.) of the latest list sync, minus the birth year. A birth year before 2400 or after that year is unknown, and the person is in no age band. The elderly tab counts from the calendar year in which the fiscal year starts (ADR-0020), so the two pages can differ by one year from January to September. The data notes say so.
-4. **Household.** The active people with the same tambon, หมู่ and trimmed house number. A blank house number and the placeholders in `PLACEHOLDER_HOUSE_NUMBERS` (0 and 999) are no household, nor is an address without a หมู่. These people are left out of every household measure, and the data notes count them. A person whose details wait for a refresh keeps the last known address and still counts. A person whose details were never fetched has no address, so somebody can look alone until the first fetch is complete. The page shows that progress while it is incomplete.
+4. **Household.** The active people with the same tambon, หมู่ and trimmed house number. A blank house number and the placeholders in `PLACEHOLDER_HOUSE_NUMBERS` (0 and 999) are no household, nor is an address without a หมู่. These people are left out of every household measure, and the data notes count them, on the tab that reads `population`. Before that tab exists, กลุ่มเปราะบาง counts the older people among them. A person whose details wait for a refresh keeps the last known address and still counts. A person whose details were never fetched has no address, so somebody can look alone until the first fetch is complete. The page shows that progress while it is incomplete.
 5. **"อยู่คนเดียวตามทะเบียน".** The only person of a household. Relatives who are not registered may live there, so it is a list to check. Copy always says "ตามทะเบียน" and never states as a fact that somebody lives alone.
 6. **Homes.** Counted per household:
    - a homebound or bedridden person lives there and nobody is an อสค. member;
@@ -73,7 +73,7 @@ The figures of the tabs, measured the same way, best of six requests. Start to e
 | `GET /api/personal/volunteers` | 0.7 s | 160,000 |
 | `GET /api/personal/completeness` | 0.5 s | 200,000 |
 
-No page reads them yet. Each is for one tab, to be read when that tab opens and never when `/personal` opens.
+Each is for one tab, read when that tab opens. กลุ่มเปราะบาง is the first tab ([Issue #113](https://github.com/9GotStory/3doctor-dashboard/issues/113)), so a bare `/personal` reads `vulnerable` beside the summary. The tabs of the other figures do not exist yet.
 
 ## Alternatives Considered
 
