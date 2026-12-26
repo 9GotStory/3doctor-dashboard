@@ -508,6 +508,7 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
         const body = c.req.valid('json');
         const colo = body.colo?.trim() || resolveRequestColo(c.req.raw, c.env.APP_ENV);
         const source = body.source ?? (user.authMethod === 'sync_runner' ? 'runner' : 'console');
+        const nowMs = getNowMs();
 
         const staged = await stageSyncRun(c.env.DB, {
           budgetYear: body.budgetYear,
@@ -517,10 +518,21 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
           actorEmail: user.email,
           source,
           colo,
-          nowMs: getNowMs(),
+          nowMs,
+          acceptFewerRows: body.acceptFewerRows,
         });
+        if (!staged.ok) {
+          await appendAudit(c.env.DB, {
+            email: user.email,
+            scope: 'ALL',
+            action: 'SYNC_REFUSED',
+            details: `${body.moduleKey} [${body.budgetYear}] rows=${body.expectedRows} inUse=${staged.rowsInUse} source=${source} colo=${colo || 'unknown'}`,
+            now: new Date(nowMs),
+          });
+          return c.json({ error: { code: staged.code, message: staged.message } }, staged.status);
+        }
 
-        return c.json(staged, 201);
+        return c.json(staged.data, 201);
       },
     )
     .post(

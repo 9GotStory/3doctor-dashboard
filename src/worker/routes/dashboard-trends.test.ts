@@ -15,7 +15,7 @@ function cookieHeader(rawToken: string): Record<string, string> {
   return { Cookie: `${HTTPS_SESSION_COOKIE_NAME}=${rawToken}` };
 }
 
-describe('Phase 4B Daily Progress Snapshots & Trends API (#34, ADR-0012)', () => {
+describe('Daily snapshots after a sync (#34, ADR-0012) and work by period (#166, ADR-0024)', () => {
   const testEnv: WorkerBindings = {
     ...env,
     SYNC_RUNNER_TOKEN: RUNNER_TOKEN,
@@ -23,6 +23,7 @@ describe('Phase 4B Daily Progress Snapshots & Trends API (#34, ADR-0012)', () =>
 
   let superAdminCookie = '';
   let staffCookie = '';
+  let unassignedCookie = '';
 
   beforeAll(async () => {
     await env.DB.batch([
@@ -56,26 +57,35 @@ describe('Phase 4B Daily Progress Snapshots & Trends API (#34, ADR-0012)', () =>
         "INSERT OR REPLACE INTO users (email, tambon, unit_code, role, active) VALUES ('p4b-staff@example.test', 'บ้านกลาง', '6415', 'STAFF', 1)",
       ),
 
-      // Seed historical snapshots across 3 dates (>90d ago, 45 days ago, 5 days ago) + unmapped row
+      env.DB.prepare(
+        "INSERT OR REPLACE INTO users (email, tambon, unit_code, role, active) VALUES ('p4b-lost@example.test', '', '', 'STAFF', 1)",
+      ),
+
+      // 2026-10-10 is the last day before a 7-day period; the 13th has no snapshot
       env.DB.prepare(
         `INSERT INTO unit_progress_snapshots (
            budget_year, snapshot_date, unit_code,
-           ncds_total, ncds_avg_percent, carb_total, carb_avg_percent,
-           elderly_screened, elderly_normal, elderly_risk, elderly_wait,
-           elderly_coverage_percent, elderly_risk_percent
+           ncds_total, ncds_not_started, elderly_screened, elderly_wait
          ) VALUES
-         ('2570', '2026-01-15', '6415', 10, 25, 10, 30, 10, 8, 2, 90, 10, 20),
-         ('2570', '2026-09-01', '6415', 10, 40, 10, 50, 20, 16, 4, 80, 20, 20),
-         ('2570', '2026-09-01', '6411', 30, 80, 30, 90, 60, 54, 6, 40, 60, 10),
-         ('2570', '2026-10-10', '6415', 10, 60, 10, 70, 50, 40, 10, 50, 50, 20),
-         ('2570', '2026-10-10', '6411', 30, 100, 30, 100, 80, 70, 10, 20, 80, 12.5),
-         ('2570', '2026-10-10', '', 0, 0, 0, 0, 10, 8, 2, 0, 100, 20)`,
+         ('2570', '2026-10-01', '6415', 10, NULL, 10, 90),
+         ('2570', '2026-10-01', '6411', 30, NULL, 60, 40),
+         ('2570', '2026-10-09', '6415', 10, 9, 20, 80),
+         ('2570', '2026-10-09', '6411', 30, 30, 80, 20),
+         ('2570', '2026-10-12', '6415', 10, 8, 25, 75),
+         ('2570', '2026-10-12', '6411', 30, 30, 80, 20),
+         ('2570', '2026-10-12', '', 0, NULL, 10, 0),
+         ('2570', '2026-10-14', '6415', 10, 6, 50, 50),
+         ('2570', '2026-10-14', '6411', 30, 30, 80, 20),
+         ('2570', '2026-10-14', '', 0, NULL, 4, 0),
+         ('2569', '2026-10-14', '6415', 10, 0, 100, 0)`,
       ),
     ]);
 
     superAdminCookie = (await createSession(env.DB, 'p4b-super@example.test', FIXED_NOW_MS))
       .rawToken;
     staffCookie = (await createSession(env.DB, 'p4b-staff@example.test', FIXED_NOW_MS)).rawToken;
+    unassignedCookie = (await createSession(env.DB, 'p4b-lost@example.test', FIXED_NOW_MS))
+      .rawToken;
   });
 
   it('captures Asia/Bangkok daily snapshots automatically on POST /api/sync/commit idempotently', async () => {
@@ -202,133 +212,83 @@ describe('Phase 4B Daily Progress Snapshots & Trends API (#34, ADR-0012)', () =>
     expect(secondTouchSkip.skipped).toBe(true);
   });
 
-  it('GET /api/dashboard/trends enforces range, weighted aggregation, tambon/unit filters, fail-closed scoping & 400 bounds', async () => {
-    const app = createApp({ now: () => FIXED_NOW_MS });
-
-    // 1. SUPER_ADMIN days=90 includes 2026-09-01, 2026-10-10, 2026-10-16 with weighted averages
-    const res90 = await app.request(
-      `${HTTPS_ORIGIN}/api/dashboard/trends?budgetYear=2570&days=90`,
-      { headers: cookieHeader(superAdminCookie) },
-      testEnv,
-    );
-    expect(res90.status).toBe(200);
-    const body90 = dashboardTrendsResponseSchema.parse(await res90.json());
-    expect(body90.points.map((p) => p.date)).toEqual(['2026-09-01', '2026-10-10', '2026-10-16']);
-
-    // 2026-09-01 weighted NCDS: (40*10 + 80*30) / 40 = 70%; Elderly coverage: (20+60)/(20+60+80+40) = 40%
-    expect(body90.points[0]).toMatchObject({
-      date: '2026-09-01',
-      ncdsTotal: 40,
-      ncdsAvgPercent: 70,
-      elderlyScreened: 80,
-      elderlyWait: 120,
-      elderlyCoveragePercent: 40,
+  describe('GET /api/dashboard/trends', () => {
+    beforeAll(async () => {
+      // The capture test above writes 2026-10-16
+      await env.DB.prepare(
+        "DELETE FROM unit_progress_snapshots WHERE snapshot_date = '2026-10-16'",
+      ).run();
     });
 
-    // 2026-10-10 includes unmapped row (+10 screened) for SUPER_ADMIN: 50+80+10 = 140
-    expect(body90.points[1]?.elderlyScreened).toBe(140);
+    const request = (query: string, cookie = superAdminCookie) =>
+      createApp({ now: () => FIXED_NOW_MS }).request(
+        `${HTTPS_ORIGIN}/api/dashboard/trends?${query}`,
+        { headers: cookieHeader(cookie) },
+        testEnv,
+      );
+    const read = async (query: string, cookie?: string) => {
+      const res = await request(query, cookie);
+      expect(res.status).toBe(200);
+      return dashboardTrendsResponseSchema.parse(await res.json());
+    };
 
-    // 2. days=30 excludes 2026-09-01 (45 days prior), while days=365 includes >90d history (2026-01-15)
-    const res30 = await app.request(
-      `${HTTPS_ORIGIN}/api/dashboard/trends?budgetYear=2570&days=30`,
-      { headers: cookieHeader(superAdminCookie) },
-      testEnv,
-    );
-    const body30 = dashboardTrendsResponseSchema.parse(await res30.json());
-    expect(body30.points.map((p) => p.date)).toEqual(['2026-10-10', '2026-10-16']);
-
-    const res365 = await app.request(
-      `${HTTPS_ORIGIN}/api/dashboard/trends?budgetYear=2570&days=365`,
-      { headers: cookieHeader(superAdminCookie) },
-      testEnv,
-    );
-    const body365 = dashboardTrendsResponseSchema.parse(await res365.json());
-    expect(body365.points.map((p) => p.date)).toEqual([
-      '2026-01-15',
-      '2026-09-01',
-      '2026-10-10',
-      '2026-10-16',
-    ]);
-
-    // 3. Tambon filter narrows cleanly to covering unit(s)
-    const tambonRes = await app.request(
-      `${HTTPS_ORIGIN}/api/dashboard/trends?budgetYear=2570&days=90&tambon=${encodeURIComponent('บ้านหนุน')}`,
-      { headers: cookieHeader(superAdminCookie) },
-      testEnv,
-    );
-    const tambonBody = dashboardTrendsResponseSchema.parse(await tambonRes.json());
-    expect(tambonBody.points[0]).toMatchObject({
-      date: '2026-09-01',
-      ncdsAvgPercent: 80,
-      elderlyCoveragePercent: 60,
+    it('counts from the last recorded day before the period', async () => {
+      const { from, to, jobs } = await read('budgetYear=2570&days=7');
+      expect({ from, to }).toEqual({ from: '2026-10-10', to: '2026-10-16' });
+      expect(jobs.elderly).toEqual({
+        total: 134,
+        since: '2026-10-09',
+        until: '2026-10-14',
+        days: [
+          { date: '2026-10-12', added: 15 },
+          { date: '2026-10-14', added: 19 },
+        ],
+        units: [
+          { unitCode: '6411', unitName: 'รพ.สต.บ้านหนุน', total: 80, added: 0, remaining: 20 },
+          { unitCode: '6415', unitName: 'รพ.สต.บ้านวังดิน', total: 50, added: 30, remaining: 50 },
+        ],
+      });
+      expect(jobs.ncds).toMatchObject({ total: 4, since: '2026-10-09', until: '2026-10-14' });
+      expect(jobs.ncds?.days.map((d) => d.added)).toEqual([1, 2]);
+      expect(jobs.carb).toBeNull();
     });
 
-    // 4. STAFF bound to 6415 sees ONLY 6415 (never unmapped '') and fails closed when spoofing unit=6411
-    const staffRes = await app.request(
-      `${HTTPS_ORIGIN}/api/dashboard/trends?budgetYear=2570&days=90`,
-      { headers: cookieHeader(staffCookie) },
-      testEnv,
-    );
-    const staffBody = dashboardTrendsResponseSchema.parse(await staffRes.json());
-    expect(staffBody.points[1]).toMatchObject({
-      date: '2026-10-10',
-      ncdsAvgPercent: 60,
-      elderlyScreened: 50,
+    it.each([30, 90, 365])('never starts before the fiscal year, for %i days', async (days) => {
+      const { from, jobs } = await read(`budgetYear=2570&days=${days}`);
+      expect(from).toBe('2026-10-01');
+      expect(jobs.elderly?.since).toBe('2026-10-01');
+      expect(jobs.elderly?.days.map((d) => d.added)).toEqual([30, 15, 19]);
+      // Its counts were not kept on the first day
+      expect(jobs.ncds?.since).toBe('2026-10-09');
     });
 
-    const spoofRes = await app.request(
-      `${HTTPS_ORIGIN}/api/dashboard/trends?budgetYear=2570&days=90&unit=6411`,
-      { headers: cookieHeader(staffCookie) },
-      testEnv,
-    );
-    expect(dashboardTrendsResponseSchema.parse(await spoofRes.json()).points).toEqual([]);
+    it('leaves out days after the end of a past year', async () => {
+      const { from, to, jobs } = await read('budgetYear=2569&days=30');
+      expect({ from, to }).toEqual({ from: '2026-09-01', to: '2026-09-30' });
+      expect(jobs.elderly).toBeNull();
+    });
 
-    // 5. 400 validation on invalid days & budgetYear
-    const badDays = await app.request(
-      `${HTTPS_ORIGIN}/api/dashboard/trends?budgetYear=2570&days=7`,
-      { headers: cookieHeader(superAdminCookie) },
-      testEnv,
-    );
-    expect(badDays.status).toBe(400);
-    expect(apiErrorEnvelopeSchema.parse(await badDays.json()).error.code).toBe('BAD_REQUEST');
+    it('narrows to the units of a tambon', async () => {
+      const { jobs } = await read(`budgetYear=2570&days=7&tambon=${encodeURIComponent('บ้านหนุน')}`);
+      expect(jobs.elderly).toMatchObject({ total: 80, units: [{ unitCode: '6411' }] });
+    });
 
-    const badYear = await app.request(
-      `${HTTPS_ORIGIN}/api/dashboard/trends?budgetYear=1999&days=30`,
-      { headers: cookieHeader(superAdminCookie) },
-      testEnv,
-    );
-    expect(badYear.status).toBe(400);
-  });
+    it('gives a unit user their own unit only, without unmapped rows', async () => {
+      const { jobs } = await read('budgetYear=2570&days=7', staffCookie);
+      expect(jobs.elderly).toMatchObject({ total: 50, units: [{ unitCode: '6415' }] });
+      expect(jobs.elderly?.days.map((d) => d.added)).toEqual([5, 25]);
+    });
 
-  it('returns null, not 0, for a day whose snapshot has no NCDs or CARB rows, and still captures such a day (#78)', async () => {
-    await env.DB.batch([
-      env.DB.prepare(
-        "INSERT INTO sync_runs (run_id, budget_year, module_key, status, content_hash, expected_rows, received_rows) VALUES ('y68-wait', '2568', 'ELDERLY_WAIT', 'committed', ?, 1, 1)",
-      ).bind(SYNTH_HASH),
-      env.DB.prepare(
-        "INSERT INTO sync_meta (budget_year, module_key, active_run_id, updated_at, last_status) VALUES ('2568', 'ELDERLY_WAIT', 'y68-wait', '16/10/2569 08:03', 'ok')",
-      ),
-      env.DB.prepare(
-        "INSERT INTO elderly_wait_records (budget_year, sync_run_id, row_index, tambon, unit_code, record_json) VALUES ('2568', 'y68-wait', 0, 'บ้านกลาง', '6415', '{}')",
-      ),
-    ]);
-    await captureDailyProgressSnapshot(env.DB, '2568', FIXED_NOW_MS);
+    it('gives nothing for a unit outside the scope or a user without a unit', async () => {
+      const nothing = { elderly: null, ncds: null, carb: null };
+      expect((await read('budgetYear=2570&days=7&unit=6411', staffCookie)).jobs).toEqual(nothing);
+      expect((await read('budgetYear=2570&days=7', unassignedCookie)).jobs).toEqual(nothing);
+    });
 
-    const res = await createApp({ now: () => FIXED_NOW_MS }).request(
-      `${HTTPS_ORIGIN}/api/dashboard/trends?budgetYear=2568&days=30`,
-      { headers: cookieHeader(superAdminCookie) },
-      testEnv,
-    );
-    expect(res.status).toBe(200);
-    const body = dashboardTrendsResponseSchema.parse(await res.json());
-    expect(body.points).toHaveLength(1);
-    expect(body.points[0]).toMatchObject({
-      date: '2026-10-16',
-      ncdsAvgPercent: null,
-      carbAvgPercent: null,
-      elderlyWait: 1,
-      elderlyCoveragePercent: 0,
-      elderlyRiskPercent: null,
+    it.each(['budgetYear=2570&days=8', 'budgetYear=1999&days=30'])('rejects %s', async (query) => {
+      const res = await request(query);
+      expect(res.status).toBe(400);
+      expect(apiErrorEnvelopeSchema.parse(await res.json()).error.code).toBe('BAD_REQUEST');
     });
   });
 });

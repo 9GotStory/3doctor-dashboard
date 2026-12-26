@@ -28,6 +28,6 @@ export function buildNotes(data: DashboardOverviewResponse, year: FiscalYearProg
     `ข้อมูลครอบคลุม ${formatCount(totals.villageCount)} หมู่บ้าน${volunteers > 0 ? ` และ อสม. ${formatCount(volunteers)} คน` : ''}`,
     ...(unmapped ? describeUnmapped(unmapped) : []),
     'สสอ.สอง เป็นผู้กำกับติดตาม จึงไม่อยู่ในรายการหน่วยบริการ',
-    'แนวโน้มรายวันแสดงค่าเฉลี่ยของพื้นที่ที่เลือก ระบบบันทึกวันละครั้งหลังซิงก์ข้อมูล',
+    'ผลงานตามช่วงเวลามาจากยอดที่ระบบบันทึกวันละครั้งหลังซิงก์ข้อมูล ตัวเลขของแต่ละวันจึงเป็นผลงานที่เพิ่มขึ้นนับจากการซิงก์ครั้งก่อน',
   ];
 }

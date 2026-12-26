@@ -88,7 +88,7 @@
 - **แจ้งเตือนบนหน้าจอ** `ซิงก์ข้อมูล 3Doctor ไม่สำเร็จ` 1 ครั้ง หลังความพยายามครั้งสุดท้ายล้มเหลว 1 ชั่วโมง หากยังไม่มีใคร login จะรอแสดงเมื่อ login
 - **ทำงานได้แม้ไม่มีใคร login** เพราะเปิด lingering ไว้ แต่เครื่องต้องเปิดอยู่ หากเครื่องปิดหรือ sleep ตอนถึงเวลา ระบบจะรันให้เมื่อเครื่องกลับมา
 
-เมื่อเห็นการแจ้งเตือน ให้ดูสาเหตุใน log แก้ไข แล้วสั่งรันใหม่ (หากเป็นรอบรายสัปดาห์ ให้ใช้ `3doctor-personal-sync` แทน `3doctor-sync`) รอบรายวันควรรันใหม่ภายในวันเดียวกัน เพราะวันที่ไม่มีการซิงก์สำเร็จจะขาดหายจากกราฟแนวโน้มถาวร:
+เมื่อเห็นการแจ้งเตือน ให้ดูสาเหตุใน log แก้ไข แล้วสั่งรันใหม่ (หากเป็นรอบรายสัปดาห์ ให้ใช้ `3doctor-personal-sync` แทน `3doctor-sync`) รอบรายวันควรรันใหม่ภายในวันเดียวกัน เพราะวันที่ไม่มีการซิงก์สำเร็จจะขาดหายจากกราฟผลงานตามช่วงเวลาอย่างถาวร:
 ```bash
 journalctl --user -u 3doctor-sync.service -n 50 --no-pager
 systemctl --user reset-failed 3doctor-sync.service
@@ -96,6 +96,17 @@ systemctl --user start --no-block 3doctor-sync.service
 ```
 
 **หลัง deploy Production ทุกครั้ง** ให้อัปเดต sync checkout ด้วย ดูคำสั่งติดตั้ง อัปเดต และหยุดชั่วคราวใน [docs/deployment.md §7](deployment.md#7-automated-daily-auto-sync-on-thailand-host-scriptsth-sync-runnermjs)
+
+#### เมื่อระบบไม่บันทึกไฟล์ใหม่เพราะแถวหายไปมาก
+
+หากไฟล์จากต้นทางมีแถวไม่ถึงครึ่งของข้อมูลที่ใช้อยู่ (และข้อมูลที่ใช้อยู่มีตั้งแต่ 100 แถว) ระบบจะไม่บันทึกไฟล์นั้นและใช้ข้อมูลเดิมต่อ สถานะในหน้า `/sync` จะบอกจำนวนแถวทั้งสองค่า และประวัติการใช้งานจะมีรายการ `SYNC_REFUSED` ([ADR-0024](adr/0024-work-by-period-and-shrunken-source-files.md))
+
+1. ปกติไม่ต้องทำอะไร เพราะ Auto-Sync จะลองใหม่ทุก 1 ชั่วโมง หรือกดซิงก์ใหม่ในหน้า `/sync` ก็ได้
+2. หากยังเป็นเหมือนเดิม ให้เปิดรายงานเดียวกันในระบบ 3 หมอ แล้วเทียบจำนวนรายการ
+3. หากต้นทางมีข้อมูลเท่านั้นจริง ให้รับไฟล์นั้นด้วยคำสั่งนี้ (ห้ามใส่ `--accept-fewer-rows` ใน systemd units):
+   ```bash
+   node scripts/th-sync-runner.mjs --module ELDERLY_WAIT --year 2570 --accept-fewer-rows
+   ```
 
 ### 2.3 ผลคัดกรองผู้สูงอายุอยู่ในหน่วยบริการใด
 
@@ -138,7 +149,7 @@ systemctl --user start --no-block 3doctor-sync.service
 - **ตารางปฏิบัติการและสิทธิ์ (8 ตาราง):** `users`, `units`, `audit_log`, `oauth_states`, `sessions` (SHA-256 `token_hash`), `sync_runs`, `sync_meta`, `moph_upstream_session` (AES-256-GCM)
 - **ตารางข้อมูลพื้นที่อำเภอสอง (2 ตาราง):** `subdistricts` (8 ตำบล `540601`–`540608`), `villages` (85 หมู่บ้าน ผูก `unit_code` 1:1)
 - **ตารางข้อมูลประจำปีงบประมาณ (4 ตาราง, `WITHOUT ROWID`, เก็บถาวร `2565..2650`):** `ncds_records`, `carb_records`, `elderly_wait_records` (มี SQL `CHECK` ห้ามมี `เลขบัตรประชาชน`), `elderly_ok_records` (normalized columns; หน่วยบริการจับคู่ตาม [ADR-0023](adr/0023-source-data-is-read-only-and-unit-scope-of-screening-results.md)) — ทุกตารางมี composite read index `idx_*_run_unit_tambon` (`0007`) สำหรับ Paid D1
-- **ตารางแนวโน้มรายวัน (1 ตาราง, Zero-PII):** `unit_progress_snapshots` (`0008` และ `0009` ซึ่งเพิ่มจำนวน อสม. ที่ทำแต่ละบทบาทและจำนวนประชาชน)
+- **ตารางผลงานรายวัน (1 ตาราง, Zero-PII):** `unit_progress_snapshots` (`0008` และ `0009` ซึ่งเพิ่มจำนวน อสม. ที่ทำแต่ละบทบาทและจำนวนประชาชน)
 - **ตารางยอดรวมทะเบียนรายสัปดาห์ (1 ตาราง, Zero-PII):** `personal_unit_snapshots` (`0010`) เก็บจำนวนคนรายหน่วยบริการเมื่อการรีเฟรชทะเบียนประจำสัปดาห์เสร็จสมบูรณ์ ยังไม่มีหน้าใดแสดงข้อมูลนี้ ([ADR-0022](adr/0022-weekly-registry-snapshots.md))
 - **ตารางทะเบียนประชากร (2 ตาราง, Non-Fiscal-Year):** `personal_records` (AES-256-GCM `cid_encrypted` / `doctor1_cid_encrypted` + `cid_masked` + `cid_hmac`), `personal_sync_meta`
 

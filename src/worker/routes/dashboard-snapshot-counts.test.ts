@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { captureDailyProgressSnapshot, queryDashboardTrends } from '../repositories/dashboard';
+import { captureDailyProgressSnapshot } from '../repositories/dashboard';
+import { queryWorkByPeriod } from '../repositories/progress-snapshots';
 
 const NOW_MS = Date.parse('2026-12-25T02:00:00Z'); // 09:00 in Bangkok
 const DONE = 'ดำเนินการสำเร็จ';
@@ -191,15 +192,10 @@ describe('Per-item and people counts in the daily snapshot (#81, migration 0009)
     });
   });
 
-  it('reads a trend that mixes rows from before and after the change', async () => {
-    const trends = await queryDashboardTrends(env.DB, '2570', [], { days: 30, nowMs: NOW_MS });
-    expect(trends.points.map((p) => p.date)).toEqual(['2026-12-20', '2026-12-25']);
-    expect(trends.points[0]).toMatchObject({
-      ncdsTotal: 4,
-      ncdsAvgPercent: 25,
-      carbAvgPercent: 50,
-      elderlyCoveragePercent: 30,
-    });
-    expect(trends.points[1]).toMatchObject({ ncdsTotal: 4, carbTotal: 5 });
+  it('starts a job at the first day with its counts, when older days have none', async () => {
+    const { jobs } = await queryWorkByPeriod(env.DB, '2570', [], { days: 30, nowMs: NOW_MS });
+    expect(jobs.elderly).toMatchObject({ since: '2026-12-20', until: '2026-12-20', total: 3 });
+    expect(jobs.ncds).toMatchObject({ since: '2026-12-25', until: '2026-12-25', days: [] });
+    expect(jobs.carb).toMatchObject({ since: '2026-12-25', until: '2026-12-25', days: [] });
   });
 });

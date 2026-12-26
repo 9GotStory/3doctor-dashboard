@@ -1,5 +1,6 @@
 import { queryOptions } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import type { WorkPeriod } from '@/types/api';
 
 export const dashboardUnitsQueryOptions = (budgetYear?: string) =>
   queryOptions({
@@ -7,8 +8,6 @@ export const dashboardUnitsQueryOptions = (budgetYear?: string) =>
     queryFn: () => api.getDashboardUnits(budgetYear),
     staleTime: 10 * 60 * 1000,
   });
-
-export type TrendDaysRange = 30 | 90 | 365;
 
 export const dashboardOverviewQueryOptions = (
   budgetYear?: string,
@@ -44,7 +43,7 @@ export const dashboardUnitDetailQueryOptions = (
 
 export const dashboardTrendsQueryOptions = (
   budgetYear?: string,
-  days: TrendDaysRange = 30,
+  days: WorkPeriod = 7,
   tambons: string[] = [],
   units: string[] = [],
 ) =>

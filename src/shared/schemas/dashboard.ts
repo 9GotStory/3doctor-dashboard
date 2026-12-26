@@ -355,24 +355,46 @@ export const dashboardUnitDetailResponseSchema = z.object({
   error: z.string().optional(),
 });
 
-export const dashboardTrendPointSchema = z.object({
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  ncdsTotal: z.number().int().nonnegative(),
-  ncdsAvgPercent: percentOrNoDataSchema,
-  carbTotal: z.number().int().nonnegative(),
-  carbAvgPercent: percentOrNoDataSchema,
-  elderlyScreened: z.number().int().nonnegative(),
-  elderlyNormal: z.number().int().nonnegative(),
-  elderlyRisk: z.number().int().nonnegative(),
-  elderlyWait: z.number().int().nonnegative(),
-  elderlyCoveragePercent: percentOrNoDataSchema,
-  elderlyRiskPercent: percentOrNoDataSchema,
+const isoDaySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+/** The period that is the whole fiscal year, whatever its length. */
+export const WHOLE_YEAR = 365;
+export const WORK_PERIODS = [7, 30, 90, WHOLE_YEAR] as const;
+export const workPeriodSchema = z.literal(WORK_PERIODS);
+
+/** Work of one job, in people (elderly screened) or volunteers who have started (NCDs, CARB). */
+export const jobWorkSchema = z.object({
+  /** Done so far on the day `until`. */
+  total: z.number().int().nonnegative(),
+  /** The two recorded days that are compared. The same day when only one is recorded. */
+  since: isoDaySchema,
+  until: isoDaySchema,
+  /** Added since the recorded day before, for every recorded day after `since`. Can be negative. */
+  days: z.array(z.object({ date: isoDaySchema, added: z.number().int() })),
+  /** Service units with this job on the day `until`. */
+  units: z.array(
+    z.object({
+      unitCode: z.string(),
+      unitName: z.string(),
+      total: z.number().int().nonnegative(),
+      added: z.number().int(),
+      remaining: z.number().int().nonnegative(),
+    }),
+  ),
 });
 
 export const dashboardTrendsResponseSchema = z.object({
   budgetYear: budgetYearSchema,
-  days: z.union([z.literal(30), z.literal(90), z.literal(365)]),
-  points: z.array(dashboardTrendPointSchema),
+  days: workPeriodSchema,
+  /** First and last day of the period, inside the fiscal year and not after today. */
+  from: isoDaySchema,
+  to: isoDaySchema,
+  /** `null` = no recorded day. */
+  jobs: z.object({
+    elderly: jobWorkSchema.nullable(),
+    ncds: jobWorkSchema.nullable(),
+    carb: jobWorkSchema.nullable(),
+  }),
   error: z.string().optional(),
 });
 
@@ -810,7 +832,8 @@ export type DashboardOverviewUnitRow = z.infer<typeof dashboardOverviewUnitRowSc
 export type DashboardOverviewTotals = z.infer<typeof dashboardOverviewTotalsSchema>;
 export type DashboardOverviewResponse = z.infer<typeof dashboardOverviewResponseSchema>;
 export type DashboardUnitDetailResponse = z.infer<typeof dashboardUnitDetailResponseSchema>;
-export type DashboardTrendPoint = z.infer<typeof dashboardTrendPointSchema>;
+export type WorkPeriod = z.infer<typeof workPeriodSchema>;
+export type JobWork = z.infer<typeof jobWorkSchema>;
 export type DashboardTrendsResponse = z.infer<typeof dashboardTrendsResponseSchema>;
 export type VolunteerCare = z.infer<typeof volunteerCareSchema>;
 export type VolunteerCareSummary = z.infer<typeof volunteerCareSummarySchema>;

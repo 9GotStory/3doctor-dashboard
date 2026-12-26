@@ -18,9 +18,7 @@ import {
   type BudgetYearsResponse,
   type DashboardOverviewResponse,
   type DashboardOverviewUnitRow,
-  type DashboardTrendPoint,
   type DashboardUnitDetailResponse,
-  type DashboardTrendsResponse,
   type DashboardUnitOption,
   type DashboardUnitsResponse,
   type ElderlyActionPlanResponse,
@@ -155,18 +153,6 @@ interface ActionPlanScreenedAggRow {
   unit_code: string;
   screener: string;
   screened_cnt: number;
-}
-
-interface TrendAggSqlRow {
-  snapshot_date: string;
-  ncds_total: number;
-  ncds_weighted: number;
-  carb_total: number;
-  carb_weighted: number;
-  elderly_screened: number;
-  elderly_normal: number;
-  elderly_risk: number;
-  elderly_wait: number;
 }
 
 interface ElderlyUnitAggRow {
@@ -1297,127 +1283,50 @@ export async function captureDailyProgressSnapshot(
 }
 
 /**
- * Queries weighted daily progress trend points from `unit_progress_snapshots`
- * (`GET /api/dashboard/trends`, ADR-0012), strictly enforcing fail-closed
- * tambon/unit narrowing and excluding unmapped `unit_code = ''` rows for
- * non-district roles.
+ * The units whose rows in `unit_progress_snapshots` may be read: `'none'`, or a list, or `null` for
+ * every row, unmapped ones included. A tambon means the whole units that work in it.
  */
-export async function queryDashboardTrends(
+export async function resolveSnapshotUnits(
   db: D1Database,
-  budgetYear: string,
   tambonScope: readonly string[],
   options: {
-    days: 30 | 90 | 365;
     tambonFilter?: readonly string[];
     unitScope?: readonly string[] | null;
     unitFilter?: readonly string[];
-    nowMs?: number;
   },
-): Promise<DashboardTrendsResponse> {
-  const days = options.days;
+): Promise<string[] | null | 'none'> {
   const effectiveTambons = resolveEffectiveTambonFilter(tambonScope, options.tambonFilter);
   const effectiveUnits = resolveEffectiveUnitFilter(options.unitScope, options.unitFilter);
-
-  const failClosed =
-    (effectiveTambons !== null && effectiveTambons.includes(NO_TAMBON_SENTINEL)) ||
-    (effectiveUnits !== null && effectiveUnits.includes(NO_UNIT_SENTINEL));
-
-  if (failClosed) {
-    return { budgetYear, days, points: [] };
+  if (
+    effectiveTambons?.includes(NO_TAMBON_SENTINEL) ||
+    effectiveUnits?.includes(NO_UNIT_SENTINEL)
+  ) {
+    return 'none';
   }
 
-  let scopedUnitCodes: string[] | null = effectiveUnits;
-
-  // Only resolve tambon -> unit_code mapping when an explicit tambonFilter is applied
-  // or when unitScope is unconstrained (district roles / legacy tambon-only scope).
-  const needsTambonUnitLookup =
-    effectiveTambons !== null &&
-    ((options.tambonFilter?.length ?? 0) > 0 ||
-      options.unitScope === null ||
-      options.unitScope === undefined);
-
-  if (needsTambonUnitLookup) {
-    const [unitsRes, villagesRes] = await db.batch([
-      db.prepare('SELECT code, name, tambon FROM units WHERE active = 1 ORDER BY code ASC'),
-      db.prepare('SELECT tambon, village_no, name_th, unit_code FROM villages WHERE active = 1'),
-    ]);
-    const activeUnits = (unitsRes?.results ?? []) as UnitLookupRow[];
-    const activeVillages = (villagesRes?.results ?? []) as VillageLookupRow[];
-    const { coveredTambonsByUnit } = buildUnitDirectory(activeUnits, activeVillages);
-    const tambonSet = new Set(effectiveTambons);
-
-    const tambonUnitCodes = activeUnits
-      .filter((u) => {
-        const covered = coveredTambonsByUnit.get(u.code) ?? (u.tambon ? [u.tambon] : []);
-        return covered.some((t) => tambonSet.has(t));
-      })
-      .map((u) => u.code);
-
-    if (scopedUnitCodes === null) {
-      scopedUnitCodes = tambonUnitCodes;
-    } else {
-      const allowedSet = new Set(scopedUnitCodes);
-      scopedUnitCodes = tambonUnitCodes.filter((code) => allowedSet.has(code));
-    }
-
-    if (scopedUnitCodes.length === 0) {
-      return { budgetYear, days, points: [] };
-    }
+  // Only when a tambon was chosen, or for the legacy scope that has tambons but no units
+  const hasUnitScope = options.unitScope !== null && options.unitScope !== undefined;
+  if (effectiveTambons === null || (hasUnitScope && !options.tambonFilter?.length)) {
+    return effectiveUnits;
   }
 
-  const whereUnit = buildUnitWhereClause(scopedUnitCodes);
-  const dateClause = days < 365 ? ' AND snapshot_date >= ?' : '';
-  const nowMs = options.nowMs ?? Date.now();
-  const dateParams = days < 365 ? [formatBangkokDate(nowMs - (days - 1) * 86_400_000)] : [];
+  const [unitsRes, villagesRes] = await db.batch([
+    db.prepare('SELECT code, name, tambon FROM units WHERE active = 1 ORDER BY code ASC'),
+    db.prepare('SELECT tambon, village_no, name_th, unit_code FROM villages WHERE active = 1'),
+  ]);
+  const activeUnits = (unitsRes?.results ?? []) as UnitLookupRow[];
+  const activeVillages = (villagesRes?.results ?? []) as VillageLookupRow[];
+  const { coveredTambonsByUnit } = buildUnitDirectory(activeUnits, activeVillages);
+  const tambonSet = new Set(effectiveTambons);
+  const allowed = effectiveUnits && new Set(effectiveUnits);
 
-  const rows = await db
-    .prepare(
-      `SELECT
-         snapshot_date,
-         COALESCE(SUM(ncds_total), 0) AS ncds_total,
-         COALESCE(SUM(ncds_avg_percent * ncds_total), 0) AS ncds_weighted,
-         COALESCE(SUM(carb_total), 0) AS carb_total,
-         COALESCE(SUM(carb_avg_percent * carb_total), 0) AS carb_weighted,
-         COALESCE(SUM(elderly_screened), 0) AS elderly_screened,
-         COALESCE(SUM(elderly_normal), 0) AS elderly_normal,
-         COALESCE(SUM(elderly_risk), 0) AS elderly_risk,
-         COALESCE(SUM(elderly_wait), 0) AS elderly_wait
-       FROM unit_progress_snapshots
-       WHERE budget_year = ?${whereUnit.sql}${dateClause}
-       GROUP BY snapshot_date
-       ORDER BY snapshot_date ASC`,
-    )
-    .bind(budgetYear, ...whereUnit.params, ...dateParams)
-    .all<TrendAggSqlRow>();
-
-  const points: DashboardTrendPoint[] = rows.results.map((r) => {
-    const ncdsTotal = Number(r.ncds_total) || 0;
-    const carbTotal = Number(r.carb_total) || 0;
-    const elderlyScreened = Number(r.elderly_screened) || 0;
-    const elderlyNormal = Number(r.elderly_normal) || 0;
-    const elderlyRisk = Number(r.elderly_risk) || 0;
-    const elderlyWait = Number(r.elderly_wait) || 0;
-
-    return {
-      date: r.snapshot_date,
-      ncdsTotal,
-      ncdsAvgPercent: ncdsTotal > 0 ? round1((Number(r.ncds_weighted) || 0) / ncdsTotal) : null,
-      carbTotal,
-      carbAvgPercent: carbTotal > 0 ? round1((Number(r.carb_weighted) || 0) / carbTotal) : null,
-      elderlyScreened,
-      elderlyNormal,
-      elderlyRisk,
-      elderlyWait,
-      elderlyCoveragePercent: percentOrNull(elderlyScreened, elderlyScreened + elderlyWait),
-      elderlyRiskPercent: percentOrNull(elderlyRisk, elderlyScreened),
-    };
-  });
-
-  return {
-    budgetYear,
-    days,
-    points,
-  };
+  const codes = activeUnits
+    .filter((u) => {
+      const covered = coveredTambonsByUnit.get(u.code) ?? (u.tambon ? [u.tambon] : []);
+      return covered.some((t) => tambonSet.has(t)) && (!allowed || allowed.has(u.code));
+    })
+    .map((u) => u.code);
+  return codes.length > 0 ? codes : 'none';
 }
 
 /** The NCDs rows stay usable when the registry cannot be read, so a failure only drops the counts. */

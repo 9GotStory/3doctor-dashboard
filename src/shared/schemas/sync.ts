@@ -59,6 +59,8 @@ export const syncStageRequestSchema = z.object({
   expectedRows: z.number().int().nonnegative(),
   source: syncSourceSchema.optional(),
   colo: z.string().max(16).optional(),
+  /** An operator has checked that the source really has fewer rows now (ADR-0024). */
+  acceptFewerRows: z.boolean().optional(),
 });
 
 export const syncStageResponseSchema = z.object({
