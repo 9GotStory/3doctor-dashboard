@@ -1,6 +1,6 @@
-import { queryOptions } from '@tanstack/react-query';
+import { keepPreviousData, queryOptions } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import type { PersonalFilters } from './view';
+import type { PersonalFilters, VolunteerView } from './view';
 
 export const personalSummaryQueryOptions = queryOptions({
   queryKey: ['personalSummary'] as const,
@@ -25,6 +25,29 @@ export const personalPopulationQueryOptions = queryOptions({
   queryFn: () => api.getPersonalPopulation(),
   staleTime: 60_000,
 });
+
+export const personalDoctorsQueryOptions = queryOptions({
+  queryKey: ['personalDoctors'] as const,
+  queryFn: () => api.getPersonalDoctors(),
+  staleTime: 60_000,
+});
+
+export const personalVolunteersQueryOptions = ({
+  volunteerUnit,
+  load,
+  volunteerPage,
+}: Omit<VolunteerView, 'show'>) =>
+  queryOptions({
+    queryKey: ['personalVolunteers', volunteerUnit, load, volunteerPage] as const,
+    queryFn: () =>
+      api.getPersonalVolunteers({
+        page: String(volunteerPage),
+        ...(volunteerUnit && { hospcode: volunteerUnit }),
+        ...(load && { load }),
+      }),
+    placeholderData: keepPreviousData,
+    staleTime: 60_000,
+  });
 
 export const personalListQueryOptions = (filters: PersonalFilters) =>
   queryOptions({

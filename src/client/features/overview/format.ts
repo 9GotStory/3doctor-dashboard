@@ -66,14 +66,15 @@ export function keepWords(text: string): string {
     .replaceAll('ความจำ', 'ความ\u2060จำ')
     .replaceAll('ผู้ใด', 'ผู้\u2060ใด')
     .replaceAll('สารอาหาร', 'สาร\u2060อาหาร')
+    .replaceAll('หลังคาเรือน', 'หลัง\u2060คา\u2060เรือน')
     .replaceAll('3 หมอ', '3\u00a0หมอ')
     .replaceAll(/ละ (?=\d)/g, 'ละ\u00a0')
     .replaceAll(/(\d) (คน|แห่ง|วัน|ปี)/g, '$1\u00a0$2');
 }
 
-/** Thai runs on without spaces, but Latin letters, digits, quotes and `ต.` need one before them. */
+/** Thai runs on without spaces, but Latin letters, digits, quotes, `ต.` and `อสม.` need one before them. */
 export function padStart(text: string): string {
-  return /^(?:[A-Za-z0-9“]|ต\.)/.test(text) ? ` ${text}` : text;
+  return /^(?:[A-Za-z0-9“]|ต\.|อสม\.)/.test(text) ? ` ${text}` : text;
 }
 
 /** `ก ข และค` */

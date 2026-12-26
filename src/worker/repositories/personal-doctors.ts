@@ -157,6 +157,11 @@ function median(values: readonly number[]): number | null {
   return (sorted[Math.ceil(middle) - 1]! + sorted[Math.floor(middle)]!) / 2;
 }
 
+const hasLoad = (volunteer: Volunteer, load: VolunteerLoad) => {
+  const { field, from } = VOLUNTEER_LOADS[load];
+  return volunteer[field] >= from;
+};
+
 const distribution = (values: readonly number[]) =>
   [...tallyBy(values, (v) => v)]
     .map(([count, volunteers]) => ({ count, volunteers }))
@@ -189,12 +194,19 @@ function summariseVolunteers(
 
   const people = volunteers.map((v) => v.people);
   const households = volunteers.map((v) => v.households);
+  const countLoad = (load: VolunteerLoad) => volunteers.filter((v) => hasLoad(v, load)).length;
   return {
     total: volunteers.length,
     people: distribution(people),
     households: distribution(households),
     medianPeople: median(people),
     medianHouseholds: median(households),
+    withLoad: {
+      people30: countLoad('people30'),
+      households15: countLoad('households15'),
+      dependents1: countLoad('dependents1'),
+      dependents2: countLoad('dependents2'),
+    },
     unknownAge: volunteers.filter((v) => v.age === null).length,
     ageBands,
     peopleOfAged60,
@@ -300,10 +312,7 @@ export async function queryPersonalVolunteers(
     const unit = registry.units.find(hospcode);
     matching = matching.filter((v) => unit !== null && v.unit === unit);
   }
-  if (load) {
-    const { field, from } = VOLUNTEER_LOADS[load];
-    matching = matching.filter((v) => v[field] >= from);
-  }
+  if (load) matching = matching.filter((v) => hasLoad(v, load));
 
   const { items, ...position } = paginate(matching, page);
   return {

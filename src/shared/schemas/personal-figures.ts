@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { VOLUNTEER_LOAD_KEYS } from '../personal-registry';
 
 /**
  * Figures of the tabs on `/personal` (ADR-0021). No citizen name, address, phone number or national
@@ -145,6 +146,8 @@ export const personalDoctorsResponseSchema = z.object({
     /** `null` without volunteers. */
     medianPeople: z.number().nullable(),
     medianHouseholds: z.number().nullable(),
+    /** Volunteers in the list for each value of its `load` filter. */
+    withLoad: z.record(z.enum(VOLUNTEER_LOAD_KEYS), count),
     unknownAge: count,
     /** By first age. The first band holds everybody younger than the second. */
     ageBands: z.array(z.object({ from: count, volunteers: count })),

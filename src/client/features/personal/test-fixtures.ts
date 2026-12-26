@@ -1,6 +1,8 @@
 import type {
+  PersonalDoctorsResponse,
   PersonalPopulationResponse,
   PersonalSummaryResponse,
+  PersonalVolunteersResponse,
   PersonalVulnerableResponse,
 } from '@/types/api';
 import type { Counts, GroupRow } from './vulnerable';
@@ -246,6 +248,156 @@ export const makePopulation = (
   ],
   under60WithGroup: { people: 12, dependents: 3 },
   withoutHousehold: { blankHouseNumber: 6, placeholderHouseNumber: 3, noVillage: 1 },
+  ...overrides,
+});
+
+type UnitDoctors = PersonalDoctorsResponse['units'][number];
+type UnitVolunteers = PersonalDoctorsResponse['volunteers']['units'][number];
+type Volunteer = PersonalVolunteersResponse['records'][number];
+
+export const makeUnitDoctors = (overrides: Partial<UnitDoctors> = {}): UnitDoctors => ({
+  key: 'GA1',
+  label: 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านหนึ่ง',
+  people: 100,
+  missingDoctor1: 0,
+  missingDoctor2: 0,
+  missingDoctor3: 0,
+  ...overrides,
+});
+
+export const makeUnitVolunteers = (overrides: Partial<UnitVolunteers> = {}): UnitVolunteers => ({
+  key: 'GA1',
+  label: 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านหนึ่ง',
+  volunteers: 0,
+  knownAge: 0,
+  aged60: 0,
+  aged70: 0,
+  ...overrides,
+});
+
+/** People by whether they have doctor 1, 2 and 3. */
+export const makeCombinations = (
+  people: Partial<Record<`${0 | 1}${0 | 1}${0 | 1}`, number>>,
+): PersonalDoctorsResponse['combinations'] =>
+  (['111', '110', '101', '100', '011', '010', '001', '000'] as const).map((key) => ({
+    doctor1: key[0] === '1',
+    doctor2: key[1] === '1',
+    doctor3: key[2] === '1',
+    people: people[key] ?? 0,
+  }));
+
+/** 1,000 people in seven units, most of the gap of doctor 2 in two of them. 40 อสม. */
+export const makeDoctors = (
+  overrides: Partial<PersonalDoctorsResponse> = {},
+): PersonalDoctorsResponse => {
+  const places = {
+    1: 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านหนึ่ง',
+    2: 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านสอง',
+    3: 'โรงพยาบาลสอง',
+    4: 'สถานบริการสาธารณสุขชุมชนบ้านสี่',
+    5: 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านห้า',
+    6: 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านหก',
+    7: 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านเจ็ด',
+  };
+  const unit = (n: keyof typeof places) => ({ key: `GA${n}`, label: places[n] });
+  return {
+    ageYear: 2569,
+    people: 1000,
+    combinations: makeCombinations({ 111: 598, 101: 150, 110: 48, 100: 200, '011': 4 }),
+    units: [
+      makeUnitDoctors({ ...unit(3), people: 300, missingDoctor2: 200, missingDoctor3: 240 }),
+      makeUnitDoctors({ ...unit(1), people: 200, missingDoctor2: 120, missingDoctor1: 1 }),
+      makeUnitDoctors({ ...unit(2), people: 200, missingDoctor2: 20 }),
+      makeUnitDoctors({ ...unit(5), people: 150, missingDoctor2: 8 }),
+      makeUnitDoctors({ ...unit(6), people: 141, missingDoctor1: 3 }),
+      makeUnitDoctors({ ...unit(4), people: 5, missingDoctor3: 4 }),
+      makeUnitDoctors({ ...unit(7), people: 0 }),
+      makeUnitDoctors({
+        key: '__UNASSIGNED__',
+        label: 'ยังระบุหน่วยบริการไม่ได้',
+        isUnassigned: true,
+        people: 4,
+        missingDoctor2: 2,
+        missingDoctor3: 4,
+      }),
+    ],
+    doctor2: [
+      { name: 'หมอสอง สมมุติหนึ่ง', people: 520, units: [unit(2)], villages: 3 },
+      { name: 'หมอสอง สมมุติสอง', people: 100, units: [unit(3), unit(5)], villages: 2 },
+      { name: 'หมอสอง สมมุติสาม', people: 30, units: [unit(1), unit(2), unit(5)], villages: 3 },
+    ],
+    doctor3: [
+      { name: 'หมอสาม สมมุติหนึ่ง', people: 700, units: [unit(1), unit(2), unit(5)], villages: 9 },
+      { name: 'หมอสาม สมมุติสอง', people: 52, units: [unit(6)], villages: 1 },
+    ],
+    volunteers: {
+      total: 40,
+      people: [
+        { count: 4, volunteers: 5 },
+        { count: 20, volunteers: 25 },
+        { count: 29, volunteers: 2 },
+        { count: 30, volunteers: 6 },
+        { count: 72, volunteers: 2 },
+      ],
+      households: [
+        { count: 0, volunteers: 1 },
+        { count: 9, volunteers: 34 },
+        { count: 15, volunteers: 4 },
+        { count: 21, volunteers: 1 },
+      ],
+      medianPeople: 20,
+      medianHouseholds: 9,
+      withLoad: { people30: 8, households15: 5, dependents1: 12, dependents2: 3 },
+      unknownAge: 8,
+      ageBands: [
+        { from: 0, volunteers: 2 },
+        { from: 40, volunteers: 6 },
+        { from: 50, volunteers: 12 },
+        { from: 60, volunteers: 10 },
+        { from: 70, volunteers: 2 },
+      ],
+      peopleOfAged60: 350,
+      units: [
+        makeUnitVolunteers({ ...unit(3), volunteers: 16, knownAge: 12, aged60: 3 }),
+        makeUnitVolunteers({ ...unit(1), volunteers: 14, knownAge: 12, aged60: 6, aged70: 2 }),
+        makeUnitVolunteers({ ...unit(2), volunteers: 9, knownAge: 8, aged60: 3 }),
+        makeUnitVolunteers(unit(7)),
+        makeUnitVolunteers({
+          key: '__UNASSIGNED__',
+          label: 'ยังระบุหน่วยบริการไม่ได้',
+          isUnassigned: true,
+          volunteers: 1,
+        }),
+      ],
+    },
+    ...overrides,
+  };
+};
+
+export const makeVolunteer = (overrides: Partial<Volunteer> = {}): Volunteer => ({
+  key: 'a'.repeat(32),
+  name: 'นางดาว ตัวอย่าง',
+  tambon: 'บ้านกลาง',
+  unitKey: 'GA1',
+  unitLabel: 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านหนึ่ง',
+  villages: [{ villageNo: 5, villageName: 'บ้านตัวอย่าง', people: 72 }],
+  people: 72,
+  households: 21,
+  aged60: 12,
+  dependents: 2,
+  livingAlone: 1,
+  age: 63,
+  ...overrides,
+});
+
+export const makeVolunteers = (
+  records: Volunteer[],
+  overrides: Partial<PersonalVolunteersResponse> = {},
+): PersonalVolunteersResponse => ({
+  records,
+  total: records.length,
+  page: 1,
+  pages: records.length > 0 ? 1 : 0,
   ...overrides,
 });
 

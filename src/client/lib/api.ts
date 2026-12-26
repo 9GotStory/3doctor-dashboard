@@ -46,6 +46,7 @@ import type {
   NcdsResponse,
   PersonalAnalyticsResponse,
   PersonalDetailResponse,
+  PersonalDoctorsResponse,
   PersonalListResponse,
   PersonalPopulationResponse,
   PersonalSummaryResponse,
@@ -54,6 +55,7 @@ import type {
   PersonalSyncListBatchRequest,
   PersonalSyncListBatchResponse,
   PersonalSyncStatusResponse,
+  PersonalVolunteersResponse,
   PersonalVulnerableResponse,
   SyncStatusResponse,
   TambonsResponse,
@@ -435,6 +437,9 @@ export const api = {
   getPersonalAnalytics: () => apiGet<PersonalAnalyticsResponse>('/personal/analytics'),
   getPersonalVulnerable: () => apiGet<PersonalVulnerableResponse>('/personal/vulnerable'),
   getPersonalPopulation: () => apiGet<PersonalPopulationResponse>('/personal/population'),
+  getPersonalDoctors: () => apiGet<PersonalDoctorsResponse>('/personal/doctors'),
+  getPersonalVolunteers: (params: Record<string, string>) =>
+    apiGet<PersonalVolunteersResponse>('/personal/volunteers', params),
   getPersonalList: (params: Record<string, string>) =>
     apiGet<PersonalListResponse>('/personal', params),
   getPersonalDetail: (personalId: string) =>
