@@ -1,0 +1,82 @@
+# ADR-0023: Source Data Is Read-Only, and Unit Scope of Screening Results
+
+- **Status:** Accepted
+- **Date:** 2026-12-26
+- **Scope:** Ownership of data (`/admin`, `scripts/seed-song-areas-from-thaiphc.mjs`), Dashboard API and unit resolution (`src/worker/repositories/`, `src/worker/services/unit-resolution.ts`), RBAC scoping
+- **Supersedes in part:** [ADR-0009](0009-admin-portal-area-master-data-and-service-unit-scoping.md) (section 3: editing of service units and villages in `/admin`; section 2: the tambon condition on `elderly_ok_records`, and the order of steps for `ELDERLY_OK`), and [ADR-0013](0013-personal-analytics-and-elderly-unit-resolution.md) (section 2.4: the order of steps)
+- **Related:** [ADR-0018](0018-carb-tab-figures.md), [ADR-0019](0019-unit-users-read-names-of-their-own-unit.md), [ADR-0020](0020-elderly-tab-definitions-and-person-level-registry-use.md), [ADR-0021](0021-registry-analytics-definitions.md), [Issue #119](https://github.com/9GotStory/3doctor-dashboard/issues/119), [Issue #120](https://github.com/9GotStory/3doctor-dashboard/issues/120), [Issue #121](https://github.com/9GotStory/3doctor-dashboard/issues/121), [Issue #126](https://github.com/9GotStory/3doctor-dashboard/issues/126)
+
+---
+
+## Context
+
+The PO decided on 2026-12-25 that this system reads data and does not own it. `/admin` contradicts this: it can edit service units and villages that are imported from thaiphc. The next import overwrites an edited unit, but keeps an edited unit of a village, so that village differs from thaiphc for good.
+
+The PO also decided that a service unit must see all its own data, or it cannot follow up. Two things hide screening results from unit users:
+
+- A screened row counts for a unit user only if its tambon is one of the tambons of the unit. That tambon comes from the source file. It can differ from the tambon of the person's village, so it does not show which unit a row belongs to.
+- A row has no unit when its screener cannot be matched. Only district users see such a row.
+
+On 2026-12-25 this hid 152 of 7,358 screened rows of fiscal year 2570 from every unit user: 133 because of the tambon and 19 without a unit. For 2569 it was 221 rows, for 2568 1,062.
+
+## Decision
+
+### 1. Source data is read-only
+
+1. **Owners.**
+
+   | Owner | Data |
+   | --- | --- |
+   | thaiphc | subdistricts, service units, villages, the unit of each village |
+   | 3-doctor system | 5 บทบาท NCDs, นับคาร์บ, the elderly lists, the population registry |
+   | this system | accounts, the audit log, daily and weekly snapshots |
+
+2. A page may say that data is missing or does not match, and in which system to correct it. It offers no field to correct it here.
+3. An import from thaiphc always wins, including the unit of a village.
+
+The edit forms, their endpoints and the import that keeps an edited unit are removed with [Issue #126](https://github.com/9GotStory/3doctor-dashboard/issues/126). Until then nobody should use the forms.
+
+### 2. Unit scope of screening results
+
+1. **Unit users read `elderly_ok_records` by `unit_code` alone.** `ncds_records`, `carb_records` and `elderly_wait_records` keep both conditions, tambon and unit.
+2. **Access still depends on the unit.** A unit user never receives a row of another unit. A user without an active unit receives nothing. A row with a blank unit stays with the district roles.
+3. **A chosen tambon narrows.** It applies to screened rows as to the others and never adds a row. The tambons offered to a unit user include those of their screened rows.
+4. **Matching reads whole tambons.** To match people (ADR-0020, decision 2) the Worker also reads the tambons that the screened rows of the unit name. The rows of other units in them serve matching only.
+
+### 3. The unit of a screened row
+
+The first step that gives a unit wins:
+
+1. The screener as an อสม. in NCDs: name and tambon, then the name if only one unit of the district has it.
+2. The screener as หมอคนที่ 1 in the registry, by the same two rules.
+3. **The village of the screened person in the registry (new):** the unit of the village, for the same name without spaces in the same tambon, and only when everyone of that name there has the same unit. A match in a village without a unit counts as a different unit.
+4. The only unit of the tambon.
+
+Otherwise the unit stays blank. A screener known in two units is ambiguous. NCDs decides this before the registry is asked, because the registry can hold only one of the two. An ambiguous screener goes to step 3 and never to step 4, which would be a guess.
+
+## Alternatives Considered
+
+- **Correcting the tambon of a screened row:** the source would be changed here, against part 1. Rejected.
+- **Dropping the tambon condition on all four datasets:** the other three take their unit from the record itself or from the village, so nothing is hidden there. Rejected until a case shows otherwise.
+- **The village before the screener:** the registry shows today's address and the screener shows who did the work. Rejected.
+- **The birth year in step 3, as ADR-0020 uses it:** stricter, and a mistake needs a namesake in the same tambon whose screener is unknown too. Two namesakes in two units already stay blank. Reopen this if a unit reports a person who is not theirs.
+
+## Consequences
+
+### Positive
+- The overview, the elderly tab, its list and the daily snapshots count the same rows for a unit.
+- By the count of 2026-12-25, 4 rows of 2570, 3 of 2569 and 7 of 2568 would still have no unit.
+
+### Negative / Trade-offs
+- Stored rows keep their unit until a Forced Re-Resolve (`docs/deployment.md`, section 7.1). A rule for years before 2569 is not decided: the registry shows present addresses.
+- Matching people within one tambon (ADR-0020) misses a person whose tambon differs between the list and the registry. Such a person is in every total, but without village, dependency group or sex, and the registry counts them as on neither list.
+- A read of screened rows for a unit user covers the whole run, about 7,000 rows for one year, where it covered one or two tambons.
+- The import script still fills the unit of stored screened rows by the older, shorter order. After an area import, run a Forced Re-Resolve for `ELDERLY_OK`.
+- Counting screened rows under the tambon that only they name shows no อสม. and nobody waiting.
+
+### Invariants & Guardrails
+- Never add a form that changes data of thaiphc or the 3-doctor system.
+- Never read `elderly_ok_records` for a unit user without the filter on `unit_code`.
+- Never let a tambon, a name or a village give access. They only help to find the unit when a row is stored.
+- Never assign a unit when two units fit. To challenge this:
+  > _Contradicts ADR-0023 (source data and unit scope), but worth reopening because…_

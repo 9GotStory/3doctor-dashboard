@@ -21,7 +21,9 @@
 
 ## 1. การจัดการระบบผ่านหน้า Admin Portal (`/admin` — `SUPER_ADMIN` เท่านั้น)
 
-ตั้งแต่ Phase 2 ([ADR-0009](adr/0009-admin-portal-area-master-data-and-service-unit-scoping.md)) ผู้ดูแลระบบสามารถจัดการผู้ใช้ หน่วยบริการ พื้นที่อำเภอสอง และประวัติการใช้งานได้โดยตรงผ่านหน้า **`/admin`** (ปุ่ม `ผู้ดูแลระบบ` บน Header):
+ตั้งแต่ Phase 2 ([ADR-0009](adr/0009-admin-portal-area-master-data-and-service-unit-scoping.md)) ผู้ดูแลระบบจัดการบัญชีผู้ใช้ และดูประวัติการใช้งานได้ที่หน้า **`/admin`** (ปุ่ม `ผู้ดูแลระบบ` บน Header)
+
+**ข้อมูลหน่วยบริการและหมู่บ้านมาจาก `thaiphc` หากพบว่าไม่ถูกต้อง ให้แก้ไขที่ `thaiphc`** ไม่ใช่ที่หน้านี้ ([ADR-0023](adr/0023-source-data-is-read-only-and-unit-scope-of-screening-results.md)) ปุ่มแก้ไขในแท็บ 2 และแท็บ 3 จะถูกนำออก ([Issue #126](https://github.com/9GotStory/3doctor-dashboard/issues/126)) ระหว่างนี้ไม่ควรใช้
 
 ### แท็บ 1: ผู้ใช้งาน (`users`)
 - **เพิ่ม/แก้ไขบัญชี:** กรอกอีเมล Gmail (ระบบ normalize ตัวพิมพ์เล็ก, `+tag`, `@googlemail.com` อัตโนมัติ), เลือก Role (`SUPER_ADMIN` / `ADMIN` / `UNIT_ADMIN` / `STAFF`) และสำหรับ `UNIT_ADMIN` / `STAFF` ให้เลือก **หน่วยบริการที่รับผิดชอบ** (เลือกได้หลายหน่วยพร้อมตัวอย่างรายชื่อหมู่บ้านที่ครอบคลุม)
@@ -87,7 +89,20 @@ systemctl --user start --no-block 3doctor-sync.service
 
 **หลัง deploy Production ทุกครั้ง** ให้อัปเดต sync checkout ด้วย ดูคำสั่งติดตั้ง อัปเดต และหยุดชั่วคราวใน [docs/deployment.md §7](deployment.md#7-automated-daily-auto-sync-on-thailand-host-scriptsth-sync-runnermjs)
 
-### 2.3 จับคู่หน่วยบริการใหม่ (Forced Re-Resolve)
+### 2.3 ผลคัดกรองผู้สูงอายุอยู่ในหน่วยบริการใด
+
+ไฟล์ผลคัดกรองไม่ได้ระบุหน่วยบริการ ระบบจึงหาให้ตามลำดับนี้ และใช้ขั้นแรกที่พบ ([ADR-0023](adr/0023-source-data-is-read-only-and-unit-scope-of-screening-results.md)):
+
+1. หน่วยบริการของผู้คัดกรอง ตามรายชื่อ อสม. ในข้อมูล NCDs
+2. หน่วยบริการของผู้คัดกรอง ตามชื่อหมอคนที่ 1 ในทะเบียนประชากร
+3. หน่วยบริการที่ดูแลหมู่บ้านของผู้สูงอายุ ตามทะเบียนประชากร โดยชื่อและตำบลต้องตรงกัน และทุกคนที่ชื่อตรงกันต้องอยู่ในหน่วยบริการเดียวกัน
+4. หน่วยบริการเพียงแห่งเดียวของตำบลนั้น ขั้นนี้ไม่ใช้กับผู้คัดกรองที่มีชื่ออยู่ในสองหน่วยบริการ
+
+หากหาไม่ได้หรือมีสองหน่วยบริการที่เป็นไปได้ ระบบจะไม่เดา ผลนั้นจะแสดงเป็น `ยังไม่ระบุหน่วยบริการ` และเห็นได้เฉพาะบัญชีระดับอำเภอ
+
+บัญชีหน่วยบริการเห็นผลคัดกรองของหน่วยตนเองครบทุกรายการ แม้ตำบลในไฟล์จะอยู่นอกพื้นที่ของหน่วย
+
+### 2.4 จับคู่หน่วยบริการใหม่ (Forced Re-Resolve)
 
 ข้อมูลผู้สูงอายุที่คัดกรองแล้ว (`ELDERLY_OK`) จับคู่หน่วยบริการตอนนำข้อมูลเข้า หากไฟล์ต้นทางไม่เปลี่ยน Content-Hash Skip จะข้ามการเขียนข้อมูล ผลจับคู่เดิมจึงคงอยู่ แม้ทะเบียนประชากรหรือ `units.hospcode9` จะครบถ้วนขึ้นแล้ว ใช้ `--force` เพื่อนำข้อมูลชุดเดิมเข้าใหม่และจับคู่อีกครั้ง
 
@@ -103,6 +118,7 @@ systemctl --user start --no-block 3doctor-sync.service
 ข้อควรรู้:
 - **ระบุ `--year` ทุกครั้ง** เพราะการตรวจปีอัตโนมัติเลือกเฉพาะปีงบประมาณปัจจุบัน
 - **ไม่จับคู่ใหม่ให้ปีก่อน 2569** เพราะทะเบียนประชากรแสดงสังกัดปัจจุบัน อาจจับคู่ข้อมูลเก่าผิดหน่วย
+- **หลังนำเข้าพื้นที่จาก `thaiphc` ใหม่ ให้รันขั้นตอนนี้ด้วย** เพราะสคริปต์นำเข้าพื้นที่ยังจับคู่ผลคัดกรองตามลำดับแบบเดิม
 - เวลาอัปเดตล่าสุดและ snapshot ความก้าวหน้าของวันนั้นจะเปลี่ยน แม้ข้อมูลต้นทางไม่เปลี่ยน และ audit log ไม่ได้ระบุว่าเป็นการรันแบบ `--force`
 - **ห้ามใส่ `--force` ใน systemd units**
 - `--force` ใช้กับ `NCDS`, `CARB`, `ELDERLY_WAIT`, `ELDERLY_OK` หรือ `ELDERLY` เท่านั้น หากต้องการดึงรายละเอียดทะเบียนประชากรใหม่ให้ใช้ `--force-refresh` คู่กับ `--module PERSONAL_DETAIL`
@@ -113,7 +129,7 @@ systemctl --user start --no-block 3doctor-sync.service
 
 - **ตารางปฏิบัติการและสิทธิ์ (8 ตาราง):** `users`, `units`, `audit_log`, `oauth_states`, `sessions` (SHA-256 `token_hash`), `sync_runs`, `sync_meta`, `moph_upstream_session` (AES-256-GCM)
 - **ตารางข้อมูลพื้นที่อำเภอสอง (2 ตาราง):** `subdistricts` (8 ตำบล `540601`–`540608`), `villages` (85 หมู่บ้าน ผูก `unit_code` 1:1)
-- **ตารางข้อมูลประจำปีงบประมาณ (4 ตาราง, `WITHOUT ROWID`, เก็บถาวร `2565..2650`):** `ncds_records`, `carb_records`, `elderly_wait_records` (มี SQL `CHECK` ห้ามมี `เลขบัตรประชาชน`), `elderly_ok_records` (normalized columns + Tier 2.5 `personal_records` unit resolution) — ทุกตารางมี composite read index `idx_*_run_unit_tambon` (`0007`) สำหรับ Paid D1
+- **ตารางข้อมูลประจำปีงบประมาณ (4 ตาราง, `WITHOUT ROWID`, เก็บถาวร `2565..2650`):** `ncds_records`, `carb_records`, `elderly_wait_records` (มี SQL `CHECK` ห้ามมี `เลขบัตรประชาชน`), `elderly_ok_records` (normalized columns; หน่วยบริการจับคู่ตาม [ADR-0023](adr/0023-source-data-is-read-only-and-unit-scope-of-screening-results.md)) — ทุกตารางมี composite read index `idx_*_run_unit_tambon` (`0007`) สำหรับ Paid D1
 - **ตารางแนวโน้มรายวัน (1 ตาราง, Zero-PII):** `unit_progress_snapshots` (`0008` และ `0009` ซึ่งเพิ่มจำนวน อสม. ที่ทำแต่ละบทบาทและจำนวนประชาชน)
 - **ตารางยอดรวมทะเบียนรายสัปดาห์ (1 ตาราง, Zero-PII):** `personal_unit_snapshots` (`0010`) เก็บจำนวนคนรายหน่วยบริการเมื่อการรีเฟรชทะเบียนประจำสัปดาห์เสร็จสมบูรณ์ ยังไม่มีหน้าใดแสดงข้อมูลนี้ ([ADR-0022](adr/0022-weekly-registry-snapshots.md))
 - **ตารางทะเบียนประชากร (2 ตาราง, Non-Fiscal-Year):** `personal_records` (AES-256-GCM `cid_encrypted` / `doctor1_cid_encrypted` + `cid_masked` + `cid_hmac`), `personal_sync_meta`
