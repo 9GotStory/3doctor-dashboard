@@ -63,14 +63,8 @@ describe('ทะเบียนรายชื่อ', () => {
       if (url.pathname === '/api/personal/totals') return json(totals);
       if (url.pathname === '/api/personal') return json(answer(url));
       if (url.pathname === '/api/personal/900001') {
-        const {
-          villageNo: _no,
-          villageName: _name,
-          missingDoctors: _gaps,
-          ...person
-        } = makePerson();
         return json({
-          ...person,
+          ...makePerson(),
           hospcode: '',
           unitFromVillage: true,
           cid: '1234567890123',
