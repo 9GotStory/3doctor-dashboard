@@ -28,6 +28,8 @@ const NCDS: VolunteerRow[] = [
   ['B', 'บ้านหนุน', 'สอง ทดสอบ', false],
   ['B', 'เตาปูน', 'ห้า ทดสอบ', false],
   ['OFFICE', 'บ้านกลาง', 'หก ทดสอบ', false],
+  // A row without a name is nobody's อสม.
+  ['OFFICE', 'บ้านกลาง', '', false],
 ];
 const CARB: VolunteerRow[] = NCDS.map(([unit, tambon, name]) => [
   unit,
@@ -44,6 +46,7 @@ const WAITING: Array<[string, string, string, number]> = [
   ['B', 'บ้านหนุน', 'สอง ทดสอบ', 5],
   ['B', 'บ้านหนุน', 'ห้า ทดสอบ', 1],
   ['', 'บ้านกลาง', 'หนึ่ง ทดสอบ', 1],
+  ['', 'บ้านกลาง', '', 2],
 ];
 const SCREENED: Array<[string, string, string]> = [
   // The tambon of a screened row says nothing about its unit (ADR-0023)
@@ -163,11 +166,11 @@ describe('GET /api/dashboard/volunteers-started (#168, ADR-0025)', () => {
         waitingUnmatched: 0,
       },
     ]);
-    // With the row of the district office and the person without a unit
+    // With the rows of the district office and the people without a unit
     expect(total).toEqual({
-      volunteers: [6, 2, 0, 1],
+      volunteers: [7, 2, 0, 1],
       waiting: [10, 2, 0, 0],
-      waitingUnmatched: 5,
+      waitingUnmatched: 7,
     });
   });
 
@@ -181,10 +184,10 @@ describe('GET /api/dashboard/volunteers-started (#168, ADR-0025)', () => {
     expect(await load('lost')).toMatchObject({ total: none, units: [] });
   });
 
-  it('narrows the counts to a tambon, and still matches against the whole unit', async () => {
+  it('narrows both counts to a tambon, and still finds the screenings of other tambons', async () => {
     const { total } = await load('admin', `&unit=B&tambon=${encodeURIComponent('บ้านหนุน')}`);
-    // ห้า works in another tambon of the unit: not counted here, but known as the อสม. of one person
-    expect(total).toEqual({ volunteers: [1, 0, 0, 0], waiting: [6, 0, 0, 0], waitingUnmatched: 0 });
+    // One person waits with ห้า, who is an อสม. of another tambon and not in this count
+    expect(total).toEqual({ volunteers: [1, 0, 0, 0], waiting: [5, 0, 0, 0], waitingUnmatched: 1 });
 
     const inA = await load('staff', `&tambon=${encodeURIComponent('บ้านกลาง')}`);
     // สาม screened people of another tambon, which counts as started all the same

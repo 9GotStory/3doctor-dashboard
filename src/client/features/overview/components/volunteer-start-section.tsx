@@ -1,15 +1,17 @@
 import { useId, useState } from 'react';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { ChevronDown } from 'lucide-react';
 import { StageLegend } from '@/features/report/stage-bars';
 import { formatUnitName } from '@/lib/unit';
 import type { VolunteersStarted } from '@/types/api';
 import { formatCount, formatShare, keepWords } from '../format';
+import { getFiscalYearProgress } from '../pace';
 import { volunteersStartedQueryOptions } from '../queries';
 import {
   countVolunteers,
   countWaiting,
   describeStart,
+  REST_COLOR,
   sortStartUnits,
   startSteps,
   startWords,
@@ -27,50 +29,55 @@ type OpenVolunteers = (unitCode: string) => void;
 
 function SplitBar({
   name,
+  partOf = '',
   counts,
   isRunning,
 }: {
   name: string;
+  /** Before the name of a part, where the parts are not those of `name` itself. */
+  partOf?: string;
   counts: readonly number[];
   isRunning: boolean;
 }) {
   const nameId = useId();
   const total = counts.reduce((sum, count) => sum + count, 0);
   const parts = startSteps(isRunning)
-    .map((step, i) => ({ ...step, count: counts[i] ?? 0 }))
+    .map((step, i) => {
+      const count = counts[i] ?? 0;
+      const label = step.key === 'unmatched' ? step.short : `${partOf}${step.short}`;
+      const share = formatShare((count / total) * 100);
+      return { ...step, count, text: `${label} ${formatCount(count)} คน (${share})` };
+    })
     .filter(({ count }) => count > 0);
   return (
     <div className={NAME_AND_BAR}>
       <p id={nameId} className="text-[15px] leading-snug">
-        <b className="font-semibold">{keepWords(name)}</b> {formatCount(total)} คน
+        <b className="font-semibold">{keepWords(name)}</b> {keepWords(`${formatCount(total)} คน`)}
       </p>
       <div
         aria-hidden="true"
         className={`mt-1 flex h-[38px] gap-0.5 overflow-hidden rounded-[5px] lg:mt-0 ${total > 0 ? '' : 'bg-kram-track'}`}
       >
-        {parts.map(({ key, short, color, count }) => {
-          const share = (count / total) * 100;
-          return (
+        {parts.map(({ key, color, count, text }) => (
+          <span
+            key={key}
+            title={text}
+            style={{ flex: `${count} 0 3px`, background: color }}
+            className={`@container flex min-w-0 items-center overflow-hidden text-sm font-semibold ${
+              key === 'none' ? 'justify-start pl-2.5 text-white' : 'justify-center'
+            }`}
+          >
             <span
-              key={key}
-              title={`${short} ${formatCount(count)} คน (${formatShare(share)})`}
-              style={{ flex: `${count} 0 3px`, background: color }}
-              className={`@container flex min-w-0 items-center overflow-hidden text-sm font-semibold ${
-                key === 'none' ? 'justify-start pl-2.5 text-white' : 'justify-center'
-              }`}
+              className={`hidden @min-[2.25rem]:inline ${key === 'unmatched' ? 'rounded-sm bg-white px-1' : ''}`}
             >
-              {key !== 'unmatched' && (
-                <span className="hidden @min-[2.25rem]:inline">{formatCount(count)}</span>
-              )}
+              {formatCount(count)}
             </span>
-          );
-        })}
+          </span>
+        ))}
       </div>
       <ul aria-labelledby={nameId} className="sr-only">
-        {parts.map(({ key, short, count }) => (
-          <li key={key}>
-            {short} {formatCount(count)} คน
-          </li>
+        {parts.map(({ key, text }) => (
+          <li key={key}>{text}</li>
         ))}
       </ul>
     </div>
@@ -88,6 +95,7 @@ function StartBars({ figures, isRunning }: { figures: VolunteersStarted; isRunni
         <SplitBar name="อสม." counts={figures.volunteers} isRunning={isRunning} />
         <SplitBar
           name={startWords(isRunning).waiting}
+          partOf="อยู่กับ อสม. ที่"
           counts={[...figures.waiting, figures.waitingUnmatched]}
           isRunning={isRunning}
         />
@@ -105,7 +113,8 @@ function VolunteersButton({
   isRunning: boolean;
   onOpen: OpenVolunteers | undefined;
 }) {
-  if (!onOpen || unit.volunteers[0] === 0) return null;
+  // The list knows an อสม. only from the people they screened or who wait with them
+  if (!onOpen || unit.waiting[0] === 0) return null;
   const label = `รายชื่อ อสม. ที่${startWords(isRunning).notStarted}คัดกรองผู้สูงอายุ`;
   return (
     <button
@@ -132,7 +141,8 @@ function UnitItem({
 }) {
   const panelId = useId();
   const [open, setOpen] = useState(false);
-  const held = unit.waiting[0] ?? 0;
+  const words = startWords(isRunning);
+  const [held] = unit.waiting;
   const waiting = countWaiting(unit);
   const widthOf = (people: number) => `${(people / mostWaiting) * 100}%`;
   return (
@@ -154,24 +164,31 @@ function UnitItem({
           className="relative col-span-2 row-start-2 block h-3 lg:col-span-1 lg:row-start-auto"
         >
           <span
-            className="absolute inset-y-0 left-0 rounded-[3px] bg-[#d5dcf1]"
-            style={{ width: widthOf(waiting) }}
+            className="absolute inset-y-0 left-0 rounded-[3px]"
+            style={{ width: widthOf(waiting), background: REST_COLOR }}
           />
           <span
             className="absolute inset-y-0 left-0 rounded-[3px] bg-kram-fill"
             style={{ width: widthOf(held) }}
           />
         </span>
-        <span className="row-start-3 text-sm text-kram-soft lg:row-start-auto lg:text-right lg:text-[15px]">
-          <span className="lg:sr-only">{keepWords('ผู้สูงอายุ')} </span>
+        <span className="row-start-3 whitespace-nowrap text-sm text-kram-soft lg:row-start-auto lg:text-right lg:text-[15px]">
+          <span className="sr-only">
+            {` ${words.waiting}อยู่กับ อสม. ที่${words.notStarted}ทั้ง 3 งาน `}
+          </span>
+          <span aria-hidden="true" className="lg:hidden">
+            {keepWords('ผู้สูงอายุ')}{' '}
+          </span>
           <b className="font-semibold text-kram-ink">{formatCount(held)}</b> จาก{' '}
-          {formatCount(waiting)}
+          {keepWords(`${formatCount(waiting)} คน`)}
         </span>
-        <span className="row-start-3 text-right text-sm text-kram-soft lg:row-start-auto lg:text-[15px]">
-          <span className="lg:sr-only">อสม. </span>
-          <b className="font-semibold text-kram-ink">
-            {formatCount(unit.volunteers[0] ?? 0)}
-          </b> จาก {formatCount(countVolunteers(unit))}
+        <span className="col-span-2 row-start-3 whitespace-nowrap text-right text-sm text-kram-soft lg:col-span-1 lg:row-start-auto lg:text-[15px]">
+          <span className="sr-only">{` อสม. ที่${words.notStarted}ทั้ง 3 งาน `}</span>
+          <span aria-hidden="true" className="lg:hidden">
+            อสม.{' '}
+          </span>
+          <b className="font-semibold text-kram-ink">{formatCount(unit.volunteers[0])}</b> จาก{' '}
+          {keepWords(`${formatCount(countVolunteers(unit))} คน`)}
         </span>
         <ChevronDown
           aria-hidden="true"
@@ -204,7 +221,6 @@ function UnitList({
   const sorted = sortStartUnits(units);
   const hidden = sorted.length - UNITS_SHOWN;
   const mostWaiting = Math.max(1, ...sorted.map(countWaiting));
-  if (sorted.length === 0) return null;
   return (
     <div className="mt-7">
       <div className="px-4 sm:px-[22px]">
@@ -218,7 +234,7 @@ function UnitList({
             อยู่กับ อสม. ที่{notStarted}ทั้ง 3 งาน
           </li>
           <li className="flex items-center gap-1.5">
-            <span className="size-3 rounded-sm bg-[#d5dcf1]" />
+            <span className="size-3 rounded-sm" style={{ background: REST_COLOR }} />
             ที่เหลือ
           </li>
         </ul>
@@ -226,10 +242,14 @@ function UnitList({
           aria-hidden="true"
           className={`pb-1.5 text-sm text-kram-soft max-lg:hidden ${ROW_GRID}`}
         >
-          <span>หน่วยบริการ</span>
+          <span className="self-end">หน่วยบริการ</span>
           <span />
-          <span className="text-right">{keepWords('ผู้สูงอายุ')} (คน)</span>
-          <span className="text-right">อสม. ที่{notStarted}</span>
+          <span className="self-end text-right">{keepWords('ผู้สูงอายุ')}</span>
+          <span className="self-end text-right">
+            อสม. ที่{notStarted}
+            <br />
+            ทั้ง 3 งาน
+          </span>
         </div>
       </div>
       <ul>
@@ -262,36 +282,32 @@ export function VolunteerStartSection({
   budgetYear,
   tambons,
   units,
-  isRunning,
   onOpenVolunteers,
 }: {
   budgetYear?: string;
   tambons: string[];
   units: string[];
-  /** The fiscal year on view has not ended. */
-  isRunning: boolean;
   /** Opens the อสม. of a unit who have not started, on the elderly tab. */
   onOpenVolunteers?: OpenVolunteers;
 }) {
   const headingId = useId();
-  const { data, isPending, isPlaceholderData, isFetching, refetch } = useQuery({
-    ...volunteersStartedQueryOptions(budgetYear, tambons, units),
-    placeholderData: keepPreviousData,
-  });
+  // No figures of the area or year before while others load: nothing here would say whose they are
+  const { data, errorUpdateCount, isFetching, refetch } = useQuery(
+    volunteersStartedQueryOptions(budgetYear, tambons, units),
+  );
+  // Counted, not `isError`: a retry sets the query back to pending and would unmount its own button
+  const failed = !data && errorUpdateCount > 0;
+  const isRunning = data !== undefined && getFiscalYearProgress(data.budgetYear).isRunning;
   const total = data?.total;
   const [onlyUnit] = data?.units.length === 1 ? data.units : [];
 
   return (
-    <section aria-labelledby={headingId} aria-busy={isPlaceholderData}>
+    <section aria-labelledby={headingId}>
       <h2 id={headingId} className="mb-3 text-[21px] font-semibold leading-snug lg:text-2xl">
         การเริ่มงานของ อสม.
       </h2>
       <div className="overflow-hidden rounded-xl border border-kram-rule bg-white">
-        {isPending ? (
-          <div role="status" className="h-[620px] motion-safe:animate-pulse">
-            <span className="sr-only">กำลังโหลดการเริ่มงานของ อสม.…</span>
-          </div>
-        ) : !data ? (
+        {failed ? (
           <p role="alert" className="px-4 py-6 text-[15px] sm:px-[22px]">
             โหลดการเริ่มงานของ อสม. ไม่สำเร็จ{' '}
             <button
@@ -305,6 +321,13 @@ export function VolunteerStartSection({
               {isFetching ? 'กำลังโหลด…' : 'ลองใหม่'}
             </button>
           </p>
+        ) : !data ? (
+          <div
+            role="status"
+            className={units.length === 1 ? 'h-[260px]' : 'h-[1110px] lg:h-[726px]'}
+          >
+            <span className="sr-only">กำลังโหลดการเริ่มงานของ อสม.…</span>
+          </div>
         ) : !total || countVolunteers(total) === 0 ? (
           <p className="px-4 py-6 text-[15px] text-kram-soft sm:px-[22px]">
             {keepWords(

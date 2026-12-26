@@ -18,15 +18,18 @@ export const startWords = (isRunning: boolean) => ({
   waiting: isRunning ? 'ผู้สูงอายุที่รอคัดกรอง' : 'ผู้สูงอายุที่ไม่ได้คัดกรอง',
 });
 
+/** The people of a unit who wait with other อสม., and อสม. who have started all three. */
+export const REST_COLOR = '#d5dcf1';
+
 /** Parts of both bars, by the number of jobs started; the last one is of the people waiting only. */
 export const startSteps = (isRunning: boolean) => [
-  { key: 'none', short: startWords(isRunning).notStarted, color: '#2b3f86' },
+  { key: 'none', short: startWords(isRunning).notStarted, color: 'var(--color-kram-fill)' },
   { key: 'one', short: 'เริ่มแล้ว 1 งาน', color: '#8798d6' },
   { key: 'two', short: 'เริ่มแล้ว 2 งาน', color: '#b4c0e6' },
-  { key: 'three', short: 'เริ่มครบ 3 งาน', color: '#d5dcf1' },
+  { key: 'three', short: 'เริ่มครบ 3 งาน', color: REST_COLOR },
   {
     key: 'unmatched',
-    short: 'ระบุ อสม. ไม่ได้',
+    short: 'จับคู่ อสม. ไม่ได้',
     color: 'repeating-linear-gradient(135deg, #fff 0 4px, #bfc8db 4px 6px)',
   },
 ];
@@ -34,21 +37,19 @@ export const startSteps = (isRunning: boolean) => [
 export function describeStart(figures: VolunteersStarted, isRunning: boolean): string {
   const { notStarted, waiting } = startWords(isRunning);
   const all = countVolunteers(figures);
-  const [none, , , allThree] = figures.volunteers as [number, number, number, number];
+  const [none, , , allThree] = figures.volunteers;
   if (none === 0) {
     return `อสม. ทั้ง ${formatCount(all)} คนเริ่ม${allThree === all ? 'ครบ 3 งานแล้ว' : 'แล้วอย่างน้อย 1 งาน'}`;
   }
   const who =
     none === all ? `ทั้ง ${formatCount(all)}` : `${formatCount(none)} จาก ${formatCount(all)}`;
-  const held = figures.waiting[0] ?? 0;
+  const held = figures.waiting[0];
   const share =
     held > 0 ? ` และดูแล${describeShare((held / countWaiting(figures)) * 100)} ของ${waiting}` : '';
   return `อสม. ${who} คน${notStarted}ทั้ง 3 งาน${share}`;
 }
 
-/** Units with อสม. who have started none, most people waiting with them first. */
+/** Most people waiting with อสม. who have started none first, then most of those อสม. */
 export function sortStartUnits(units: readonly StartUnit[]): StartUnit[] {
-  return units
-    .filter(({ volunteers, waiting }) => volunteers[0]! + waiting[0]! > 0)
-    .toSorted((a, b) => b.waiting[0]! - a.waiting[0]! || b.volunteers[0]! - a.volunteers[0]!);
+  return units.toSorted((a, b) => b.waiting[0] - a.waiting[0] || b.volunteers[0] - a.volunteers[0]);
 }

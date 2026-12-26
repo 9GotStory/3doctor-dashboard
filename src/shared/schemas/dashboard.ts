@@ -478,13 +478,16 @@ export const elderlyWaitListResponseSchema = z.object({
 });
 
 /** One value per number of jobs started, from none to all three. */
-const perJobsStarted = z.array(count).length(4);
+const perJobsStarted = z.tuple([count, count, count, count]);
 
 const volunteersStartedSchema = z.object({
   volunteers: perJobsStarted,
   /** Elderly people waiting to be screened, by the jobs that their อสม. has started. */
   waiting: perJobsStarted,
-  /** People waiting whose อสม. is on neither report, or shares a name with another one. */
+  /**
+   * People waiting without a known อสม.: no name, a name that is not on the reports of the area, or
+   * one that several อสม. share.
+   */
   waitingUnmatched: count,
 });
 

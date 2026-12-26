@@ -27,17 +27,15 @@ type WaitingRow = NamedRow & { people: number };
 /** The rows of one name inside one service unit: one อสม., or several who share the name. */
 interface Volunteer {
   unitCode: string;
-  /** Rows in the area on view, per report. */
-  ncds: number;
-  carb: number;
-  /** Rows of the longer of the two reports, in the area on view or not. */
-  namesakes: number;
+  /** Rows of the longer of the two reports. */
+  people: number;
   jobs: Set<'ncds' | 'carb' | 'elderly'>;
 }
 
+const nameOf = ({ name }: NamedRow) => stripThaiPrefix(name).replace(/\s+/g, '');
+
 /** Without a service unit, a name is told apart inside its tambon. */
-const keyOf = ({ unit_code, tambon, name }: NamedRow) =>
-  `${unit_code || `|${tambon}`}|${stripThaiPrefix(name).replace(/\s+/g, '')}`;
+const keyOf = (row: NamedRow) => `${row.unit_code || `|${row.tambon}`}|${nameOf(row)}`;
 
 const emptyFigures = (): VolunteersStarted => ({
   volunteers: [0, 0, 0, 0],
@@ -47,7 +45,7 @@ const emptyFigures = (): VolunteersStarted => ({
 
 /**
  * How many of the three jobs each อสม. has started, and the elderly people waiting with them
- * (ADR-0025). Counts only. A chosen tambon narrows the counts, not the rows that are matched.
+ * (ADR-0025). Counts only. A chosen tambon does not hide what its อสม. screened in another one.
  */
 export async function queryVolunteersStarted(
   db: D1Database,
@@ -59,7 +57,9 @@ export async function queryVolunteersStarted(
     unitFilter?: readonly string[];
   } = {},
 ): Promise<VolunteersStartedResponse> {
-  const whereTambon = buildTambonWhereClause(resolveEffectiveTambonFilter(tambonScope));
+  const whereTambon = buildTambonWhereClause(
+    resolveEffectiveTambonFilter(tambonScope, options.tambonFilter),
+  );
   const whereScreenedTambon = buildTambonWhereClause(
     resolveScreenedTambonFilter(tambonScope, options.unitScope),
   );
@@ -119,9 +119,6 @@ export async function queryVolunteersStarted(
   ]);
   if ((syncedRes?.results ?? []).length < 4) return { budgetYear, total: null, units: [] };
 
-  const areaTambons = resolveEffectiveTambonFilter(tambonScope, options.tambonFilter);
-  const isInArea = ({ tambon }: NamedRow) => areaTambons === null || areaTambons.includes(tambon);
-
   const volunteers = new Map<string, Volunteer>();
   const readReport = (rows: VolunteerRow[], job: 'ncds' | 'carb') => {
     const rowsByKey = new Map<string, number>();
@@ -129,16 +126,13 @@ export async function queryVolunteersStarted(
       const key = keyOf(row);
       const volunteer = volunteers.get(key) ?? {
         unitCode: row.unit_code,
-        ncds: 0,
-        carb: 0,
-        namesakes: 0,
+        people: 0,
         jobs: new Set(),
       };
       volunteers.set(key, volunteer);
       const rowsOfName = (rowsByKey.get(key) ?? 0) + 1;
       rowsByKey.set(key, rowsOfName);
-      volunteer.namesakes = Math.max(volunteer.namesakes, rowsOfName);
-      if (isInArea(row)) volunteer[job] += 1;
+      volunteer.people = Math.max(volunteer.people, rowsOfName);
       if (!row.not_started) volunteer.jobs.add(job);
     }
   };
@@ -156,17 +150,16 @@ export async function queryVolunteersStarted(
     add(unit);
     add(total);
   };
-  for (const { unitCode, ncds, carb, jobs } of volunteers.values()) {
-    const people = Math.max(ncds, carb);
-    if (people === 0) continue;
-    addTo(unitCode, (figures) => {
-      figures.volunteers[jobs.size]! += people;
+  const jobsStarted = ({ jobs }: Volunteer) => jobs.size as 0 | 1 | 2 | 3;
+  for (const volunteer of volunteers.values()) {
+    addTo(volunteer.unitCode, (figures) => {
+      figures.volunteers[jobsStarted(volunteer)] += volunteer.people;
     });
   }
-  for (const row of ((waitingRes?.results ?? []) as WaitingRow[]).filter(isInArea)) {
-    const volunteer = volunteers.get(keyOf(row));
+  for (const row of (waitingRes?.results ?? []) as WaitingRow[]) {
+    const volunteer = nameOf(row) === '' ? undefined : volunteers.get(keyOf(row));
     addTo(row.unit_code, (figures) => {
-      if (volunteer?.namesakes === 1) figures.waiting[volunteer.jobs.size]! += row.people;
+      if (volunteer?.people === 1) figures.waiting[jobsStarted(volunteer)] += row.people;
       else figures.waitingUnmatched += row.people;
     });
   }

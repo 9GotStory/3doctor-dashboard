@@ -168,7 +168,6 @@ export function OverviewDashboard({
             budgetYear={budgetYear}
             tambons={tambons}
             units={units}
-            isRunning={progress.isRunning}
             onOpenVolunteers={onOpenVolunteers}
           />
           <UnitRoster

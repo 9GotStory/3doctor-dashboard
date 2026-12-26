@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { describeStart, sortStartUnits } from './volunteer-start';
 
-const figures = (volunteers: number[], waiting: number[], waitingUnmatched = 0) => ({
+type PerJobs = [number, number, number, number];
+
+const figures = (volunteers: PerJobs, waiting: PerJobs, waitingUnmatched = 0) => ({
   volunteers,
   waiting,
   waitingUnmatched,
@@ -28,13 +30,13 @@ describe('describeStart', () => {
 });
 
 describe('sortStartUnits', () => {
-  it('puts the unit with most people waiting first and leaves out units where all have started', () => {
+  it('puts the unit with most people waiting with อสม. who have started none first', () => {
     const unit = (unitCode: string, none: number, waiting: number) => ({
       unitCode,
       unitName: unitCode,
       ...figures([none, 1, 0, 0], [waiting, 50, 0, 0]),
     });
     const units = [unit('A', 0, 0), unit('B', 1, 5), unit('C', 9, 5), unit('D', 1, 20)];
-    expect(sortStartUnits(units).map((u) => u.unitCode)).toEqual(['D', 'C', 'B']);
+    expect(sortStartUnits(units).map((u) => u.unitCode)).toEqual(['D', 'C', 'B', 'A']);
   });
 });

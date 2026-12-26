@@ -107,8 +107,8 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
   An อสม. on the NCDs or the นับคาร์บ report who has completed no item of either and is the screener of nobody this fiscal year ([ADR-0025](docs/adr/0025-jobs-started-per-volunteer-on-the-overview-tab.md)).
   - _Avoid_: `อสม. ที่ไม่ทำงาน`, because staff may have recorded the work.
 
-- **ระบุ อสม. ไม่ได้ (`Unmatched waiting`)**
-  A person waiting whose row names no อสม., a name on neither report, or a name that two อสม. of one unit share.
+- **จับคู่ อสม. ไม่ได้ (`Unmatched waiting`)**
+  A person waiting whose row names no อสม., a name that is on neither report of the area on view, or a name that two อสม. of one unit share.
 
 **5 บทบาท NCDs ([ADR-0017](docs/adr/0017-volunteer-care-counts-on-the-ncds-tab.md))**
 
