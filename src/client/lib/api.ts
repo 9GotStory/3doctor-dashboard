@@ -320,6 +320,8 @@ export interface ElderlyListQuery extends AreaParams {
   dimension: number | null;
   /** `ตำบล|หมู่ที่` */
   village: string | null;
+  /** One อสม., by the opaque token. */
+  screenerHash: string | null;
   search: string;
   sort: ElderlySort;
 }
@@ -329,6 +331,7 @@ const toListQuery = ({
   only,
   dimension,
   village,
+  screenerHash,
   search,
   sort,
   ...area
@@ -337,6 +340,7 @@ const toListQuery = ({
   group: group === 'all' ? '' : group,
   dimension: dimension === null ? '' : String(dimension),
   village: village ?? '',
+  screenerHash: screenerHash ?? '',
   ...Object.fromEntries(only.map((trait) => [trait, '1'])),
   search,
   sort,

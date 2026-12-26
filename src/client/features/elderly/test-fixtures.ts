@@ -255,6 +255,7 @@ export const makePeople = (
   total: 9,
   page: 1,
   pages: 1,
+  volunteer: null,
   hasLastYear: true,
   registryStatus: 'ok',
   ...overrides,

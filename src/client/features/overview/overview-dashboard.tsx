@@ -18,6 +18,7 @@ import { buildNotes } from './notes';
 import { getFiscalYearProgress } from './pace';
 import { dashboardOverviewQueryOptions } from './queries';
 import { getOnlyUnit } from './roster';
+import type { OpenPeople } from './volunteer-start';
 
 export type { DrilldownModuleTab };
 
@@ -47,6 +48,7 @@ export function OverviewDashboard({
   onCompareYearChange,
   onDrillDown,
   onOpenVolunteers,
+  onOpenPeople,
 }: {
   budgetYear?: string;
   tambons: string[];
@@ -56,6 +58,8 @@ export function OverviewDashboard({
   onDrillDown?: (unitCode: string, targetTab: DrilldownModuleTab) => void;
   /** Opens the อสม. of a unit who have not started, on the elderly tab. */
   onOpenVolunteers?: (unitCode: string) => void;
+  /** Opens the people waiting with one อสม., on the elderly tab. */
+  onOpenPeople?: OpenPeople;
 }) {
   const { data, isLoading, isPlaceholderData, error, refetch } = useQuery({
     ...dashboardOverviewQueryOptions(budgetYear, tambons, units),
@@ -177,6 +181,7 @@ export function OverviewDashboard({
             onlyUnit={onlyUnit}
             ready={!isPlaceholderData}
             onOpenVolunteers={onOpenVolunteers}
+            onOpenPeople={onOpenPeople}
           />
           {onlyUnit ? (
             <VillageWaitSection

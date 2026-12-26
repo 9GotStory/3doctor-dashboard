@@ -7,7 +7,7 @@ import {
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { authQueryOptions } from '@/features/auth/queries';
 import { api } from '@/lib/api';
 import type { AuthUser } from '@/types/api';
@@ -18,7 +18,7 @@ import {
   withUnflushedEvents,
 } from '../test/unflushed-events';
 import { keepWords } from '@/features/overview/format';
-import { makeSummary } from '@/features/elderly/test-fixtures';
+import { makePeople, makeSummary } from '@/features/elderly/test-fixtures';
 import { DashboardPage } from './dashboard-page';
 
 function renderDashboard(user: AuthUser, initialEntry = '/') {
@@ -484,6 +484,7 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
         total: 0,
         page: 1,
         pages: 0,
+        volunteer: null,
         hasLastYear: true,
         registryStatus: 'ok',
       });
@@ -514,6 +515,126 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
         'aria-selected',
         'true',
       );
+    });
+
+    describe('from an อสม. to their people (#175)', () => {
+      const hash = 'b'.repeat(32);
+      const listed = (name: string, waiting: number) => ({
+        name,
+        people: 1,
+        sharedBy: 1,
+        village: null,
+        ncdsDone: 1,
+        carbDone: 0,
+        screened: 0,
+        waiting,
+        screenerHash: waiting > 0 ? hash : null,
+      });
+      const openList = '&section=list&group=waiting&screenerHash=' + hash;
+      const nameLink = { name: /^นางสอง ทดสอบ/ };
+      let people: MockInstance<typeof api.getElderlyPeople>;
+
+      beforeEach(async () => {
+        Element.prototype.scrollIntoView = vi.fn();
+        const overview = await api.getDashboardOverview();
+        vi.spyOn(api, 'getDashboardOverview').mockResolvedValue({
+          ...overview,
+          units: overview.units.slice(0, 1),
+        });
+        vi.spyOn(api, 'getUnitVolunteers').mockResolvedValue({
+          budgetYear: '2570',
+          unitCode: '6415',
+          volunteers: [
+            { ...listed('นางหนึ่ง ทดสอบ', 0), ncdsDone: 0 },
+            listed('นางสอง ทดสอบ', 5),
+            listed('นางสาม ทดสอบ', 0),
+          ],
+          waitingUnmatched: 0,
+          registryStatus: 'ok',
+        });
+        vi.spyOn(api, 'getElderlySummary').mockResolvedValue(makeSummary());
+        people = vi
+          .spyOn(api, 'getElderlyPeople')
+          .mockResolvedValue(makePeople({ volunteer: 'นางสอง ทดสอบ', total: 5 }));
+      });
+
+      it('opens the waiting list, and Back shows the list of อสม. as it was', async () => {
+        vi.spyOn(api, 'getMe').mockResolvedValue(singleUnitStaff);
+        vi.spyOn(api, 'getDashboardUnits').mockResolvedValue(ONE_UNIT);
+        const user = userEvent.setup();
+        const { router, search } = renderDashboard(singleUnitStaff);
+
+        const period = { name: /^ผลงานตามช่วงเวลา/ };
+        await user.click(await screen.findByRole('button', period));
+        await user.click(await screen.findByRole('button', { name: /^เริ่มแล้ว 1 งาน/ }));
+        await user.type(screen.getByRole('searchbox', { name: 'ค้นหา' }), 'สอง');
+        await user.click(screen.getByRole('button', nameLink));
+        await waitFor(() => expect(search()).toBe(`?tab=elderly&units=6415${openList}`));
+        expect(
+          await screen.findByRole(
+            'button',
+            { name: 'เลิกกรอง อสม. นางสอง ทดสอบ' },
+            { timeout: 5_000 },
+          ),
+        ).toBeInTheDocument();
+        expect(people).toHaveBeenCalledWith(
+          expect.objectContaining({ screenerHash: hash, units: ['6415'], search: '' }),
+        );
+
+        await act(() => router.navigate(-1));
+        expect(await screen.findByRole('button', nameLink)).toBeInTheDocument();
+        expect(search()).toBe('');
+        expect(screen.getByRole('button', { name: /^เริ่มแล้ว 1 งาน/ })).toHaveAttribute(
+          'aria-pressed',
+          'true',
+        );
+        expect(screen.getByRole('searchbox', { name: 'ค้นหา' })).toHaveValue('สอง');
+        expect(screen.getByRole('button', period)).toHaveAttribute('aria-expanded', 'true');
+      });
+
+      it('keeps the chosen tambon, which the number on the row counts', async () => {
+        vi.spyOn(api, 'getMe').mockResolvedValue(superAdmin);
+        const user = userEvent.setup();
+        const { search } = renderDashboard(superAdmin, '/?tambons=บ้านกลาง');
+        await user.click(await screen.findByRole('button', nameLink));
+        await waitFor(() =>
+          expect(search()).toBe(`?tab=elderly&tambons=บ้านกลาง&units=6415${openList}`),
+        );
+      });
+
+      it('returns with the button to the area and the comparison it left, with the focus', async () => {
+        vi.spyOn(api, 'getMe').mockResolvedValue(superAdmin);
+        const user = userEvent.setup();
+        const start = '?tambons=บ้านกลาง&compare=2569';
+        const { search } = renderDashboard(superAdmin, `/${start}`);
+        await user.click(await screen.findByRole('button', nameLink));
+        const back = { name: 'กลับหน้าภาพรวม' };
+        await user.click(await screen.findByRole('button', back, { timeout: 5_000 }));
+        await waitFor(() => expect(search()).toBe(start));
+        expect(screen.getByRole('tab', { name: 'ภาพรวม' })).toHaveFocus();
+      });
+
+      it('opens the overview of the unit from a link that someone sent', async () => {
+        vi.spyOn(api, 'getMe').mockResolvedValue(superAdmin);
+        const user = userEvent.setup();
+        const { search } = renderDashboard(superAdmin, `/?tab=elderly&units=6415${openList}`);
+        const back = { name: 'กลับหน้าภาพรวม' };
+        await user.click(await screen.findByRole('button', back, { timeout: 5_000 }));
+        await waitFor(() => expect(search()).toBe('?units=6415'));
+      });
+
+      it('drops the อสม. with their service unit', async () => {
+        vi.spyOn(api, 'getMe').mockResolvedValue(superAdmin);
+        const user = userEvent.setup();
+        const { search } = renderDashboard(superAdmin, `/?tab=elderly&units=6415${openList}`);
+        await user.selectOptions(
+          await screen.findByRole('combobox', { name: 'หน่วยบริการ' }, { timeout: 5_000 }),
+          'รพ.สต.บ้านหนุน',
+        );
+        await waitFor(() =>
+          expect(search()).toBe('?tab=elderly&units=6411&section=list&group=waiting'),
+        );
+      });
     });
 
     it('drills into a deactivated unit that the overview still reports', async () => {

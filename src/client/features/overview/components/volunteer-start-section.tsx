@@ -17,6 +17,7 @@ import {
   startSteps,
   startWords,
   UNITS_SHOWN,
+  type OpenPeople,
   type StartUnit,
 } from '../volunteer-start';
 import { LoadFailed } from './load-failed';
@@ -291,6 +292,7 @@ export function VolunteerStartSection({
   onlyUnit,
   ready,
   onOpenVolunteers,
+  onOpenPeople,
 }: {
   budgetYear?: string;
   tambons: string[];
@@ -301,6 +303,8 @@ export function VolunteerStartSection({
   ready: boolean;
   /** Opens the อสม. of a unit who have not started, on the elderly tab. */
   onOpenVolunteers?: OpenVolunteers;
+  /** Opens the people waiting with one อสม., on the elderly tab. */
+  onOpenPeople?: OpenPeople;
 }) {
   const headingId = useId();
   // No figures of the area or year before while others load: nothing here would say whose they are
@@ -353,6 +357,7 @@ export function VolunteerStartSection({
                 budgetYear={data.budgetYear}
                 tambons={tambons}
                 isRunning={isRunning}
+                onOpenPeople={onOpenPeople}
               />
             ) : (
               data.units.length > 0 && (

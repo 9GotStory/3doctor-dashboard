@@ -9,6 +9,7 @@ import {
   ELDERLY_LIST_GROUPS,
   MAX_TAMBON_FILTER_COUNT,
   MAX_UNIT_FILTER_COUNT,
+  SCREENER_HASH,
   SCREENER_STATES,
   type ScreenerState,
 } from '@shared/index';
@@ -55,6 +56,8 @@ export interface ElderlyView {
   dimension: number | null;
   /** `ตำบล|หมู่ที่`, with one service unit chosen. */
   village: string | null;
+  /** The one อสม. whose people are listed, by the opaque token of the API and never by name. */
+  screenerHash: string | null;
   /** `null` = the list of people. */
   sheets: ElderlySheets | null;
   /** On the list of อสม.; `null` = all of them. */
@@ -68,6 +71,7 @@ export const NO_ELDERLY_VIEW: ElderlyView = {
   only: [],
   dimension: null,
   village: null,
+  screenerHash: null,
   sheets: null,
   state: null,
 };
@@ -94,7 +98,10 @@ export interface DashboardViewContext {
 
 export interface DashboardViewResult {
   view: DashboardView;
-  /** A `year`, `tambons`, `units`, `focus` or `village` value outside the user's options was dropped. */
+  /**
+   * A `year`, `tambons`, `units`, `focus` or `village` value outside the user's options, or a
+   * malformed `screenerHash`, was dropped.
+   */
   hasRejectedFilters: boolean;
 }
 
@@ -126,6 +133,8 @@ function isAllowed(value: string, allowed: readonly string[] | null): boolean {
 export function parseDashboardView(params: URLSearchParams): DashboardViewResult {
   const rawYear = params.get('year')?.trim();
   const year = normalizeBudgetYear(rawYear);
+  const rawHash = params.get('screenerHash')?.trim();
+  const screenerHash = rawHash && SCREENER_HASH.test(rawHash) ? rawHash : null;
   return {
     view: {
       year,
@@ -139,10 +148,13 @@ export function parseDashboardView(params: URLSearchParams): DashboardViewResult
       only: ELDERLY_TRAITS.filter((trait) => parseList(params, 'only').includes(trait)),
       dimension: DIMENSION_NUMBERS.find((n) => String(n) === params.get('dimension')) ?? null,
       village: parseVillage(params.get('village')),
+      screenerHash,
       sheets: parseChoice(params.get('sheets'), ELDERLY_SHEETS),
       state: parseChoice(params.get('state'), SCREENER_STATES),
     },
-    hasRejectedFilters: Boolean(rawYear) && year === null,
+    hasRejectedFilters:
+      (Boolean(rawYear) && year === null) ||
+      (params.get('tab') === 'elderly' && Boolean(rawHash) && screenerHash === null),
   };
 }
 
@@ -159,7 +171,7 @@ export const canBeAtRisk = (group: ElderlyGroupChoice | null) =>
   group !== null && group !== 'waiting' && group !== 'normal';
 
 function resolveElderlyView(
-  { section, focus, group, only, dimension, village, sheets, state }: ElderlyView,
+  { section, focus, group, only, dimension, village, screenerHash, sheets, state }: ElderlyView,
   units: readonly string[],
   { unitCodes, tambons }: DashboardViewContext,
 ): ElderlyView {
@@ -176,6 +188,7 @@ function resolveElderlyView(
       isPeople && hasOneUnit && village !== null && isAllowed(getTambon(village), tambons)
         ? village
         : null,
+    screenerHash: isPeople ? screenerHash : null,
     sheets: isList ? sheets : null,
     state: isList && sheets === 'volunteers' ? state : null,
   };
@@ -236,6 +249,7 @@ export function serializeDashboardView(view: DashboardView): URLSearchParams {
   if (view.only.length > 0) params.set('only', view.only.join(','));
   if (view.dimension) params.set('dimension', String(view.dimension));
   if (view.village) params.set('village', view.village);
+  if (view.screenerHash) params.set('screenerHash', view.screenerHash);
   if (view.sheets) params.set('sheets', view.sheets);
   if (view.state) params.set('state', view.state);
   return params;

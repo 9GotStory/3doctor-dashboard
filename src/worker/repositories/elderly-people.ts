@@ -23,8 +23,8 @@ import {
   resolveEffectiveUnitFilter,
   SQL_COUNTED_UNIT_CODE,
   SQL_WAIT_VILLAGE_NO_EXPR,
-  stripThaiPrefix,
   UNMAPPED_UNIT_LABEL,
+  volunteerNameKey,
 } from './dashboard';
 
 export interface ElderlyFilter {
@@ -164,7 +164,7 @@ const withoutSpaces = (name: string) => name.replace(/\s+/g, '');
 function identifyVolunteers(
   people: readonly ListedPerson[],
 ): (person: ListedPerson) => string | null {
-  const nameOf = (p: ListedPerson) => withoutSpaces(stripThaiPrefix(p.volunteer));
+  const nameOf = (p: ListedPerson) => volunteerNameKey(p.volunteer);
   const prefixOf = (p: ListedPerson) => {
     const full = withoutSpaces(p.volunteer);
     return full.slice(0, full.length - nameOf(p).length);

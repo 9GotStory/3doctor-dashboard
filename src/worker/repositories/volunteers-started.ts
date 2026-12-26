@@ -11,13 +11,14 @@ import { DISTRICT_OFFICE_SERVICE_TYPE } from '../services/unit-resolution';
 import {
   buildTambonWhereClause,
   buildUnitWhereClause,
+  computeVolunteerHash,
   normalizeScreenerName,
   resolveEffectiveTambonFilter,
   resolveEffectiveUnitFilter,
   resolveScreenedTambonFilter,
   SQL_COUNTED_UNIT_CODE,
   sqlColumnIsDone,
-  stripThaiPrefix,
+  volunteerNameKey,
 } from './dashboard';
 import { queryRegistryCounts } from './volunteer-care';
 
@@ -59,7 +60,7 @@ interface AreaOptions {
   unitFilter?: readonly string[];
 }
 
-const nameOf = ({ name }: NamedRow) => stripThaiPrefix(name).replace(/\s+/g, '');
+const nameOf = ({ name }: NamedRow) => volunteerNameKey(name);
 
 /** Without a service unit, a name is told apart inside its tambon. */
 const keyOf = (row: NamedRow) => `${row.unit_code || `|${row.tambon}`}|${nameOf(row)}`;
@@ -268,7 +269,7 @@ export async function queryUnitVolunteers(
   budgetYear: string,
   unitCode: string,
   tambonScope: readonly string[],
-  options: Omit<AreaOptions, 'unitFilter'> & { maskNames: boolean },
+  options: Omit<AreaOptions, 'unitFilter'> & { maskNames: boolean; screenerHmacKey: CryptoKey },
 ): Promise<UnitVolunteersResponse> {
   const area = await loadVolunteers(db, budgetYear, tambonScope, {
     ...options,
@@ -279,17 +280,15 @@ export async function queryUnitVolunteers(
   }
 
   const { status, villageOf } = await readMainVillages(db, budgetYear, unitCode);
+  const sorted = area.volunteers.toSorted(
+    (a, b) =>
+      countJobs(a) - countJobs(b) || b.waiting - a.waiting || a.name.localeCompare(b.name, 'th'),
+  );
   return {
     budgetYear,
     unitCode,
-    volunteers: area.volunteers
-      .toSorted(
-        (a, b) =>
-          countJobs(a) - countJobs(b) ||
-          b.waiting - a.waiting ||
-          a.name.localeCompare(b.name, 'th'),
-      )
-      .map(({ name, people, sharedBy, ncds, carb, screened, waiting }) => ({
+    volunteers: await Promise.all(
+      sorted.map(async ({ name, people, sharedBy, ncds, carb, screened, waiting }) => ({
         name: options.maskNames ? maskName(name) : name,
         people,
         sharedBy,
@@ -298,7 +297,10 @@ export async function queryUnitVolunteers(
         carbDone: carb.size,
         screened,
         waiting,
+        screenerHash:
+          waiting > 0 ? await computeVolunteerHash(unitCode, name, options.screenerHmacKey) : null,
       })),
+    ),
     waitingUnmatched: area.unmatched.reduce((sum, { people }) => sum + people, 0),
     registryStatus: status,
   };

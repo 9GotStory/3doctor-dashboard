@@ -1869,6 +1869,9 @@ export function stripThaiPrefix(name: string): string {
   return normalizeScreenerName(name).replace(THAI_PREFIX_RE, '').trim();
 }
 
+/** The name of an อสม. without prefix and spaces, which the reports and the lists write differently. */
+export const volunteerNameKey = (name: string) => stripThaiPrefix(name).replace(/\s+/g, '');
+
 /**
  * Imports a domain-separated HMAC-SHA-256 key from a Worker secret so opaque
  * `screenerHash` tokens cannot be offline brute-forced against masked names.
@@ -1889,6 +1892,13 @@ export async function computeScreenerHash(
 ): Promise<string> {
   return computeOpaqueKey(`${unitCode}|${normalizeScreenerName(rawScreenerName)}`, hmacKey);
 }
+
+/**
+ * The `screenerHash` of the list of people. It covers every spelling of the name in the service
+ * unit, where `computeScreenerHash` covers the one of a work sheet.
+ */
+export const computeVolunteerHash = (unitCode: string, name: string, hmacKey: CryptoKey) =>
+  computeScreenerHash(unitCode, volunteerNameKey(name), hmacKey);
 
 export const SQL_WAIT_VILLAGE_NO_EXPR =
   "CAST(ltrim(replace(coalesce(json_extract(record_json, '$.\"หมู่ที่\"'), ''), '''', ''), '0') AS INTEGER)";

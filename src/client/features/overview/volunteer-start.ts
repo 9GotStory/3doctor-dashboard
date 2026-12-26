@@ -8,6 +8,8 @@ import { describeShare, formatCount } from './format';
 export type StartUnit = VolunteersStartedResponse['units'][number];
 export type UnitVolunteer = NonNullable<UnitVolunteersResponse['volunteers']>[number];
 
+export type OpenPeople = (unitCode: string, screenerHash: string) => void;
+
 /** Service units listed before the rest is asked for. */
 export const UNITS_SHOWN = 8;
 

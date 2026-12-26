@@ -1,4 +1,5 @@
-import { lazy, Suspense, useState, type ReactNode } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
+import { useKeptState } from '@/hooks/use-kept-state';
 import { ChunkErrorBoundary } from '@/components/error-boundary';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { formatUnitName } from '@/lib/unit';
@@ -59,7 +60,7 @@ export function PaceHeader({
   controls?: ReactNode;
 }) {
   const wide = useMediaQuery('(min-width: 1024px)');
-  const [showItems, setShowItems] = useState(wide);
+  const [showItems, setShowItems] = useKeptState('paceItems', wide);
   const { totals } = data;
   // Several units keep the words of a running year, like their table below (#173)
   const words = startWords(progress.isRunning || !onlyUnit);
