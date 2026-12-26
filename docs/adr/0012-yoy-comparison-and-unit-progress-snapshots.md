@@ -1,6 +1,6 @@
 # ADR-0012: Multi-Year YoY Comparison & Daily Unit Progress Snapshots (Phase 4B)
 
-- **Status:** Accepted
+- **Status:** Accepted; the trend series and its chart are superseded by [ADR-0024](0024-work-by-period-and-shrunken-source-files.md)
 - **Date:** 2026-12-23
 - **Related:** [ADR-0010](0010-dashboard-unit-analytics-and-executive-overview.md), [ADR-0011](0011-lazy-elderly-wait-action-plan-and-paid-read-indexes.md)
 

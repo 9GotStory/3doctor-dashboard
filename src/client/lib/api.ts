@@ -28,6 +28,7 @@ import type {
   DashboardOverviewResponse,
   DashboardUnitDetailResponse,
   DashboardTrendsResponse,
+  WorkPeriod,
   DashboardUnitsResponse,
   ElderlySummaryResponse,
   ElderlyPeopleResponse,
@@ -369,7 +370,7 @@ export const api = {
     }),
   getDashboardTrends: (params?: {
     budgetYear?: string;
-    days?: 30 | 90 | 365;
+    days?: WorkPeriod;
     tambons?: string[];
     units?: string[];
   }) =>

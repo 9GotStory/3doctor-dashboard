@@ -57,7 +57,7 @@ Extracted from `src/client/components/layout/header.tsx` and the former `carb-ta
 | Status Pending chip | `bg-amber-50 text-amber-700` | Truncated pill (`max-w-[80px] truncate`, full text in `title`) |
 | Rejected View Link filters notice (`/`) | `border-b border-kram-rule bg-kram-wash text-kram-ink text-sm` | `role="status"` strip below the masthead with a dismiss button; one generic wording that never names the rejected value |
 | Empty cell placeholder | `text-muted-foreground/30` | Em-dash (`—`) |
-| Missing figure (Overview cards, matrix, trend tooltip) | `text-muted-foreground` | "ไม่มีข้อมูล", never `0%` or an em-dash; such rows sort last in both directions (#78) |
+| Missing figure (Overview cards, matrix) | `text-muted-foreground` | "ไม่มีข้อมูล", never `0%` or an em-dash; such rows sort last in both directions (#78) |
 
 ### 2.3 Dark Sync Console Surface (`src/client/pages/sync-console-page.tsx`, `terminal.tsx`, `features/sync/utils.ts`)
 
@@ -240,7 +240,7 @@ Configured in `components.json`: **shadcn/ui `new-york`** (`rsc: false`, `baseCo
 ### 5.2 Data Visualization & Executive Heatmaps
 - **Recharts 3 Charts:** Wrapped in `<ResponsiveContainer width="100%" height={...}>` with mobile/desktop height adaptation via `useIsMobile()`:
   - `PaceChart` (§2.5; lazy, custom bar shape, `accessibilityLayer` off because the wrapper has `role="img"`)
-  - `OverviewTrendChart` (lazy collapsible 3-line chart on Overview showing daily NCDs, CARB, and Elderly coverage across `30 วัน` / `90 วัน` / `ทั้งปี` from `unit_progress_snapshots`)
+  - `WorkByPeriodCard` (lazy collapsible card on Overview: columns of work added per day or week in `7 วัน` / `30 วัน` / `90 วัน` / `ทั้งปี`, shaded where no daily figures exist, and a list of units; from `unit_progress_snapshots`)
   - `StageChart` (stages on the indigo header of the NCDs and นับคาร์บ tabs) and `ItemPaceChart` (their items against today and the end of last fiscal year), both in `src/client/features/report/`, `StageBarsChart` (stages per service unit, village or sex; in the unit view the names beside it are buttons; shared by the NCDs, นับคาร์บ and คัดกรองผู้สูงอายุ tabs), `UnitTrackChart` (a share per service unit with the "today" line and last year's result: people counted against the population on นับคาร์บ, people screened and risks per dimension on คัดกรองผู้สูงอายุ), `CoverageLineChart` (คัดกรองผู้สูงอายุ, share screened by day), `BacklogChart` (the same tab, volunteers by people waiting), `GroupCoverageChart` (the same tab, share screened per group of people), `AgeRiskChart` (the same tab, share at risk per age band), `RecordShareChart` (the same tab, volunteers by the share they recorded as at risk) and `CitizensChart` (histogram of volunteers by citizens screened, last fiscal year as a stepped line), `LoadChart` (share started per band of people in care) and `CoverageChart` (volunteers by share of the people in care whom they screened)
   - `AgePyramidChart` and `GroupGapChart` (ประชากรในทะเบียน on `/personal`, lazy), and `ColumnChart` (3 หมอและ อสม. on the same page, lazy)
 - **`UnitHeatmap` (NCDs, §2.5):** HTML table of unit × item with the share in every cell. One indigo hue from `#EEF1FA` to `#8798D6` below 50% with `kram-ink` text, and from `#5268B8` to `kram` from 50% with white text, so the figure keeps 4.5:1 contrast (`getHeatStyle`, shared with the elderly dimensions). The unit name in each row is the button, `min-h-10`; cells take no focus because the table headers already name each figure. Item names stand upright on phones.

@@ -2,10 +2,12 @@ import {
   ELDERLY_DIMENSIONS,
   ELDERLY_LIST_GROUPS,
   UNIFORM_RESULTS,
+  WORK_PERIODS,
   masksReportNames,
   MAX_TAMBON_FILTER_COUNT,
   MAX_UNIT_FILTER_COUNT,
   ROLES,
+  type WorkPeriod,
 } from '@shared/index';
 import { Hono, type Context } from 'hono';
 import { getAuthUser, requireAuth } from '../middleware/auth';
@@ -15,7 +17,6 @@ import {
   parseVillageFilterKey,
   queryBudgetYears,
   queryDashboardOverview,
-  queryDashboardTrends,
   queryDashboardUnitDetail,
   queryDashboardUnits,
   queryElderlyActionPlan,
@@ -37,6 +38,7 @@ import {
 import { queryElderlyResults } from '../repositories/elderly-results';
 import { queryElderlySummary } from '../repositories/elderly-summary';
 import { queryElderlyScreeners, queryElderlyVolunteers } from '../repositories/elderly-volunteers';
+import { queryWorkByPeriod } from '../repositories/work-by-period';
 import { resolveUserAccessScope } from '../services/unit-resolution';
 import type { WorkerAppEnv, WorkerAppOptions } from '../types';
 import {
@@ -131,17 +133,9 @@ function parseScreenerHashQuery(
   return { ok: true, value: trimmed };
 }
 
-function parseTrendDaysQuery(
-  raw: string | undefined,
-): { ok: true; value: 30 | 90 | 365 } | { ok: false; message: string } {
-  if (raw === undefined || raw === '') {
-    return { ok: true, value: 30 };
-  }
-  const trimmed = raw.trim();
-  if (trimmed === '30') return { ok: true, value: 30 };
-  if (trimmed === '90') return { ok: true, value: 90 };
-  if (trimmed === '365') return { ok: true, value: 365 };
-  return { ok: false, message: 'days must be 30, 90, or 365' };
+function parsePeriodQuery(raw: string | undefined): WorkPeriod | null {
+  if (!raw) return 7;
+  return WORK_PERIODS.find((days) => String(days) === raw.trim()) ?? null;
 }
 
 /** Fiscal year, filters and access scope of the endpoints that match people (ADR-0020). */
@@ -346,9 +340,9 @@ export function createDashboardRoutes(options: WorkerAppOptions = {}) {
         return badRequest(c, 'budgetYear must be a 4-digit Thai fiscal year in 2565..2650');
       }
 
-      const parsedDays = parseTrendDaysQuery(c.req.query('days'));
-      if (!parsedDays.ok) {
-        return badRequest(c, parsedDays.message);
+      const days = parsePeriodQuery(c.req.query('days'));
+      if (!days) {
+        return badRequest(c, `days must be one of ${WORK_PERIODS.join(', ')}`);
       }
 
       const parsedTambons = parseTambonQuery(c.req.queries('tambon'));
@@ -362,8 +356,8 @@ export function createDashboardRoutes(options: WorkerAppOptions = {}) {
       }
 
       const access = await resolveUserAccessScope(c.env.DB, user);
-      const result = await queryDashboardTrends(c.env.DB, budgetYear, access.tambonScope, {
-        days: parsedDays.value,
+      const result = await queryWorkByPeriod(c.env.DB, budgetYear, access.tambonScope, {
+        days,
         tambonFilter: parsedTambons.value,
         unitScope: access.unitScope,
         unitFilter: parsedUnits.value,

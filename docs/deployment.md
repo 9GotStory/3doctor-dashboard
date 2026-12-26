@@ -113,7 +113,7 @@ pnpm deploy:staging
    # Expected: {"ok":true,"env":"staging","database":"connected","colo":"BKK"}
    ```
 2. **OAuth PKCE & Four-Tier RBAC:**
-   - Login as `SUPER_ADMIN` → verify `/` (Executive Overview + YoY + Trends + all modules), `/personal` (5 tabs), `/admin` (3 tabs), and `/sync`.
+   - Login as `SUPER_ADMIN` → verify `/` (Executive Overview + YoY + work by period + all modules), `/personal` (5 tabs), `/admin` (3 tabs), and `/sync`.
    - Login as `ADMIN` → verify district-wide unmasked `/` and `/personal`; confirm `/admin` and `/sync` return `403` / redirect to `/`.
    - Login as `UNIT_ADMIN` / `STAFF` → verify Service-Unit Scoping (`users.unit_code`), full names inside the assigned units only ([ADR-0019](adr/0019-unit-users-read-names-of-their-own-unit.md)), and `/personal`, `/admin`, `/sync` redirect back to `/`. A Test Session (below) can replace the Google login for these two roles.
 3. **SPA security headers (`public/_headers`):** `curl -fsSI https://<staging-worker-domain>/personal` must show `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin` and `Permissions-Policy`. While logged in, confirm that fonts, charts, toasts and Excel export work. One `script-src eval` console report from Zod's feature probe is expected and harmless.
@@ -348,7 +348,7 @@ During the first 7 days after Production cutover, legacy GAS `@160` (`git tag ga
 | Wrong `UPDATE` or `DELETE`, bad migration, corrupted data | [Time Travel](#101-restore-with-time-travel) | 30 days (Workers Paid) |
 | Database or Cloudflare account lost, or the damage is older than 30 days | [Encrypted export](#103-restore-from-an-export) | 12 months |
 
-A new sync brings back the current 3doctor data. It does **not** bring back `unit_progress_snapshots` (the daily trend), `personal_unit_snapshots` (the weekly registry totals), `audit_log`, `users` or `units`. Only these two backups do.
+A new sync brings back the current 3doctor data. It does **not** bring back `unit_progress_snapshots` (the daily figures), `personal_unit_snapshots` (the weekly registry totals), `audit_log`, `users` or `units`. Only these two backups do.
 
 A restore changes live data. Get the maintainer's approval first.
 

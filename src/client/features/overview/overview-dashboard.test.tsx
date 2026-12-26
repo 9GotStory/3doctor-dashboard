@@ -151,69 +151,13 @@ describe('OverviewDashboard Phase 4B YoY & Trends (#34, ADR-0012)', () => {
       };
     });
 
-    vi.spyOn(api, 'getDashboardTrends').mockImplementation(async (params) => ({
-      budgetYear: params?.budgetYear ?? '2570',
-      days: params?.days ?? 30,
-      points:
-        params?.days === 365
-          ? []
-          : params?.days === 90
-            ? [
-                {
-                  date: '2026-10-16',
-                  ncdsTotal: 22,
-                  ncdsAvgPercent: 77.5,
-                  ncdsDone: [20, 18, 15, 12, 0, 0],
-                  ncdsNotStarted: 2,
-                  carbTotal: 22,
-                  carbAvgPercent: 75,
-                  carbDone: [18, 15],
-                  carbNotStarted: 4,
-                  elderlyScreened: 60,
-                  elderlyNormal: 51,
-                  elderlyRisk: 9,
-                  elderlyWait: 40,
-                  elderlyCoveragePercent: 60,
-                  elderlyRiskPercent: 15,
-                },
-              ]
-            : [
-                {
-                  date: '2026-10-10',
-                  ncdsTotal: 22,
-                  ncdsAvgPercent: 70,
-                  ncdsDone: [20, 18, 15, 12, 0, 0],
-                  ncdsNotStarted: 2,
-                  carbTotal: 22,
-                  carbAvgPercent: 72,
-                  carbDone: [18, 15],
-                  carbNotStarted: 4,
-                  elderlyScreened: 50,
-                  elderlyNormal: 42,
-                  elderlyRisk: 8,
-                  elderlyWait: 50,
-                  elderlyCoveragePercent: 50,
-                  elderlyRiskPercent: 16,
-                },
-                {
-                  date: '2026-10-16',
-                  ncdsTotal: 22,
-                  ncdsAvgPercent: 77.5,
-                  ncdsDone: [20, 18, 15, 12, 0, 0],
-                  ncdsNotStarted: 2,
-                  carbTotal: 22,
-                  carbAvgPercent: 75,
-                  carbDone: [18, 15],
-                  carbNotStarted: 4,
-                  elderlyScreened: 60,
-                  elderlyNormal: 51,
-                  elderlyRisk: 9,
-                  elderlyWait: 40,
-                  elderlyCoveragePercent: 60,
-                  elderlyRiskPercent: 15,
-                },
-              ],
-    }));
+    vi.spyOn(api, 'getDashboardTrends').mockResolvedValue({
+      budgetYear: '2570',
+      days: 7,
+      from: '2026-10-10',
+      to: '2026-10-16',
+      jobs: { elderly: null, ncds: null, carb: null },
+    });
   });
 
   afterEach(() => {
@@ -288,53 +232,20 @@ describe('OverviewDashboard Phase 4B YoY & Trends (#34, ADR-0012)', () => {
     });
   });
 
-  it('lazily fetches /api/dashboard/trends only when expanded and supports 30/90/365 range switching & empty/single-point states', async () => {
-    const user = userEvent.setup();
+  it('asks for the work of the last 7 days only when the card is opened', async () => {
     renderOverview('2570');
-
-    const toggleBtn = await screen.findByRole('button', { name: /แนวโน้มรายวัน/ });
-    expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+    const toggle = await screen.findByRole('button', { name: /ผลงานตามช่วงเวลา/ });
     expect(api.getDashboardTrends).not.toHaveBeenCalled();
 
-    // Expand card -> lazily fetches 30-day trend series
-    await user.click(toggleBtn);
-    expect(toggleBtn).toHaveAttribute('aria-expanded', 'true');
-
+    await userEvent.setup().click(toggle);
     await waitFor(() => {
       expect(api.getDashboardTrends).toHaveBeenCalledWith({
         budgetYear: '2570',
-        days: 30,
+        days: 7,
         tambons: undefined,
         units: undefined,
       });
     });
-    expect(
-      await screen.findByRole('img', { name: /กราฟแนวโน้มรายวัน จำนวน 2 วัน/ }),
-    ).toBeInTheDocument();
-
-    // Switch to 90 days -> single-point baseline guidance shown
-    await user.click(screen.getByRole('button', { name: '90 วัน' }));
-    await waitFor(() => {
-      expect(api.getDashboardTrends).toHaveBeenCalledWith({
-        budgetYear: '2570',
-        days: 90,
-        tambons: undefined,
-        units: undefined,
-      });
-    });
-    expect(await screen.findByText(/มีข้อมูลเพียงวันเดียว/)).toBeInTheDocument();
-
-    // Switch to 365 days -> empty state guidance shown
-    await user.click(screen.getByRole('button', { name: 'ทั้งปี' }));
-    await waitFor(() => {
-      expect(api.getDashboardTrends).toHaveBeenCalledWith({
-        budgetYear: '2570',
-        days: 365,
-        tambons: undefined,
-        units: undefined,
-      });
-    });
-    expect(await screen.findByText(/ยังไม่มีข้อมูลรายวันในช่วงนี้/)).toBeInTheDocument();
   });
 });
 

@@ -9,7 +9,6 @@ import {
 import {
   buildTambonWhereClause,
   buildUnitWhereClause,
-  queryDashboardTrends,
   resolveEffectiveTambonFilter,
   resolveEffectiveUnitFilter,
   resolveScreenedTambonFilter,
@@ -27,6 +26,7 @@ import {
   type Village,
 } from './elderly-people';
 import { add, collectVolunteers, emptyCoverage, type Coverage } from './elderly-volunteers';
+import { queryElderlyDays } from './work-by-period';
 
 type Area = Omit<ElderlySummaryUnit, 'unitCode' | 'unitName' | 'villages' | 'withoutVillage'>;
 type VillageWork = ElderlySummaryUnit['withoutVillage'];
@@ -330,14 +330,7 @@ async function queryTrend(
 ) {
   // A snapshot counts whole units, which can cover several tambons
   if (tambonFilter && tambonFilter.length > 0) return null;
-  const { points } = await queryDashboardTrends(db, budgetYear, scope, {
-    days: 365,
-    unitScope,
-    unitFilter,
-  });
-  return points
-    .filter((p) => p.elderlyScreened + p.elderlyWait > 0)
-    .map((p) => ({ date: p.date, screened: p.elderlyScreened, waiting: p.elderlyWait }));
+  return queryElderlyDays(db, budgetYear, scope, { unitScope, unitFilter });
 }
 
 /**

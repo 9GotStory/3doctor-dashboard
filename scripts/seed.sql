@@ -83,10 +83,9 @@ INSERT OR IGNORE INTO elderly_ok_records (
   ('2568', 'seed-run-2568-ok', 1, 'เตาปูน', '00590', 'นาง', 'ตัวอย่าง รอคัดกรองสอง', '2495', 'เสี่ยง', 'ทดสอบ สาม', 'ปกติ', 'ปกติ', 'เสี่ยง', 'ปกติ', 'ปกติ', 'ปกติ', 'ปกติ', 'ปกติ', 'ปกติ')
 ON CONFLICT (sync_run_id, tambon, row_index) DO UPDATE SET unit_code = excluded.unit_code;
 
--- Daily progress for the trend chart, 1 to 300 days before today in ICT; the last day matches the
--- 2569 rows above. The fixed captured_at marks seeded rows: each run replaces only those, and a date
--- that already has a real local capture is skipped. Today is never seeded, because `sync/touch`
--- does not capture a date that already has rows.
+-- Daily progress for the ผลงานตามช่วงเวลา card, 1 to 300 days before the end of fiscal year 2569;
+-- the last day matches the 2569 rows above. The fixed captured_at marks seeded rows: each run
+-- replaces only those, and a date that already has a real local capture is skipped.
 DELETE FROM unit_progress_snapshots WHERE captured_at = '2000-01-01T00:00:00Z';
 
 WITH seed (
@@ -105,18 +104,20 @@ WITH seed (
     (8, '00588', 1, 100, 1, 100, 1, 0, 1), (8, '00589', 1, 16.7, 1, 50, 0, 1, 0), (8, '00590', 0, 0, 0, 0, 0, 0, 1),
     (1, '00588', 1, 100, 1, 100, 1, 0, 1), (1, '00589', 1, 16.7, 1, 50, 0, 1, 0), (1, '00590', 0, 0, 0, 0, 0, 0, 1)
 ), dated AS (
-  SELECT *, date('now', '+7 hours', '-' || days_ago || ' days') AS snapshot_date FROM seed
+  SELECT *, date('2026-09-30', '-' || days_ago || ' days') AS snapshot_date FROM seed
 )
 INSERT INTO unit_progress_snapshots (
   budget_year, snapshot_date, unit_code, ncds_total, ncds_avg_percent, carb_total, carb_avg_percent,
   elderly_screened, elderly_normal, elderly_risk, elderly_wait,
-  elderly_coverage_percent, elderly_risk_percent, captured_at
+  elderly_coverage_percent, elderly_risk_percent, ncds_not_started, carb_not_started, captured_at
 )
 SELECT
   '2569', snapshot_date, unit_code, ncds_total, ncds_percent, carb_total, carb_percent,
   normal + risk, normal, risk, wait,
   round(100.0 * (normal + risk) / (normal + risk + wait), 1),
   coalesce(round(100.0 * risk / (normal + risk), 1), 0),
+  CASE WHEN ncds_total > 0 THEN ncds_total - (ncds_percent > 0) END,
+  CASE WHEN carb_total > 0 THEN carb_total - (carb_percent > 0) END,
   '2000-01-01T00:00:00Z'
 FROM dated
 WHERE NOT EXISTS (

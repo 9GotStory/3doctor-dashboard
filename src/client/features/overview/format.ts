@@ -75,6 +75,7 @@ export function keepWords(text: string): string {
     .replaceAll('สารอาหาร', 'สาร\u2060อาหาร')
     .replaceAll('หลังคาเรือน', 'หลัง\u2060คา\u2060เรือน')
     .replaceAll('3 หมอ', '3\u00a0หมอ')
+    .replaceAll('5 บทบาท', '5\u00a0บทบาท')
     .replaceAll(/ละ (?=\d)/g, 'ละ\u00a0')
     .replaceAll(/คนที่ (?=\d)/g, 'คน\u2060ที่\u00a0')
     .replaceAll(/(\d) (คน|แห่ง|วัน|ปี)/g, '$1\u00a0$2');
