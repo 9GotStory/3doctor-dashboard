@@ -59,13 +59,14 @@ describe('api client (same-origin REST + HttpOnly cookie)', () => {
       only: ['noLastYear'],
       dimension: 4,
       village: 'บ้านกลาง|9',
+      screenerHash: 'b'.repeat(32),
       search: '',
       sort: 'name_asc',
       page: 1,
     });
     const [peopleUrl] = fetchMock.mock.calls[0]!;
     expect(peopleUrl).toBe(
-      `/api/elderly/people?budgetYear=2569&tambon=${encodeURIComponent('บ้านกลาง')}&unit=90001&dimension=4&village=${encodeURIComponent('บ้านกลาง|9')}&noLastYear=1&sort=name_asc&page=1`,
+      `/api/elderly/people?budgetYear=2569&tambon=${encodeURIComponent('บ้านกลาง')}&unit=90001&dimension=4&village=${encodeURIComponent('บ้านกลาง|9')}&screenerHash=${'b'.repeat(32)}&noLastYear=1&sort=name_asc&page=1`,
     );
 
     fetchMock.mockResolvedValueOnce(jsonResponse({ records: [] }));

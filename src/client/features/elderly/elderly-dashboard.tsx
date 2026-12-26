@@ -40,6 +40,7 @@ const NO_LIST_VIEW: Omit<ElderlyView, 'section' | 'focus'> = {
   only: [],
   dimension: null,
   village: null,
+  screenerHash: null,
   sheets: null,
   state: null,
 };
@@ -52,6 +53,7 @@ export function ElderlyDashboard({
   view,
   onViewChange,
   onPickUnit,
+  onOpenOverview,
 }: {
   tambons: string[];
   units: string[];
@@ -65,6 +67,7 @@ export function ElderlyDashboard({
     history: 'push' | 'replace',
   ) => void;
   onPickUnit: (unitCode: string) => void;
+  onOpenOverview: () => void;
 }) {
   const { data, isLoading, isFetching, isPlaceholderData, error, refetch } = useQuery(
     elderlySummaryQueryOptions(budgetYear, tambons, units),
@@ -139,7 +142,8 @@ export function ElderlyDashboard({
     !view.sheets &&
     view.only.length === 0 &&
     view.dimension === null &&
-    view.village === null;
+    view.village === null &&
+    view.screenerHash === null;
   const listGroup = isWholeGroup ? (view.group ?? 'waiting') : null;
 
   return (
@@ -262,6 +266,7 @@ export function ElderlyDashboard({
                 budgetYear={budgetYear}
                 isRunning={year.isRunning}
                 onChange={(change) => onViewChange(change, 'replace')}
+                onOpenOverview={onOpenOverview}
                 onOpenVillage={(unitCode, village) =>
                   openList({ group: 'waiting', units: [unitCode], village })
                 }

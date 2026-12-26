@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { countJobsStarted } from '@shared/index';
 import { CareNotice } from '@/features/report/care-notice';
@@ -10,7 +9,7 @@ import {
   SearchBox,
   type Column,
 } from '@/features/report/list-parts';
-import { takePage, usePage } from '@/features/report/use-page';
+import { takePage } from '@/features/report/use-page';
 import { UNKNOWN_VILLAGE_NAME } from '@/features/report/villages';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import type { DashboardOverviewUnitRow } from '@/types/api';
@@ -18,7 +17,14 @@ import { formatCount, keepWords } from '../format';
 import { unitVolunteersQueryOptions } from '../queries';
 import { CARB_ITEM_LABELS, NCDS_ITEM_LABELS } from '../roster';
 import { formatVillage } from '../talking-points';
-import { describeUnmatched, startSteps, type UnitVolunteer } from '../volunteer-start';
+import {
+  describeUnmatched,
+  startSteps,
+  startWords,
+  type UnitVolunteer,
+  type VolunteerListState,
+  type VolunteerListView,
+} from '../volunteer-start';
 import { LoadFailed } from './load-failed';
 
 const countPeople = (volunteers: readonly UnitVolunteer[]) =>
@@ -27,6 +33,29 @@ const countPeople = (volunteers: readonly UnitVolunteer[]) =>
 function describeShared({ name, sharedBy }: UnitVolunteer): string | undefined {
   if (sharedBy === 1) return undefined;
   return `${name ? 'ชื่อซ้ำ ' : ''}${formatCount(sharedBy)} คน แยกผลงานไม่ได้`;
+}
+
+/** Opens the people waiting with the อสม.; plain text without any. */
+function VolunteerName({
+  volunteer: { name, screenerHash },
+  isRunning,
+  onOpen,
+}: {
+  volunteer: UnitVolunteer;
+  isRunning: boolean;
+  onOpen: (screenerHash: string) => void;
+}) {
+  if (screenerHash === null) return name || 'ไม่มีชื่อ';
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(screenerHash)}
+      className="-my-2 min-h-10 rounded-sm text-left text-kram-fill underline underline-offset-4 hover:text-kram focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kram-fill"
+    >
+      {name}
+      <span className="sr-only"> ดูรายชื่อ{startWords(isRunning).waiting}</span>
+    </button>
+  );
 }
 
 /** Items done of a report: one small block per item, and the figures beside them. */
@@ -81,16 +110,19 @@ export function UnitVolunteerList({
   budgetYear,
   tambons,
   isRunning,
+  list,
 }: {
   unit: DashboardOverviewUnitRow;
   budgetYear: string;
   tambons: string[];
   isRunning: boolean;
+  list: VolunteerListState;
 }) {
-  const [jobs, setJobs] = useState<number | null>(null);
-  const [typed, setTyped] = useState('');
-  const search = typed.trim().toLowerCase();
-  const [page, setPage] = usePage(`${jobs}|${search}`);
+  const area = [budgetYear, unit.unitCode, ...tambons].join('|');
+  const view: VolunteerListView =
+    list.view?.area === area ? list.view : { area, jobs: null, search: '', page: 1 };
+  const { jobs } = view;
+  const search = view.search.trim().toLowerCase();
   const isWide = useMediaQuery('(min-width: 1024px)');
   const { data, errorUpdateCount, isFetching, refetch } = useQuery(
     unitVolunteersQueryOptions(budgetYear, unit.unitCode, tambons),
@@ -132,13 +164,19 @@ export function UnitVolunteerList({
       (jobs === null || countJobsStarted(v) === jobs) &&
       [v.name, placeOf(v)].some((text) => text.toLowerCase().includes(search)),
   );
-  const shown = takePage(found, page, isWide ? 20 : 10);
+  const shown = takePage(found, view.page, isWide ? 20 : 10);
   const most = Math.max(1, ...volunteers.map(({ screened, waiting }) => screened + waiting));
 
+  const openPeople = (screenerHash: string) => list.onOpenPeople(unit.unitCode, screenerHash);
   const columns: readonly [Column<UnitVolunteer>, ...Column<UnitVolunteer>[]] = [
     {
       name: 'อสม.',
-      cell: (v) => <RowTitle name={v.name || 'ไม่มีชื่อ'} note={describeShared(v)} />,
+      cell: (v) => (
+        <RowTitle
+          name={<VolunteerName volunteer={v} isRunning={isRunning} onOpen={openPeople} />}
+          note={describeShared(v)}
+        />
+      ),
     },
     { name: 'หมู่บ้าน', cell: (v) => placeOf(v) || <Blank>{UNKNOWN_VILLAGE_NAME}</Blank> },
     {
@@ -161,7 +199,7 @@ export function UnitVolunteerList({
               key={label}
               type="button"
               aria-pressed={jobs === key}
-              onClick={() => setJobs(key)}
+              onClick={() => list.onChange({ ...view, jobs: key, page: 1 })}
               className={`min-h-10 rounded-full border px-3.5 py-1.5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kram-fill ${
                 jobs === key
                   ? 'border-kram-fill bg-kram-fill text-white'
@@ -173,7 +211,11 @@ export function UnitVolunteerList({
           ))}
         </div>
         <div className="w-full lg:w-[270px]">
-          <SearchBox placeholder="ชื่อ อสม. หรือหมู่บ้าน" value={typed} onChange={setTyped} />
+          <SearchBox
+            placeholder="ชื่อ อสม. หรือหมู่บ้าน"
+            value={view.search}
+            onChange={(typed) => list.onChange({ ...view, search: typed, page: 1 })}
+          />
         </div>
       </div>
       {registryStatus !== null && registryStatus !== 'ok' && (
@@ -202,7 +244,11 @@ export function UnitVolunteerList({
           />
         )}
       </div>
-      <Pager page={shown.page} pages={shown.pages} onChange={setPage} />
+      <Pager
+        page={shown.page}
+        pages={shown.pages}
+        onChange={(page) => list.onChange({ ...view, page })}
+      />
       {waitingUnmatched > 0 && (
         <p className="border-t border-kram-rule px-4 py-3.5 text-[15px] sm:px-[22px]">
           {keepWords(describeUnmatched(waitingUnmatched, isRunning))}

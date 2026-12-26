@@ -7,6 +7,7 @@ import {
   MAX_TAMBON_FILTER_COUNT,
   MAX_UNIT_FILTER_COUNT,
   ROLES,
+  SCREENER_HASH,
   type WorkPeriod,
 } from '@shared/index';
 import { Hono, type Context } from 'hono';
@@ -128,7 +129,7 @@ function parseScreenerHashQuery(
     return { ok: true, value: '' };
   }
   const trimmed = raw.trim().toLowerCase();
-  if (!/^[0-9a-f]{32}$/.test(trimmed)) {
+  if (!SCREENER_HASH.test(trimmed)) {
     return { ok: false, message: 'screenerHash must be a 32-character hex token' };
   }
   return { ok: true, value: trimmed };
@@ -205,12 +206,21 @@ function parseElderlyListFilter(
 
 /** What both forms of the list of people read from a request: the page and the Excel file. */
 async function readElderlyListRequest(c: Context<WorkerAppEnv>, nowMs: number) {
+  const refuse = ({ message }: { message: string }) => ({
+    ok: false as const,
+    response: badRequest(c, message),
+  });
   const request = await readElderlyRequest(c, nowMs);
-  if (!request.ok) return request;
+  if (!request.ok) return refuse(request);
   const sort = parseWaitSortQuery(c.req.query('sort'));
-  if (!sort.ok) return sort;
+  if (!sort.ok) return refuse(sort);
   const listFilter = parseElderlyListFilter((name) => c.req.query(name));
-  if (!listFilter.ok) return listFilter;
+  if (!listFilter.ok) return refuse(listFilter);
+  const screenerHash = parseScreenerHashQuery(c.req.query('screenerHash'));
+  if (!screenerHash.ok) return refuse(screenerHash);
+  const secret = screenerHash.value && resolveSigningSecret(c.env);
+  if (secret === null) return { ok: false as const, response: missingSigningSecret(c) };
+
   const { budgetYear, tambonScope, filter } = request;
   return {
     ok: true as const,
@@ -219,6 +229,9 @@ async function readElderlyListRequest(c: Context<WorkerAppEnv>, nowMs: number) {
     options: {
       ...filter,
       listFilter: listFilter.value,
+      volunteer: secret
+        ? { screenerHash: screenerHash.value, hmacKey: await importScreenerHmacKey(secret) }
+        : null,
       sort: sort.value,
       maskNames: masksReportNames(getAuthUser(c)),
     },
@@ -357,9 +370,13 @@ export function createDashboardRoutes(options: WorkerAppOptions = {}) {
           403,
         );
       }
+      const secret = resolveSigningSecret(c.env);
+      if (!secret) return missingSigningSecret(c);
+
       const result = await queryUnitVolunteers(c.env.DB, budgetYear, unitCode, access.tambonScope, {
         tambonFilter: parsedTambons.value,
         unitScope: access.unitScope,
+        screenerHmacKey: await importScreenerHmacKey(secret),
         maskNames: masksReportNames(user),
       });
       return c.json(result, 200);
@@ -747,7 +764,7 @@ export function createDashboardRoutes(options: WorkerAppOptions = {}) {
     })
     .get('/elderly/people', staffAuth, async (c) => {
       const request = await readElderlyListRequest(c, getNowMs());
-      if (!request.ok) return badRequest(c, request.message);
+      if (!request.ok) return request.response;
       const page = parsePageQuery(c.req.query('page'));
       if (!page.ok) return badRequest(c, page.message);
       const { budgetYear, tambonScope, options } = request;
@@ -761,7 +778,7 @@ export function createDashboardRoutes(options: WorkerAppOptions = {}) {
     })
     .get('/elderly/people/export', staffAuth, async (c) => {
       const request = await readElderlyListRequest(c, getNowMs());
-      if (!request.ok) return badRequest(c, request.message);
+      if (!request.ok) return request.response;
       const { budgetYear, tambonScope, options } = request;
       return c.json(
         await queryElderlyPeopleExport(c.env.DB, budgetYear, tambonScope, options),

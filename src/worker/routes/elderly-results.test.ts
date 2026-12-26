@@ -5,6 +5,7 @@ import {
   elderlyResultsResponseSchema,
   elderlyScreenersResponseSchema,
   elderlySummaryResponseSchema,
+  elderlyVolunteersResponseSchema,
   type ElderlyPeopleResponse,
 } from '@shared/index';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -361,6 +362,62 @@ describe('elderly screening results and lists (#103, ADR-0020)', () => {
       const unitAdmin = await people('unit');
       expect(new Set(unitAdmin.records.map((r) => r.unitCode))).toEqual(new Set(['90001']));
       expect((await people('unscoped')).total).toBe(0);
+    });
+
+    describe('of one อสม. (#175)', () => {
+      const hashOf = async (name: string, unitCode: string) => {
+        const { volunteers } = elderlyVolunteersResponseSchema.parse(
+          await read('volunteers', 'super'),
+        );
+        const found = volunteers.find((v) => v.name === name && v.unitCode === unitCode);
+        return `&screenerHash=${found?.screenerHash}`;
+      };
+
+      it.each([
+        ['', ['ค1', 'ค2', 'ค3', 'ค4', 'ร1', 'ร2']],
+        ['&group=waiting', ['ร1', 'ร2']],
+        ['&group=waiting&aged80=1', ['ร1']],
+        ['&dimension=9', ['ค3']],
+        ['&village=บ้านกลาง|3&unit=90001', ['ร2']],
+        ['&search=ค4', ['ค4']],
+        // The name stays known where the other filters leave no one
+        ['&group=waiting&dimension=9', []],
+      ])('narrows together with "%s"', async (query, names) => {
+        const body = await people('super', `${await hashOf(FOUR_PEOPLE, '90001')}${query}`);
+        expect(namesOf(body).sort()).toEqual(names);
+        expect(body).toMatchObject({ total: names.length, volunteer: FOUR_PEOPLE });
+      });
+
+      it('does not mix two อสม. of one name in two units', async () => {
+        const body = await people('super', await hashOf(ALL_NORMAL, '90002'));
+        expect(namesOf(body).sort()).toEqual(['ง1', 'ง2', 'ง3', 'ง4', 'ง5']);
+      });
+
+      it('gives the Excel file the same people', async () => {
+        const hash = await hashOf(FOUR_PEOPLE, '90001');
+        const body = elderlyPeopleExportResponseSchema.parse(
+          await read('people/export', 'super', `&group=waiting${hash}`),
+        );
+        expect(body.records.map((r) => r.name)).toEqual(['ร1 ตัวอย่าง', 'ร2 ตัวอย่าง']);
+        const outside = await read('people/export', 'staff', hash);
+        expect(outside).toMatchObject({ records: [] });
+      });
+
+      it('returns no one for a hash of nobody, and refuses a malformed one', async () => {
+        for (const path of ['people', 'people/export']) {
+          expect(await read(path, 'super', `&screenerHash=${'0'.repeat(32)}`)).toMatchObject({
+            records: [],
+          });
+          expect((await request(path, 'super', '&screenerHash=นางทดสอบ')).status).toBe(400);
+        }
+      });
+
+      it('needs the signing secret only for this filter', async () => {
+        const bare = { ...testEnv, SYNC_RUNNER_TOKEN: '', PERSONAL_PII_KEY: '' };
+        expect((await request('people', 'super', '', bare)).status).toBe(200);
+        const hash = `&screenerHash=${'0'.repeat(32)}`;
+        expect((await request('people', 'super', hash, bare)).status).toBe(503);
+      });
     });
 
     it('returns fifty people a page and the last page for a page too far', async () => {

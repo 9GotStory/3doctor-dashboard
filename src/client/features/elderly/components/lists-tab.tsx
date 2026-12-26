@@ -20,6 +20,7 @@ export function ListsTab({
   summary,
   isStale,
   onOpenVillage,
+  onOpenOverview,
   ...area
 }: ListArea & {
   view: ElderlyView;
@@ -27,6 +28,7 @@ export function ListsTab({
   /** `summary` still belongs to the area chosen before. */
   isStale: boolean;
   onOpenVillage: (unitCode: string, village: string) => void;
+  onOpenOverview: () => void;
 }) {
   return (
     <section aria-labelledby="elderly-lists-heading" className="space-y-4">
@@ -43,6 +45,7 @@ export function ListsTab({
             only: [],
             dimension: null,
             village: null,
+            screenerHash: null,
             sheets: value === 'people' ? null : value,
             state: null,
           })
@@ -59,7 +62,12 @@ export function ListsTab({
           {...area}
         />
       ) : (
-        <PeopleList view={view} summaryUnits={summary.units} {...area} />
+        <PeopleList
+          view={view}
+          summaryUnits={summary.units}
+          onOpenOverview={onOpenOverview}
+          {...area}
+        />
       )}
       {summary.total && <DataNotes notes={buildListNotes(summary.total, summary)} />}
     </section>

@@ -54,6 +54,7 @@ vi.mock('@/lib/excel', async (importOriginal) => ({
 }));
 
 const history = vi.fn();
+const openOverview = vi.fn();
 
 /** Stands in for the page, which keeps the view in the URL. */
 function Harness({
@@ -86,6 +87,7 @@ function Harness({
         history(change, how);
         setView((latest) => ({ ...latest, ...change }));
       }}
+      onOpenOverview={openOverview}
       onPickUnit={(focus) => setView((latest) => ({ ...latest, focus }))}
     />
   );
@@ -163,6 +165,7 @@ describe('the sections under the units (#105)', () => {
     total: 9,
     page: 1,
     pages: 1,
+    volunteer: null,
     hasLastYear: true,
     registryStatus: 'ok' as const,
   };
@@ -187,6 +190,7 @@ describe('the sections under the units (#105)', () => {
         only: ['aged80'],
         dimension: null,
         village: null,
+        screenerHash: null,
         sheets: null,
         state: null,
       },
@@ -261,6 +265,7 @@ describe('the sections under the units (#105)', () => {
         only: [],
         dimension: null,
         village: null,
+        screenerHash: null,
         sheets: 'volunteers',
         state: 'notStarted',
       },
@@ -329,6 +334,7 @@ describe('the results (#106)', () => {
     total: 0,
     page: 1,
     pages: 0,
+    volunteer: null,
     hasLastYear: true,
     registryStatus: 'ok' as const,
   };
@@ -527,6 +533,7 @@ describe('ElderlyDashboard (#104)', () => {
       total: 8,
       page: 1,
       pages: 1,
+      volunteer: null,
       hasLastYear: false,
       registryStatus: 'ok',
     });
@@ -547,6 +554,7 @@ describe('ElderlyDashboard (#104)', () => {
         only: [],
         dimension: null,
         village: null,
+        screenerHash: null,
         sheets: null,
         state: null,
       },
@@ -656,6 +664,7 @@ describe('ElderlyDashboard (#104)', () => {
         only: [],
         dimension: null,
         village: null,
+        screenerHash: null,
         sheets: null,
         state: null,
         units: ['90002'],
@@ -764,6 +773,42 @@ describe('รายชื่อและใบงาน (#107)', () => {
     await waitFor(() => expect(lastQuery()).toMatchObject({ group: 'all', only: [] }));
     expect(screen.queryByRole('list', { name: 'ตัวกรองที่ใช้อยู่' })).toBeNull();
     expect(history.mock.calls.every(([, how]) => how === 'replace')).toBe(true);
+  });
+
+  it('says whose people are shown, and drops the อสม. with one click (#175)', async () => {
+    const user = userEvent.setup();
+    people.mockImplementation(({ screenerHash }) =>
+      Promise.resolve(makePeople({ volunteer: screenerHash && 'นางหนึ่ง ทดสอบ' })),
+    );
+    const screenerHash = 'b'.repeat(32);
+    renderElderly({ ...list, screenerHash, only: ['aged80'] });
+    const chip = await screen.findByRole('button', { name: 'เลิกกรอง อสม. นางหนึ่ง ทดสอบ' });
+    expect(lastQuery()).toMatchObject({ screenerHash, group: 'waiting', only: ['aged80'] });
+    // Whose people these are, before the filters and the figures of the whole unit
+    expect(screen.getByRole('list', { name: 'ตัวกรองที่ใช้อยู่' })).toHaveFocus();
+    // The figure at the top of the page counts everyone who waits
+    expect(screen.getByRole('button', { name: /^รอคัดกรอง/ })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+
+    await user.click(screen.getByRole('button', { name: 'กลับหน้าภาพรวม' }));
+    expect(openOverview).toHaveBeenCalledOnce();
+
+    await user.click(chip);
+    await waitFor(() =>
+      expect(lastQuery()).toMatchObject({ screenerHash: null, only: ['aged80'] }),
+    );
+    expect(screen.queryByRole('button', { name: /^เลิกกรอง อสม|^กลับหน้า/ })).toBeNull();
+  });
+
+  it('keeps the way out where the อสม. of a link is not in the scope of the reader (#175)', async () => {
+    const user = userEvent.setup();
+    people.mockResolvedValue(makePeople({ records: [], total: 0, pages: 0 }));
+    renderElderly({ ...list, screenerHash: 'b'.repeat(32) });
+    expect(await screen.findByText(/^ไม่พบผู้สูงอายุที่ตรงกับเงื่อนไข/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'เลิกกรอง อสม. ที่เลือก' }));
+    expect(history).toHaveBeenLastCalledWith({ screenerHash: null }, 'replace');
   });
 
   it('never asks for a dimension among people who cannot be at risk in it', async () => {

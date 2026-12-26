@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers';
 import {
   CARB_STATUS_COLUMNS,
+  elderlyPeopleResponseSchema,
   NCDS_STATUS_COLUMNS,
   unitVolunteersResponseSchema,
   volunteersStartedResponseSchema,
@@ -8,6 +9,7 @@ import {
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../app';
 import { createSession, HTTPS_SESSION_COOKIE_NAME } from '../services/session';
+import type { WorkerBindings } from '../types';
 
 const ORIGIN = 'https://dashboard.example.test';
 const NOW_MS = Date.parse('2026-12-20T05:00:00Z');
@@ -74,14 +76,27 @@ const REGISTRY: Array<[string, string, string, number]> = [
   ['นางห้า ทดสอบ', 'บ้านกลาง', '1', 1],
 ];
 
+const HASH = expect.stringMatching(/^[0-9a-f]{32}$/) as string;
 const cookies: Record<string, string> = {};
+const testEnv: WorkerBindings = { ...env, SYNC_RUNNER_TOKEN: 'synthetic-runner-token-volunteers' };
 
-const request = (user: string, query: string) =>
+const request = (user: string, query: string, bindings = testEnv) =>
   createApp({ now: () => NOW_MS }).request(
     `${ORIGIN}/api/dashboard/unit-volunteers?budgetYear=2570${query}`,
     { headers: { Cookie: `${HTTPS_SESSION_COOKIE_NAME}=${cookies[user]}` } },
-    env,
+    bindings,
   );
+
+/** The elderly people waiting with the อสม. of a hash. */
+async function loadPeople(user: string, screenerHash: string, query = '') {
+  const res = await createApp({ now: () => NOW_MS }).request(
+    `${ORIGIN}/api/elderly/people?budgetYear=2570&group=waiting&screenerHash=${screenerHash}${query}`,
+    { headers: { Cookie: `${HTTPS_SESSION_COOKIE_NAME}=${cookies[user]}` } },
+    testEnv,
+  );
+  expect(res.status).toBe(200);
+  return elderlyPeopleResponseSchema.strict().parse(await res.json());
+}
 
 async function load(user: string, query = '&unit=A') {
   const res = await request(user, query);
@@ -247,6 +262,7 @@ describe('GET /api/dashboard/unit-volunteers (#174, ADR-0026)', () => {
           carbDone: 0,
           screened: 0,
           waiting: 5,
+          screenerHash: HASH,
         },
       ]);
     });
@@ -271,18 +287,19 @@ describe('GET /api/dashboard/unit-volunteers (#174, ADR-0026)', () => {
       ncdsDone: 0,
       carbDone: 0,
       screened: 0,
+      screenerHash: null,
     };
     expect(await load('staff')).toEqual({
       budgetYear: '2570',
       unitCode: 'A',
       volunteers: [
-        { ...nothing, name: 'นางสี่ ทดสอบ', waiting: 4 },
+        { ...nothing, name: 'นางสี่ ทดสอบ', waiting: 4, screenerHash: HASH },
         // Two spellings on the waiting list, and most of the people in care in village 3
-        { ...nothing, name: 'นางหนึ่ง ทดสอบ', village: three, waiting: 3 },
+        { ...nothing, name: 'นางหนึ่ง ทดสอบ', village: three, waiting: 3, screenerHash: HASH },
         // On the นับคาร์บ report only
         { ...nothing, name: 'นางห้า ทดสอบ', village: one, waiting: 0 },
         // The people in care live in a village of unit B
-        { ...nothing, name: 'นายสอง ทดสอบ', ncdsDone: 3, waiting: 2 },
+        { ...nothing, name: 'นายสอง ทดสอบ', ncdsDone: 3, waiting: 2, screenerHash: HASH },
         { ...nothing, name: 'นางแฝด ทดสอบ', people: 2, sharedBy: 2, ncdsDone: 1, waiting: 0 },
         // One row for two people: what anyone of the name did, and nobody waiting
         {
@@ -320,6 +337,60 @@ describe('GET /api/dashboard/unit-volunteers (#174, ADR-0026)', () => {
       sums.waiting[jobs]! += v.waiting;
     }
     expect({ ...sums, waitingUnmatched: list.waitingUnmatched }).toEqual(total);
+  });
+
+  describe('from an อสม. to the people waiting with them (#175)', () => {
+    const hashOf = async (user: string, unit: string, name: string) => {
+      const { volunteers } = await load(user, `&unit=${unit}`);
+      const hash = volunteers?.find((v) => v.name.includes(name))?.screenerHash;
+      return hash ?? expect.fail(`no hash for ${name}`);
+    };
+
+    it.each(['', 'บ้านกลาง', 'บ้านหนุน'])(
+      'lists as many people as wait on the row (tambon "%s")',
+      async (tambon) => {
+        const area = `&unit=A${tambon && `&tambon=${encodeURIComponent(tambon)}`}`;
+        const { volunteers } = await load('staff', area);
+        const opened = volunteers?.filter(({ waiting }) => waiting > 0) ?? [];
+        expect(opened).not.toHaveLength(0);
+        for (const { name, waiting, screenerHash } of opened) {
+          const people = await loadPeople('staff', screenerHash ?? '', area);
+          expect(people.total).toBe(waiting);
+          // The elderly lists may leave the prefix out
+          expect(name).toContain(people.volunteer);
+        }
+      },
+    );
+
+    it('has no hash for an อสม. without anyone waiting, nor for a shared name', async () => {
+      const { volunteers } = await load('staff');
+      const closed = volunteers?.filter(({ screenerHash }) => screenerHash === null);
+      expect(closed?.map(({ name }) => name)).toEqual([
+        'นางห้า ทดสอบ',
+        'นางแฝด ทดสอบ',
+        'นางซ้ำ ทดสอบ',
+        'นางสาม ทดสอบ',
+      ]);
+    });
+
+    it('returns no one for an อสม. outside the scope of the reader', async () => {
+      const hash = await hashOf('both', 'B', 'สอง');
+      expect((await loadPeople('both', hash)).total).toBe(5);
+      for (const user of ['staff', 'head', 'lost']) {
+        for (const query of ['', '&unit=B', '&unit=A,B']) {
+          expect(await loadPeople(user, hash, query)).toMatchObject({
+            records: [],
+            total: 0,
+            volunteer: null,
+          });
+        }
+      }
+    });
+
+    it('needs the signing secret', async () => {
+      const bare = { ...testEnv, SYNC_RUNNER_TOKEN: '', PERSONAL_PII_KEY: '' };
+      expect((await request('staff', '&unit=A', bare)).status).toBe(503);
+    });
   });
 
   it('still knows of a namesake in a tambon that is not chosen', async () => {

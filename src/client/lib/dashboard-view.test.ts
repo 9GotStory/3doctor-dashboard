@@ -14,6 +14,8 @@ const DISTRICT: DashboardViewContext = {
   unitCodes: ['00588', '00589'],
 };
 
+const HASH = '0a'.repeat(16);
+
 /** What a recipient ends up with: the cleaned query string and whether to show the notice. */
 function open(search: string, context: Partial<DashboardViewContext> = {}) {
   const { view, hasRejectedFilters } = resolveDashboardView(
@@ -41,6 +43,7 @@ describe('dashboard View Link (ADR-0014)', () => {
     'tab=elderly&section=list&group=all&only=aged80,noLastYear&dimension=9',
     'tab=elderly&units=00588&section=list&group=waiting&village=บ้านกลาง|9',
     'tab=elderly&section=list&sheets=volunteers&state=finished',
+    `tab=elderly&units=00588&section=list&group=waiting&screenerHash=${HASH}`,
   ])('round-trips %j unchanged', (search) => {
     expect(open(search)).toEqual({ search, hasRejectedFilters: false });
   });
@@ -131,6 +134,19 @@ describe('dashboard View Link (ADR-0014)', () => {
     expect(open('tab=elderly&section=people&group=risk&sheets=x')).toEqual({
       search: 'tab=elderly',
       hasRejectedFilters: false,
+    });
+  });
+
+  it('keeps an อสม. on the list of people only, and never a name (#175)', () => {
+    const list = 'tab=elderly&section=list';
+    expect(open(`${list}&sheets=volunteers&screenerHash=${HASH}`).search).toBe(
+      `${list}&sheets=volunteers`,
+    );
+    expect(open(`tab=carb&screenerHash=${HASH}`).search).toBe('tab=carb');
+    // Without the filter the list is longer than the sender meant, so the reader is told
+    expect(open(`${list}&screenerHash=นางทดสอบ`)).toEqual({
+      search: list,
+      hasRejectedFilters: true,
     });
   });
 

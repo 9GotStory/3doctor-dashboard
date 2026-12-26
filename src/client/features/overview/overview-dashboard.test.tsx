@@ -18,6 +18,7 @@ function OverviewHarness({ budgetYear, tambons = [] }: { budgetYear: string; tam
       units={[]}
       compareYear={compareYear}
       onCompareYearChange={setCompareYear}
+      volunteerList={{ view: null, onChange: () => {}, onOpenPeople: () => {} }}
     />
   );
 }

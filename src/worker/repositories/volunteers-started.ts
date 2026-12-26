@@ -11,13 +11,14 @@ import { DISTRICT_OFFICE_SERVICE_TYPE } from '../services/unit-resolution';
 import {
   buildTambonWhereClause,
   buildUnitWhereClause,
+  computeScreenerHash,
   normalizeScreenerName,
   resolveEffectiveTambonFilter,
   resolveEffectiveUnitFilter,
   resolveScreenedTambonFilter,
   SQL_COUNTED_UNIT_CODE,
   sqlColumnIsDone,
-  stripThaiPrefix,
+  volunteerNameKey,
 } from './dashboard';
 import { queryRegistryCounts } from './volunteer-care';
 
@@ -45,6 +46,8 @@ interface Volunteer {
   screened: number;
   /** Stays 0 for a shared name, whose people are not matched. */
   waiting: number;
+  /** One spelling of the name on the waiting list; `null` without anyone waiting. */
+  waitingName: string | null;
 }
 
 interface AreaVolunteers {
@@ -59,7 +62,7 @@ interface AreaOptions {
   unitFilter?: readonly string[];
 }
 
-const nameOf = ({ name }: NamedRow) => stripThaiPrefix(name).replace(/\s+/g, '');
+const nameOf = ({ name }: NamedRow) => volunteerNameKey(name);
 
 /** Without a service unit, a name is told apart inside its tambon. */
 const keyOf = (row: NamedRow) => `${row.unit_code || `|${row.tambon}`}|${nameOf(row)}`;
@@ -158,6 +161,7 @@ async function loadVolunteers(
         carb: new Set(),
         screened: 0,
         waiting: 0,
+        waitingName: null,
       };
       volunteers.set(key, volunteer);
       const rowsOfName = rowsByKey.get(key) ?? { inArea: 0, all: 0 };
@@ -186,8 +190,10 @@ async function loadVolunteers(
   const unmatched: AreaVolunteers['unmatched'] = [];
   for (const row of (waitingRes?.results ?? []) as PeopleRow[]) {
     const volunteer = find(row);
-    if (volunteer?.sharedBy === 1 && volunteer.people === 1) volunteer.waiting += row.people;
-    else unmatched.push({ unitCode: row.unit_code, people: row.people });
+    if (volunteer?.sharedBy === 1 && volunteer.people === 1) {
+      volunteer.waiting += row.people;
+      volunteer.waitingName ??= row.name;
+    } else unmatched.push({ unitCode: row.unit_code, people: row.people });
   }
   return { volunteers: [...volunteers.values()].filter(({ people }) => people > 0), unmatched };
 }
@@ -268,7 +274,7 @@ export async function queryUnitVolunteers(
   budgetYear: string,
   unitCode: string,
   tambonScope: readonly string[],
-  options: Omit<AreaOptions, 'unitFilter'> & { maskNames: boolean },
+  options: Omit<AreaOptions, 'unitFilter'> & { maskNames: boolean; screenerHmacKey: CryptoKey },
 ): Promise<UnitVolunteersResponse> {
   const area = await loadVolunteers(db, budgetYear, tambonScope, {
     ...options,
@@ -279,26 +285,31 @@ export async function queryUnitVolunteers(
   }
 
   const { status, villageOf } = await readMainVillages(db, budgetYear, unitCode);
+  const sorted = area.volunteers.toSorted(
+    (a, b) =>
+      countJobs(a) - countJobs(b) || b.waiting - a.waiting || a.name.localeCompare(b.name, 'th'),
+  );
   return {
     budgetYear,
     unitCode,
-    volunteers: area.volunteers
-      .toSorted(
-        (a, b) =>
-          countJobs(a) - countJobs(b) ||
-          b.waiting - a.waiting ||
-          a.name.localeCompare(b.name, 'th'),
-      )
-      .map(({ name, people, sharedBy, ncds, carb, screened, waiting }) => ({
-        name: options.maskNames ? maskName(name) : name,
-        people,
-        sharedBy,
-        village: sharedBy === 1 ? villageOf(name) : null,
-        ncdsDone: ncds.size,
-        carbDone: carb.size,
-        screened,
-        waiting,
-      })),
+    volunteers: await Promise.all(
+      sorted.map(
+        async ({ name, people, sharedBy, ncds, carb, screened, waiting, waitingName }) => ({
+          name: options.maskNames ? maskName(name) : name,
+          people,
+          sharedBy,
+          village: sharedBy === 1 ? villageOf(name) : null,
+          ncdsDone: ncds.size,
+          carbDone: carb.size,
+          screened,
+          waiting,
+          screenerHash:
+            waitingName === null
+              ? null
+              : await computeScreenerHash(unitCode, waitingName, options.screenerHmacKey),
+        }),
+      ),
+    ),
     waitingUnmatched: area.unmatched.reduce((sum, { people }) => sum + people, 0),
     registryStatus: status,
   };

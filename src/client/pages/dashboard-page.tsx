@@ -30,6 +30,7 @@ import {
 } from '@/lib/budget-year';
 import { budgetYearsQueryOptions } from '@/features/sync/queries';
 import { dashboardUnitsQueryOptions } from '@/features/overview/queries';
+import type { VolunteerListView } from '@/features/overview/volunteer-start';
 import type { DashboardUnitOption } from '@/types/api';
 
 const OverviewDashboard = lazy(() =>
@@ -237,6 +238,8 @@ export function DashboardPage() {
   const [noticedSearch, setNoticedSearch] = useState<string | null>(null);
   // Deactivated units keep an overview row while they have data, but are not selectable options.
   const [drilledUnits, setDrilledUnits] = useState(EMPTY_STRINGS);
+  // Here, so that Back from the people of an อสม. shows the list as it was
+  const [volunteerListView, setVolunteerListView] = useState<VolunteerListView | null>(null);
   const linkedView = useMemo(() => parseDashboardView(searchParams), [searchParams]);
 
   const fallbackCurrentYear = useMemo(() => getCurrentBudgetYear(), []);
@@ -342,6 +345,8 @@ export function DashboardPage() {
     if (next.tab === DEFAULT_TAB) next.tab = null;
     // A comparison belongs to one fiscal year on the overview tab.
     if (patch.tab || patch.year) next.compare = null;
+    // An อสม. belongs to their service unit
+    if (patch.units && !patch.screenerHash) next.screenerHash = null;
     setSearchParams(serializeDashboardView(next), { replace: history === 'replace' });
   }
 
@@ -352,6 +357,10 @@ export function DashboardPage() {
   function openUnit(unitCode: string, change: Partial<DashboardView>) {
     allowUnit(unitCode);
     updateView({ tambons: [], units: [unitCode], ...change }, 'push');
+    scrollToTabs();
+  }
+
+  function scrollToTabs() {
     if (tabsRef.current && typeof tabsRef.current.scrollIntoView === 'function') {
       const reduceMotion =
         typeof window !== 'undefined' &&
@@ -464,6 +473,19 @@ export function DashboardPage() {
                         state: 'notStarted',
                       })
                     }
+                    volunteerList={{
+                      view: volunteerListView,
+                      onChange: setVolunteerListView,
+                      onOpenPeople: (unitCode, screenerHash) =>
+                        openUnit(unitCode, {
+                          // The number on the row counts the chosen tambons only
+                          tambons: globalTambons,
+                          tab: 'elderly',
+                          section: 'list',
+                          group: 'waiting',
+                          screenerHash,
+                        }),
+                    }}
                   />
                 </Suspense>
               )}
@@ -516,6 +538,10 @@ export function DashboardPage() {
                     onViewChange={(change, history) => {
                       change.units?.forEach(allowUnit);
                       updateView(change, history);
+                    }}
+                    onOpenOverview={() => {
+                      updateView({ tab: 'overview' }, 'push');
+                      scrollToTabs();
                     }}
                     onPickUnit={(focus) => {
                       allowUnit(focus);

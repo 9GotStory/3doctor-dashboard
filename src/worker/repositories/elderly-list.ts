@@ -7,7 +7,14 @@ import {
   type ElderlyPeopleResponse,
 } from '@shared/index';
 import { paginate } from '../lib/paginate';
-import { enrichWaitRecord, formatShortUnitForSearch, type ElderlyWaitSort } from './dashboard';
+import {
+  computeScreenerHash,
+  enrichWaitRecord,
+  formatShortUnitForSearch,
+  normalizeScreenerName,
+  volunteerNameKey,
+  type ElderlyWaitSort,
+} from './dashboard';
 import {
   getPriorities,
   isAged80,
@@ -125,25 +132,61 @@ function getOrder(sort: ElderlyWaitSort) {
 
 interface ListOptions extends ElderlyFilter {
   listFilter: ElderlyListFilter;
+  /** Only the people of the อสม. that this token stands for (ADR-0026). */
+  volunteer: { screenerHash: string; hmacKey: CryptoKey } | null;
   sort: ElderlyWaitSort;
   maskNames: boolean;
 }
 
+/**
+ * The people of one อสม. among those in scope, or `null` when the token matches nobody there. The
+ * token covers one spelling of the name. The people of every spelling count, as on the list of อสม.
+ * of a service unit, so that both give the same number.
+ */
+async function findVolunteer(
+  people: readonly MatchedPerson[],
+  { screenerHash, hmacKey }: NonNullable<ListOptions['volunteer']>,
+): Promise<{ name: string; people: MatchedPerson[] } | null> {
+  const spellings = new Map<string, MatchedPerson>();
+  for (const person of people) {
+    if (person.volunteerKey === null) continue;
+    const spelling = `${person.unitCode}|${normalizeScreenerName(person.volunteer)}`;
+    if (!spellings.has(spelling)) spellings.set(spelling, person);
+  }
+  for (const { unitCode, volunteer } of spellings.values()) {
+    if ((await computeScreenerHash(unitCode, volunteer, hmacKey)) !== screenerHash) continue;
+    const key = volunteerNameKey(volunteer);
+    return {
+      name: normalizeScreenerName(volunteer),
+      people: people.filter(
+        (p) => p.unitCode === unitCode && volunteerNameKey(p.volunteer) === key,
+      ),
+    };
+  }
+  return null;
+}
+
 /** The people that pass the filters, in the chosen order, as the reader may see them. */
-function findPeople(
+async function findPeople(
   people: ElderlyPeople,
   budgetYear: string,
-  { listFilter, sort, maskNames }: ListOptions,
-): Array<{ person: MatchedPerson; entry: Entry }> {
+  { listFilter, volunteer, sort, maskNames }: ListOptions,
+): Promise<{
+  found: Array<{ person: MatchedPerson; entry: Entry }>;
+  volunteer: string | null;
+}> {
+  const chosen = volunteer && (await findVolunteer(people.now, volunteer));
+  const listed = volunteer ? (chosen?.people ?? []) : people.now;
   const search = forSearch(listFilter.search);
   const order = getOrder(sort);
-  const found = people.now
+  const found = listed
     .filter((person) => isChosen(person, budgetYear, people.lastYear !== null, listFilter))
     .map((person) => ({ person, urgency: getUrgency(person, budgetYear) }))
     .sort((a, b) => b.urgency - a.urgency)
     .map(({ person }) => ({ person, entry: toEntry(person, people, budgetYear, maskNames) }))
     .filter(({ entry }) => search === '' || isFound(entry, search));
-  return order ? found.sort((a, b) => order(a.entry, b.entry)) : found;
+  if (order) found.sort((a, b) => order(a.entry, b.entry));
+  return { found, volunteer: chosen && (maskNames ? maskName(chosen.name) : chosen.name) };
 }
 
 /** The whole filtered list for the Excel file, with the columns of the source lists (#107). */
@@ -155,11 +198,12 @@ export async function queryElderlyPeopleExport(
 ): Promise<ElderlyPeopleExportResponse> {
   const people = await loadElderlyPeople(db, budgetYear, scope, options, { withRecords: true });
   if (!people) return { budgetYear, updatedAt: '-', hasLastYear: false, records: [] };
+  const { found } = await findPeople(people, budgetYear, options);
   return {
     budgetYear,
     updatedAt: people.updatedAt,
     hasLastYear: people.lastYear !== null,
-    records: findPeople(people, budgetYear, options).map(({ person, entry }) => ({
+    records: found.map(({ person, entry }) => ({
       ...entry,
       birthYear: person.isScreened ? person.birthYear : null,
       source:
@@ -195,18 +239,20 @@ export async function queryElderlyPeople(
       total: 0,
       page: 1,
       pages: 0,
+      volunteer: null,
       hasLastYear: false,
       registryStatus: null,
     };
   }
 
-  const found = findPeople(people, budgetYear, options);
+  const { found, volunteer } = await findPeople(people, budgetYear, options);
   const { items, ...position } = paginate(found, options.page);
   return {
     budgetYear,
     updatedAt: people.updatedAt,
     records: items.map(({ entry }) => entry),
     ...position,
+    volunteer,
     hasLastYear: people.lastYear !== null,
     registryStatus: people.registryStatus,
   };

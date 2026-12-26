@@ -8,6 +8,24 @@ import { describeShare, formatCount } from './format';
 export type StartUnit = VolunteersStartedResponse['units'][number];
 export type UnitVolunteer = NonNullable<UnitVolunteersResponse['volunteers']>[number];
 
+/** What the reader chose on the list of อสม. of one service unit. */
+export interface VolunteerListView {
+  /** The year, unit and tambons it was chosen for; it is not meant for others. */
+  area: string;
+  /** Jobs started; `null` = everyone. */
+  jobs: number | null;
+  /** As typed. It can be a name, so it never enters the URL (ADR-0014). */
+  search: string;
+  page: number;
+}
+
+/** The list of อสม., as the page keeps it while the people of one of them are open. */
+export interface VolunteerListState {
+  view: VolunteerListView | null;
+  onChange: (view: VolunteerListView) => void;
+  onOpenPeople: (unitCode: string, screenerHash: string) => void;
+}
+
 /** Service units listed before the rest is asked for. */
 export const UNITS_SHOWN = 8;
 

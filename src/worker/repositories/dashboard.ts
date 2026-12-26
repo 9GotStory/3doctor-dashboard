@@ -1869,6 +1869,9 @@ export function stripThaiPrefix(name: string): string {
   return normalizeScreenerName(name).replace(THAI_PREFIX_RE, '').trim();
 }
 
+/** The name of an อสม. without prefix and spaces, which the reports and the lists write differently. */
+export const volunteerNameKey = (name: string) => stripThaiPrefix(name).replace(/\s+/g, '');
+
 /**
  * Imports a domain-separated HMAC-SHA-256 key from a Worker secret so opaque
  * `screenerHash` tokens cannot be offline brute-forced against masked names.

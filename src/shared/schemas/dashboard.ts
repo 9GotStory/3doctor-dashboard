@@ -5,6 +5,7 @@ import {
   ELDERLY_DIMENSIONS,
   ELDERLY_GROUPS,
   RISK_SHARE_BINS,
+  SCREENER_HASH,
   SCREENER_STATES,
   UNIFORM_RESULTS,
 } from '../elderly-screening';
@@ -499,6 +500,9 @@ export const volunteersStartedResponseSchema = z.object({
   units: z.array(volunteersStartedSchema.extend({ unitCode: z.string(), unitName: z.string() })),
 });
 
+/** An อสม. in a URL, in place of the name (ADR-0011). */
+const screenerHashSchema = z.string().regex(SCREENER_HASH);
+
 /** One อสม. of a service unit, or several of one name whose work cannot be told apart. */
 const unitVolunteerSchema = z.object({
   /** Prefix and name as the reports write them; empty for a row without a name. */
@@ -517,6 +521,8 @@ const unitVolunteerSchema = z.object({
   screened: count,
   /** Elderly people waiting with them. Those of a shared name are in `waitingUnmatched`. */
   waiting: count,
+  /** Opens the list of these people; `null` without anyone waiting. */
+  screenerHash: screenerHashSchema.nullable(),
 });
 
 /** `GET /api/dashboard/unit-volunteers` (ADR-0026). Names follow ADR-0019. */
@@ -666,7 +672,7 @@ const elderlyVolunteerSchema = z.object({
    * Token of the work sheets and the waiting list (ADR-0011). It covers one spelling of the
    * name, the one of the waiting list if there is one.
    */
-  screenerHash: z.string().regex(/^[0-9a-f]{32}$/),
+  screenerHash: screenerHashSchema,
   name: z.string(),
   unitCode: z.string(),
   unitName: z.string(),
@@ -813,6 +819,8 @@ export const elderlyPeopleResponseSchema = z.object({
   total: count,
   page: z.number().int().positive(),
   pages: count,
+  /** The อสม. of `screenerHash`; `null` without that filter, or when it matches nobody in scope. */
+  volunteer: z.string().nullable(),
   /** Without last year's list the filters on it find nobody. */
   hasLastYear: z.boolean(),
   /** Unless `ok`, the filter on ติดบ้าน and ติดเตียง finds nobody. */
@@ -846,7 +854,7 @@ export const elderlyActionPlanVillageRowSchema = z.object({
 });
 
 export const elderlyActionPlanScreenerRowSchema = z.object({
-  screenerHash: z.string().regex(/^[0-9a-f]{32}$/),
+  screenerHash: screenerHashSchema,
   screenerName: z.string(),
   unitCode: z.string(),
   unitName: z.string(),

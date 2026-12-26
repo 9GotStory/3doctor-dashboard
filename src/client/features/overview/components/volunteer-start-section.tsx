@@ -18,6 +18,7 @@ import {
   startWords,
   UNITS_SHOWN,
   type StartUnit,
+  type VolunteerListState,
 } from '../volunteer-start';
 import { LoadFailed } from './load-failed';
 import { UnitVolunteerList } from './unit-volunteer-list';
@@ -291,6 +292,7 @@ export function VolunteerStartSection({
   onlyUnit,
   ready,
   onOpenVolunteers,
+  list,
 }: {
   budgetYear?: string;
   tambons: string[];
@@ -301,6 +303,7 @@ export function VolunteerStartSection({
   ready: boolean;
   /** Opens the อสม. of a unit who have not started, on the elderly tab. */
   onOpenVolunteers?: OpenVolunteers;
+  list: VolunteerListState;
 }) {
   const headingId = useId();
   // No figures of the area or year before while others load: nothing here would say whose they are
@@ -348,11 +351,11 @@ export function VolunteerStartSection({
             </div>
             {onlyUnit ? (
               <UnitVolunteerList
-                key={`${data.budgetYear}|${onlyUnit.unitCode}|${tambons.join()}`}
                 unit={onlyUnit}
                 budgetYear={data.budgetYear}
                 tambons={tambons}
                 isRunning={isRunning}
+                list={list}
               />
             ) : (
               data.units.length > 0 && (

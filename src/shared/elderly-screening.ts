@@ -58,6 +58,9 @@ export function getElderlyAgeBand(age: number | null): ElderlyAgeBand | null {
   return ELDERLY_AGE_BANDS.findLast((from) => age >= from) ?? null;
 }
 
+/** The form of the opaque `screenerHash` (ADR-0011). */
+export const SCREENER_HASH = /^[0-9a-f]{32}$/;
+
 /** How far a volunteer has got with the people they are responsible for. */
 export const SCREENER_STATES = ['finished', 'partWay', 'notStarted'] as const;
 export type ScreenerState = (typeof SCREENER_STATES)[number];

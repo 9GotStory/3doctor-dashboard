@@ -37,6 +37,7 @@ import { usePage } from '@/features/report/use-page';
 import { saveExcel } from '../work-sheets';
 import {
   Blank,
+  BUTTON,
   Choice,
   DownloadButton,
   DownloadError,
@@ -51,7 +52,7 @@ import {
 } from '@/features/report/list-parts';
 import { UnitChoice, VillageName, type ListArea, type ListChange } from './list-parts';
 
-type PeopleFilters = Pick<ElderlyView, 'group' | 'only' | 'dimension' | 'village'>;
+type PeopleFilters = Pick<ElderlyView, 'group' | 'only' | 'dimension' | 'village' | 'screenerHash'>;
 
 const SORTS: ReadonlyArray<readonly [ElderlySort, string]> = [
   ['', 'ผู้ที่ควรติดตามก่อน'],
@@ -168,12 +169,14 @@ function useSettled(text: string): string {
 
 /** One list of everyone on both lists of the year, with every filter of the page. */
 export function PeopleList({
-  view: { group: chosenGroup, only, dimension, village },
+  view: { group: chosenGroup, only, dimension, village, screenerHash },
   summaryUnits,
+  onOpenOverview,
   ...area
 }: ListArea & {
   view: PeopleFilters;
   summaryUnits: readonly ElderlySummaryUnit[];
+  onOpenOverview: () => void;
 }) {
   const { tambons, units, unitOptions, budgetYear, isRunning, onChange } = area;
   const group = chosenGroup ?? 'waiting';
@@ -183,6 +186,8 @@ export function PeopleList({
   const search = typed.trim() === '' ? '' : settled;
   const [sort, setSort] = useState<ElderlySort>('');
   const groupRef = useRef<HTMLSelectElement>(null);
+  const chipsRef = useRef<HTMLUListElement>(null);
+  const shouldReveal = useRef(screenerHash !== null);
   const download = useDownload();
 
   const unitCode =
@@ -207,6 +212,7 @@ export function PeopleList({
     only,
     dimension: canBeAtRisk(group) ? dimension : null,
     village,
+    screenerHash,
     search,
     sort,
   };
@@ -214,6 +220,15 @@ export function PeopleList({
   const { data, error, isPlaceholderData, refetch } = useQuery(
     elderlyPeopleQueryOptions({ ...list, page }),
   );
+  const hasAnswer = data !== undefined;
+  useEffect(() => {
+    // Opened for one อสม.: on a phone their name stands two screens down. Not before the rows are
+    // here, because the page is too short to scroll that far without them
+    if (!hasAnswer || !shouldReveal.current) return;
+    shouldReveal.current = false;
+    chipsRef.current?.focus({ preventScroll: true });
+    chipsRef.current?.scrollIntoView({ block: 'start' });
+  }, [hasAnswer]);
   // Until the answer is here, the rows on the page belong to other filters
   const isStale = isPlaceholderData || settled !== typed.trim();
 
@@ -240,6 +255,9 @@ export function PeopleList({
         ]
       : []),
     ...(village ? [{ name: nameVillage(village), without: { village: null } }] : []),
+    ...(screenerHash
+      ? [{ name: `อสม. ${data?.volunteer || 'ที่เลือก'}`, without: { screenerHash: null } }]
+      : []),
     ...(list.dimension === null
       ? []
       : [
@@ -355,7 +373,12 @@ export function PeopleList({
 
       {chips.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
-          <ul aria-label="ตัวกรองที่ใช้อยู่" className="flex flex-wrap gap-2">
+          <ul
+            ref={chipsRef}
+            tabIndex={-1}
+            aria-label="ตัวกรองที่ใช้อยู่"
+            className="flex scroll-mt-4 flex-wrap gap-2 outline-none"
+          >
             {chips.map(({ name, without }) => (
               <li key={name}>
                 <button
@@ -378,6 +401,7 @@ export function PeopleList({
                 tambons: [],
                 units: [],
                 village: null,
+                screenerHash: null,
                 dimension: null,
                 only: [],
               });
@@ -386,6 +410,11 @@ export function PeopleList({
           >
             ล้างตัวกรองทั้งหมด
           </button>
+          {screenerHash && (
+            <button type="button" onClick={onOpenOverview} className={BUTTON}>
+              กลับหน้าภาพรวม
+            </button>
+          )}
         </div>
       )}
 
