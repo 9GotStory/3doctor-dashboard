@@ -214,7 +214,7 @@ export async function queryAdminUsers(db: D1Database): Promise<AdminUsersRespons
 }
 
 /** The units an account may have: active, and never สสอ.สอง, which looks after nobody (#79). */
-async function validateActiveUnitCodes(
+async function validateAccountUnitCodes(
   db: D1Database,
   unitCodes: readonly string[],
 ): Promise<{ ok: true; codes: string[] } | { ok: false; message: string }> {
@@ -253,7 +253,7 @@ export async function createAdminUser(
   let unitCodeStr = '';
   let tambonStr = '';
   if (!isDistrictRole({ role: input.role })) {
-    const validated = await validateActiveUnitCodes(db, input.unitCodes);
+    const validated = await validateAccountUnitCodes(db, input.unitCodes);
     if (!validated.ok) {
       return { ok: false, status: 400, code: 'INVALID_UNIT_CODES', message: validated.message };
     }
@@ -262,7 +262,7 @@ export async function createAdminUser(
         ok: false,
         status: 400,
         code: 'UNIT_REQUIRED',
-        message: 'บทบาท หัวหน้า / เจ้าหน้าที่ ต้องระบุหน่วยบริการที่รับผิดชอบอย่างน้อย 1 แห่ง',
+        message: 'บัญชีของหน่วยบริการต้องมีหน่วยบริการอย่างน้อย 1 แห่ง',
       };
     }
     unitCodeStr = validated.codes.join(',');
@@ -363,7 +363,7 @@ export async function updateAdminUser(
   } else {
     const rawUnitCodes =
       input.unitCodes !== undefined ? input.unitCodes : parseUnitCodes(existing.unit_code);
-    const validated = await validateActiveUnitCodes(db, rawUnitCodes);
+    const validated = await validateAccountUnitCodes(db, rawUnitCodes);
     if (!validated.ok) {
       return { ok: false, status: 400, code: 'INVALID_UNIT_CODES', message: validated.message };
     }
@@ -372,7 +372,7 @@ export async function updateAdminUser(
         ok: false,
         status: 400,
         code: 'UNIT_REQUIRED',
-        message: 'บทบาท หัวหน้า / เจ้าหน้าที่ ต้องระบุหน่วยบริการที่รับผิดชอบอย่างน้อย 1 แห่ง',
+        message: 'บัญชีของหน่วยบริการต้องมีหน่วยบริการอย่างน้อย 1 แห่ง',
       };
     }
     nextUnitCode = validated.codes.join(',');
@@ -425,7 +425,7 @@ export async function updateAdminUser(
       ok: false,
       status: 400,
       code: 'LAST_SUPER_ADMIN_FORBIDDEN',
-      message: 'ไม่สามารถลดสิทธิ์หรือปิดการใช้งาน Super Admin คนสุดท้ายในระบบได้',
+      message: 'เปลี่ยนบทบาทหรือปิดใช้งานผู้ดูแลระบบบัญชีสุดท้ายไม่ได้',
     };
   }
 

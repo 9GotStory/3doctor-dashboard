@@ -19,3 +19,19 @@ export function ListError({ label, onRetry }: { label: string; onRetry: () => vo
     </div>
   );
 }
+
+/** One line, on a light or a dark ground. */
+export function RetryNote({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <p role="alert">
+      {message}{' '}
+      <button
+        type="button"
+        onClick={onRetry}
+        className="min-h-10 rounded-sm px-1 font-semibold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-current"
+      >
+        ลองใหม่
+      </button>
+    </p>
+  );
+}

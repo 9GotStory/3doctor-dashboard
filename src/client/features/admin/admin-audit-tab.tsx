@@ -76,7 +76,7 @@ export function AdminAuditTab() {
     return () => window.clearTimeout(timer);
   }, [searchInput]);
 
-  const { data, isPending, isError, refetch } = useQuery(
+  const { data, isPending, isError, isPlaceholderData, refetch } = useQuery(
     adminAuditLogsQueryOptions({ page, search, ...filters, hideSync: !showSync }),
   );
 
@@ -179,7 +179,12 @@ export function AdminAuditTab() {
                 rows={data.records}
                 getKey={(r) => String(r.id)}
               />
-              <Pager page={data.page} pages={data.pages} onChange={setPage} />
+              <Pager
+                page={data.page}
+                pages={data.pages}
+                isLoading={isPlaceholderData}
+                onChange={setPage}
+              />
             </div>
           )}
         </div>

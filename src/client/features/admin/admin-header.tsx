@@ -1,5 +1,6 @@
 import { formatCount } from '@/features/overview/format';
 import type { AdminOverviewResponse } from '@/types/api';
+import { RetryNote } from './list-states';
 
 /** Sentences about the areas and the log. What is missing is named only when something is. */
 function describeSystem(overview: AdminOverviewResponse): string[] {
@@ -42,16 +43,7 @@ export function AdminHeader({
           </p>
         </>
       ) : isError ? (
-        <p role="alert">
-          โหลดภาพรวมของระบบไม่สำเร็จ{' '}
-          <button
-            type="button"
-            onClick={onRetry}
-            className="min-h-10 rounded-sm px-1 font-semibold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-          >
-            ลองใหม่
-          </button>
-        </p>
+        <RetryNote message="โหลดภาพรวมของระบบไม่สำเร็จ" onRetry={onRetry} />
       ) : (
         <div role="status" className="space-y-3 motion-safe:animate-pulse">
           <span className="sr-only">กำลังโหลดภาพรวมของระบบ…</span>

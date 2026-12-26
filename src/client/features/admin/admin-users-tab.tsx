@@ -24,7 +24,7 @@ import {
   type Account,
   type AccountState,
 } from './accounts';
-import { ListError, ListLoading } from './list-states';
+import { ListError, ListLoading, RetryNote } from './list-states';
 import { adminAreasQueryOptions, adminUsersQueryOptions } from './queries';
 
 function VisibleData({ user, units, seesNothing }: Account) {
@@ -48,7 +48,11 @@ function VisibleData({ user, units, seesNothing }: Account) {
 export function AdminUsersTab() {
   const { data: currentUser } = useAuth();
   const { data, isPending, isError, refetch } = useQuery(adminUsersQueryOptions);
-  const { data: areas } = useQuery(adminAreasQueryOptions);
+  const {
+    data: areas,
+    isError: hasNoAreas,
+    refetch: refetchAreas,
+  } = useQuery(adminAreasQueryOptions);
   const [search, setSearch] = useState('');
   const [role, setRole] = useState('');
   const [state, setState] = useState<AccountState>('');
@@ -92,7 +96,7 @@ export function AdminUsersTab() {
   ];
 
   return (
-    <section aria-labelledby="admin-users-heading" className="space-y-4">
+    <section aria-labelledby="admin-users-heading" tabIndex={-1} className="space-y-4 outline-none">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="admin-users-heading" className="text-xl font-semibold">
           บัญชีผู้ใช้งาน
@@ -121,6 +125,13 @@ export function AdminUsersTab() {
           </Choice>
         </div>
       </div>
+
+      {hasNoAreas && (
+        <RetryNote
+          message="โหลดรายการหน่วยบริการไม่สำเร็จ จึงตรวจไม่ได้ว่าบัญชีใดไม่เห็นข้อมูล"
+          onRetry={() => void refetchAreas()}
+        />
+      )}
 
       <div>
         <p role="status" className="mb-2 text-[15px]">

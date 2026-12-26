@@ -6,12 +6,12 @@ export const ROLE_TEXTS: ReadonlyArray<{ role: Role; name: string; description: 
   {
     role: ROLES.SUPER_ADMIN,
     name: 'ผู้ดูแลระบบ',
-    description: 'เห็นข้อมูลทั้งอำเภอและทะเบียนประชากร จัดการบัญชี และสั่งดึงข้อมูลได้',
+    description: 'เห็นข้อมูลทั้งอำเภอและทะเบียนประชากร จัดการบัญชี และสั่งซิงก์ข้อมูลได้',
   },
   {
     role: ROLES.ADMIN,
     name: 'เจ้าหน้าที่ สสอ.สอง',
-    description: 'เห็นข้อมูลทั้งอำเภอและทะเบียนประชากร แต่จัดการบัญชีและสั่งดึงข้อมูลไม่ได้',
+    description: 'เห็นข้อมูลทั้งอำเภอและทะเบียนประชากร แต่จัดการบัญชีและสั่งซิงก์ข้อมูลไม่ได้',
   },
   {
     role: ROLES.UNIT_ADMIN,

@@ -115,7 +115,7 @@ Timers รันจาก sync checkout แยกที่มีเฉพาะ 
 │   └── rollout-wizard.sh
 ├── src/
 │   ├── client/              ← React 19 + Vite 8 + Tailwind v4 + shadcn/ui + TanStack Query v5 + Recharts 3
-│   │   ├── components/      ← layout/header, ui primitives, MobileCardList, Terminal
+│   │   ├── components/      ← layout/header, ui primitives, Terminal
 │   │   ├── features/        ← overview/, ncds/, carb/, elderly/, personal/, admin/, sync/, auth/
 │   │   ├── hooks/           ← use-auth, use-media-query, use-animated-logs
 │   │   ├── lib/             ← api client, auth, sync-client, unit formatters

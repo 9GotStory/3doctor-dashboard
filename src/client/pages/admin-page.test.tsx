@@ -175,4 +175,18 @@ describe('AdminPage (/admin — 3 tabs, Tier 2 UI)', () => {
     await user.selectOptions(screen.getByLabelText('เหตุการณ์'), 'RUN_FETCH');
     expect(screen.queryByRole('checkbox', { name: 'แสดงการซิงก์ด้วย' })).not.toBeInTheDocument();
   }, 15_000);
+
+  it('keeps the focus on the pager of the audit log while the next page loads', async () => {
+    const first = await api.getAdminAuditLogs({} as never);
+    vi.mocked(api.getAdminAuditLogs).mockImplementation(({ page }) =>
+      page === 1 ? Promise.resolve({ ...first, pages: 3 }) : new Promise(() => {}),
+    );
+    const user = userEvent.setup();
+    renderAdminPage();
+    await user.click(await screen.findByRole('tab', { name: 'บันทึกการใช้งาน' }));
+    const next = await screen.findByRole('button', { name: 'หน้าถัดไป' });
+    await user.click(next);
+    expect(next).toHaveFocus();
+    expect(next).toHaveAttribute('aria-disabled', 'true');
+  });
 });

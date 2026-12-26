@@ -214,13 +214,58 @@ describe('AdminUsersTab (#125)', () => {
     });
   });
 
-  it('shows in the form why the server refused, and closes with Escape', async () => {
-    vi.mocked(api.updateAdminUser).mockRejectedValue(new Error('เหตุผลจากระบบ'));
+  it('stays open while it saves, so that a refusal is never missed', async () => {
+    let refuse: (reason: Error) => void = () => {};
+    vi.mocked(api.updateAdminUser).mockReturnValue(
+      new Promise((_, reject) => {
+        refuse = reject;
+      }),
+    );
     const user = await openTab();
     const dialog = await edit(user, 'district@example.test');
     await user.click(dialog.getByRole('button', { name: 'บันทึก' }));
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    refuse(new Error('เหตุผลจากระบบ'));
     expect(await dialog.findByRole('alert')).toHaveTextContent('เหตุผลจากระบบ');
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('does not say that a unit was taken away when the server would keep it', async () => {
+    vi.mocked(api.getAdminUsers).mockResolvedValue({
+      users: [
+        account(ME, 'SUPER_ADMIN'),
+        account('two@example.test', 'STAFF', '6414,6488', ['หน่วยหนึ่ง', 'หน่วยที่ปิด']),
+      ],
+    });
+    const user = await openTab();
+    const dialog = await edit(user, 'two@example.test');
+    await user.click(await dialog.findByRole('checkbox', { name: /หน่วยหนึ่ง/ }));
+    await user.click(dialog.getByRole('checkbox', { name: /เปิดใช้งาน/ }));
+    await user.click(dialog.getByRole('button', { name: 'บันทึก' }));
+    expect(dialog.getByRole('alert')).toHaveTextContent('หน่วยที่ปิด');
+    expect(api.updateAdminUser).not.toHaveBeenCalled();
+  });
+
+  it('keeps the keyboard in the form when the units have to be loaded again', async () => {
+    vi.mocked(api.getAdminAreas).mockRejectedValue(new Error('x'));
+    const user = await openTab();
+    expect(await screen.findByText(/ตรวจไม่ได้ว่าบัญชีใดไม่เห็นข้อมูล/)).toBeInTheDocument();
+    const dialog = await edit(user, 'head@example.test');
+    await user.click(await dialog.findByRole('button', { name: 'ลองใหม่' }));
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('moves the focus to the list when the edited account has left it', async () => {
+    const user = await openTab();
+    await user.selectOptions(screen.getByLabelText('สถานะ'), 'active');
+    const dialog = await edit(user, 'head@example.test');
+    await user.click(dialog.getByRole('checkbox', { name: /เปิดใช้งาน/ }));
+    vi.mocked(api.getAdminUsers).mockResolvedValue({ users: [account(ME, 'SUPER_ADMIN')] });
+    await user.click(dialog.getByRole('button', { name: 'บันทึก' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByRole('region', { name: 'บัญชีผู้ใช้งาน' })).toHaveFocus();
   });
 });

@@ -10,7 +10,7 @@
 
 3Doctor Dashboard uses a dual-surface clinical design language tailored for Thai public health staff (สำนักงานสาธารณสุขอำเภอสอง — สสอ.สอง):
 
-- **Light Clinical Theme (Default — `/`, `/personal`, `/admin`, `/login`, `/auth/callback`, `*`):** Cool clinical slate canvas (`oklch(0.98 0.01 240)`) paired with crisp white cards (`oklch(1 0 0)`), subtle 1px slate borders (`oklch(0.90 0.01 240)`), and a restrained teal primary accent (`oklch(0.45 0.10 200)`). High legibility for dense Thai tables, KPI progress bars, and multi-module health charts on both desktop monitors and mobile screens.
+- **Light Clinical Theme (`/login`, `/auth/callback`, `*`; `/`, `/personal` and `/admin` follow §2.5):** Cool clinical slate canvas (`oklch(0.98 0.01 240)`) paired with crisp white cards (`oklch(1 0 0)`), subtle 1px slate borders (`oklch(0.90 0.01 240)`), and a restrained teal primary accent (`oklch(0.45 0.10 200)`). High legibility for dense Thai tables, KPI progress bars, and multi-module health charts on both desktop monitors and mobile screens.
 - **Dark Operational Surface (Exception — `/sync` Sync Console):** Scoped via the `.dark` wrapper (`@custom-variant dark (&:is(.dark *))`) using `bg-zinc-900`, `border-zinc-800`, and a pure-black `bg-black` monospace `Terminal` log viewer to clearly distinguish privileged `SUPER_ADMIN` ingestion operations from routine analytics views.
 
 ---
@@ -244,7 +244,7 @@ Primary mobile breakpoint: **`useIsMobile()` → `(max-width: 767px)`** (`src/cl
 - **Touch Targets & iOS Zoom Prevention:**
   - Native `<select>` controls — including Dashboard `เลือกปีงบประมาณ`, Sync Console `เลือกปีงบประมาณสำหรับ Sync`, and table status/result filters — use **`h-10 sm:h-9`** (`40px` mobile touch target) and **`text-base sm:text-sm`** (`16px` mobile font size preventing iOS Safari focus zoom).
   - Primary `Button size="lg"` is `h-10` (`40px`); interactive filter pills and toggles maintain `min-h-10` (`40px`); heatmap cells are `min-h-12` (`48px`).
-- **Compact Mobile Header & Tabs:** Long button labels (`กลับหน้าแรก`, `ทะเบียนประชากร`, `ผู้ดูแลระบบ`, `Sync Console`, `ออกจากระบบ`, `Excel`) collapse to icon-only on `<640px` (`hidden sm:inline`). The three sections of คัดกรองผู้สูงอายุ (`ความคืบหน้า`, `ผลการคัดกรอง`, `รายชื่อและใบงาน`) are underlined tabs that fit `390px` and scroll sideways below that.
+- **Compact Mobile Header & Tabs:** Long button labels (`กลับหน้าแรก`, `ข้อมูลประชากร`, `จัดการระบบ`, `Sync Console`, `ออกจากระบบ`, `Excel`) collapse to icon-only on `<640px` (`hidden sm:inline`). The three sections of คัดกรองผู้สูงอายุ (`ความคืบหน้า`, `ผลการคัดกรอง`, `รายชื่อและใบงาน`) are underlined tabs that fit `390px` and scroll sideways below that.
 - **Lists of people and work sheets (`features/report/list-parts.tsx`):** A white filter panel with labelled fields (`min-h-10`), then the filters in use as removable chips and the count (on `/personal` one sentence that names both, with a clear button), and the list. A table from `1024px`, one card per row below that; never a table that scrolls sideways. The nine dimension results are numbered squares, dark for at risk and dashed for unknown, with the same result in words above them. A button that cannot be used for a moment gets `aria-disabled`, so that it keeps the keyboard focus.
 
 ---

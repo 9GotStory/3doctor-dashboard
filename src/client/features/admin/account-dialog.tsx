@@ -8,6 +8,7 @@ import { BUTTON, FIELD, PRIMARY_BUTTON } from '@/features/report/list-parts';
 import { api } from '@/lib/api';
 import { formatUnitName } from '@/lib/unit';
 import { ROLE_TEXTS, type Account } from './accounts';
+import { RetryNote } from './list-states';
 import { adminAreasQueryOptions, invalidateAdminQueries } from './queries';
 import { getUnitAreas } from './unit-areas';
 
@@ -19,10 +20,13 @@ const BOX = 'mt-1 size-4 flex-none accent-kram-fill outline-none';
 /** Keeps the keyboard inside, closes with Escape, and gives the focus back to what opened it. */
 function Dialog({
   title,
+  describedBy,
   onClose,
   children,
 }: {
   title: string;
+  /** Ids of what to read out with the title. */
+  describedBy: string | undefined;
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -31,6 +35,8 @@ function Dialog({
 
   useEffect(() => {
     const opener = document.activeElement;
+    // The button may be gone by then: a saved account can leave the filtered list
+    const list = opener?.closest('section');
     const overflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const first = ref.current?.querySelector<HTMLElement>(
@@ -39,9 +45,15 @@ function Dialog({
     (first ?? ref.current)?.focus();
     return () => {
       document.body.style.overflow = overflow;
-      if (opener instanceof HTMLElement) opener.focus();
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+      else list?.focus();
     };
   }, []);
+
+  // A control that has the focus can go away, and the keys below only work from inside
+  useEffect(() => {
+    if (!ref.current?.contains(document.activeElement)) ref.current?.focus();
+  });
 
   return (
     <div
@@ -56,6 +68,7 @@ function Dialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        aria-describedby={describedBy}
         tabIndex={-1}
         onKeyDown={(e) => {
           if (e.key === 'Escape') onClose();
@@ -188,6 +201,7 @@ export function AccountDialog({
   onClose: () => void;
 }) {
   const qc = useQueryClient();
+  const id = useId();
   const areas = useQuery(adminAreasQueryOptions);
   const user = account?.user;
   const [email, setEmail] = useState('');
@@ -204,7 +218,7 @@ export function AccountDialog({
   const unusable = areas.data ? (account?.units.filter((u) => !usable.has(u.code)) ?? []) : [];
   const chosenUnusable = unusable.filter((u) => codes.includes(u.code));
   const options: UnitOption[] = [
-    ...unusable.map(({ code, name }) => ({ code, name, note: 'ใช้กับบัญชีไม่ได้แล้ว' })),
+    ...unusable.map(({ code, name }) => ({ code, name, note: 'ใช้ไม่ได้แล้ว' })),
     ...unitAreas.map(({ unit, count }) => ({
       code: unit.code,
       name: formatUnitName(unit.name),
@@ -213,17 +227,23 @@ export function AccountDialog({
   ];
   const chosenAreas = unitAreas.filter(({ unit }) => codes.includes(unit.code));
   const tambons = [...new Set(chosenAreas.flatMap((a) => a.tambons.map((t) => t.tambon)))];
+  const villageCount = chosenAreas.reduce((sum, a) => sum + a.count, 0);
   const summary =
     chosenAreas.length === 0
-      ? 'ยังไม่ได้เลือกหน่วยบริการ'
-      : `เลือกแล้ว ${formatCount(chosenAreas.length)} แห่ง ดูแล ${formatCount(chosenAreas.reduce((sum, a) => sum + a.count, 0))} หมู่บ้าน ${joinThaiList(tambons.map((t) => `ต.${t}`))}`;
+      ? 'ยังไม่ได้เลือกหน่วยบริการที่ใช้ได้'
+      : `เลือกแล้ว ${formatCount(chosenAreas.length)} แห่ง ${
+          villageCount === 0
+            ? 'ซึ่งไม่มีหมู่บ้านที่รับผิดชอบ'
+            : `ดูแล ${formatCount(villageCount)} หมู่บ้านใน ${joinThaiList(tambons.map((t) => `ต.${t}`))}`
+        }`;
+  const hasNewUnits = codes.join() !== (account?.units.map((u) => u.code) ?? []).join();
 
   const save = useMutation({
     mutationFn: async () => {
       const unitCodes = needsUnits ? codes : [];
       if (!user) return api.createAdminUser({ email, role, unitCodes, notes, active: isActive });
       // The Worker checks the units it is given, and an old one must not stop switching off
-      const keepsUnits = !isActive && (chosenUnusable.length > 0 || !areas.data);
+      const keepsUnits = !isActive && !hasNewUnits;
       return api.updateAdminUser(user.email, {
         role,
         ...(keepsUnits ? {} : { unitCodes }),
@@ -241,17 +261,21 @@ export function AccountDialog({
     },
   });
 
+  // While it saves, the form stays to show the answer
+  function close() {
+    if (!save.isPending) onClose();
+  }
+
   function submit(e: FormEvent) {
     e.preventDefault();
     if (save.isPending) return;
-    const isBlockedByUnits = needsUnits && isActive;
-    if (isBlockedByUnits && chosenUnusable.length > 0) {
+    if (needsUnits && chosenUnusable.length > 0 && (isActive || hasNewUnits)) {
       setProblem(
-        `${joinThaiList(chosenUnusable.map((u) => u.name))} ใช้กับบัญชีไม่ได้แล้ว โปรดนำออก แล้วเลือกหน่วยบริการอื่น หรือปิดใช้งานบัญชีนี้`,
+        `${joinThaiList(chosenUnusable.map((u) => u.name))} ใช้ไม่ได้แล้ว โปรดนำออกก่อนบันทึก${isActive ? ' หรือปิดใช้งานบัญชีนี้' : ''}`,
       );
       return;
     }
-    if (isBlockedByUnits && codes.length === 0) {
+    if (needsUnits && codes.length === 0 && (isActive || !user)) {
       setProblem('โปรดเลือกหน่วยบริการอย่างน้อย 1 แห่ง');
       return;
     }
@@ -260,11 +284,17 @@ export function AccountDialog({
   }
 
   return (
-    <Dialog title={user ? 'แก้ไขบัญชี' : 'เพิ่มบัญชี'} onClose={onClose}>
+    <Dialog
+      title={user ? 'แก้ไขบัญชี' : 'เพิ่มบัญชี'}
+      describedBy={user && `${id}-email ${id}-self`}
+      onClose={close}
+    >
       <form onSubmit={submit} className="flex min-h-0 flex-col">
         <div className="space-y-5 overflow-y-auto overscroll-contain px-5 py-4">
           {user ? (
-            <p className="font-semibold wrap-anywhere">{user.email}</p>
+            <p id={`${id}-email`} className="font-semibold wrap-anywhere">
+              {user.email}
+            </p>
           ) : (
             <label className="grid gap-1 font-semibold">
               อีเมลของบัญชี Google
@@ -282,7 +312,7 @@ export function AccountDialog({
           )}
 
           {isSelf && (
-            <p className="rounded-lg bg-kram-wash px-3 py-2 text-[15px]">
+            <p id={`${id}-self`} className="rounded-lg bg-kram-wash px-3 py-2 text-[15px]">
               {isOnlyAdmin
                 ? 'บัญชีที่คุณกำลังใช้เป็นผู้ดูแลระบบเพียงบัญชีเดียว จึงเปลี่ยนบทบาทหรือปิดใช้งานไม่ได้ หากต้องการเปลี่ยน ให้เพิ่มผู้ดูแลระบบอีกบัญชี แล้วใช้บัญชีนั้นแก้ไข'
                 : 'บัญชีที่คุณกำลังใช้เปลี่ยนบทบาทหรือปิดใช้งานเองไม่ได้ หากต้องการเปลี่ยน ให้ผู้ดูแลระบบคนอื่นแก้ไขให้'}
@@ -304,16 +334,10 @@ export function AccountDialog({
                 }
               />
             ) : areas.isError ? (
-              <p role="alert">
-                โหลดรายการหน่วยบริการไม่สำเร็จ{' '}
-                <button
-                  type="button"
-                  onClick={() => void areas.refetch()}
-                  className="min-h-10 rounded-sm px-1 font-semibold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-kram-fill"
-                >
-                  ลองใหม่
-                </button>
-              </p>
+              <RetryNote
+                message="โหลดรายการหน่วยบริการไม่สำเร็จ"
+                onRetry={() => void areas.refetch()}
+              />
             ) : (
               <p role="status" className="text-kram-soft">
                 กำลังโหลดหน่วยบริการ…
@@ -357,7 +381,7 @@ export function AccountDialog({
             </p>
           )}
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={onClose} className={BUTTON}>
+            <button type="button" aria-disabled={save.isPending} onClick={close} className={BUTTON}>
               ยกเลิก
             </button>
             <button type="submit" aria-disabled={save.isPending} className={PRIMARY_BUTTON}>
