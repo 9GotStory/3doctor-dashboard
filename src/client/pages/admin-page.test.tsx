@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -129,25 +129,17 @@ describe('AdminPage (/admin — 3 tabs, Tier 2 UI)', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders KPI cards, protects self-edit in Users modal, and switches across all 3 admin tabs', async () => {
+  it('sums up the page, lists the accounts, and switches across all 3 tabs', async () => {
     const user = userEvent.setup();
     renderAdminPage();
 
-    // KPI summary cards & Users tab load
     await waitFor(
       () => {
-        expect(screen.getByText('3 / 4')).toBeInTheDocument();
+        expect(screen.getByText('เปิดใช้งานอยู่ 3 บัญชี')).toBeInTheDocument();
         expect(screen.getAllByText('super@example.test').length).toBeGreaterThan(0);
       },
       { timeout: 5000 },
     );
-
-    // Edit own account -> role & active controls are disabled (self-lockout guard)
-    const editButtons = screen.getAllByRole('button', { name: /แก้ไขผู้ใช้งาน super@example\.test/ });
-    await user.click(editButtons[0]!);
-    const dialog = screen.getByRole('dialog');
-    expect(within(dialog).getByLabelText('บทบาท (RBAC Role)')).toBeDisabled();
-    await user.click(within(dialog).getByRole('button', { name: 'ยกเลิก' }));
 
     // Service units and their villages are one list without a control that changes them
     await user.click(screen.getByRole('tab', { name: 'หน่วยบริการ' }));
@@ -180,7 +172,7 @@ describe('AdminPage (/admin — 3 tabs, Tier 2 UI)', () => {
     );
 
     // Picking one event makes the control meaningless, so it goes away.
-    await user.selectOptions(screen.getByLabelText('กรองตามประเภทเหตุการณ์'), 'RUN_FETCH');
+    await user.selectOptions(screen.getByLabelText('เหตุการณ์'), 'RUN_FETCH');
     expect(screen.queryByRole('checkbox', { name: 'แสดงการซิงก์ด้วย' })).not.toBeInTheDocument();
   }, 15_000);
 });

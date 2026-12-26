@@ -14,6 +14,7 @@ import {
 import { formatVillageName } from '@/features/report/villages';
 import { formatUnitName } from '@/lib/unit';
 import type { AdminVillageItem } from '@/types/api';
+import { ListError, ListLoading } from './list-states';
 import { adminAreasQueryOptions } from './queries';
 import { filterUnits, getUnitAreas, listNumbers, type UnitArea } from './unit-areas';
 
@@ -78,27 +79,8 @@ export function AdminUnitsTab() {
   const [search, setSearch] = useState('');
   const [tambon, setTambon] = useState('');
 
-  if (isPending) {
-    return (
-      <p role="status" className="py-12 text-center font-looped text-kram-soft">
-        กำลังโหลดหน่วยบริการ…
-      </p>
-    );
-  }
-  if (isError) {
-    return (
-      <div role="alert" className="py-9 text-center font-looped text-kram-ink">
-        <p>โหลดรายการหน่วยบริการไม่สำเร็จ</p>
-        <button
-          type="button"
-          onClick={() => void refetch()}
-          className="mt-3 min-h-10 rounded-lg bg-kram-fill px-4 font-semibold text-white hover:bg-kram focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kram-fill"
-        >
-          ลองใหม่
-        </button>
-      </div>
-    );
-  }
+  if (isPending) return <ListLoading label="หน่วยบริการ" />;
+  if (isError) return <ListError label="รายการหน่วยบริการ" onRetry={() => void refetch()} />;
 
   const { units, villageCount, tambonsWithoutUnit } = getUnitAreas(data);
   const shown = filterUnits(units, search, tambon);
@@ -109,10 +91,7 @@ export function AdminUnitsTab() {
   );
 
   return (
-    <section
-      aria-labelledby="admin-units-heading"
-      className="space-y-4 font-looped tabular-nums text-kram-ink"
-    >
+    <section aria-labelledby="admin-units-heading" className="space-y-4">
       <div>
         <h2 id="admin-units-heading" className="text-xl font-semibold">
           {keepWords('หน่วยบริการและหมู่บ้านที่รับผิดชอบ')}

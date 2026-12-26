@@ -5,8 +5,10 @@ import { useMediaQuery } from '@/hooks/use-media-query';
 
 const FOCUS =
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kram-fill';
-const FIELD = `min-h-10 w-full min-w-0 rounded-lg border border-kram-control bg-white px-3 text-base disabled:bg-kram-wash disabled:text-kram-soft ${FOCUS}`;
+export const FIELD = `min-h-10 w-full min-w-0 rounded-lg border border-kram-control bg-white px-3 text-base disabled:bg-kram-wash disabled:text-kram-soft ${FOCUS}`;
 export const BUTTON = `inline-flex min-h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-kram-control bg-white px-4 text-[15px] hover:border-kram-fill aria-disabled:cursor-default aria-disabled:border-kram-control aria-disabled:opacity-50 ${FOCUS}`;
+
+export const PRIMARY_BUTTON = `inline-flex min-h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-kram-fill px-4 font-semibold text-white hover:bg-kram aria-disabled:cursor-default aria-disabled:opacity-50 ${FOCUS}`;
 
 /** Stays in the tab order while it cannot be used: a disabled button would drop the focus. */
 function ActionButton({

@@ -213,6 +213,7 @@ export async function queryAdminUsers(db: D1Database): Promise<AdminUsersRespons
   return { users };
 }
 
+/** The units an account may have: active, and never สสอ.สอง, which looks after nobody (#79). */
 async function validateActiveUnitCodes(
   db: D1Database,
   unitCodes: readonly string[],
@@ -223,7 +224,9 @@ async function validateActiveUnitCodes(
   }
   const placeholders = deduped.map(() => '?').join(', ');
   const res = await db
-    .prepare(`SELECT code FROM units WHERE active = 1 AND code IN (${placeholders})`)
+    .prepare(
+      `SELECT u.code FROM units u WHERE u.active = 1 AND ${SQL_NOT_OFFICE} AND u.code IN (${placeholders})`,
+    )
     .bind(...deduped)
     .all<{ code: string }>();
 
@@ -232,7 +235,7 @@ async function validateActiveUnitCodes(
   if (missing.length > 0) {
     return {
       ok: false,
-      message: `ไม่พบหน่วยบริการที่เปิดใช้งาน: ${missing.join(', ')}`,
+      message: `ใช้หน่วยบริการรหัส ${missing.join(', ')} กับบัญชีไม่ได้`,
     };
   }
   return { ok: true, codes: deduped };

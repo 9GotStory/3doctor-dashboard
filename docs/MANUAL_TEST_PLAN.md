@@ -98,7 +98,7 @@ Opening one person's details in `/personal` also needs a `PERSONAL_PII_KEY` in `
 | ID | Test | Steps | Expected |
 | --- | --- | --- | --- |
 | C1 | Role gate | Open `/admin` as `ADMIN` / `UNIT_ADMIN` / `STAFF` | Redirected to `/`; `/api/admin/*` returns `403` |
-| C2 | Users & Instant Revocation | Add/edit user with `unit_code`, then disable (`active = 0`) | Disabled user's next request immediately returns `401`; self-lockout blocked |
+| C2 | Users & Instant Revocation | Add an account for a unit by keyboard only, edit it, then switch it off; open the own account | สสอ.สอง is not among the units; the list says what the account sees; the switched-off user's next request returns `401`; the form says why the own role and state cannot change |
 | C3 | Units, Villages & Audit Log | Open `หน่วยบริการ`, search for a village, then inspect `บันทึกการใช้งาน` | Units and villages match thaiphc, without สสอ.สอง and without any control that changes them; the audit log shows account changes without PII |
 
 ### D — Sync Console (`/sync`, `SUPER_ADMIN` only) & Deploy Guard

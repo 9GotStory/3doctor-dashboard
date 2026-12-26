@@ -105,7 +105,7 @@ All client-side Excel exports include the active fiscal year in the filename (`<
 ### 3.6 Admin Portal (`/admin`, `SUPER_ADMIN` only — [ADR-0009](docs/adr/0009-admin-portal-area-master-data-and-service-unit-scoping.md))
 - **Source data is read-only ([ADR-0023](docs/adr/0023-source-data-is-read-only-and-unit-scope-of-screening-results.md)):** service units and villages come from thaiphc and are corrected there. `/admin` manages accounts and shows the audit log.
 - **3 Tabs:**
-  1. **ผู้ใช้งาน (`users`):** Add/edit Google accounts with `normalizeEmail()`, 4-tier RBAC, multi-unit assignment (`users.unit_code` with live covered-villages preview), soft-disable with instant D1 `sessions` revocation, and fail-closed self-lockout guardrails.
+  1. **ผู้ใช้งาน (`users`):** One list with the address, note, role in Thai, what the account sees, and state; search, role and state filters. A form adds or edits a Google account (`normalizeEmail()`): one sentence explains each of the four roles, several units can be chosen (never สสอ.สอง, #79), and it says why the own account keeps its role and stays switched on. Switching an account off revokes its D1 `sessions` at once.
   2. **หน่วยบริการ (#126):** Read-only list of the active service units from thaiphc, without สสอ.สอง: type, 9-digit code, tambon, and the villages of each unit by number and name. Search by unit, village or code, and a tambon filter. It names the villages for which thaiphc has no unit, and says that corrections are made in thaiphc.
   3. **บันทึกการใช้งาน (`audit_log`):** Read-only, server-paginated (`50/page`) viewer with `action`, search (`email`/`details`), and date-range filters; records every `/admin` mutation without PII.
 
