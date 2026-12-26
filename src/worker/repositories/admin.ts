@@ -48,28 +48,19 @@ interface UnitSqlRow {
   code: string;
   name: string;
   tambon: string;
-  subdistrict_code: string;
   hospcode9: string;
-  legacy_5digit_code: string;
   service_type: string;
-  notes: string;
   active: number;
-  updated_at: string;
 }
 
 interface VillageSqlRow {
   code: string;
   village_code_8digit: string;
-  subdistrict_code: string;
   tambon: string;
   village_no: number;
   name_th: string;
   unit_code: string;
   is_primary_location: number;
-  households: number;
-  notes: string;
-  active: number;
-  updated_at: string;
 }
 
 interface AuditLogSqlRow {
@@ -116,9 +107,10 @@ export async function queryAdminOverview(db: D1Database): Promise<AdminOverviewR
     db.prepare(
       `SELECT
            COUNT(*) AS total,
-           COALESCE(SUM(CASE WHEN unit_code != '' THEN 1 ELSE 0 END), 0) AS mapped_cnt
-         FROM villages
-         WHERE active = 1`,
+           COUNT(u.code) AS mapped_cnt
+         FROM villages v
+         LEFT JOIN units u ON u.code = v.unit_code AND u.active = 1 AND ${SQL_NOT_OFFICE}
+         WHERE v.active = 1`,
     ),
     db.prepare(
       "SELECT COUNT(*) AS recent_cnt FROM audit_log WHERE created_at >= strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-7 days')",
@@ -441,127 +433,61 @@ export async function updateAdminUser(
   return { ok: true, data: updated };
 }
 
-async function queryAdminUnitsCore(db: D1Database): Promise<{
-  units: AdminUnitItem[];
-  subdistricts: AdminSubdistrict[];
-}> {
-  const [unitsRes, subdistrictsRes, villageCountsRes] = await db.batch([
+/** Subdistricts, service units and villages, as thaiphc has them (ADR-0023). */
+export async function queryAdminAreas(db: D1Database): Promise<AdminAreasResponse> {
+  const [subdistrictsRes, unitsRes, villagesRes] = await db.batch([
+    db.prepare('SELECT code, name_th, name_en, postal_code FROM subdistricts ORDER BY code ASC'),
     db.prepare(
-      `SELECT code, name, tambon, subdistrict_code, hospcode9, legacy_5digit_code, service_type, notes, active, updated_at
+      `SELECT code, name, tambon, hospcode9, service_type, active
        FROM units
        ORDER BY active DESC, tambon ASC, name ASC`,
     ),
-    db.prepare('SELECT code, name_th, name_en, postal_code FROM subdistricts ORDER BY code ASC'),
     db.prepare(
-      "SELECT unit_code, COUNT(*) AS cnt FROM villages WHERE active = 1 AND unit_code != '' GROUP BY unit_code",
+      `SELECT code, village_code_8digit, tambon, village_no, name_th, unit_code, is_primary_location
+       FROM villages
+       WHERE active = 1
+       ORDER BY subdistrict_code ASC, village_no ASC`,
     ),
   ]);
-
-  const countByUnit = new Map<string, number>();
-  for (const row of (villageCountsRes?.results ?? []) as Array<{
-    unit_code: string;
-    cnt: number;
-  }>) {
-    countByUnit.set(row.unit_code, Number(row.cnt) || 0);
-  }
 
   const units: AdminUnitItem[] = ((unitsRes?.results ?? []) as UnitSqlRow[]).map((u) => ({
     code: u.code,
     name: u.name,
     tambon: u.tambon,
-    subdistrictCode: u.subdistrict_code ?? '',
-    hospcode9: u.hospcode9 ?? '',
-    legacy5digitCode: u.legacy_5digit_code ?? '',
-    serviceType: u.service_type ?? '',
-    notes: u.notes ?? '',
+    hospcode9: u.hospcode9,
+    serviceType: u.service_type,
     active: u.active === 1,
-    villageCount: countByUnit.get(u.code) ?? 0,
-    updatedAt: u.updated_at ?? '',
   }));
-
-  return {
-    units,
-    subdistricts: ((subdistrictsRes?.results ?? []) as SubdistrictSqlRow[]).map(mapSubdistrict),
-  };
-}
-
-export async function queryAdminAreas(db: D1Database): Promise<AdminAreasResponse> {
-  const [{ units, subdistricts }, villagesRes] = await Promise.all([
-    queryAdminUnitsCore(db),
-    db
-      .prepare(
-        `SELECT code, village_code_8digit, subdistrict_code, tambon, village_no, name_th,
-                unit_code, is_primary_location, households, notes, active, updated_at
-         FROM villages
-         ORDER BY subdistrict_code ASC, village_no ASC`,
-      )
-      .all<VillageSqlRow>(),
-  ]);
-
-  const unitByCode = new Map<string, AdminUnitItem>();
-  for (const u of units) {
-    unitByCode.set(u.code, u);
-  }
-
-  const villages: AdminVillageItem[] = villagesRes.results.map((v) => {
-    const unit = v.unit_code ? unitByCode.get(v.unit_code) : undefined;
-    return {
+  const villages: AdminVillageItem[] = ((villagesRes?.results ?? []) as VillageSqlRow[]).map(
+    (v) => ({
       code: v.code,
-      villageCode8digit: v.village_code_8digit ?? '',
-      subdistrictCode: v.subdistrict_code,
+      villageCode8digit: v.village_code_8digit,
       tambon: v.tambon,
-      villageNo: Number(v.village_no),
+      villageNo: v.village_no,
       nameTh: v.name_th,
-      unitCode: v.unit_code ?? '',
-      unitName: unit?.name ?? '',
-      hospcode9: unit?.hospcode9 ?? '',
+      unitCode: v.unit_code,
       isPrimaryLocation: v.is_primary_location === 1,
-      households: Number(v.households) || 0,
-      notes: v.notes ?? '',
-      active: v.active === 1,
-      updatedAt: v.updated_at ?? '',
-    };
-  });
-
-  const villagesByUnit = new Map<string, Map<string, number[]>>();
-  for (const v of villages) {
-    if (!v.active || !v.unitCode) continue;
-    let byTambon = villagesByUnit.get(v.unitCode);
-    if (!byTambon) {
-      byTambon = new Map<string, number[]>();
-      villagesByUnit.set(v.unitCode, byTambon);
-    }
-    const list = byTambon.get(v.tambon) ?? [];
-    list.push(v.villageNo);
-    byTambon.set(v.tambon, list);
-  }
+    }),
+  );
 
   // สสอ.สอง monitors the work and looks after no village
   const serviceUnits = units.filter((u) => u.serviceType !== DISTRICT_OFFICE_SERVICE_TYPE);
   const unitSummaries: AdminUnitAreaSummary[] = serviceUnits.map((u) => {
-    const byTambon = villagesByUnit.get(u.code);
-    const villageSummary = byTambon
-      ? Array.from(byTambon.entries())
-          .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-          .map(([tambon, nos]) => ({
-            tambon,
-            villageNos: [...nos].sort((a, b) => a - b),
-          }))
-      : [];
-    const villageCount = villageSummary.reduce((sum, item) => sum + item.villageNos.length, 0);
+    const own = villages.filter((v) => v.unitCode === u.code);
     return {
       unitCode: u.code,
-      unitName: u.name,
-      hospcode9: u.hospcode9,
-      serviceType: u.serviceType,
       active: u.active,
-      villageCount,
-      tambons: villageSummary.map((s) => s.tambon),
-      villageSummary,
+      villageCount: own.length,
+      tambons: [...new Set(own.map((v) => v.tambon))].sort(),
     };
   });
 
-  return { subdistricts, units, villages, unitSummaries };
+  return {
+    subdistricts: ((subdistrictsRes?.results ?? []) as SubdistrictSqlRow[]).map(mapSubdistrict),
+    units,
+    villages,
+    unitSummaries,
+  };
 }
 
 export interface QueryAdminAuditLogsOptions {

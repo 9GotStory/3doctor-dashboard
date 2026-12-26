@@ -9,8 +9,6 @@ export type {
   AdminAuditLogsResponse,
   AdminCreateUserRequest,
   AdminOverviewResponse,
-  AdminSubdistrict,
-  AdminUnitAreaSummary,
   AdminUnitItem,
   AdminUpdateUserRequest,
   AdminUserItem,

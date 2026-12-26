@@ -43,7 +43,7 @@ const COLUMNS: readonly [Column<UnitArea>, ...Column<UnitArea>[]] = [
     name: 'หมู่บ้านที่รับผิดชอบ',
     cell: ({ unit, count, tambons }) =>
       count === 0 ? (
-        'ไม่มีใน thaiphc'
+        'ไม่มีหมู่บ้านที่รับผิดชอบ'
       ) : (
         <>
           <p className="font-semibold">{formatCount(count)} หมู่บ้าน</p>
@@ -80,14 +80,14 @@ export function AdminUnitsTab() {
 
   if (isPending) {
     return (
-      <p role="status" className="py-12 text-center text-kram-soft">
+      <p role="status" className="py-12 text-center font-looped text-kram-soft">
         กำลังโหลดหน่วยบริการ…
       </p>
     );
   }
   if (isError) {
     return (
-      <div role="alert" className="py-9 text-center">
+      <div role="alert" className="py-9 text-center font-looped text-kram-ink">
         <p>โหลดรายการหน่วยบริการไม่สำเร็จ</p>
         <button
           type="button"
@@ -109,7 +109,10 @@ export function AdminUnitsTab() {
   );
 
   return (
-    <section aria-labelledby="admin-units-heading" className="space-y-4 text-kram-ink">
+    <section
+      aria-labelledby="admin-units-heading"
+      className="space-y-4 font-looped tabular-nums text-kram-ink"
+    >
       <div>
         <h2 id="admin-units-heading" className="text-xl font-semibold">
           {keepWords('หน่วยบริการและหมู่บ้านที่รับผิดชอบ')}
@@ -121,7 +124,7 @@ export function AdminUnitsTab() {
         </p>
         {missing && (
           <p className="mt-3 max-w-[90ch] rounded-lg bg-kram-wash px-3 py-2">
-            หมู่บ้านที่ thaiphc ยังไม่ระบุหน่วยบริการ ได้แก่ {missing}
+            หมู่บ้านที่ยังไม่มีหน่วยบริการรับผิดชอบใน thaiphc ได้แก่ {missing}
           </p>
         )}
       </div>

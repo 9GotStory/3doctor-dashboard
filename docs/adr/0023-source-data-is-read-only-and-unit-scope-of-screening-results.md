@@ -36,7 +36,8 @@ On 2026-12-25 this hid 152 of 7,358 screened rows of fiscal year 2570 from every
 
 [Issue #126](https://github.com/9GotStory/3doctor-dashboard/issues/126) removed the edit forms and their endpoints. Two rules of the import follow from this:
 
-- A unit or village that thaiphc no longer has is switched off, not deleted, because stored rows and accounts name it. It is switched on again when thaiphc has it again.
+- A unit that thaiphc no longer has is switched off, not deleted, because stored rows and accounts name it. It is switched on again when thaiphc has it again. A village is removed, because only its number and tambon are used and thaiphc may give them to another one.
+- `--apply` runs only the SQL file of a dry run, and only if a new comparison gives the same file.
 - The import never writes the unit of a stored NCDs, นับคาร์บ or screening row. The sync decides that, by one set of rules. A second copy of them in the import had already drifted: it would have given rows back to สสอ.สอง (#79).
 
 ### 2. Unit scope of screening results

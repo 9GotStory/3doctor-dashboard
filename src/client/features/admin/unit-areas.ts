@@ -21,13 +21,13 @@ function groupByTambon(villages: readonly AdminVillageItem[]): TambonVillages[] 
   }));
 }
 
-/** What thaiphc has now, by tambon: units and villages that were switched off are left out. */
+/** What thaiphc has now, by tambon: units that were switched off are left out. */
 export function getUnitAreas(data: AdminAreasResponse): {
   units: UnitArea[];
   villageCount: number;
   tambonsWithoutUnit: TambonVillages[];
 } {
-  const villages = data.villages.filter((v) => v.active);
+  const { villages } = data;
   const unitByCode = new Map(data.units.map((u) => [u.code, u]));
   // The summaries leave out สสอ.สอง
   const order = data.subdistricts.map((sd) => sd.nameTh);

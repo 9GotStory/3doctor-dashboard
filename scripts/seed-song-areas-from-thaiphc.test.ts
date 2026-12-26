@@ -1,9 +1,10 @@
 // @vitest-environment node
-import { readdirSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
-import { planAreaImport } from './seed-song-areas-from-thaiphc.mjs';
+import { assertReviewed, planAreaImport } from './seed-song-areas-from-thaiphc.mjs';
 
 const OFFICE_TYPE = 'สำนักงานสาธารณสุขอำเภอ';
 
@@ -68,6 +69,7 @@ function openTarget() {
   for (const file of readdirSync(dir).sort()) db.exec(readFileSync(join(dir, file), 'utf8'));
   db.exec(`
     DELETE FROM villages; DELETE FROM units; DELETE FROM users;
+    DELETE FROM subdistricts WHERE code NOT IN ('540602', '540608');
     INSERT INTO units (code, name, tambon) VALUES ('6415', 'ชื่อเดิม', 'บ้านกลาง');
   `);
   const read = (sql: string) =>
@@ -78,8 +80,9 @@ function openTarget() {
   const runImport = (from = source()) => {
     const { sql, changes } = planAreaImport({
       ...from,
-      existingUnits: read('SELECT code, name, tambon, hospcode9, service_type, active FROM units'),
-      existingVillages: read('SELECT code, tambon, village_no, unit_code, active FROM villages'),
+      existingSubdistricts: read('SELECT * FROM subdistricts'),
+      existingUnits: read('SELECT * FROM units'),
+      existingVillages: read('SELECT * FROM villages'),
     });
     db.exec(sql);
     return changes;
@@ -159,6 +162,7 @@ describe('planAreaImport', () => {
 
     expect(runImport(next)).toEqual([
       'village บ้านกลาง หมู่ 9 (540602009): unit_code "6415" -> "6414"',
+      'village บ้านกลาง หมู่ 9 (540602009): is_primary_location "1" -> "0"',
       'village ทุ่งน้าว หมู่ 2 (540608002): unit_code "6414" -> "6415"',
     ]);
     expect(read(UNIT_OF_VILLAGES).map((v) => v['unit_code'])).toEqual(['6414', '6415', '6415']);
@@ -182,7 +186,7 @@ describe('planAreaImport', () => {
     expect(read(UNIT_OF_WAITING)).toEqual([{ unit_code: '6415' }, { unit_code: '' }]);
   });
 
-  it('switches off a unit and a village that thaiphc no longer has, and on again when they return', () => {
+  it('switches off a unit that thaiphc no longer has, removes a village, and brings both back', () => {
     const { db, read, runImport } = openTarget();
     runImport();
     addAccountsAndRows(db);
@@ -192,16 +196,85 @@ describe('planAreaImport', () => {
 
     expect(runImport(next)).toEqual([
       'unit 6414 รพ.สต.ทุ่งน้าว: no longer in thaiphc, switched off',
-      'village ทุ่งน้าว หมู่ 2 (540608002): no longer in thaiphc, switched off',
+      'village ทุ่งน้าว หมู่ 2 (540608002): no longer in thaiphc, removed',
     ]);
     expect(read("SELECT active FROM units WHERE code = '6414'")).toEqual([{ active: 0 }]);
     expect(read(TAMBON_OF_USERS)[1]).toEqual({ email: 'two@example.test', tambon: 'บ้านกลาง' });
 
     expect(runImport()).toEqual([
       'unit 6414 รพ.สต.ทุ่งน้าว: switched on',
-      'village ทุ่งน้าว หมู่ 2 (540608002): switched on',
+      'village ทุ่งน้าว หมู่ 2 (540608002): new',
     ]);
     expect(read(TAMBON_OF_USERS)[1]?.['tambon']).toBe('ทุ่งน้าว,บ้านกลาง');
+  });
+
+  it('takes over numbers and codes that thaiphc gave to somebody else', () => {
+    const { read, runImport } = openTarget();
+    runImport();
+    const next = source();
+    const [nine, ten, two] = next.villages;
+    // Two villages swap numbers, one gets a new code, and two units swap their 9-digit codes
+    nine!.village_no = '10';
+    ten!.village_no = '9';
+    two!.code = '540608999';
+    next.healthServices[0]!.code = 'GA0006414';
+    next.healthServices[1]!.code = 'GA0006415';
+
+    const changes = runImport(next);
+    expect(changes).toContain('village บ้านกลาง หมู่ 10 (540602009): village_no "9" -> "10"');
+    expect(changes).toContain('village ทุ่งน้าว หมู่ 2 (540608002): no longer in thaiphc, removed');
+    expect(changes).toContain('unit 6415 รพ.สต.บ้านวังดิน: hospcode9 "GA0006415" -> "GA0006414"');
+    expect(read('SELECT code, village_no FROM villages ORDER BY code')).toEqual([
+      { code: '540602009', village_no: 10 },
+      { code: '540602010', village_no: 9 },
+      { code: '540608999', village_no: 2 },
+    ]);
+    expect(read("SELECT code, hospcode9 FROM units WHERE code != '6400' ORDER BY code")).toEqual([
+      { code: '6414', hospcode9: 'GA0006415' },
+      { code: '6415', hospcode9: 'GA0006414' },
+    ]);
+    expect(runImport(next)).toEqual([]);
+  });
+
+  it('leaves a waiting person without a unit when the village number cannot be read, as the sync does', () => {
+    const { db, read, runImport } = openTarget();
+    runImport();
+    addAccountsAndRows(db);
+    db.exec(`UPDATE elderly_wait_records SET record_json = '{"หมู่ที่":"9/1"}' WHERE row_index = 0`);
+    runImport();
+    expect(read(UNIT_OF_WAITING)).toEqual([{ unit_code: '' }, { unit_code: '6415' }]);
+  });
+
+  it('lists every stored value that changes', () => {
+    const { runImport } = openTarget();
+    runImport();
+    const next = source();
+    next.subdistricts[0]!.postal_code = '54121';
+    next.villages[0]!.name_th = 'บ้านชื่อใหม่';
+    expect(runImport(next)).toEqual([
+      'subdistrict 540602 บ้านกลาง: postal_code "54120" -> "54121"',
+      'village บ้านกลาง หมู่ 9 (540602009): name_th "บ้านบ้านกลาง 9" -> "บ้านชื่อใหม่"',
+    ]);
+  });
+
+  it('stops when two units of thaiphc would share one stored code', () => {
+    const { runImport } = openTarget();
+    const next = source();
+    next.healthServices[1]!.legacy_5digit_code = '06415';
+    expect(() => runImport(next)).toThrow(/6415/);
+  });
+
+  it('applies only the SQL that the dry run wrote', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'areas-'));
+    try {
+      const file = join(dir, 'areas.sql');
+      expect(() => assertReviewed(file, 'SELECT 1;')).toThrow(/dry run/);
+      writeFileSync(file, 'SELECT 1;');
+      expect(() => assertReviewed(file, 'SELECT 1;')).not.toThrow();
+      expect(() => assertReviewed(file, 'SELECT 2;')).toThrow(/dry run/);
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
   });
 
   it('stops when thaiphc answers with nothing, instead of switching everything off', () => {

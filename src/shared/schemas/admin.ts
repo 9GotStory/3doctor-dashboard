@@ -54,53 +54,35 @@ export const adminUnitItemSchema = z.object({
   code: z.string(),
   name: z.string(),
   tambon: z.string(),
-  subdistrictCode: z.string(),
   hospcode9: z.string(),
-  legacy5digitCode: z.string(),
   serviceType: z.string(),
-  notes: z.string(),
   active: z.boolean(),
-  villageCount: z.number().int().nonnegative(),
-  updatedAt: z.string(),
 });
 
 export const adminVillageItemSchema = z.object({
   code: z.string(),
   villageCode8digit: z.string(),
-  subdistrictCode: z.string(),
   tambon: z.string(),
   villageNo: z.number().int().min(1).max(99),
   nameTh: z.string(),
   unitCode: z.string(),
-  unitName: z.string(),
-  hospcode9: z.string(),
   isPrimaryLocation: z.boolean(),
-  households: z.number().int().nonnegative(),
-  notes: z.string(),
-  active: z.boolean(),
-  updatedAt: z.string(),
 });
 
 export const adminUnitAreaSummarySchema = z.object({
   unitCode: z.string(),
-  unitName: z.string(),
-  hospcode9: z.string(),
-  serviceType: z.string(),
   active: z.boolean(),
   villageCount: z.number().int().nonnegative(),
   tambons: z.array(z.string()),
-  villageSummary: z.array(
-    z.object({
-      tambon: z.string(),
-      villageNos: z.array(z.number().int()),
-    }),
-  ),
 });
 
 export const adminAreasResponseSchema = z.object({
   subdistricts: z.array(adminSubdistrictSchema),
+  /** Also switched-off units and สสอ.สอง, which an account may still name. */
   units: z.array(adminUnitItemSchema),
+  /** Active villages. */
   villages: z.array(adminVillageItemSchema),
+  /** Without สสอ.สอง. */
   unitSummaries: z.array(adminUnitAreaSummarySchema),
 });
 

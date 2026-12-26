@@ -6,30 +6,18 @@ const unit = (code: string, name: string, tambon: string, active = true) => ({
   code,
   name,
   tambon,
-  subdistrictCode: '',
   hospcode9: `GA000${code}`,
-  legacy5digitCode: `0${code}`,
   serviceType: '',
-  notes: '',
   active,
-  villageCount: 0,
-  updatedAt: '',
 });
-const village = (tambon: string, villageNo: number, unitCode: string, active = true) => ({
+const village = (tambon: string, villageNo: number, unitCode: string) => ({
   code: `${tambon}-${villageNo}`,
   villageCode8digit: '',
-  subdistrictCode: '',
   tambon,
   villageNo,
   nameTh: `บ้านตัวอย่าง ${villageNo}`,
   unitCode,
-  unitName: '',
-  hospcode9: '',
   isPrimaryLocation: false,
-  households: 0,
-  notes: '',
-  active,
-  updatedAt: '',
 });
 
 const units = [
@@ -53,7 +41,6 @@ const data: AdminAreasResponse = {
     village('ทุ่งน้าว', 3, '6414'),
     village('ทุ่งน้าว', 7, ''),
     village('ทุ่งน้าว', 8, '6488'),
-    village('ทุ่งน้าว', 9, '6414', false),
   ],
   // The Worker leaves out สสอ.สอง
   unitSummaries: units
@@ -61,13 +48,9 @@ const data: AdminAreasResponse = {
     .toReversed()
     .map((u) => ({
       unitCode: u.code,
-      unitName: u.name,
-      hospcode9: u.hospcode9,
-      serviceType: '',
       active: u.active,
       villageCount: 0,
       tambons: [],
-      villageSummary: [],
     })),
 };
 

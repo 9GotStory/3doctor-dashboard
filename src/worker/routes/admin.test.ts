@@ -251,9 +251,9 @@ describe('Admin API routes (/api/admin/*) — ADR-0009 (#28)', () => {
       testEnv,
     );
     const areas = adminAreasResponseSchema.parse(await res.json());
-    expect(areas.unitSummaries.map((u) => [u.unitCode, u.villageSummary])).toEqual([
-      ['6415', [{ tambon: 'บ้านกลาง', villageNos: [9] }]],
-      ['11170', [{ tambon: 'บ้านกลาง', villageNos: [1] }]],
+    expect(areas.unitSummaries.map((u) => [u.unitCode, u.villageCount, u.tambons])).toEqual([
+      ['6415', 1, ['บ้านกลาง']],
+      ['11170', 1, ['บ้านกลาง']],
     ]);
     expect(areas.villages.map((v) => v.unitCode)).toEqual(['11170', '6415']);
   });

@@ -39,8 +39,11 @@ export interface AreaImportInput {
   healthServices: HealthServiceLookupRow[];
   villages: VillageLookupRow[];
   villageUnitPairs: VillageUnitPairRow[];
+  existingSubdistricts: StoredRow[];
   existingUnits: StoredRow[];
   existingVillages: StoredRow[];
 }
 
 export function planAreaImport(input: AreaImportInput): { sql: string; changes: string[] };
+
+export function assertReviewed(path: string, sql: string): void;
