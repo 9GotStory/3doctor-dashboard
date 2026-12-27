@@ -23,6 +23,7 @@ import {
   getVolunteerSteps,
   groupVillages,
   groupVolunteers,
+  knowsScreenedVillages,
   SCREENED_COLOR,
   sortByCoverage,
   sumWithoutVillage,
@@ -127,20 +128,20 @@ function VillageRanking({
   units,
   summaryUnits,
   isRunning,
-  registryStatus,
+  hasScreened,
+  missing,
   selected,
   onSelect,
 }: {
   units: readonly ElderlyUnit[];
   summaryUnits: readonly ElderlySummaryUnit[];
   isRunning: boolean;
-  registryStatus: ElderlySummaryResponse['registryStatus'];
+  hasScreened: boolean;
+  missing: string | null;
   selected: string;
   onSelect: (code: string) => void;
 }) {
   const [showsAll, setShowsAll] = useState(false);
-  const hasScreened = registryStatus === 'ok';
-  const missing = describeMissing(registryStatus, isRunning);
   const isMobile = useIsMobile();
   const { villages, unknown } = useMemo(
     () => groupVillages(units, sumWithoutVillage(summaryUnits), { isRunning, hasScreened }),
@@ -259,14 +260,14 @@ function UnitCard({
 function UnitVillages({
   unit,
   isRunning,
-  registryStatus,
+  hasScreened,
+  missing,
 }: {
   unit: ElderlyUnit;
   isRunning: boolean;
-  registryStatus: ElderlySummaryResponse['registryStatus'];
+  hasScreened: boolean;
+  missing: string | null;
 }) {
-  const hasScreened = registryStatus === 'ok';
-  const missing = describeMissing(registryStatus, isRunning);
   const groups = useMemo(() => {
     const { villages, unknown } = groupVillages([unit], unit.withoutVillage, {
       isRunning,
@@ -337,6 +338,8 @@ export function UnitSection({
   const { unit, select, cardRef } = useUnitPick(units, byCoverage[0], pick);
   if (!unit) return null;
 
+  const hasScreened = knowsScreenedVillages(summaryUnits, registryStatus);
+  const missing = hasScreened ? null : describeMissing(registryStatus, isRunning);
   const card = (
     <UnitCard
       unit={unit}
@@ -347,7 +350,7 @@ export function UnitSection({
     />
   );
   const villages = (
-    <UnitVillages unit={unit} isRunning={isRunning} registryStatus={registryStatus} />
+    <UnitVillages unit={unit} isRunning={isRunning} hasScreened={hasScreened} missing={missing} />
   );
 
   if (units.length === 1) {
@@ -411,7 +414,8 @@ export function UnitSection({
                 units={units}
                 summaryUnits={summaryUnits}
                 isRunning={isRunning}
-                registryStatus={registryStatus}
+                hasScreened={hasScreened}
+                missing={missing}
                 selected={unit.code}
                 onSelect={select}
               />

@@ -185,6 +185,12 @@ describe('notes of รายชื่อและใบงาน (ADR-0020)', ()
     expect(notes).toContain('ผู้สูงอายุ 5 คนยังเทียบกับฐานข้อมูลนี้ไม่ได้');
   });
 
+  it('says that the lists name the village, and the registry where they do not', () => {
+    const notes = listNotes({ registry: makeRegistry() });
+    expect(notes).toContain('เพศและกลุ่มศักยภาพมาจากฐานข้อมูล อสม.');
+    expect(notes).toContain('หมู่บ้านมาจากบัญชีคัดกรอง');
+  });
+
   it('says who sees which names', () => {
     expect(listNotes()).toContain('เห็นเฉพาะรายชื่อของหน่วยบริการตนเอง');
     expect(listNotes()).toContain('ไม่มีเลขประจำตัวประชาชน');

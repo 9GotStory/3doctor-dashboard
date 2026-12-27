@@ -274,6 +274,7 @@ describe('elderly screening results and lists (#103, ADR-0020)', () => {
         unitCode: '90001',
         unitName: 'รพ.สต.ตัวอย่างหนึ่ง',
         tambon: KLANG,
+        houseNumber: null,
         villageNo: 9,
         villageName: 'บ้านวังดิน',
         volunteer: FOUR_PEOPLE,

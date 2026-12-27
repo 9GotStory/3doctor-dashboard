@@ -52,11 +52,12 @@ function describeRegistry(
   }: Pick<ElderlySummaryResponse, 'registryStatus' | 'registryUpdatedAt'>,
 ): string[] {
   if (!registry) {
-    return [`${explainRegistry(registryStatus)} จึงไม่ทราบเพศ กลุ่มศักยภาพ และหมู่บ้านของผู้ที่คัดกรองแล้ว`];
+    return [`${explainRegistry(registryStatus)} จึงไม่ทราบเพศ กลุ่มศักยภาพ และหมู่บ้านของผู้ที่บัญชีไม่ระบุหมู่ที่`];
   }
   const date = formatDataDateTime(registryUpdatedAt);
   return [
-    `เพศ กลุ่มศักยภาพ และหมู่บ้านของผู้ที่คัดกรองแล้วมาจากฐานข้อมูล อสม. (ทะเบียน 3 หมอ)${date ? ` ข้อมูลวันที่ ${date}` : ''} โดยเทียบชื่อ ตำบล และปีเกิด`,
+    `เพศและกลุ่มศักยภาพมาจากฐานข้อมูล อสม. (ทะเบียน 3 หมอ)${date ? ` ข้อมูลวันที่ ${date}` : ''} โดยเทียบชื่อ ตำบล และปีเกิด`,
+    'หมู่บ้านมาจากบัญชีคัดกรอง หากบัญชีไม่ระบุหมู่ที่ จะใช้หมู่บ้านจากฐานข้อมูลนี้',
     `ผู้สูงอายุ ${formatCount(countPeople(registry.unmatched))} คนยังเทียบกับฐานข้อมูลนี้ไม่ได้`,
   ];
 }

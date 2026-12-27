@@ -153,6 +153,7 @@ describe('the sections under the units (#105)', () => {
         unitCode: '90001',
         unitName: 'รพ.สต.ตัวอย่างหนึ่ง',
         tambon: 'บ้านกลาง',
+        houseNumber: null,
         villageNo: 1,
         villageName: 'บ้านตัวอย่าง',
         volunteer: 'นางทดลอง ตัวอย่าง',
@@ -213,6 +214,26 @@ describe('the sections under the units (#105)', () => {
       'aria-pressed',
       'false',
     );
+  });
+
+  // The source writes “-” where it has no house number
+  it.each([
+    [{ houseNumber: '12/3' }, 'หมู่ที่ 1 บ้านตัวอย่าง ต.บ้านกลางบ้านเลขที่ 12/3รพ.สต.ตัวอย่างหนึ่ง'],
+    [{ houseNumber: "'45" }, 'หมู่ที่ 1 บ้านตัวอย่าง ต.บ้านกลางบ้านเลขที่ 45รพ.สต.ตัวอย่างหนึ่ง'],
+    [{ houseNumber: '-' }, 'หมู่ที่ 1 บ้านตัวอย่าง ต.บ้านกลางรพ.สต.ตัวอย่างหนึ่ง'],
+    [{ houseNumber: null }, 'หมู่ที่ 1 บ้านตัวอย่าง ต.บ้านกลางบ้านเลขที่ ไม่มีข้อมูลรพ.สต.ตัวอย่างหนึ่ง'],
+    [
+      { houseNumber: null, villageNo: null, villageName: '' },
+      'ต.บ้านกลาง ยังระบุหมู่บ้านไม่ได้บ้านเลขที่และหมู่ที่ ไม่มีข้อมูลรพ.สต.ตัวอย่างหนึ่ง',
+    ],
+  ])('shows where a screened person lives: %j', async (address, text) => {
+    const results = Array.from({ length: 9 }, () => 'normal' as const);
+    vi.spyOn(api, 'getElderlyPeople').mockResolvedValue(
+      makePeople({ records: [makePerson({ group: 'normal', results, ...address })] }),
+    );
+    renderElderly({ section: 'list', group: 'normal' });
+    const table = await screen.findByRole('table', { name: 'รายชื่อผู้สูงอายุ' });
+    expect(within(table).getAllByRole('cell')[1]?.textContent).toBe(text);
   });
 
   it('goes back to the whole waiting list when the filter is removed', async () => {
@@ -511,6 +532,7 @@ describe('ElderlyDashboard (#104)', () => {
           unitCode: '90001',
           unitName: 'รพ.สต.ตัวอย่างหนึ่ง',
           tambon: 'บ้านกลาง',
+          houseNumber: null,
           villageNo: null,
           villageName: '',
           volunteer: 'นางสมมติ ตัวอย่าง',
@@ -681,8 +703,26 @@ describe('ElderlyDashboard (#104)', () => {
     expect(screen.getByText('อสม. 10 คน')).toBeVisible();
   });
 
-  it('counts nobody as screened in a village while the registry cannot be read', async () => {
+  it('shows the screened people per village without the registry, as the file names them', async () => {
     showSummary({ registryStatus: 'failed' });
+    renderElderly();
+    const table = await screen.findByRole('table', { name: /จำนวนผู้สูงอายุของ/ });
+    expect(within(table).getByRole('columnheader', { name: 'คัดกรองแล้ว' })).toBeInTheDocument();
+    expect(screen.queryByText(/จึงแสดงเฉพาะผู้ที่รอคัดกรอง/)).toBeNull();
+  });
+
+  it('counts nobody as screened in a village while neither the file nor the registry says so', async () => {
+    const unit = makeUnit();
+    showSummary({
+      registryStatus: 'failed',
+      units: [
+        {
+          ...unit,
+          villages: unit.villages.map((village) => ({ ...village, screened: 0 })),
+          withoutVillage: { ...unit.withoutVillage, screened: 60 },
+        },
+      ],
+    });
     renderElderly();
     expect(await screen.findByText('โหลดฐานข้อมูล อสม. ไม่สำเร็จ จึงแสดงเฉพาะผู้ที่รอคัดกรอง')).toBeVisible();
     // One message with its button, however many charts need the registry

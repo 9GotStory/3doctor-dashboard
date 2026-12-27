@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:workers';
-import type { GenericRecord } from '@shared/index';
+import { RESPONSE_COLUMNS, type GenericRecord } from '@shared/index';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../app';
 import { createSession, HTTPS_SESSION_COOKIE_NAME } from '../services/session';
@@ -87,6 +87,13 @@ const ENDPOINTS = [
   'elderly/people',
   'elderly/people/export',
 ];
+
+it('lists the columns that someone decided on (#181, #186)', () => {
+  expect(RESPONSE_COLUMNS.ELDERLY_WAIT).toEqual(Object.keys(WAIT_ROW));
+  expect(RESPONSE_COLUMNS.NCDS).toEqual(Object.keys(NCDS_ROW));
+  expect(RESPONSE_COLUMNS.ELDERLY_OK).toEqual(['บ้านเลขที่', 'หมู่ที่']);
+  expect(Object.keys(RESPONSE_COLUMNS)).toHaveLength(3);
+});
 
 describe('columns that a response may carry (#181, ADR-0027)', () => {
   const cookies: Record<string, string> = {};
