@@ -1,4 +1,4 @@
-import { maskPII } from '@shared/index';
+import { maskPII, quoteColumns } from '@shared/index';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -31,6 +31,7 @@ import { api } from '@/lib/api';
 import { buildSyncBudgetYears, getCurrentBudgetYear, normalizeBudgetYear } from '@/lib/budget-year';
 import { runBrowserSync, type SyncProgress } from '@/lib/sync-client';
 import { describeSync, SYNC_NAMES } from '@/lib/sync-names';
+import type { MetaInfo } from '@/types/api';
 
 interface ModuleButton {
   key: 'NCDS' | 'CARB' | 'ELDERLY' | 'ALL';
@@ -98,6 +99,34 @@ function LastStatus({ children: status = '' }: { children: string | undefined })
     <div className={`mt-1 ${isProblem ? 'text-amber-400' : 'text-zinc-400'}`}>
       {status.replace(/^(✅|❌|⚠️)\s*/u, '').replaceAll(' — ', ' ')}
     </div>
+  );
+}
+
+/** Which columns the file in use brought or lost, until a run without a difference (ADR-0027). */
+function ColumnChanges({
+  changes,
+  budgetYear,
+}: {
+  changes: MetaInfo['columnChanges'];
+  budgetYear: string;
+}) {
+  if (!changes) return null;
+  // The parser joins a merged header and the one under it with `_`
+  const quote = (columns: readonly string[]) =>
+    quoteColumns(columns.map((column) => column.replaceAll('_', ' ')));
+  return (
+    <>
+      {changes.added.length > 0 && (
+        <div className="mt-1 break-words text-amber-400">
+          {`ไฟล์ปีงบประมาณ ${budgetYear} มีคอลัมน์ใหม่ ${quote(changes.added)}`}
+        </div>
+      )}
+      {changes.removed.length > 0 && (
+        <div className="mt-1 break-words text-amber-400">
+          {`ไฟล์ปีงบประมาณ ${budgetYear} ไม่มีคอลัมน์ ${quote(changes.removed)} แล้ว`}
+        </div>
+      )}
+    </>
   );
 }
 
@@ -440,6 +469,10 @@ export function SyncConsolePage() {
                             {m?.cutIdCount?.toLocaleString('th-TH')}&nbsp;ช่อง ระบบเก็บเพียง 8 หลักแรก
                           </div>
                         )}
+                        <ColumnChanges
+                          changes={m?.columnChanges}
+                          budgetYear={status.budgetYear ?? targetBudgetYear}
+                        />
                       </div>
                     );
                   })}

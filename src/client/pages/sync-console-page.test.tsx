@@ -203,4 +203,69 @@ describe('SyncConsolePage', () => {
       { start: 2, maxModals: 15 },
     ]);
   });
+
+  it('names the columns that came or went, and says what to do about a refused file', async () => {
+    fetchMock.mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url.startsWith('/api/auth/me')) {
+        return jsonResponse({
+          authorized: true,
+          email: 'admin@example.test',
+          role: 'SUPER_ADMIN',
+          tambon: '',
+        });
+      }
+      if (url.startsWith('/api/sync/status')) {
+        return jsonResponse({
+          budgetYear: '2570',
+          currentBudgetYear: '2570',
+          availableYears: ['2570'],
+          syncedYears: ['2570'],
+          NCDS: {
+            updatedAt: '29/12/2569 08:00',
+            lastStatus:
+              '⚠️ ไม่บันทึกไฟล์ใหม่ เพราะไม่มีคอลัมน์ที่ใช้คำนวณตัวเลข ได้แก่ “ตำบล” โปรดตรวจรายงานนี้ในระบบ 3 หมอ',
+          },
+          CARB: {
+            updatedAt: '29/12/2569 08:00',
+            lastStatus: '✅ สำเร็จ — 2 แถว',
+            columnChanges: { added: [], removed: ['อำเภอ'] },
+          },
+          ELDERLY_OK: {
+            updatedAt: '29/12/2569 08:00',
+            lastStatus: '✅ สำเร็จ — 2 แถว',
+            columnChanges: {
+              added: ['ผลการคัดกรอง_ด้านที่ 1', 'โทรศัพท์'],
+              removed: ['ด้านที่ 1', 'บ้านเลขที่', 'จังหวัด'],
+            },
+          },
+        });
+      }
+      return jsonResponse({}, 404);
+    });
+
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <RouterProvider
+          router={createMemoryRouter([{ path: '/sync', element: <SyncConsolePage /> }], {
+            initialEntries: ['/sync'],
+          })}
+        />
+      </QueryClientProvider>,
+    );
+
+    const added = await screen.findByText(
+      'ไฟล์ปีงบประมาณ 2570 มีคอลัมน์ใหม่ “ผลการคัดกรอง ด้านที่ 1” และ “โทรศัพท์”',
+    );
+    expect(added.parentElement).toHaveTextContent(/^ผลการคัดกรองผู้สูงอายุ/);
+    expect(
+      screen.getByText('ไฟล์ปีงบประมาณ 2570 ไม่มีคอลัมน์ “ด้านที่ 1” “บ้านเลขที่” และ “จังหวัด” แล้ว'),
+    ).toBeInTheDocument();
+    const removed = screen.getByText('ไฟล์ปีงบประมาณ 2570 ไม่มีคอลัมน์ “อำเภอ” แล้ว');
+    expect(removed.parentElement).toHaveTextContent(/^นับคาร์บ/);
+    expect(screen.getAllByText(/มีคอลัมน์ใหม่/)).toHaveLength(1);
+    expect(screen.getByText(/โปรดตรวจรายงานนี้ในระบบ 3 หมอ/)).toHaveClass('text-amber-400');
+  });
 });

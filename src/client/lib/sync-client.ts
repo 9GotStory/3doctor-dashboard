@@ -460,7 +460,7 @@ export async function runBrowserSync(options: RunBrowserSyncOptions): Promise<Sy
       if (err instanceof ApiError && err.status === 401) {
         throw err;
       }
-      const msg = maskPII(err instanceof Error ? err.message : String(err)).slice(0, 300);
+      const msg = maskPII(err instanceof Error ? err.message : String(err)).slice(0, 500);
       emit(`❌ ไม่สำเร็จ: ${msg}`);
       options.onProgress?.({
         moduleKey: mod,

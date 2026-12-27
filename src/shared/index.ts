@@ -20,6 +20,7 @@ export * from './personal-parser';
 export * from './personal-registry';
 export * from './response-columns';
 export * from './schemas';
+export * from './source-columns';
 export type {
   ElderlyOkDatasetRow,
   GenericDatasetRow,

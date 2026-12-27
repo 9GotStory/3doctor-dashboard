@@ -12,6 +12,13 @@ import {
 import { NCDS_STATUS_COLUMNS, TOP_CITIZENS_BIN } from '../ncds-stage';
 import { budgetYearSchema, genericRecordSchema } from './common';
 
+/** Names of the columns that came or went with a source file (ADR-0027, decision 7). */
+export const columnChangesSchema = z.object({
+  added: z.array(z.string()),
+  removed: z.array(z.string()),
+});
+export type ColumnChanges = z.infer<typeof columnChangesSchema>;
+
 export const metaInfoSchema = z.object({
   updatedAt: z.string(),
   lastStatus: z.string(),
@@ -20,6 +27,8 @@ export const metaInfoSchema = z.object({
   contentHash: z.string().optional(),
   /** How many cells of the file in use held a full national ID, which was cut (ADR-0027). */
   cutIdCount: z.number().int().nonnegative().optional(),
+  /** What the file in use changed. Absent when there is nothing to report. */
+  columnChanges: columnChangesSchema.optional(),
 });
 
 export const budgetYearsResponseSchema = z.object({
