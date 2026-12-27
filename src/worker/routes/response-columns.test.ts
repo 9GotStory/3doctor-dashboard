@@ -140,6 +140,7 @@ describe('columns that a response may carry (#181, ADR-0027)', () => {
         ...added,
       }),
       screened(YEAR, UNIT, TAMBON, 'หนึ่ง ตัวอย่าง', 2500, 1, 'สมหญิง ตัวอย่าง'),
+      env.DB.prepare('UPDATE elderly_ok_records SET record_json = ?').bind(JSON.stringify(added)),
     ]);
 
     for (const role of ROLE_NAMES) {

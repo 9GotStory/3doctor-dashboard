@@ -49,6 +49,8 @@ export interface ElderlyOkDatasetRow {
   dim7: string;
   dim8: string;
   dim9: string;
+  /** The whole source row, by the same header names as `headers`. */
+  record: Record<string, RecordCellValue>;
 }
 
 export interface ParsedGenericExcelResult {
@@ -241,6 +243,23 @@ function extractHeadersAndData(
   return { rawHeaders, dataRows };
 }
 
+/** Reads a row as an object of every named column, without the columns that are never stored. */
+function buildSourceRecordReader(
+  rawHeaders: readonly string[],
+): (row: readonly unknown[]) => Record<string, RecordCellValue> {
+  const keptColumns = rawHeaders
+    .map((header, index) => ({ header, index }))
+    .filter(({ header }) => header && !isUnsafeHeaderKey(header));
+
+  return (row) => {
+    const record: Record<string, RecordCellValue> = {};
+    for (const { header, index } of keptColumns) {
+      record[header] = normalizeCellValue(row[index]);
+    }
+    return record;
+  };
+}
+
 function buildElderlyOkRows(
   rawHeaders: readonly string[],
   dataRows: readonly (readonly unknown[])[],
@@ -268,6 +287,8 @@ function buildElderlyOkRows(
     return idx === undefined ? '' : asTrimmedString(row[idx]);
   };
 
+  const sourceRecordOf = buildSourceRecordReader(rawHeaders);
+
   return dataRows.map((row, rowIndex) => ({
     rowIndex,
     tambon: asTrimmedString(getCell(row, 'ตำบล')),
@@ -285,6 +306,7 @@ function buildElderlyOkRows(
     dim7: getDim(row, 7),
     dim8: getDim(row, 8),
     dim9: getDim(row, 9),
+    record: sourceRecordOf(row),
   }));
 }
 
@@ -292,25 +314,14 @@ function buildGenericRows(
   rawHeaders: readonly string[],
   dataRows: readonly (readonly unknown[])[],
 ): GenericDatasetRow[] {
-  const keptColumns: Array<{ header: string; index: number }> = [];
-  let tambonIdx = -1;
+  const sourceRecordOf = buildSourceRecordReader(rawHeaders);
+  const tambonIdx = rawHeaders.indexOf('ตำบล');
 
-  rawHeaders.forEach((h, index) => {
-    if (!h || isUnsafeHeaderKey(h)) return;
-    keptColumns.push({ header: h, index });
-    if (h === 'ตำบล' && tambonIdx === -1) {
-      tambonIdx = index;
-    }
-  });
-
-  return dataRows.map((row, rowIndex) => {
-    const record: Record<string, RecordCellValue> = {};
-    for (const col of keptColumns) {
-      record[col.header] = normalizeCellValue(row[col.index]);
-    }
-    const tambon = tambonIdx === -1 ? '' : asTrimmedString(row[tambonIdx]);
-    return { rowIndex, tambon, record };
-  });
+  return dataRows.map((row, rowIndex) => ({
+    rowIndex,
+    tambon: tambonIdx === -1 ? '' : asTrimmedString(row[tambonIdx]),
+    record: sourceRecordOf(row),
+  }));
 }
 
 export async function parseWorksheetMatrix(
@@ -391,6 +402,9 @@ export async function parseExcelBuffer(
     defval: '',
     blankrows: true,
     raw: true,
+    // Without this a date cell is midnight of the computer's own time zone, so that a birth date
+    // read in Thailand would be stored as the day before
+    UTC: true,
   });
 
   return parseWorksheetMatrix(matrix, moduleKey);

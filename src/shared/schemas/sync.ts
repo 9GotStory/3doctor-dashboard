@@ -100,6 +100,8 @@ export const syncElderlyOkChunkRowSchema = z
     dim7: z.string(),
     dim8: z.string(),
     dim9: z.string(),
+    /** The whole source row. A client from before #182 does not send it. */
+    record: genericRecordSchema.optional(),
   })
   .strict();
 

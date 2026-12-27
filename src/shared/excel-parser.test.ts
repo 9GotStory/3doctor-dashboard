@@ -1,5 +1,5 @@
 import * as XLSX from 'xlsx';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   canonicalJson,
   computeContentHash,
@@ -255,7 +255,7 @@ describe('parseExcelBuffer — headerRows: 2 (ELDERLY_OK merged 9-dimension head
     expect(parsed.headers).toContain('ด้านที่ 2');
     expect(parsed.headers).toContain('ด้านที่ 9');
 
-    expect(parsed.rows).toEqual([
+    expect(parsed.rows).toMatchObject([
       {
         rowIndex: 0,
         tambon: 'บ้านกลาง',
@@ -293,6 +293,111 @@ describe('parseExcelBuffer — headerRows: 2 (ELDERLY_OK merged 9-dimension head
         dim9: 'เสี่ยง',
       },
     ]);
+  });
+
+  describe('the source row of a screened person (#182, ADR-0027)', () => {
+    const TOP = [
+      'ลำดับ',
+      'เลขบัตรประชาชน',
+      'คำนำหน้า',
+      'ชื่อ-นามสกุล',
+      'วัน/เดือน/ปี(เกิด)',
+      'บ้านเลขที่',
+      'หมู่ที่',
+      'ตำบล',
+      'อำเภอ',
+      'จังหวัด',
+      'ผลการคัดกรอง',
+      ...Array.from({ length: 8 }, () => ''),
+      'สรุปผล',
+      'ผู้คัดกรอง',
+    ];
+    const SUB = [
+      ...Array.from({ length: 10 }, () => ''),
+      ...Array.from({ length: 9 }, (_, i) => `ด้านที่ ${i + 1}`),
+      '',
+      '',
+    ];
+    const PERSON = [
+      1,
+      '1111111111111',
+      'นาง',
+      'ตัวอย่าง คัดกรองหนึ่ง',
+      '30/11/2492',
+      '99/9',
+      3,
+      ' บ้านกลาง ',
+      'สอง',
+      'แพร่',
+      ...Array.from({ length: 9 }, () => 'ปกติ'),
+      'ปกติ',
+      'ทดสอบ หนึ่ง',
+    ];
+    const parsePerson = (person: unknown[]) =>
+      parseExcelBuffer(
+        buildSyntheticXlsx([['รายงาน'], ['อำเภอสอง'], TOP, SUB, person]),
+        'ELDERLY_OK',
+      );
+
+    it('keeps every column under its merged name, except the national ID', async () => {
+      const parsed = await parsePerson(PERSON);
+      expect(parsed.rows[0]?.record).toEqual({
+        ลำดับ: 1,
+        คำนำหน้า: 'นาง',
+        'ชื่อ-นามสกุล': 'ตัวอย่าง คัดกรองหนึ่ง',
+        'วัน/เดือน/ปี(เกิด)': '30/11/2492',
+        บ้านเลขที่: '99/9',
+        หมู่ที่: 3,
+        ตำบล: ' บ้านกลาง ',
+        อำเภอ: 'สอง',
+        จังหวัด: 'แพร่',
+        'ผลการคัดกรอง_ด้านที่ 1': 'ปกติ',
+        'ด้านที่ 2': 'ปกติ',
+        'ด้านที่ 3': 'ปกติ',
+        'ด้านที่ 4': 'ปกติ',
+        'ด้านที่ 5': 'ปกติ',
+        'ด้านที่ 6': 'ปกติ',
+        'ด้านที่ 7': 'ปกติ',
+        'ด้านที่ 8': 'ปกติ',
+        'ด้านที่ 9': 'ปกติ',
+        สรุปผล: 'ปกติ',
+        ผู้คัดกรอง: 'ทดสอบ หนึ่ง',
+      });
+      expect(Object.keys(parsed.rows[0]?.record ?? {})).toEqual(parsed.headers);
+      expect(parsed.rows[0]).toMatchObject({ tambon: 'บ้านกลาง', birth_year_be: '2492' });
+    });
+
+    it('changes the content hash when any stored column changes, and only then', async () => {
+      const { contentHash } = await parsePerson(PERSON);
+      const changed = async (column: string, value: unknown) =>
+        (await parsePerson(PERSON.map((cell, i) => (TOP[i] === column ? value : cell))))
+          .contentHash;
+
+      expect(await changed('ลำดับ', 1)).toBe(contentHash);
+      expect(await changed('เลขบัตรประชาชน', '0000000000000')).toBe(contentHash);
+      expect(await changed('ลำดับ', 2)).not.toBe(contentHash);
+      expect(await changed('บ้านเลขที่', '99/8')).not.toBe(contentHash);
+      expect(await changed('หมู่ที่', 4)).not.toBe(contentHash);
+      expect(await changed('อำเภอ', 'อื่น')).not.toBe(contentHash);
+      expect(await changed('จังหวัด', 'อื่น')).not.toBe(contentHash);
+      // The same year of birth, another day
+      expect(await changed('วัน/เดือน/ปี(เกิด)', '29/11/2492')).not.toBe(contentHash);
+    });
+
+    it.each(['UTC', 'Asia/Bangkok', 'America/New_York'])(
+      'keeps the day of a birth date that is a date cell, on a computer in %s',
+      async (timeZone) => {
+        vi.stubEnv('TZ', timeZone);
+        try {
+          const birthDate = { t: 'n', v: 18232, z: 'dd/mm/yyyy' }; // 30 November 1949
+          const parsed = await parsePerson(PERSON.map((cell, i) => (i === 4 ? birthDate : cell)));
+          expect(parsed.rows[0]?.record['วัน/เดือน/ปี(เกิด)']).toBe('1949-11-30T00:00:00.000Z');
+          expect(parsed.rows[0]?.birth_year_be).toBe('2492');
+        } finally {
+          vi.unstubAllEnvs();
+        }
+      },
+    );
   });
 
   it('rejects malformed matrices, invalid moduleKey, and filters prototype-polluting headers', async () => {
