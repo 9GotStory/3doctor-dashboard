@@ -15,6 +15,8 @@ const testEnv: WorkerBindings = { ...env, SYNC_RUNNER_TOKEN: 'synthetic-runner-t
 
 const NEW_COLUMN = 'คอลัมน์ที่ต้นทางเพิ่ม';
 const NEW_VALUE = 'ค่าที่ยังไม่มีใครตัดสินใจ';
+/** Stored in both elderly lists since #184, and read only to match people (ADR-0029). */
+const MASKED_ID = '12345678XXXXX';
 const ROLE_NAMES = ['SUPER_ADMIN', 'ADMIN', 'UNIT_ADMIN', 'STAFF'];
 
 // Every column of the source files, in their order, with synthetic values
@@ -98,6 +100,7 @@ describe('columns that a response may carry (#181, ADR-0027)', () => {
       'INSERT OR REPLACE INTO users (email, tambon, unit_code, role, active) VALUES (?, ?, ?, ?, 1)',
     );
     const added = { [NEW_COLUMN]: NEW_VALUE };
+    const addedElderly = { ...added, เลขบัตรประชาชน: MASKED_ID };
 
     await env.DB.batch([
       ...[
@@ -134,13 +137,15 @@ describe('columns that a response may carry (#181, ADR-0027)', () => {
       // The source left most columns out of this row
       row('ncds_records', `NCDS-${YEAR}`, 1, { 'ชื่อ-นามสกุล': 'สั้น ตัวอย่าง', ...added }),
       row('carb_records', `CARB-${YEAR}`, 0, { ...CARB_ROW, ...added }),
-      row('elderly_wait_records', `ELDERLY_WAIT-${YEAR}`, 0, { ...WAIT_ROW, ...added }),
+      row('elderly_wait_records', `ELDERLY_WAIT-${YEAR}`, 0, { ...WAIT_ROW, ...addedElderly }),
       row('elderly_wait_records', `ELDERLY_WAIT-${YEAR}`, 1, {
         'ชื่อ-นามสกุล': 'รอสอง ตัวอย่าง',
-        ...added,
+        ...addedElderly,
       }),
       screened(YEAR, UNIT, TAMBON, 'หนึ่ง ตัวอย่าง', 2500, 1, 'สมหญิง ตัวอย่าง'),
-      env.DB.prepare('UPDATE elderly_ok_records SET record_json = ?').bind(JSON.stringify(added)),
+      env.DB.prepare('UPDATE elderly_ok_records SET record_json = ?').bind(
+        JSON.stringify(addedElderly),
+      ),
     ]);
 
     for (const role of ROLE_NAMES) {
@@ -205,6 +210,8 @@ describe('columns that a response may carry (#181, ADR-0027)', () => {
       const body = await read(role, endpoint);
       expect(body).not.toContain(NEW_COLUMN);
       expect(body).not.toContain(NEW_VALUE);
+      expect(body).not.toContain('เลขบัตรประชาชน');
+      expect(body).not.toContain('12345678');
     });
   });
 
@@ -213,5 +220,8 @@ describe('columns that a response may carry (#181, ADR-0027)', () => {
       readRows('SUPER_ADMIN', `elderly/wait?search=${encodeURIComponent(text)}`);
     expect(await search('รอหนึ่ง')).toHaveLength(1);
     expect(await search(NEW_VALUE)).toHaveLength(0);
+    expect(await search('12345678')).toHaveLength(0);
+    const people = await read('SUPER_ADMIN', 'elderly/people?search=12345678');
+    expect((JSON.parse(people) as { total: number }).total).toBe(0);
   });
 });

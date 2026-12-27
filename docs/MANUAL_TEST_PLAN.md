@@ -11,7 +11,7 @@
 | --- | --- | --- |
 | **Offline Verification Gate** | Every PR / commit / pre-deploy | `pnpm verify` + `gitleaks dir . --redact=100` |
 | **Client, Shared & Script Vitest Suite** | Every PR / client, shared, or script change | `pnpm test:client` (JSDOM + RTL + shared domain + CLI runner/importer/deploy-guard tests) |
-| **Worker + Miniflare D1 Integration Suite** | Every PR / worker or SQL change | `pnpm test:worker` (`@cloudflare/vitest-plugin`, real local SQLite D1 migrations `0001`–`0012`) |
+| **Worker + Miniflare D1 Integration Suite** | Every PR / worker or SQL change | `pnpm test:worker` (`@cloudflare/vitest-plugin`, real local SQLite D1 migrations `0001`–`0013`) |
 | **Deployment Preflight & Guard Dry-Run** | Before any Staging/Prod deploy | `node scripts/deploy-worker.mjs staging --dry-run` / `production --dry-run` |
 | **Offline Browser QA (Desktop + Mobile)** | After UI/client changes (Tier 2/3) | `playwright-cli` against local `pnpm dev` + seeded local Miniflare D1 (`pnpm db:prepare:local`) and `pnpm test-session` |
 | **Live Staging / Production Verification** | Human-authorized rollout only | Live `colo: "BKK"` health check, Google OAuth PKCE, 4-Tier RBAC, Service-Unit Scoping, `/admin`, `/personal`, `/sync`, & `scripts/th-sync-runner.mjs` |
@@ -41,7 +41,7 @@ gitleaks git . --redact=100
 | `pnpm lint` | ESLint 10 + React 19 hooks rules + `no-restricted-imports` guardrails preventing Worker/shared modules from pulling SheetJS (`xlsx`) or React |
 | `pnpm format:check` | Prettier code style compliance |
 | `pnpm test:client` | Client SPA suites (`App`, `dashboard-page`, `personal-page`, `admin-page`, `sync-console-page`, `overview`, `ncds`, `carb`, `elderly`, `api`, `auth`, `sync-client`), shared domain suites (`auth`, `budget-year`, `pdpa`, `excel-parser`, `personal-parser`, Zod v4 `schemas`), and CLI script suites (`deployment-preflight`, `deploy-worker`, `th-sync-runner`, `systemd-units`, `import-legacy-sheets`) |
-| `pnpm test:worker` | Real Miniflare + D1 (`migrations/0001_init.sql` – `0012_source_file_head.sql`) integration tests covering `/api/health`, Google OAuth PKCE + HttpOnly cookies + instant revocation + CSRF, 4-Tier RBAC, Service-Unit Scoping + name visibility, Executive Overview + YoY + Daily Snapshots, Lazy Elderly Wait & Action Plan, `/personal` list/detail/figures + AES-256-GCM/HMAC + the unit of screened rows (ADR-0023), `/admin` accounts + read-only areas, and Worker Sync Proxy + `moph_upstream_session` cache + atomic ingest/abort |
+| `pnpm test:worker` | Real Miniflare + D1 (`migrations/0001_init.sql` – `0013_source_masked_national_id.sql`) integration tests covering `/api/health`, Google OAuth PKCE + HttpOnly cookies + instant revocation + CSRF, 4-Tier RBAC, Service-Unit Scoping + name visibility, Executive Overview + YoY + Daily Snapshots, Lazy Elderly Wait & Action Plan, `/personal` list/detail/figures + AES-256-GCM/HMAC + the unit of screened rows (ADR-0023), `/admin` accounts + read-only areas, and Worker Sync Proxy + `moph_upstream_session` cache + atomic ingest/abort |
 | `pnpm build` | Dual Vite 8 production build (`dist/3doctor_dashboard_local/` Worker bundle without SheetJS + code-split `dist/client/` SPA chunks with lazy SheetJS & lazy charts) |
 
 ---
@@ -106,7 +106,7 @@ Opening one person's details in `/personal` also needs a `PERSONAL_PII_KEY` in `
 
 | ID | Test | Steps | Expected |
 | --- | --- | --- | --- |
-| D1 | Full Sync, Session Reuse & `X-CF-Colo` | Press `ทุกงาน` or `5 บทบาท NCDs` on `/sync` | Reuses encrypted `moph_upstream_session` (`colo=BKK` / `local`), strips `เลขบัตรประชาชน`, commits atomically, captures daily `unit_progress_snapshots` |
+| D1 | Full Sync, Session Reuse & `X-CF-Colo` | Press `ทุกงาน` or `5 บทบาท NCDs` on `/sync` | Reuses encrypted `moph_upstream_session` (`colo=BKK` / `local`), cuts any full national ID and shows how many cells were cut, commits atomically, captures daily `unit_progress_snapshots` |
 | D2 | Content-hash skip & failure rollback | Re-sync unchanged dataset; inject chunk error | Unchanged skips via `/api/sync/touch` (1 row write); mid-sync error calls `/api/sync/abort` preserving prior committed data; a file with fewer than half of the rows in use is refused (`ROWS_DROPPED`) |
 | D3 | Fail-closed deploy guard dry-run | Run `node scripts/deploy-worker.mjs staging --dry-run` & `production --dry-run` | Verifies `.wrangler/deploy/config.json` target (`3doctor-staging` / `3doctor` + real D1 IDs) and blocks local/mismatched builds |
 
@@ -123,10 +123,10 @@ Opening one person's details in `/personal` also needs a `PERSONAL_PII_KEY` in `
 ## 🎯 Live Staging / Production Checklist (Authorized Rollout Only)
 
 1. `curl -fsS https://<worker-domain>/api/health` → confirm `{"ok":true,"env":"<env>","database":"connected","colo":"BKK"}`.
-2. Verify all 4 RBAC roles (`SUPER_ADMIN`, `ADMIN`, `UNIT_ADMIN`, `STAFF`), instant revocation (`users.active = 0` → immediate `401`), and zero plaintext `เลขบัตรประชาชน` in `elderly_wait_records` and `elderly_ok_records`:
+2. Verify all 4 RBAC roles (`SUPER_ADMIN`, `ADMIN`, `UNIT_ADMIN`, `STAFF`), instant revocation (`users.active = 0` → immediate `401`), and that D1 refuses a full `เลขบัตรประชาชน` in both elderly tables (the answer must name `elderly_wait_records` and `elderly_ok_records`):
    ```bash
    pnpm exec wrangler d1 execute DB --remote --env <env> \
-     --command "SELECT COUNT(*) AS forbidden_count FROM (SELECT record_json FROM elderly_wait_records UNION ALL SELECT record_json FROM elderly_ok_records) WHERE instr(record_json, 'เลขบัตรประชาชน') > 0;"
+     --command "SELECT name FROM sqlite_master WHERE type = 'table' AND instr(sql, 'no_full_national_id') > 0;"
    ```
 3. Verify Thailand systemd timers (`systemctl --user list-timers '3doctor*'`) show both `3doctor-sync.timer` (daily `08:00 ICT`) and `3doctor-personal-sync.timer` (weekly Sunday `03:00 ICT`) active, `loginctl show-user "$USER" -p Linger` shows `Linger=yes`, and `git -C ~/.local/share/3doctor-sync/app status` shows a clean `main`.
 

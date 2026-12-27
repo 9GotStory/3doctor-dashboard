@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { normalizeBudgetYear } from '../budget-year';
-import { FORBIDDEN_PII_HEADERS } from '../pdpa';
 
 export const roleSchema = z.enum(['SUPER_ADMIN', 'ADMIN', 'UNIT_ADMIN', 'STAFF']);
 
@@ -60,38 +59,21 @@ export const healthResponseSchema = z.object({
 
 const PROTOTYPE_POLLUTION_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
-export function hasForbiddenPiiKey(record: Record<string, unknown>): boolean {
-  return Object.keys(record).some((key) => FORBIDDEN_PII_HEADERS.has(key.trim()));
-}
-
-/**
- * Removes any forbidden PDPA keys (e.g. `เลขบัตรประชาชน`) and prototype-polluting
- * keys (`__proto__`, `constructor`, `prototype`) from a record object.
- */
-export function stripForbiddenPiiFields<T extends Record<string, unknown>>(
+/** Removes prototype-polluting keys (`__proto__`, `constructor`, `prototype`) from a record. */
+export function stripReservedKeys<T extends Record<string, unknown>>(
   record: T,
 ): Record<string, unknown> {
   const cleaned: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(record)) {
-    if (PROTOTYPE_POLLUTION_KEYS.has(key)) continue;
-    if (!FORBIDDEN_PII_HEADERS.has(key.trim())) {
-      cleaned[key] = value;
-    }
+    if (!PROTOTYPE_POLLUTION_KEYS.has(key)) cleaned[key] = value;
   }
   return cleaned;
 }
 
 export const recordCellValueSchema = z.union([z.string(), z.number(), z.boolean(), z.null()]);
 
-/**
- * Generic 3doctor dataset record schema enforcing ADR-0007 PDPA Data Minimization:
- * explicitly rejects any record containing `เลขบัตรประชาชน`.
- */
-export const genericRecordSchema = z
-  .record(z.string(), recordCellValueSchema)
-  .refine((rec) => !hasForbiddenPiiKey(rec), {
-    message: 'Record must not contain forbidden PDPA field เลขบัตรประชาชน',
-  });
+/** A row of a source file by its header names. */
+export const genericRecordSchema = z.record(z.string(), recordCellValueSchema);
 
 export type ApiErrorEnvelope = z.infer<typeof apiErrorEnvelopeSchema>;
 export type HealthResponse = z.infer<typeof healthResponseSchema>;

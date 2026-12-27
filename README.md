@@ -47,7 +47,7 @@ Single Cloudflare Worker (React 19 Static Assets + Hono API) + Cloudflare D1 (**
   - `ADMIN` — เจ้าหน้าที่ สสอ.สอง (เห็นข้อมูลทุกหน่วยบริการ ไม่ปกปิดชื่อ + `/personal`; ไม่มีสิทธิ์ `/admin`, `/sync`)
   - `UNIT_ADMIN` / `STAFF` — ระดับ รพ.สต. (จำกัดสิทธิ์ตามหน่วยบริการที่รับผิดชอบ **Service-Unit Scoping** [ADR-0009](docs/adr/0009-admin-portal-area-master-data-and-service-unit-scoping.md) + เห็นชื่อเต็มเฉพาะในหน่วยบริการของตนเอง [ADR-0019](docs/adr/0019-unit-users-read-names-of-their-own-unit.md) + ไม่มีสิทธิ์ `/personal`, `/admin`, `/sync`)
 - **PDPA Data Minimization & Encryption:**
-  - `elderly_wait_records` ตัดคอลัมน์ `เลขบัตรประชาชน` ทิ้งตั้งแต่ parser และบังคับด้วย SQL `CHECK` constraint (Zero-Storage)
+  - `elderly_wait_records` และ `elderly_ok_records` เก็บ `เลขบัตรประชาชน` เฉพาะแบบที่ต้นทางปิดไว้ (8 หลักแรก ตามด้วย X) หากต้นทางส่งเลขเต็ม parser จะตัดให้เหลือ 8 หลักแรก และ SQL `CHECK` constraint ไม่รับตัวเลข 13 หลักติดกัน ไม่มีหน้าเว็บ ไฟล์ดาวน์โหลด หรือ log ใดแสดงเลขนี้ ([ADR-0027](docs/adr/0027-keep-every-column-the-source-sends.md))
   - `personal_records` เข้ารหัสเลขบัตรประชาชนและเลขบัตร อสม. ด้วย **AES-256-GCM** (`PERSONAL_PII_KEY`) + `cid_masked` + `cid_hmac` blind index และบันทึก `VIEW_PERSONAL_DETAIL` ใน `audit_log` ทุกครั้งที่เปิดรายละเอียด
 
 ## 🚀 Deployment & Auto-Sync Workflow
@@ -101,7 +101,7 @@ Timers รันจาก sync checkout แยกที่มีเฉพาะ 
 ├── GLOSSARY.md              ← Canonical Domain Glossary & 18-Table D1 Mapping
 ├── wrangler.jsonc           ← Single Worker + Static Assets + D1 config (local / staging / production)
 ├── package.json             ← pnpm 12 scripts (`pnpm verify`, `pnpm deploy:staging`, `pnpm deploy:production`)
-├── migrations/              ← Ordered Cloudflare D1 SQL migrations (`0001_init.sql` – `0012_source_file_head.sql`)
+├── migrations/              ← Ordered Cloudflare D1 SQL migrations (`0001_init.sql` – `0013_source_masked_national_id.sql`)
 ├── scripts/                 ← Operational & verification scripts
 │   ├── deploy-worker.mjs    ← Fail-closed staging/production deploy guard
 │   ├── deployment-preflight.mjs

@@ -8,7 +8,7 @@
  *
  * Pipeline per module:
  *   1. POST /api/sync/fetch-raw  (Worker Proxy-Fetch -> streams raw .xlsx + X-CF-Colo)
- *   2. Shared `src/shared/excel-parser.ts` (SheetJS parse, strips เลขบัตรประชาชน, SHA-256 hash)
+ *   2. Shared `src/shared/excel-parser.ts` (SheetJS parse, cuts full national IDs, SHA-256 hash)
  *   3. POST /api/sync/touch      (1 D1 row write skip when content_hash is unchanged; bypassed by --force)
  *   4. POST /api/sync/stage -> POST /api/sync/chunk (~250 rows) -> POST /api/sync/commit
  *      (calls POST /api/sync/abort on mid-sync failure so active data stays 100% intact)
@@ -57,6 +57,8 @@ function scrubFatalMessage(msg, token) {
   return safe
     .replace(/\b\d{13}\b/g, 'XXXXXXXXXXXXX')
     .replace(/\b\d-\d{4}-\d{5}-\d{2}-\d\b/g, 'X-XXXX-XXXXX-XX-X')
+    .replace(/\d{8}X{5}/gi, 'XXXXXXXXXXXXX')
+    .replace(/\d-\d{4}-\d{3}XX-XX-X/gi, 'X-XXXX-XXXXX-XX-X')
     .replace(/\b0[689]\d{8}\b/g, 'XXX')
     .replace(/\+66[689]\d{8}\b/g, '+66XXX');
 }
@@ -307,11 +309,17 @@ async function syncSingleModuleOnce({
   const buffer = await rawRes.arrayBuffer();
   log.info(`📦 [${moduleKey}] Downloaded ${buffer.byteLength} bytes (${fileName}, colo=${colo})`);
 
-  // 2. Parse outside Worker via shared SheetJS parser (strips เลขบัตรประชาชน + computes SHA-256)
+  // 2. Parse outside Worker via shared SheetJS parser (cuts full national IDs + computes SHA-256)
   const parsed = await parseExcelBuffer(buffer, moduleKey);
   log.info(
     `🧮 [${moduleKey}] Parsed ${parsed.rowCount} rows (hash=${parsed.contentHash.slice(0, 12)}...)`,
   );
+
+  if (parsed.cutIdCount > 0) {
+    log.warn(
+      `⚠️ [${moduleKey}] ${parsed.cutIdCount} cells held a full 13-digit national ID. Only the first 8 digits are kept; tell the owner of the 3-doctor system`,
+    );
+  }
 
   // 3. Content-hash skip check (1 D1 row write when unchanged); a forced run always re-ingests
   if (!force) {
@@ -352,6 +360,7 @@ async function syncSingleModuleOnce({
       expectedRows: parsed.rowCount,
       titleLines: parsed.titleLines,
       headers: parsed.headers,
+      cutIdCount: parsed.cutIdCount,
       source: 'runner',
       colo,
       ...(acceptFewerRows ? { acceptFewerRows: true } : {}),

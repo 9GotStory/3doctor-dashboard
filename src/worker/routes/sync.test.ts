@@ -802,7 +802,7 @@ describe('Worker Sync API routes (/api/sync/*)', () => {
     expect(abortCommitted.status).toBe(409);
   });
 
-  it('rejects เลขบัตรประชาชน in POST /api/sync/chunk (PDPA Data Minimization)', async () => {
+  it('rejects a full เลขบัตรประชาชน in POST /api/sync/chunk', async () => {
     const app = createApp({ now: () => FIXED_NOW_MS });
 
     const stagedWait = syncStageResponseSchema.parse(

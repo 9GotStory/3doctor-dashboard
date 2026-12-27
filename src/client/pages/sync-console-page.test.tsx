@@ -67,7 +67,12 @@ describe('SyncConsolePage', () => {
           availableYears: ['2569'],
           syncedYears: ['2569'],
           NCDS: { updatedAt: '30/09/2569 17:00', lastStatus: '✅ สำเร็จ — 2 แถว' },
-          CARB: { updatedAt: '-', lastStatus: 'unknown' },
+          CARB: { updatedAt: '-', lastStatus: 'unknown', cutIdCount: 0 },
+          ELDERLY_WAIT: {
+            updatedAt: '29/09/2569 17:00',
+            lastStatus: '✅ ข้อมูลไม่เปลี่ยนแปลง — 4972 แถว',
+            cutIdCount: 1200,
+          },
         });
       }
       if (url === '/api/sync/fetch-raw') {
@@ -126,6 +131,11 @@ describe('SyncConsolePage', () => {
     expect(await screen.findByText('สำเร็จ 2 แถว')).toBeInTheDocument();
     expect(screen.getByText('30 ก.ย. 2569 เวลา 17.00 น.')).toBeInTheDocument();
     expect(screen.queryByText(/Stage|Master|ELDERLY_|NCDS|AES|unknown/)).not.toBeInTheDocument();
+
+    // One notice, on the dataset whose file held full national IDs
+    const notice = screen.getByText(/เลขประจำตัวประชาชนเต็ม 13 หลัก/);
+    expect(notice).toHaveTextContent('1,200 ช่อง');
+    expect(notice.parentElement).toHaveTextContent('ข้อมูลไม่เปลี่ยนแปลง 4972 แถว');
 
     const ncdsButton = await screen.findByRole('button', { name: /NCDs/i });
     const user = userEvent.setup();

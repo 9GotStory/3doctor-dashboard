@@ -18,6 +18,8 @@ export const metaInfoSchema = z.object({
   lastRun: z.string().optional(),
   rowCount: z.number().int().nonnegative().optional(),
   contentHash: z.string().optional(),
+  /** How many cells of the file in use held a full national ID, which was cut (ADR-0027). */
+  cutIdCount: z.number().int().nonnegative().optional(),
 });
 
 export const budgetYearsResponseSchema = z.object({

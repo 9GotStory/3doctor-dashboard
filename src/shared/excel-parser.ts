@@ -7,21 +7,17 @@
  *   request path — used by the `SUPER_ADMIN` browser Sync Console (`src/client/`)
  *   and Node.js CLI scripts (`scripts/th-sync-runner.mjs`, `scripts/import-legacy-sheets.mjs`).
  *
- * PDPA Data Minimization:
- *   `เลขบัตรประชาชน` is unconditionally stripped from headers and every parsed
- *   record before serialization or hashing so raw Thai national IDs never enter D1.
+ * National ID (ADR-0027, decisions 4 and 5):
+ *   The form that the source masks (8 digits and 5 X) is kept as sent. A full number is cut to that
+ *   form in every cell before anything else reads the file, so it never leaves this module.
  */
 
 import * as XLSX from 'xlsx';
 import { MODULE_CONFIG, type DatasetModuleKey } from './budget-year';
-import { FORBIDDEN_PII_HEADERS } from './pdpa';
+import { cutNationalIds } from './pdpa';
 
 const ICT_OFFSET_MS = 7 * 60 * 60 * 1000;
 const PROTOTYPE_POLLUTION_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-
-function isUnsafeHeaderKey(header: string): boolean {
-  return FORBIDDEN_PII_HEADERS.has(header) || PROTOTYPE_POLLUTION_KEYS.has(header);
-}
 
 export type RecordCellValue = string | number | boolean;
 export type GenericModuleKey = Exclude<DatasetModuleKey, 'ELDERLY_OK'>;
@@ -59,6 +55,8 @@ export interface ParsedGenericExcelResult {
   titleLines: string[];
   /** The name of every stored column, in the order of the file. */
   headers: string[];
+  /** How many cells held a full national ID, which was cut to its first 8 digits. */
+  cutIdCount: number;
   rowCount: number;
   rows: GenericDatasetRow[];
   contentHash: string;
@@ -70,6 +68,8 @@ export interface ParsedElderlyOkResult {
   titleLines: string[];
   /** The name of every stored column, in the order of the file. */
   headers: string[];
+  /** How many cells held a full national ID, which was cut to its first 8 digits. */
+  cutIdCount: number;
   rowCount: number;
   rows: ElderlyOkDatasetRow[];
   contentHash: string;
@@ -209,6 +209,7 @@ interface SourceColumn {
 
 interface SourceSheet {
   titleLines: string[];
+  cutIdCount: number;
   columns: SourceColumn[];
   dataRows: readonly (readonly unknown[])[];
 }
@@ -221,7 +222,7 @@ function readHeader(
   index: number,
 ): string | null {
   const [top = '', sub = ''] = headerRows.map((row) => normalizeHeaderCell(row?.[index]));
-  if (isUnsafeHeaderKey(top) || isUnsafeHeaderKey(sub)) return null;
+  if (PROTOTYPE_POLLUTION_KEYS.has(top) || PROTOTYPE_POLLUTION_KEYS.has(sub)) return null;
   if (sub && sub !== top) return `${top}${top ? '_' : ''}${sub}`;
   return top;
 }
@@ -233,15 +234,39 @@ function uniqueName(name: string, taken: ReadonlySet<string>): string {
   return unique;
 }
 
-/** A national ID in full, or in the form that the source masks: 8 digits and 5 X. */
-function looksLikeNationalId(cell: unknown): boolean {
-  return /^\d{8}(?:\d{5}|X{5})$/i.test(asTrimmedString(cell).replace(/[\s-]/g, ''));
+/**
+ * Rounds a decimal with 13 decimals or more (an average, a time) to 10. It is no national ID, but
+ * the Worker and D1 refuse 13 digits in a row wherever they stand (ADR-0027).
+ */
+function roundLongDecimals(text: string): string {
+  return text.replace(
+    /(^|[^\d.])(\d{1,12}\.\d{13,})(?![\d.])/g,
+    (_, before: string, decimal: string) => `${before}${Number(Number(decimal).toFixed(10))}`,
+  );
+}
+
+/** The file with every full national ID cut, and the number of cells that held one. */
+export function cutSheet(allValues: readonly (readonly unknown[])[]): {
+  values: unknown[][];
+  cutIdCount: number;
+} {
+  let cutIdCount = 0;
+  const values = allValues.map((row) =>
+    row.map((cell) => {
+      if (typeof cell !== 'string' && typeof cell !== 'number') return cell;
+      const text = roundLongDecimals(String(cell));
+      const cut = cutNationalIds(text);
+      if (cut === text) return typeof cell === 'number' ? Number(text) : text;
+      cutIdCount += 1;
+      return cut;
+    }),
+  );
+  return { values, cutIdCount };
 }
 
 /**
- * Every column that has a header or holds a value, except the ones that are never stored
- * (ADR-0027). A column with a blank header is named by its position in the file, from 1. One that
- * holds a national ID is not stored: a header merged over two columns leaves the second one blank.
+ * Every column that has a header or holds a value (ADR-0027), except one with a reserved name. A
+ * column with a blank header is named by its position in the file, from 1.
  */
 function readColumns(
   headerRows: readonly (readonly unknown[] | undefined)[],
@@ -257,10 +282,7 @@ function readColumns(
   for (let index = 0; index < width; index++) {
     const header = readHeader(headerRows, index);
     if (header === null) continue;
-    if (!header) {
-      const cells = dataRows.map((row) => row[index]);
-      if (cells.every(isEmptyCell) || cells.some(looksLikeNationalId)) continue;
-    }
+    if (!header && dataRows.every((row) => isEmptyCell(row[index]))) continue;
     const name = uniqueName(header || `คอลัมน์ที่ ${index + 1}`, taken);
     taken.add(name);
     columns.push({ index, name });
@@ -268,24 +290,25 @@ function readColumns(
   return columns;
 }
 
-function readSheet(allValues: readonly (readonly unknown[])[], headerRowCount: 1 | 2): SourceSheet {
+function readSheet(source: readonly (readonly unknown[])[], headerRowCount: 1 | 2): SourceSheet {
   const dataStart = TITLE_ROWS + headerRowCount;
-  if (allValues.length < dataStart) {
+  if (source.length < dataStart) {
     throw new Error(
-      `Excel worksheet has ${allValues.length} row(s); expected at least ${dataStart} rows for headerRows=${headerRowCount}`,
+      `Excel worksheet has ${source.length} row(s); expected at least ${dataStart} rows for headerRows=${headerRowCount}`,
     );
   }
 
-  const titleLines = allValues.slice(0, TITLE_ROWS).map((row) =>
+  const { values, cutIdCount } = cutSheet(source);
+  const titleLines = values.slice(0, TITLE_ROWS).map((row) =>
     row
       .filter((cell) => !isEmptyCell(cell))
       .map((cell) => String(normalizeCellValue(cell)).trim())
       .join(' '),
   );
-  const dataRows = allValues.slice(dataStart).filter((row) => !row.every(isEmptyCell));
-  const columns = readColumns(allValues.slice(TITLE_ROWS, dataStart), dataRows);
+  const dataRows = values.slice(dataStart).filter((row) => !row.every(isEmptyCell));
+  const columns = readColumns(values.slice(TITLE_ROWS, dataStart), dataRows);
 
-  return { titleLines, columns, dataRows };
+  return { titleLines, cutIdCount, columns, dataRows };
 }
 
 /** Reads a row as an object of every stored column. */
@@ -356,15 +379,24 @@ function buildGenericRows({ columns, dataRows }: SourceSheet): GenericDatasetRow
 /**
  * The hash of everything that is stored, but for the date and time of the export that the source
  * writes into a title line. With it, no file would ever count as unchanged.
+ *
+ * The number of cut national IDs is part of it when there is one. The cells are the same after the
+ * cut, so without it a source that starts to send full numbers would look unchanged and go unreported.
  */
 function hashSheet(
   moduleKey: DatasetModuleKey,
-  titleLines: readonly string[],
+  { titleLines, cutIdCount }: SourceSheet,
   headers: readonly string[],
   rows: readonly unknown[],
 ): Promise<string> {
   const timelessTitleLines = titleLines.map((line) => line.replace(/(ข้อมูล ณ วันที่)[\d\s:/-]+/, '$1'));
-  return computeContentHash({ moduleKey, titleLines: timelessTitleLines, headers, rows });
+  return computeContentHash({
+    moduleKey,
+    titleLines: timelessTitleLines,
+    headers,
+    rows,
+    cutIdCount: cutIdCount || undefined,
+  });
 }
 
 export async function parseWorksheetMatrix(
@@ -388,18 +420,18 @@ export async function parseWorksheetMatrix(
   }
   const cfg = MODULE_CONFIG[moduleKey];
   const sheet = readSheet(allValues, cfg.headerRows);
-  const { titleLines } = sheet;
+  const { titleLines, cutIdCount } = sheet;
   const headers = sheet.columns.map(({ name }) => name);
 
   if (moduleKey === 'ELDERLY_OK') {
     const rows = buildElderlyOkRows(sheet);
-    const contentHash = await hashSheet(moduleKey, titleLines, headers, rows);
-    return { moduleKey, titleLines, headers, rowCount: rows.length, rows, contentHash };
+    const contentHash = await hashSheet(moduleKey, sheet, headers, rows);
+    return { moduleKey, titleLines, headers, cutIdCount, rowCount: rows.length, rows, contentHash };
   }
 
   const rows = buildGenericRows(sheet);
-  const contentHash = await hashSheet(moduleKey, titleLines, headers, rows);
-  return { moduleKey, titleLines, headers, rowCount: rows.length, rows, contentHash };
+  const contentHash = await hashSheet(moduleKey, sheet, headers, rows);
+  return { moduleKey, titleLines, headers, cutIdCount, rowCount: rows.length, rows, contentHash };
 }
 
 export async function parseExcelBuffer(

@@ -7,6 +7,7 @@ import {
   sha256HexSchema,
   syncSourceSchema,
 } from './common';
+import { holdsNationalId } from '../pdpa';
 import { metaInfoSchema } from './dashboard';
 
 /**
@@ -52,6 +53,15 @@ export const syncTouchResponseSchema = z.object({
   lastStatus: z.string().optional(),
 });
 
+/**
+ * The parser has cut every full national ID already, so one that is still there is a fault of the
+ * client (ADR-0027, decision 5). The message names no value.
+ */
+const withoutNationalId = <T extends z.ZodType>(schema: T) =>
+  schema.refine((value) => !holdsNationalId(value), {
+    message: 'Request must not contain a full เลขบัตรประชาชน (13 digits)',
+  });
+
 export const syncStageRequestSchema = z.object({
   moduleKey: datasetModuleKeySchema,
   budgetYear: budgetYearInputSchema,
@@ -62,9 +72,11 @@ export const syncStageRequestSchema = z.object({
   /** An operator has checked that the source really has fewer rows now (ADR-0024). */
   acceptFewerRows: z.boolean().optional(),
   /** The lines above the header row. A client from before #183 sends neither these nor `headers`. */
-  titleLines: z.array(z.string()).optional(),
+  titleLines: withoutNationalId(z.array(z.string())).optional(),
   /** The name of every stored column, in the order of the file. */
-  headers: z.array(z.string()).optional(),
+  headers: withoutNationalId(z.array(z.string())).optional(),
+  /** How many cells held a full national ID, which the parser cut to its first 8 digits. */
+  cutIdCount: z.number().int().nonnegative().optional(),
 });
 
 export const syncStageResponseSchema = z.object({
@@ -84,8 +96,6 @@ export const syncGenericChunkRowSchema = z
 
 /**
  * Strict relational row schema for `elderly_ok_records`.
- * `.strict()` rejects unexpected keys such as `เลขบัตรประชาชน`, and `genericRecordSchema` rejects
- * that one inside `record`.
  */
 export const syncElderlyOkChunkRowSchema = z
   .object({
@@ -114,7 +124,7 @@ const genericChunkVariant = (moduleKey: 'NCDS' | 'CARB' | 'ELDERLY_WAIT') =>
   z.object({
     runId: z.string().min(1),
     moduleKey: z.literal(moduleKey),
-    rows: z.array(syncGenericChunkRowSchema).max(MAX_SYNC_CHUNK_ROWS),
+    rows: z.array(withoutNationalId(syncGenericChunkRowSchema)).max(MAX_SYNC_CHUNK_ROWS),
   });
 
 export const syncChunkRequestSchema = z.discriminatedUnion('moduleKey', [
@@ -124,7 +134,7 @@ export const syncChunkRequestSchema = z.discriminatedUnion('moduleKey', [
   z.object({
     runId: z.string().min(1),
     moduleKey: z.literal('ELDERLY_OK'),
-    rows: z.array(syncElderlyOkChunkRowSchema).max(MAX_SYNC_CHUNK_ROWS),
+    rows: z.array(withoutNationalId(syncElderlyOkChunkRowSchema)).max(MAX_SYNC_CHUNK_ROWS),
   }),
 ]);
 

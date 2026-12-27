@@ -41,7 +41,7 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 describe('runBrowserSync (Sync Console client orchestrator)', () => {
-  it('fetches raw xlsx, strips เลขบัตรประชาชน, uploads chunks with progress, commits, and streams colo logs', async () => {
+  it('fetches raw xlsx, cuts full national IDs, uploads chunks with progress, commits, and streams colo logs', async () => {
     const xlsxBytes = makeElderlyWaitWorkbook();
     const calls: Array<{ url: string; body: unknown; csrf: string | null }> = [];
     const logs: LogEntry[] = [];
@@ -85,9 +85,9 @@ describe('runBrowserSync (Sync Console client orchestrator)', () => {
       }
       if (url === '/api/sync/chunk') {
         const chunkBody = parsedBody as { rows: Array<{ record: Record<string, unknown> }> };
-        // PDPA Data Minimization invariant: เลขบัตรประชาชน must NEVER be sent to Worker
+        // A full national ID never leaves the browser (ADR-0027)
         for (const row of chunkBody.rows) {
-          expect(Object.hasOwn(row.record, 'เลขบัตรประชาชน')).toBe(false);
+          expect(row.record['เลขบัตรประชาชน']).toMatch(/^\d{8}X{5}$/);
         }
         const totalSoFar = calls
           .filter((c) => c.url === '/api/sync/chunk')
@@ -146,8 +146,11 @@ describe('runBrowserSync (Sync Console client orchestrator)', () => {
     }
     expect(calls[2]?.body).toMatchObject({
       titleLines: ['รายงานผู้สูงอายุรอคัดกรอง', 'ปีงบประมาณ 2569'],
-      headers: ['ลำดับ', 'คำนำหน้า', 'ชื่อ-นามสกุล', 'ตำบล', 'อสม.รับผิดชอบ'],
+      headers: ['ลำดับ', 'เลขบัตรประชาชน', 'คำนำหน้า', 'ชื่อ-นามสกุล', 'ตำบล', 'อสม.รับผิดชอบ'],
+      cutIdCount: 3,
     });
+    expect(JSON.stringify(calls)).not.toMatch(/\d{13}/);
+    expect(logs.some((l) => l.msg.includes('เลขประจำตัวประชาชนเต็ม 13 หลัก 3 ช่อง'))).toBe(true);
 
     expect(logs.some((l) => l.msg.includes('colo=BKK'))).toBe(true);
     expect(logs.some((l) => l.msg.includes('ชุดที่ 1/2'))).toBe(true);

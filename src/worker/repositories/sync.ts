@@ -1,8 +1,7 @@
 import {
-  hasForbiddenPiiKey,
   maskPII,
   MODULE_KEYS,
-  stripForbiddenPiiFields,
+  stripReservedKeys,
   type DatasetModuleKey,
   type SyncAbortResponse,
   type SyncChunkRequest,
@@ -66,7 +65,6 @@ export type SyncRepoErrorCode =
   | 'SYNC_RUN_NOT_STAGED'
   | 'SYNC_RUN_ALREADY_COMMITTED'
   | 'MODULE_KEY_MISMATCH'
-  | 'FORBIDDEN_PII_FIELD'
   | 'ROW_COUNT_MISMATCH'
   | 'ROWS_DROPPED';
 
@@ -121,18 +119,17 @@ export async function querySyncStatus(
     queryBudgetYears(db, nowMs),
     db
       .prepare(
-        `SELECT budget_year, module_key, active_run_id, content_hash, row_count, updated_at, last_run, last_status
-         FROM sync_meta
-         WHERE budget_year = ?`,
+        `SELECT m.budget_year, m.module_key, m.active_run_id, m.content_hash, m.row_count,
+                m.updated_at, m.last_run, m.last_status, r.cut_id_count
+         FROM sync_meta m
+         LEFT JOIN sync_runs r ON r.run_id = m.active_run_id
+         WHERE m.budget_year = ?`,
       )
       .bind(budgetYear)
-      .all<SyncMetaRow>(),
+      .all<SyncMetaRow & { cut_id_count: number | null }>(),
   ]);
 
-  const byModule = new Map<DatasetModuleKey, SyncMetaRow>();
-  for (const row of metaRows.results) {
-    byModule.set(row.module_key, row);
-  }
+  const byModule = new Map(metaRows.results.map((row) => [row.module_key, row]));
 
   const response: SyncStatusResponse = {
     budgetYear,
@@ -150,6 +147,7 @@ export async function querySyncStatus(
           lastRun: row.last_run,
           rowCount: Number(row.row_count) || 0,
           contentHash: row.content_hash,
+          cutIdCount: row.cut_id_count ?? 0,
         }
       : {
           updatedAt: '-',
@@ -237,6 +235,7 @@ export interface StageSyncRunInput {
   acceptFewerRows?: boolean;
   titleLines?: readonly string[];
   headers?: readonly string[];
+  cutIdCount?: number;
 }
 
 /** With fewer rows than this in use, losing half of them can be ordinary work. */
@@ -302,8 +301,8 @@ export async function stageSyncRun(
       `INSERT INTO sync_runs (
          run_id, budget_year, module_key, status, content_hash,
          expected_rows, received_rows, actor_email, source, colo, started_at,
-         title_lines_json, headers_json
-       ) VALUES (?, ?, ?, 'staged', ?, ?, 0, ?, ?, ?, ?, ?, ?)`,
+         title_lines_json, headers_json, cut_id_count
+       ) VALUES (?, ?, ?, 'staged', ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .bind(
       runId,
@@ -317,6 +316,7 @@ export async function stageSyncRun(
       startedAt,
       input.titleLines ? JSON.stringify(input.titleLines) : null,
       input.headers ? JSON.stringify(input.headers) : null,
+      input.cutIdCount ?? 0,
     )
     .run();
 
@@ -347,14 +347,13 @@ function buildGenericInsertStatements(
     const params: (string | number)[] = [];
 
     for (const row of slice) {
-      const sanitizedRecord = stripForbiddenPiiFields(row.record);
       params.push(
         budgetYear,
         runId,
         row.rowIndex,
         row.tambon.trim(),
         resolveUnitCode(row),
-        JSON.stringify(sanitizedRecord),
+        JSON.stringify(stripReservedKeys(row.record)),
       );
     }
     params.push(runId);
@@ -412,7 +411,7 @@ function buildElderlyOkInsertStatements(
         row.dim7,
         row.dim8,
         row.dim9,
-        row.record ? JSON.stringify(stripForbiddenPiiFields(row.record)) : null,
+        row.record ? JSON.stringify(stripReservedKeys(row.record)) : null,
       );
     }
     params.push(runId);
@@ -487,18 +486,6 @@ export async function ingestSyncChunk(
       code: 'MODULE_KEY_MISMATCH',
       message: `Chunk moduleKey "${chunk.moduleKey}" does not match run moduleKey "${run.module_key}"`,
     };
-  }
-
-  // Defense-in-depth PDPA check in addition to Zod validation
-  for (const row of chunk.rows) {
-    if (row.record && hasForbiddenPiiKey(row.record)) {
-      return {
-        ok: false,
-        status: 400,
-        code: 'FORBIDDEN_PII_FIELD',
-        message: 'Record must not contain forbidden PDPA field เลขบัตรประชาชน',
-      };
-    }
   }
 
   const previousReceived = Number(run.received_rows) || 0;
@@ -578,6 +565,7 @@ export async function ingestSyncChunk(
 
 export interface CommitSyncRunResultData {
   response: SyncCommitResponse;
+  cutIdCount: number;
   source: SyncSource;
   colo: string;
 }
@@ -594,12 +582,12 @@ export async function commitSyncRun(
 ): Promise<SyncRepoResult<CommitSyncRunResultData>> {
   const run = await db
     .prepare(
-      `SELECT run_id, budget_year, module_key, status, content_hash, expected_rows, received_rows, actor_email, source, colo
+      `SELECT run_id, budget_year, module_key, status, content_hash, expected_rows, received_rows, actor_email, source, colo, cut_id_count
        FROM sync_runs
        WHERE run_id = ?`,
     )
     .bind(runId)
-    .first<SyncRunRow>();
+    .first<SyncRunRow & { cut_id_count: number }>();
 
   if (!run) {
     return {
@@ -747,6 +735,7 @@ export async function commitSyncRun(
         lastRun,
         lastStatus,
       },
+      cutIdCount: run.cut_id_count,
       source: run.source,
       colo: run.colo,
     },

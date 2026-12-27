@@ -69,7 +69,8 @@ Production, totals only, 2026-12-27, screened rows of fiscal year 2570. The vill
 ### Negative / Trade-offs
 - The database and its backups hold more personal data: house number, full birth date, the masked ID, and for อสม. the phone number and the bank account number. A scoping mistake or a leak exposes more than before.
 - The content hash covers every column. A change in a column that no page uses, such as `ลำดับ`, now makes the sync store the whole file again. One thing is stored and not hashed: the date and time of the export, which the source writes into a title line (`ข้อมูล ณ วันที่ …`, to the second in the elderly lists). With it, no file would ever count as unchanged.
-- `AGENTS.md`, `GLOSSARY.md`, the `CHECK` constraint and the schema check of `scripts/verify-governance.mjs` still state the old rule. They change in the issue that builds decisions 4 and 5; until then the old rule is the one in force.
+- A decimal with 13 decimals or more is stored to 10 decimals. It is no national ID, but the database refuses 13 digits in a row wherever they stand.
+- Decisions 4 and 5 are in force since #184 (`migrations/0013_source_masked_national_id.sql`). A number that is cut leaves the same 8 digits, so the content hash also covers how many were cut; otherwise a source that starts to send full numbers would look unchanged and nobody would be told.
 - A refused file leaves a dataset at its last state until a `SUPER_ADMIN` looks at the `ซิงก์ข้อมูล` page. Nothing outside this system tells them.
 
 ### Invariants & Guardrails

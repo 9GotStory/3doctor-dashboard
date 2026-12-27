@@ -72,7 +72,8 @@
    - **ดึงทะเบียนครั้งแรกทั้งหมด:** ใช้คำสั่งบนเครื่องในประเทศไทยแทนหน้าเว็บ เพราะมีจำนวนมาก: `node scripts/th-sync-runner.mjs --module PERSONAL --detail-limit 2000`
 4. กลไกเบื้องหลัง:
    - **Shared Encrypted CI4 Session (`moph_upstream_session`):** Worker แคชคุกกี้ CI4 ที่เข้ารหัสด้วย AES-256-GCM ไว้ใน D1 นาน 20 นาที เพื่อให้การดึงหลายโมดูลในรอบเดียวกันใช้การ login เพียง **1 ครั้ง**
-   - **Worker Proxy-Fetch + External Parse:** Worker ส่งไฟล์ `.xlsx` ดิบกลับมาโดยไม่ parse ใน Worker; Browser แปลง `.xlsx`, **ตัด `เลขบัตรประชาชน` ทิ้งก่อนส่งเสมอ** และคำนวณ SHA-256 `content_hash`
+   - **Worker Proxy-Fetch + External Parse:** Worker ส่งไฟล์ `.xlsx` ดิบกลับมาโดยไม่ parse ใน Worker; Browser แปลง `.xlsx`, **ตัดเลขบัตรประชาชนที่เต็ม 13 หลักให้เหลือ 8 หลักแรกก่อนส่งเสมอ** และคำนวณ SHA-256 `content_hash`
+   - **ต้นทางส่งเลขบัตรเต็ม 13 หลัก:** ปกติต้นทางปิด 5 หลักท้ายมาให้ หากวันใดส่งเลขเต็มมา ระบบซิงก์ต่อโดยเก็บเพียง 8 หลักแรก แล้วแจ้งจำนวนช่องที่ตัดในหน้า `/sync` และใน `audit_log` (`RUN_FETCH … cutIds=…`) โปรดแจ้งผู้ดูแลระบบ 3 หมอ
    - **Content-Hash Skip & Atomic Swap:** หากข้อมูลไม่เปลี่ยน `/api/sync/touch` เขียนเพียง 1 แถว; หากเปลี่ยนจะใช้ `stage` → `chunk` (250 แถว) → `commit` (`active_run_id` swap + `abort` อัตโนมัติหากล้มเหลว) พร้อมบันทึก snapshot รายวันลง `unit_progress_snapshots` อัตโนมัติ
 
 ### 2.2 Auto-Sync บนเครื่องในประเทศไทย (`scripts/th-sync-runner.mjs`)
@@ -145,11 +146,11 @@ systemctl --user start --no-block 3doctor-sync.service
 
 ---
 
-## 3. โครงสร้างฐานข้อมูล Cloudflare D1 (18 ตาราง — `migrations/0001` – `0012`)
+## 3. โครงสร้างฐานข้อมูล Cloudflare D1 (18 ตาราง — `migrations/0001` – `0013`)
 
-- **ตารางปฏิบัติการและสิทธิ์ (8 ตาราง):** `users`, `units`, `audit_log`, `oauth_states`, `sessions` (SHA-256 `token_hash`), `sync_runs` (มีชื่อรายงานสองบรรทัดแรกและรายชื่อคอลัมน์ของไฟล์ต้นทาง), `sync_meta`, `moph_upstream_session` (AES-256-GCM)
+- **ตารางปฏิบัติการและสิทธิ์ (8 ตาราง):** `users`, `units`, `audit_log`, `oauth_states`, `sessions` (SHA-256 `token_hash`), `sync_runs` (มีชื่อรายงานสองบรรทัดแรก รายชื่อคอลัมน์ของไฟล์ต้นทาง และจำนวนเลขบัตรเต็มที่ถูกตัด), `sync_meta`, `moph_upstream_session` (AES-256-GCM)
 - **ตารางข้อมูลพื้นที่อำเภอสอง (2 ตาราง):** `subdistricts` (8 ตำบล `540601`–`540608`), `villages` (85 หมู่บ้าน ผูก `unit_code` 1:1)
-- **ตารางข้อมูลประจำปีงบประมาณ (4 ตาราง, `WITHOUT ROWID`, เก็บถาวร `2565..2650`):** `ncds_records`, `carb_records`, `elderly_wait_records` (มี SQL `CHECK` ห้ามมี `เลขบัตรประชาชน`), `elderly_ok_records` (normalized columns และ `record_json` ที่เก็บทุกคอลัมน์จากไฟล์ต้นทางยกเว้น `เลขบัตรประชาชน` โดยมี SQL `CHECK` เดียวกัน; หน่วยบริการจับคู่ตาม [ADR-0023](adr/0023-source-data-is-read-only-and-unit-scope-of-screening-results.md)) — ทุกตารางมี composite read index `idx_*_run_unit_tambon` (`0007`) สำหรับ Paid D1
+- **ตารางข้อมูลประจำปีงบประมาณ (4 ตาราง, `WITHOUT ROWID`, เก็บถาวร `2565..2650`):** `ncds_records`, `carb_records`, `elderly_wait_records` (เก็บ `เลขบัตรประชาชน` เฉพาะแบบที่ต้นทางปิดไว้ และมี SQL `CHECK` ไม่รับตัวเลข 13 หลักติดกัน), `elderly_ok_records` (normalized columns และ `record_json` ที่เก็บทุกคอลัมน์จากไฟล์ต้นทาง โดยมี SQL `CHECK` เดียวกัน; หน่วยบริการจับคู่ตาม [ADR-0023](adr/0023-source-data-is-read-only-and-unit-scope-of-screening-results.md)) — ทุกตารางมี composite read index `idx_*_run_unit_tambon` (`0007`) สำหรับ Paid D1
 - **ตารางผลงานรายวัน (1 ตาราง, Zero-PII):** `unit_progress_snapshots` (`0008` และ `0009` ซึ่งเพิ่มจำนวน อสม. ที่ทำแต่ละบทบาทและจำนวนประชาชน)
 - **ตารางยอดรวมทะเบียนรายสัปดาห์ (1 ตาราง, Zero-PII):** `personal_unit_snapshots` (`0010`) เก็บจำนวนคนรายหน่วยบริการเมื่อการรีเฟรชทะเบียนประจำสัปดาห์เสร็จสมบูรณ์ ยังไม่มีหน้าใดแสดงข้อมูลนี้ ([ADR-0022](adr/0022-weekly-registry-snapshots.md))
 - **ตารางทะเบียนประชากร (2 ตาราง, Non-Fiscal-Year):** `personal_records` (AES-256-GCM `cid_encrypted` / `doctor1_cid_encrypted` + `cid_masked` + `cid_hmac`), `personal_sync_meta`

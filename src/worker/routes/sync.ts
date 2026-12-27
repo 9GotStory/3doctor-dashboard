@@ -522,6 +522,7 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
           acceptFewerRows: body.acceptFewerRows,
           titleLines: body.titleLines,
           headers: body.headers,
+          cutIdCount: body.cutIdCount,
         });
         if (!staged.ok) {
           await appendAudit(c.env.DB, {
@@ -590,7 +591,8 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
           );
         }
 
-        const { response, source, colo } = committed.data;
+        const { response, cutIdCount, source, colo } = committed.data;
+        const cutIds = cutIdCount > 0 ? ` cutIds=${cutIdCount}` : '';
         try {
           await captureDailyProgressSnapshot(c.env.DB, response.budgetYear, nowMs);
         } catch (err) {
@@ -604,7 +606,7 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
           email: user.email,
           scope: 'ALL',
           action: 'RUN_FETCH',
-          details: `${response.moduleKey} [${response.budgetYear}] rows=${response.rowCount} source=${source} colo=${colo || 'unknown'}`,
+          details: `${response.moduleKey} [${response.budgetYear}] rows=${response.rowCount}${cutIds} source=${source} colo=${colo || 'unknown'}`,
           now: new Date(nowMs),
         });
 

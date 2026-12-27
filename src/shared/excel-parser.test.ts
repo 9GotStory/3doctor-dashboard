@@ -101,43 +101,25 @@ describe('parseExcelBuffer — headerRows: 1 (NCDS / CARB / ELDERLY_WAIT)', () =
     expect(parsed.contentHash).toMatch(/^[0-9a-f]{64}$/);
   });
 
-  it('skips blank row 4 and mandatorily strips เลขบัตรประชาชน for ELDERLY_WAIT (PDPA Data Minimization)', async () => {
+  it('skips blank row 4 and stores the masked national ID of ELDERLY_WAIT as the source sends it', async () => {
     const xlsx = buildSyntheticXlsx([
       ['รายชื่อผู้สูงอายุรอคัดกรอง'],
       ['ปีงบประมาณ 2570'],
       ['ลำดับ', 'เลขบัตรประชาชน', 'คำนำหน้า', 'ชื่อ-นามสกุล', 'อายุ (ปี)', 'ตำบล', 'อสม.รับผิดชอบ'],
       ['', '', '', '', '', '', ''], // blank row 4 in real 3doctor ELDERLY_WAIT exports
-      [1, '1234567890123', 'นาย', 'ตัวอย่าง หนึ่ง', 68, 'บ้านกลาง', 'ทดสอบ หนึ่ง'],
-      [2, '9876543210987', 'นาง', 'ตัวอย่าง สอง', 74, 'เตาปูน', 'ทดสอบ สอง'],
+      [1, '12345678XXXXX', 'นาย', 'ตัวอย่าง หนึ่ง', 68, 'บ้านกลาง', 'ทดสอบ หนึ่ง'],
+      [2, '98765432XXXXX', 'นาง', 'ตัวอย่าง สอง', 74, 'เตาปูน', 'ทดสอบ สอง'],
     ]);
 
     const parsed = await parseExcelBuffer(xlsx, 'ELDERLY_WAIT');
     expect(parsed.moduleKey).toBe('ELDERLY_WAIT');
     expect(parsed.rowCount).toBe(2);
-    expect(parsed.headers).not.toContain('เลขบัตรประชาชน');
-
-    for (const row of parsed.rows) {
-      expect(Object.hasOwn(row.record, 'เลขบัตรประชาชน')).toBe(false);
-      const serialized = JSON.stringify(row.record);
-      expect(serialized).not.toContain('เลขบัตรประชาชน');
-      expect(serialized).not.toContain('1234567890123');
-      expect(serialized).not.toContain('9876543210987');
-    }
-
-    expect(parsed.rows[0]?.tambon).toBe('บ้านกลาง');
-    expect(parsed.rows[1]?.tambon).toBe('เตาปูน');
-
-    // Hash invariance: workbooks differing ONLY in stripped เลขบัตรประชาชน yield identical contentHash
-    const xlsxDifferentPid = buildSyntheticXlsx([
-      ['รายชื่อผู้สูงอายุรอคัดกรอง'],
-      ['ปีงบประมาณ 2570'],
-      ['ลำดับ', 'เลขบัตรประชาชน', 'คำนำหน้า', 'ชื่อ-นามสกุล', 'อายุ (ปี)', 'ตำบล', 'อสม.รับผิดชอบ'],
-      ['', '', '', '', '', '', ''],
-      [1, '1111111111111', 'นาย', 'ตัวอย่าง หนึ่ง', 68, 'บ้านกลาง', 'ทดสอบ หนึ่ง'],
-      [2, '0000000000000', 'นาง', 'ตัวอย่าง สอง', 74, 'เตาปูน', 'ทดสอบ สอง'],
+    expect(parsed.rows.map((row) => row.record['เลขบัตรประชาชน'])).toEqual([
+      '12345678XXXXX',
+      '98765432XXXXX',
     ]);
-    const parsedDifferentPid = await parseExcelBuffer(xlsxDifferentPid, 'ELDERLY_WAIT');
-    expect(parsedDifferentPid.contentHash).toBe(parsed.contentHash);
+    expect(parsed.rows.map((row) => row.tambon)).toEqual(['บ้านกลาง', 'เตาปูน']);
+    expect(parsed.cutIdCount).toBe(0);
   });
 
   it('produces identical contentHash for identical data across separately generated workbooks', async () => {
@@ -166,7 +148,7 @@ describe('parseExcelBuffer — headerRows: 1 (NCDS / CARB / ELDERLY_WAIT)', () =
 });
 
 describe('parseExcelBuffer — headerRows: 2 (ELDERLY_OK merged 9-dimension headers)', () => {
-  it('merges row 3 + row 4 headers, maps all 9 dimensions, formats birth year CE->BE, and strips เลขบัตรประชาชน', async () => {
+  it('merges row 3 + row 4 headers, maps all 9 dimensions and formats birth year CE->BE', async () => {
     const xlsx = buildSyntheticXlsx([
       ['รายงานผลการคัดกรองผู้สูงอายุ 9 ด้าน'],
       ['อำเภอสอง จังหวัดแพร่'],
@@ -210,7 +192,7 @@ describe('parseExcelBuffer — headerRows: 2 (ELDERLY_OK merged 9-dimension head
       ],
       [
         1,
-        '1111111111111',
+        '11111111XXXXX',
         'นาง',
         'ตัวอย่าง คัดกรองหนึ่ง',
         '1949-11-30',
@@ -229,7 +211,7 @@ describe('parseExcelBuffer — headerRows: 2 (ELDERLY_OK merged 9-dimension head
       ],
       [
         2,
-        '0000000000000',
+        '00000000XXXXX',
         'นาย',
         'ตัวอย่าง คัดกรองสอง',
         '30/11/2492',
@@ -251,7 +233,6 @@ describe('parseExcelBuffer — headerRows: 2 (ELDERLY_OK merged 9-dimension head
     const parsed = await parseExcelBuffer(xlsx, 'ELDERLY_OK');
     expect(parsed.moduleKey).toBe('ELDERLY_OK');
     expect(parsed.rowCount).toBe(2);
-    expect(parsed.headers).not.toContain('เลขบัตรประชาชน');
     expect(parsed.headers).toContain('ผลการคัดกรอง_ด้านที่ 1');
     expect(parsed.headers).toContain('ด้านที่ 2');
     expect(parsed.headers).toContain('ด้านที่ 9');
@@ -321,7 +302,7 @@ describe('parseExcelBuffer — headerRows: 2 (ELDERLY_OK merged 9-dimension head
     ];
     const PERSON = [
       1,
-      '1111111111111',
+      '11111111XXXXX',
       'นาง',
       'ตัวอย่าง คัดกรองหนึ่ง',
       '30/11/2492',
@@ -340,10 +321,11 @@ describe('parseExcelBuffer — headerRows: 2 (ELDERLY_OK merged 9-dimension head
         'ELDERLY_OK',
       );
 
-    it('keeps every column under its merged name, except the national ID', async () => {
+    it('keeps every column under its merged name', async () => {
       const parsed = await parsePerson(PERSON);
       expect(parsed.rows[0]?.record).toEqual({
         ลำดับ: 1,
+        เลขบัตรประชาชน: '11111111XXXXX',
         คำนำหน้า: 'นาง',
         'ชื่อ-นามสกุล': 'ตัวอย่าง คัดกรองหนึ่ง',
         'วัน/เดือน/ปี(เกิด)': '30/11/2492',
@@ -375,7 +357,7 @@ describe('parseExcelBuffer — headerRows: 2 (ELDERLY_OK merged 9-dimension head
           .contentHash;
 
       expect(await changed('ลำดับ', 1)).toBe(contentHash);
-      expect(await changed('เลขบัตรประชาชน', '0000000000000')).toBe(contentHash);
+      expect(await changed('เลขบัตรประชาชน', '00000000XXXXX')).not.toBe(contentHash);
       expect(await changed('ลำดับ', 2)).not.toBe(contentHash);
       expect(await changed('บ้านเลขที่', '99/8')).not.toBe(contentHash);
       expect(await changed('หมู่ที่', 4)).not.toBe(contentHash);
@@ -399,21 +381,6 @@ describe('parseExcelBuffer — headerRows: 2 (ELDERLY_OK merged 9-dimension head
         }
       },
     );
-  });
-
-  it('drops the national ID column of a file with two header rows, repeated or not', async () => {
-    const parsed = await parseExcelBuffer(
-      buildSyntheticXlsx([
-        ['รายงาน'],
-        ['อำเภอสอง'],
-        ['ลำดับ', 'เลขบัตรประชาชน', 'เลขบัตรประชาชน', 'ตำบล', 'ผลการคัดกรอง'],
-        ['', '', '', '', 'ด้านที่ 1'],
-        [1, '1111111111111', '1111111111111', 'บ้านกลาง', 'ปกติ'],
-      ]),
-      'ELDERLY_OK',
-    );
-    expect(parsed.headers).toEqual(['ลำดับ', 'ตำบล', 'ผลการคัดกรอง_ด้านที่ 1']);
-    expect(JSON.stringify(parsed)).not.toContain('1111111111111');
   });
 
   it('rejects malformed matrices, invalid moduleKey, and filters prototype-polluting headers', async () => {
@@ -557,30 +524,83 @@ describe('every cell of a source file is kept (#183, ADR-0027)', () => {
       expect(otherArea.contentHash).not.toBe(first.contentHash);
     });
 
-    // A header merged over two columns leaves the second one blank
-    it.each([['1111111111111'], [1111111111111], ['1 1111 11111 11 1'], ['11111111XXXXX']])(
-      'drops a column with a blank header that holds a national ID such as %s',
-      async (nationalId) => {
-        const parsed = await parse(
-          ['ลำดับ', 'เลขบัตรประชาชน', '', 'ตำบล', ''],
-          [
-            [1, nationalId, '', 'บ้านกลาง', 'มีค่า'],
-            [2, '', nationalId, 'บ้านหนุน', ''],
-          ],
-        );
-        expect(parsed.headers).toEqual(['ลำดับ', 'ตำบล', 'คอลัมน์ที่ 5']);
-        expect(JSON.stringify(parsed)).not.toContain(String(nationalId));
-      },
-    );
-
-    it('drops the national ID and reserved keys, repeated or not', async () => {
+    it.each([
+      ['1234567890123'],
+      [1234567890123],
+      ['1 2345 67890 12 3'],
+      ['1-2345-67890-12-3'],
+      ["'1234567890123"],
+      ['เลข 1234567890123 ซ้ำ'],
+      ['เลข 1-2345-67890-12-3 ซ้ำ'],
+    ])('cuts the full national ID %s to its first 8 digits, under any header', async (fullId) => {
       const parsed = await parse(
-        ['ลำดับ', 'เลขบัตรประชาชน', ' เลขบัตรประชาชน ', '__proto__', 'constructor', 'ตำบล'],
-        [[1, '1111111111111', '1111111111111', 'x', 'y', 'บ้านกลาง']],
+        ['ลำดับ', 'เลขบัตรประชาชน', '', 'ตำบล', 'หมายเหตุ'],
+        [
+          [1, fullId, '', 'บ้านกลาง', ''],
+          [2, '', fullId, 'บ้านหนุน', fullId],
+        ],
+      );
+      expect(parsed.headers).toEqual(['ลำดับ', 'เลขบัตรประชาชน', 'คอลัมน์ที่ 3', 'ตำบล', 'หมายเหตุ']);
+      const [first, second] = parsed.rows.map((row) => row.record);
+      for (const cell of [first?.['เลขบัตรประชาชน'], second?.['คอลัมน์ที่ 3'], second?.['หมายเหตุ']]) {
+        expect(cell).toContain('12345678XXXXX');
+      }
+      expect(JSON.stringify(parsed.rows).replace(/[\s-]/g, '')).not.toMatch(/123456789/);
+      expect(parsed.cutIdCount).toBe(3);
+    });
+
+    it('leaves a long decimal, a range of dates and a telephone number alone', async () => {
+      const cells = [
+        71.41666666666667,
+        '71.41666666666667',
+        '1-1-2568 - 30-9-2569',
+        '081-234-5678 123',
+        '0812345678 123',
+      ];
+      const parsed = await parseWorksheetMatrix(
+        [['รายงาน'], ['อำเภอสอง'], ['ตำบล', 'ก', 'ข', 'ค', 'ง', 'จ'], ['บ้านกลาง', ...cells]],
+        'ELDERLY_WAIT',
+      );
+      expect(parsed.cutIdCount).toBe(0);
+      expect(parsed.rows[0]).toMatchObject({
+        // Kept to 10 decimals: more of them would be 13 digits in a row, which D1 refuses
+        record: { ก: 71.4166666667, ข: '71.4166666667', ค: cells[2], ง: cells[3], จ: cells[4] },
+      });
+    });
+
+    it('cuts a full national ID outside the data rows too', async () => {
+      const parsed = await parse(
+        ['ลำดับ', '1111111111111', 'ตำบล'],
+        [[1, 'ก', 'บ้านกลาง']],
+        [['ผู้ส่งออก 1111111111111'], ['อำเภอสอง']],
+      );
+      expect(parsed.titleLines[0]).toBe('ผู้ส่งออก 11111111XXXXX');
+      expect(parsed.headers).toEqual(['ลำดับ', '11111111XXXXX', 'ตำบล']);
+      expect(parsed.cutIdCount).toBe(2);
+    });
+
+    it('leaves other numbers as they are', async () => {
+      const cells = ['081-234-5678, 02-123-4567', '30-11-2492', 71.5, '99/9', '123456789012'];
+      const parsed = await parse(['ก', 'ข', 'ค', 'ง', 'จ', 'ตำบล'], [[...cells, 'บ้านกลาง']]);
+      expect(Object.values(parsed.rows[0]?.record ?? {}).slice(0, 5)).toEqual(cells);
+      expect(parsed.cutIdCount).toBe(0);
+    });
+
+    // The cells are equal after the cut. With one hash the sync would skip the file, and nobody
+    // would learn that the source sends full numbers now
+    it('gives another content hash when the source starts to send full national IDs', async () => {
+      const hashOf = async (id: string) =>
+        (await parse(['เลขบัตรประชาชน', 'ตำบล'], [[id, 'บ้านกลาง']])).contentHash;
+      expect(await hashOf('1111111111111')).not.toBe(await hashOf('11111111XXXXX'));
+    });
+
+    it('drops reserved keys', async () => {
+      const parsed = await parse(
+        ['ลำดับ', '__proto__', 'constructor', 'ตำบล'],
+        [[1, 'x', 'y', 'บ้านกลาง']],
       );
       expect(parsed.headers).toEqual(['ลำดับ', 'ตำบล']);
       expect(parsed.rows[0]?.record).toEqual({ ลำดับ: 1, ตำบล: 'บ้านกลาง' });
-      expect(JSON.stringify(parsed)).not.toContain('1111111111111');
     });
   });
 });

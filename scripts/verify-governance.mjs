@@ -20,13 +20,15 @@
  *     - Zero tracked spreadsheet exports (`.xlsx`, `.xls`, `.csv`)
  *     - Zero unwanted tracked artifacts (`.impeccable/`, `dist/`, `.wrangler/`, `.scratch/`, `*.bak`)
  *     - Synthetic-only test & seed fixtures (zero real emails, real 13-digit national IDs, or real phones)
- *     - Static Cloudflare D1 schema PDPA invariants (`migrations/0001_init.sql`)
+ *     - Cloudflare D1 schema: required tables, no column of a plaintext national ID, and a CHECK
+ *       on both elderly tables against 13 digits in a row (`scripts/lib/schema-check.mjs`)
  */
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { findSchemaFailures } from './lib/schema-check.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -386,7 +388,7 @@ function verifyPdpaAndSyntheticCompliance(trackedFiles) {
     }
   }
 
-  // 4. Static D1 schema & PDPA Data Minimization invariants (ADR-0007)
+  // 4. D1 schema invariants (ADR-0007) and its rules on national IDs (ADR-0008, ADR-0027)
   const migrationsDir = path.join(REPO_ROOT, 'migrations');
   const migrationPath = path.join(migrationsDir, '0001_init.sql');
   if (!fs.existsSync(migrationPath)) {
@@ -416,36 +418,12 @@ function verifyPdpaAndSyntheticCompliance(trackedFiles) {
       failures.push('migrations/0001_init.sql sessions table must key on SHA-256 token_hash');
     }
 
-    // Scan all SQL migrations to ensure no column ever persists plaintext Thai national IDs
-    // (ADR-0007 zero-storage on elderly_wait_records; ADR-0008 allows only cid_encrypted,
-    // cid_masked, cid_hmac, and doctor1_cid_encrypted in personal_records)
-    const sqlFiles = fs
+    const migrations = fs
       .readdirSync(migrationsDir)
       .filter((f) => f.endsWith('.sql'))
-      .sort();
-    for (const file of sqlFiles) {
-      const content = fs.readFileSync(path.join(migrationsDir, file), 'utf8');
-      const strippedSql = content
-        .replace(/--[^\n]*/g, '')
-        .replace(/CHECK\s*\([^)]*instr\s*\([^)]*"เลขบัตรประชาชน"[^)]*\)[^)]*\)/gi, '');
-      if (
-        /(?:เลขบัตรประชาชน|\bnational_id\b|\bid_card\b|\bcid\b|\bcitizen_cid\b|\bdoctor1_cid\b)/i.test(
-          strippedSql,
-        )
-      ) {
-        failures.push(
-          `migrations/${file} must NOT declare any plaintext Thai national ID column (PDPA Data Minimization)`,
-        );
-      }
-    }
-  }
-
-  const seedPath = path.join(REPO_ROOT, 'scripts', 'seed.sql');
-  if (fs.existsSync(seedPath)) {
-    const seedSql = fs.readFileSync(seedPath, 'utf8');
-    if (/"เลขบัตรประชาชน"\s*:/.test(seedSql)) {
-      failures.push('scripts/seed.sql must NOT embed เลขบัตรประชาชน in elderly_wait_records');
-    }
+      .sort()
+      .map((f) => fs.readFileSync(path.join(migrationsDir, f), 'utf8'));
+    failures.push(...findSchemaFailures(migrations).map((failure) => `migrations: ${failure}`));
   }
 
   if (failures.length > 0) {
