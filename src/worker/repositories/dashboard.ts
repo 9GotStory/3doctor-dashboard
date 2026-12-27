@@ -3,7 +3,6 @@ import {
   buildDashboardBudgetYears,
   CARB_STATUS_COLUMNS,
   countByCitizensScreened,
-  FORBIDDEN_PII_HEADERS,
   getCurrentBudgetYear,
   getNcdsStage,
   isStatusDone,
@@ -15,6 +14,7 @@ import {
   NO_UNIT_SENTINEL,
   normalizeBudgetYear,
   readNcdsItems,
+  RESPONSE_COLUMNS,
   type BudgetYearsResponse,
   type DashboardOverviewResponse,
   type DashboardOverviewUnitRow,
@@ -36,6 +36,7 @@ import {
   type GenericRecord,
   type NcdsLastYearResponse,
   type NcdsResponse,
+  type ReturnedDataset,
   type TambonsResponse,
 } from '@shared/index';
 import { computeOpaqueKey, importOpaqueKeySecret } from '../lib/opaque-key';
@@ -55,7 +56,6 @@ export const UNMAPPED_UNIT_LABEL = 'ยังไม่ระบุหน่ว�
 const UNIT_NAME_COLUMN = 'สังกัดหน่วยบริการ';
 const MAX_BOUND_TAMBONS = 65 as const;
 const MAX_BOUND_UNITS = 25 as const;
-const PROTOTYPE_POLLUTION_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 export type ElderlyWaitSort = '' | 'name_asc' | 'name_desc' | 'tambon_asc' | 'tambon_desc';
 
@@ -451,7 +451,12 @@ function buildUnitDirectory(
   return { unitByCode, coveredTambonsByUnit, villageCountByUnit, villageNameByKey };
 }
 
-function parseAndSanitizeRecord(recordJson: string, maskNames: boolean): GenericRecord {
+/** A stored row with the columns that a response may carry; one that the row lacks is left out. */
+function readResponseRecord(
+  recordJson: string,
+  dataset: ReturnedDataset,
+  maskNames: boolean,
+): GenericRecord {
   let parsed: unknown;
   try {
     parsed = JSON.parse(recordJson);
@@ -463,25 +468,22 @@ function parseAndSanitizeRecord(recordJson: string, maskNames: boolean): Generic
     return {};
   }
 
-  // Single-pass strip (เลขบัตรประชาชน + prototype-pollution keys), normalize, and PDPA mask
-  // to minimize per-row allocations under Workers Free 10ms CPU limit.
+  const stored = parsed as Record<string, unknown>;
   const out: GenericRecord = {};
-  for (const [key, val] of Object.entries(parsed as Record<string, unknown>)) {
-    if (PROTOTYPE_POLLUTION_KEYS.has(key) || FORBIDDEN_PII_HEADERS.has(key.trim())) {
-      continue;
-    }
-    if (val === undefined) continue;
-    if (maskNames && NAME_HEADERS.has(key)) {
-      out[key] = maskName(val);
+  for (const column of RESPONSE_COLUMNS[dataset]) {
+    if (!Object.hasOwn(stored, column)) continue;
+    const val = stored[column];
+    if (maskNames && NAME_HEADERS.has(column)) {
+      out[column] = maskName(val);
     } else if (
       typeof val === 'string' ||
       typeof val === 'number' ||
       typeof val === 'boolean' ||
       val === null
     ) {
-      out[key] = val;
+      out[column] = val;
     } else {
-      out[key] = String(val);
+      out[column] = String(val);
     }
   }
 
@@ -1339,7 +1341,7 @@ async function loadVolunteerCare(
 ): Promise<Pick<NcdsResponse, 'care' | 'careStatus'>> {
   const volunteers = rows.map((row) => {
     // Names are matched as stored; what the reader sees is masked separately
-    const source = parseAndSanitizeRecord(row.record_json, false);
+    const source = readResponseRecord(row.record_json, 'NCDS', false);
     return {
       unitCode: row.unit_code ?? '',
       name: `${source['คำนำหน้า'] ?? ''}${source['ชื่อ-นามสกุล'] ?? ''}`,
@@ -1418,7 +1420,7 @@ export async function queryNcdsRecords(
 
   const rows = (rowsRes?.results ?? []) as RecordJsonRow[];
   const records = rows.map((row) => {
-    const sanitized = parseAndSanitizeRecord(row.record_json, options.maskNames);
+    const sanitized = readResponseRecord(row.record_json, 'NCDS', options.maskNames);
     if (officeNames.has(String(sanitized[UNIT_NAME_COLUMN] ?? '').trim())) {
       sanitized[UNIT_NAME_COLUMN] =
         hospital && row.unit_code === hospital.code ? hospital.name : UNMAPPED_UNIT_LABEL;
@@ -1489,7 +1491,7 @@ export async function queryNcdsLastYear(
   // The prefix is left out: it changes from one year to the next more often than the name does.
   const byName = new Map<string, { complete: number; listed: number; notStarted: number }>();
   for (const row of rows.results) {
-    const record = parseAndSanitizeRecord(row.record_json, false);
+    const record = readResponseRecord(row.record_json, 'NCDS', false);
     const items = readNcdsItems(record);
     const stage = getNcdsStage(items);
     const name = String(record['ชื่อ-นามสกุล'] ?? '').replace(/\s+/g, '');
@@ -1918,7 +1920,7 @@ export function enrichWaitRecord(
   unitNameOf: (unitCode: string) => string | undefined,
   villageNameOf: (tambon: string, villageNo: number) => string | undefined,
 ): GenericRecord {
-  const sanitized = parseAndSanitizeRecord(row.record_json, maskNames);
+  const sanitized = readResponseRecord(row.record_json, 'ELDERLY_WAIT', maskNames);
   const uCode = row.unit_code ?? '';
   if (uCode) {
     sanitized.unit_code = uCode;
@@ -1956,7 +1958,7 @@ export function parseVillageFilterKey(
  *   `LIMIT 50 OFFSET ?` reading only 50 JSON rows even district-wide (supports SQL `tambon` sort).
  * - Filtered path (`search`, `screenerHash`, `name_*` sort): filters strictly in SQL by tambon/unit/village first,
  *   matches keyed HMAC `screenerHash` on SQL-extracted raw volunteer name server-side (zero oracle),
- *   and applies `search` ONLY after `parseAndSanitizeRecord(..., maskNames)` so a user who gets
+ *   and applies `search` ONLY after `readResponseRecord(..., maskNames)` so a user who gets
  *   masked names can never probe masked characters.
  */
 export async function queryElderlyWaitPage(

@@ -119,8 +119,6 @@ describe('Dashboard API routes (/api/budget-years, /tambons, /ncds, /elderly, /e
         JSON.stringify({
           คำนำหน้า: 'นาง',
           'ชื่อ-นามสกุล': 'กานดา ใจดีมาก',
-          ผู้คัดกรอง: 'พยาบาล หนึ่ง',
-          'อสม.รับผิดชอบ': 'อาสาสมัคร กข',
           ตำบล: 'บ้านกลาง',
         }),
       ),
@@ -130,7 +128,6 @@ describe('Dashboard API routes (/api/budget-years, /tambons, /ncds, /elderly, /e
         JSON.stringify({
           คำนำหน้า: 'นาย',
           'ชื่อ-นามสกุล': 'ประเสริฐ บ้านหนุน',
-          ชื่อ: 'ประเสริฐ',
           ตำบล: 'บ้านหนุน',
         }),
       ),
@@ -358,10 +355,7 @@ describe('Dashboard API routes (/api/budget-years, /tambons, /ncds, /elderly, /e
     const unitNcds = ncdsResponseSchema.parse(JSON.parse(unitRawText));
     expect(unitNcds.total).toBe(2);
     expect(unitNcds.records[0]?.['คำนำหน้า']).toBe('นาง');
-    expect(unitNcds.records[0]?.['ชื่อ-นามสกุล']).toBe('กานดา ใจดีมาก');
-    expect(unitNcds.records[0]?.['ผู้คัดกรอง']).toBe('พยาบาล หนึ่ง');
-    expect(unitNcds.records[0]?.['อสม.รับผิดชอบ']).toBe('อาสาสมัคร กข');
-    expect(unitNcds.records[1]?.['ชื่อ']).toBe('ประเสริฐ');
+    expect(unitNcds.records.map((r) => r['ชื่อ-นามสกุล'])).toEqual(['กานดา ใจดีมาก', 'ประเสริฐ บ้านหนุน']);
 
     // Fail-closed STAFF with empty tambon gets 0 rows
     const noTambonRes = await app.request(
