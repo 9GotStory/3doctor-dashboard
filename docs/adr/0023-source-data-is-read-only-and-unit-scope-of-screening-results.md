@@ -38,6 +38,7 @@ On 2026-12-25 this hid 152 of 7,358 screened rows of fiscal year 2570 from every
 
 - A unit that thaiphc no longer has is switched off, not deleted, because stored rows and accounts name it. It is switched on again when thaiphc has it again. A village is removed, because only its number and tambon are used and thaiphc may give them to another one.
 - `--apply` runs only the SQL file of a dry run, and only if a new comparison gives the same file.
+  _Amended by [ADR-0030](0030-the-worker-reads-thaiphc.md): the Worker reads thaiphc every day and holds the changes that move rows between units._
 - The import never writes the unit of a stored NCDs, นับคาร์บ or screening row. The sync decides that, by one set of rules. A second copy of them in the import had already drifted: it would have given rows back to สสอ.สอง (#79).
 
 ### 2. Unit scope of screening results
@@ -55,6 +56,8 @@ The first step that gives a unit wins:
 2. The screener as หมอคนที่ 1 in the registry, by the same two rules.
 3. **The village of the screened person in the registry (new):** the unit of the village, for the same name without spaces in the same tambon, and only when everyone of that name there has the same unit. Someone of that name in a village without a unit makes the step give nothing.
 4. The only unit of the tambon.
+
+_Amended by [ADR-0027](0027-keep-every-column-the-source-sends.md), decision 10: the village in the file comes before the village of the person in the registry._
 
 Otherwise the unit stays blank. A screener known in two units is ambiguous. NCDs decides this before the registry is asked, because the registry can hold only one of the two. An ambiguous screener goes to step 3 and never to step 4, which would be a guess.
 

@@ -27,11 +27,13 @@ The PO decided on 2026-12-25:
 What does not change:
 
 - No response holds a national ID, and the elderly lists never store one.
+  _Amended by [ADR-0027](0027-keep-every-column-the-source-sends.md): the elderly lists store the masked form that the source sends. No response holds it._
 - `/personal` and `/api/personal/*` stay district-only.
 - `maskPII()` still redacts logs and audit details.
 - Analytics and overview exports stay aggregate-only.
 - An อสม. is named in a URL only by the opaque `screenerHash` (ADR-0011), because URLs end up in browser history and logs.
 - A tab that shows totals only stays that way (ADR-0017, ADR-0018). This record adds no list.
+  _Amended by [ADR-0028](0028-two-forms-of-every-report-tab.md): every report tab names people when one service unit is on view._
 
 Issue #85 left open whether `STAFF` may see counts per อสม. and said that name masking does not change. The first point is answered here and in ADR-0017; the second no longer holds.
 

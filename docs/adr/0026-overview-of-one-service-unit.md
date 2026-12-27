@@ -23,10 +23,12 @@ The PO decided on 2026-12-27:
 1. **One tab, two forms.** The tab is called `ภาพรวม` and opens for every reader. With several units on view it is the ภาพรวมอำเภอ of today. With one unit on view it is the ภาพรวมของหน่วยบริการ. The number of units on view decides, not the role, so the district office sees the same page as the unit when it chooses that unit. For a reader of one unit it is the first page.
 2. **A list of อสม. by name.** It shows every อสม. of the unit with the three jobs side by side: NCDs items done of 6, นับคาร์บ items done of 2, and the elderly people screened of all under their name. This is the only list across jobs. The NCDs and นับคาร์บ tabs stay without one.
 3. **No advice.** The list states what is done. It does not say what an อสม. should do next.
+   _Decisions 2 and 3 amended by [ADR-0028](0028-two-forms-of-every-report-tab.md): every report tab names people when one service unit is on view, and the lists give the ขั้นต่อไป._
 4. **Order.** Fewest jobs started first, then most people waiting. The reader can filter by the number of jobs started.
 5. **Village.** The main village of an อสม. comes from the registry, by the matching of ADR-0017. The page uses nothing else from the registry: no count, no citizen. Without a match the cell is empty.
 6. **No comparison with other units.** The page compares the unit with the elapsed time and with its own earlier year. It shows no rank and no district average.
 7. **Two อสม. of one name** in the unit take one row that says their work cannot be told apart. The people waiting under that name count as not matched, as in ADR-0025.
+   _Decisions 5 and 7 amended by [ADR-0029](0029-matching-of-people-and-volunteers-and-the-data-check-page.md): the ทะเบียน อสม. of thaiphc gives the village, and tells two อสม. of one name apart when the row has a หมู่ที่._
 8. **People waiting without a matched อสม.** are stated in one line under the list, so the parts add up to the total of the page.
 9. **From an อสม. to their people.** The elderly lists get a filter for one อสม., carried in the URL by the opaque `screenerHash` (ADR-0011). It is offered only for an อสม. who has people waiting.
 10. **No download.** Overview files stay aggregate-only. Work sheets with names stay on the elderly tab.

@@ -3,6 +3,7 @@
 - **Status:** Accepted. Name masking for unit roles superseded by [ADR-0019](0019-unit-users-read-names-of-their-own-unit.md)
 - **Date:** 2026-12-16
 - **Scope:** Full-Stack Architecture (`src/worker/`, `src/client/`, `src/shared/`, `migrations/`), Sync Pipeline, Security, Persistence, Operations
+- **Amended by:** [ADR-0027](0027-keep-every-column-the-source-sends.md) (the elderly lists store the national ID in the masked form that the source sends; a full number is still never stored)
 
 ---
 

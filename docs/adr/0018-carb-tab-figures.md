@@ -4,6 +4,7 @@
 - **Date:** 2026-12-25
 - **Scope:** Dashboard API (`src/worker/`), นับคาร์บ tab (`src/client/`), Privacy
 - **Related:** [ADR-0009](0009-admin-portal-area-master-data-and-service-unit-scoping.md), [ADR-0016](0016-pace-concept-and-visual-language.md), [ADR-0017](0017-volunteer-care-counts-on-the-ncds-tab.md), [Issue #91](https://github.com/9GotStory/3doctor-dashboard/issues/91), [Issue #92](https://github.com/9GotStory/3doctor-dashboard/issues/92), [Issue #93](https://github.com/9GotStory/3doctor-dashboard/issues/93)
+- **Amended by:** [ADR-0028](0028-two-forms-of-every-report-tab.md) (decision 2: a list per อสม. when one service unit is on view; diabetes counts stay per unit and stage)
 
 ---
 
