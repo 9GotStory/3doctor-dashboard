@@ -18,6 +18,7 @@ export * from './pdpa';
 export * from './personal-crypto';
 export * from './personal-parser';
 export * from './personal-registry';
+export * from './response-columns';
 export * from './schemas';
 export type {
   ElderlyOkDatasetRow,

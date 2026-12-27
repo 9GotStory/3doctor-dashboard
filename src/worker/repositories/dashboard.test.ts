@@ -140,7 +140,7 @@ describe('Dashboard D1 repository (multi-year, scoping, SQL aggregation, PDPA)',
         }),
       ),
 
-      // Active 2569 NCDS rows (3 rows across 2 tambons + non-whitelisted ชื่อเล่น column)
+      // Active 2569 NCDS rows (3 rows across 3 tambons + columns that the source file does not have)
       env.DB.prepare(
         "INSERT INTO ncds_records (budget_year, sync_run_id, row_index, tambon, record_json) VALUES ('2569', 'run-ncds-2569-active', 0, 'บ้านกลาง', ?)",
       ).bind(
@@ -279,19 +279,18 @@ describe('Dashboard D1 repository (multi-year, scoping, SQL aggregation, PDPA)',
     expect(adminNcds.total).toBe(3);
     expect(adminNcds.updatedAt).toBe('30/09/2569 17:00');
     expect(adminNcds.records[0]?.['ชื่อ-นามสกุล']).toBe('สมหญิง ทดสอบหนึ่ง');
-    expect(adminNcds.records[0]?.['ผู้คัดกรอง']).toBe('เจ้าหน้าที่ หนึ่ง');
-    expect(adminNcds.records[0]?.['อสม.รับผิดชอบ']).toBe('อสม หนึ่ง');
 
-    // `maskNames` masks the whitelisted columns only, never คำนำหน้า & ชื่อเล่น
+    // `maskNames` masks the whitelisted columns only, never คำนำหน้า. Columns that are not on the
+    // list of the dataset are left out (ADR-0027)
     const staffNcds = ncdsResponseSchema.parse(
       await queryNcdsRecords(env.DB, '2569', ['บ้านกลาง'], { maskNames: true }),
     );
     expect(staffNcds.total).toBe(1);
-    expect(staffNcds.records[0]?.['คำนำหน้า']).toBe('นาง');
-    expect(staffNcds.records[0]?.['ชื่อเล่น']).toBe('หญิง');
-    expect(staffNcds.records[0]?.['ชื่อ-นามสกุล']).toBe(maskName('สมหญิง ทดสอบหนึ่ง'));
-    expect(staffNcds.records[0]?.['ผู้คัดกรอง']).toBe(maskName('เจ้าหน้าที่ หนึ่ง'));
-    expect(staffNcds.records[0]?.['อสม.รับผิดชอบ']).toBe(maskName('อสม หนึ่ง'));
+    expect(staffNcds.records[0]).toEqual({
+      คำนำหน้า: 'นาง',
+      'ชื่อ-นามสกุล': maskName('สมหญิง ทดสอบหนึ่ง'),
+      ตำบล: 'บ้านกลาง',
+    });
 
     // Fail-closed __NO_TAMBON__ returns 0 rows
     const deniedNcds = ncdsResponseSchema.parse(
