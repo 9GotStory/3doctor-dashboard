@@ -178,7 +178,7 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
 **คัดกรองผู้สูงอายุ ([ADR-0020](docs/adr/0020-elderly-tab-definitions-and-person-level-registry-use.md))**
 
 - **คนเดียวกัน (`Same person` — [ADR-0029](docs/adr/0029-matching-of-people-and-volunteers-and-the-data-check-page.md))**
-  Two rows of the elderly lists, of the year before or of the ทะเบียนประชากร that are about one person (`src/shared/person-matching.ts`, the only copy of the rules). The name without spaces and the tambon are equal, and the first 8 digits of the national ID do not differ. Of the rows left, an equal birth date beats an equal birth year, and an equal year beats one a year apart. A row without the digits or the date is matched by the rest. Nobody is matched to the registry when two entries still fit.
+  Two rows of the elderly lists, of the year before or of the ทะเบียนประชากร that are about one person (`src/shared/person-matching.ts`, the only copy of the rules). The name without spaces and the tambon are equal, and the first 8 digits of the national ID do not differ. Of the rows left, an equal birth date beats an equal birth year, and an equal year beats one a year apart; more than a year apart are two people. A row without the digits or the date is matched by the rest. Nobody is matched to the registry when two entries still fit.
   - _Avoid_: matching by the digits alone, or a second copy of these rules in SQL.
 
 - **การคัดกรอง 9 ด้าน (`Dimension`)**

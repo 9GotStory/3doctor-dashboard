@@ -151,6 +151,11 @@ describe('the same person by the 8 digits and the birth date (#220, ADR-0029)', 
       now('บัญชีเดียวคนละวันเกิด', { born: '30-11-2500' }),
       now('ซ้ำจริง', { id: ID_A, born: '01-02-2500' }),
       now('ซ้ำจริง', { id: ID_A, born: '01-02-2500' }),
+      // One of the two rows has no birth date, in either order
+      now('ซ้ำวันเกิดก่อน', { born: '01-02-2500' }),
+      now('ซ้ำวันเกิดก่อน'),
+      now('ซ้ำวันเกิดหลัง'),
+      now('ซ้ำวันเกิดหลัง', { born: '01-02-2500' }),
       now('สองบัญชีคนละคน', { id: ID_A }),
       waits('สองบัญชีคนละคน', ID_B),
       now('สองบัญชีคนเดียว', { id: ID_A }),
@@ -215,7 +220,7 @@ describe('the same person by the 8 digits and the birth date (#220, ADR-0029)', 
   });
 
   it('counts as repeated, or as on both lists, only who can be one person', async () => {
-    expect((await summary())?.quality).toMatchObject({ repeatedScreened: 1, onBothLists: 1 });
+    expect((await summary())?.quality).toMatchObject({ repeatedScreened: 3, onBothLists: 1 });
   });
 
   it('counts only people with a birth year as aged 60 or over in the registry', async () => {
@@ -234,7 +239,7 @@ describe('the same person by the 8 digits and the birth date (#220, ADR-0029)', 
     ]) {
       const body = JSON.stringify(await read(`${path}?budgetYear=2570`));
       expect(body, path).not.toMatch(
-        /1{8}|2{8}|1-1111|2-2222|\d\d[-/]\d\d[-/]2(?:499|50\d)|1957-01-05/,
+        /idDigits|birthDay|1{8}|2{8}|1-1111|2-2222|\d\d[-/]\d\d[-/]2(?:499|50\d)|1957-01-05/,
       );
     }
   });
@@ -258,6 +263,6 @@ describe('the same person by the 8 digits and the birth date (#220, ADR-0029)', 
     // Without the two, another namesake is found, and still nobody is dropped
     expect(await find('วันเกิดตรง')).toMatchObject([{ lastYearRisks: 3 }]);
     expect(await totals()).toEqual(withBoth);
-    expect(withBoth).toEqual([23, 5]);
+    expect(withBoth).toEqual([27, 5]);
   });
 });

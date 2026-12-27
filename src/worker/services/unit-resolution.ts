@@ -9,14 +9,13 @@ import {
   readBirthDay,
   readBirthYear,
   readIdDigits,
-  SHOWN_ID_COLUMN,
-  toBirthDay,
+  SOURCE_MASKED_ID_COLUMN,
   type DatasetModuleKey,
-  type PersonIdentity,
   type Role,
   type SyncElderlyOkChunkRow,
   type SyncGenericChunkRow,
 } from '@shared/index';
+import { readRegistryPerson, SQL_REGISTRY_PERSON, type RegistryPersonRow } from './registry-person';
 
 export interface ResolvedUserAccessScope {
   /** Allowed subdistricts (`[]` = unrestricted district-wide, `[NO_TAMBON_SENTINEL]` = fail-closed). */
@@ -294,27 +293,6 @@ function indexVillageUnits(
     codeByVillage.get(`${tambon.trim()}|${normalizeVillageNo(villageNo)}`) ?? '';
 }
 
-/** What a registry row `pr` is matched by. */
-export const SQL_REGISTRY_PERSON = `pr.tambon, pr.first_name || pr.last_name AS name,
-  pr.cid_masked, pr.birth_day, pr.birth_month, pr.birth_year_be`;
-
-export interface RegistryPersonRow {
-  tambon: string;
-  name: string;
-  cid_masked: string;
-  birth_day: string;
-  birth_month: string;
-  birth_year_be: string;
-}
-
-export const readRegistryPerson = (row: RegistryPersonRow): PersonIdentity => ({
-  tambon: row.tambon,
-  name: row.name,
-  idDigits: readIdDigits(row.cid_masked),
-  birthYear: readBirthYear(row.birth_year_be),
-  birthDay: toBirthDay(row.birth_day, row.birth_month),
-});
-
 /** `personInTambon` of a registry row `pr`. The characters are tab and no-break space. */
 const SQL_PERSON_IN_TAMBON = `trim(pr.tambon) || '|' || replace(replace(replace(
   pr.first_name || pr.last_name, ' ', ''), char(9), ''), char(160), '')`;
@@ -323,7 +301,7 @@ const SQL_PERSON_IN_TAMBON = `trim(pr.tambon) || '|' || replace(replace(replace(
  * Finds the unit that looks after the village of a screened person in the registry. Where more than
  * one entry fits, their units must be the same: it is then the unit of either person (ADR-0023).
  */
-async function loadUnitsByPerson(
+async function loadRegistryUnits(
   db: D1Database,
   rows: readonly SyncElderlyOkChunkRow[],
   latestBirthYear: number,
@@ -350,7 +328,7 @@ async function loadUnitsByPerson(
     const entries = findInRegistry({
       tambon: row.tambon,
       name: row.full_name,
-      idDigits: readIdDigits(row.record?.[SHOWN_ID_COLUMN]),
+      idDigits: readIdDigits(row.record?.[SOURCE_MASKED_ID_COLUMN]),
       birthYear: readBirthYear(row.birth_year_be, latestBirthYear),
       birthDay: readBirthDay(row.record?.[BIRTH_DATE_COLUMN]),
     });
@@ -583,7 +561,7 @@ export async function buildUnitResolverForChunk(
       : unitOfVillage(row.tambon, row.record?.['หมู่ที่']);
   };
 
-  const unitFromRegistry = await loadUnitsByPerson(
+  const unitFromRegistry = await loadRegistryUnits(
     db,
     screenedRows.filter((row) => unitFromFile(row) === ''),
     Number(budgetYear) - 1,

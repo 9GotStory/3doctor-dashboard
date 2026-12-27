@@ -4,12 +4,13 @@ import {
   getBirthYearFromAge,
   getElderlyAge,
   getElderlyGroup,
+  findRepeated,
   indexPeople,
   PERSONAL_ELDERLY_GROUP_MAP,
   readBirthDay,
   readBirthYear,
   readIdDigits,
-  SHOWN_ID_COLUMN,
+  SOURCE_MASKED_ID_COLUMN,
   type ElderlyDimensionResult,
   type ElderlyResultGroup,
   type PersonIdentity,
@@ -17,13 +18,15 @@ import {
 } from '@shared/index';
 import { latestSyncDateTime } from '../lib/thai-datetime';
 import {
+  readRegistryPerson,
+  SQL_REGISTRY_PERSON,
+  type RegistryPersonRow,
+} from '../services/registry-person';
+import {
   DISTRICT_OFFICE_SERVICE_TYPE,
   NAMED_UNITS_SQL,
   normalizeVillageNo,
-  readRegistryPerson,
-  SQL_REGISTRY_PERSON,
   type NamedUnitRow,
-  type RegistryPersonRow,
 } from '../services/unit-resolution';
 import {
   buildScreenedTambonsQuery,
@@ -144,7 +147,7 @@ const SQL_HOUSE_NUMBER = `CASE WHEN record_json IS NOT NULL
   THEN trim(coalesce(json_extract(record_json, '$."${HOUSE_NUMBER_COLUMN}"'), '')) END`;
 
 /** Read to match people, and never returned (ADR-0029). */
-const SQL_SHOWN_ID = `json_extract(record_json, '$."${SHOWN_ID_COLUMN}"')`;
+const SQL_SOURCE_MASKED_ID = `json_extract(record_json, '$."${SOURCE_MASKED_ID_COLUMN}"')`;
 const SQL_BIRTH_DATE = `json_extract(record_json, '$."${BIRTH_DATE_COLUMN}"')`;
 
 const readResults = (letters: string): ElderlyDimensionResult[] =>
@@ -201,7 +204,7 @@ interface ScreenedSqlRow {
   tambon: string;
   unit_code: string;
   name: string;
-  shown_id: string | null;
+  masked_id: string | null;
   birth_date: string | null;
   birth_year_be: string;
   volunteer: string;
@@ -217,7 +220,7 @@ interface WaitingSqlRow {
   tambon: string;
   unit_code: string;
   name: string;
-  shown_id: string | null;
+  masked_id: string | null;
   age: number | null;
   village_no: number | null;
   prefix: string;
@@ -337,7 +340,7 @@ export async function loadElderlyPeople(
       db
         .prepare(
           `SELECT budget_year, tambon, ${SQL_COUNTED_UNIT_CODE} AS unit_code, full_name AS name,
-                  ${SQL_SHOWN_ID} AS shown_id, ${SQL_BIRTH_DATE} AS birth_date, birth_year_be,
+                  ${SQL_SOURCE_MASKED_ID} AS masked_id, ${SQL_BIRTH_DATE} AS birth_date, birth_year_be,
                   screener AS volunteer, prefix, ${SQL_RESULTS} AS results,
                   ${SQL_HOUSE_NUMBER} AS house_number, ${SQL_FILE_VILLAGE_NO} AS village_no,
                   summary_result = 'เสี่ยง' AS at_risk, (1 = 1${whereUnit.sql}) AS in_scope
@@ -349,7 +352,7 @@ export async function loadElderlyPeople(
         .prepare(
           `SELECT tambon, ${SQL_COUNTED_UNIT_CODE} AS unit_code,
                   coalesce(json_extract(record_json, '$."ชื่อ-นามสกุล"'), '') AS name,
-                  ${SQL_SHOWN_ID} AS shown_id,
+                  ${SQL_SOURCE_MASKED_ID} AS masked_id,
                   CAST(json_extract(record_json, '$."อายุ (ปี)"') AS INTEGER) AS age,
                   ${SQL_FILE_VILLAGE_NO} AS village_no,
                   coalesce(json_extract(record_json, '$."คำนำหน้า"'), '') AS prefix,
@@ -387,7 +390,7 @@ export async function loadElderlyPeople(
           inScope: r.in_scope === 1,
           prefix: r.prefix,
           name: r.name,
-          idDigits: readIdDigits(r.shown_id),
+          idDigits: readIdDigits(r.masked_id),
           birthYear: readBirthYear(r.birth_year_be, Number(year) - 1),
           birthDay: readBirthDay(r.birth_date),
           volunteer: r.volunteer,
@@ -410,7 +413,7 @@ export async function loadElderlyPeople(
     inScope: r.in_scope === 1 && (scopeTambons?.includes(r.tambon) ?? true),
     prefix: r.prefix,
     name: r.name,
-    idDigits: readIdDigits(r.shown_id),
+    idDigits: readIdDigits(r.masked_id),
     birthYear: r.age && r.age > 0 ? getBirthYearFromAge(budgetYear, r.age) : null,
     birthDay: '',
     volunteer: r.volunteer,
@@ -430,10 +433,7 @@ export async function loadElderlyPeople(
   const findWaiting = indexPeople(waiting);
   const findLastYear = indexPeople(lastYear);
   const findElder = indexPeople(elders && registry ? registry.elders : []);
-  const isRepeated = (person: ListedPerson) => {
-    const [first] = person.isScreened ? findScreened(person) : findWaiting(person);
-    return first !== undefined && first !== person;
-  };
+  const repeated = new Set([...findRepeated(screened), ...findRepeated(waiting)]);
   const withListed = <T extends PersonIdentity>(person: T): WithListed<T> => ({
     ...person,
     isListed: findScreened(person).length > 0 || findWaiting(person).length > 0,
@@ -454,7 +454,7 @@ export async function loadElderlyPeople(
       ),
       registry: elder,
       isOnBothLists: !person.isScreened && findScreened(person).length > 0,
-      isRepeated: isRepeated(person),
+      isRepeated: repeated.has(person),
       volunteerKey: volunteerKeyOf(person),
     };
   });

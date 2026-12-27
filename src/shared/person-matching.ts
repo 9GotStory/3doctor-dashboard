@@ -5,7 +5,7 @@
 import { EARLIEST_BIRTH_YEAR } from './personal-registry';
 
 /** Columns of the elderly lists that are read to match people. No response or log may hold them. */
-export const SHOWN_ID_COLUMN = 'เลขบัตรประชาชน';
+export const SOURCE_MASKED_ID_COLUMN = 'เลขบัตรประชาชน';
 export const BIRTH_DATE_COLUMN = 'วัน/เดือน/ปี(เกิด)';
 
 export interface PersonIdentity {
@@ -48,14 +48,30 @@ export function readBirthDay(date: unknown): string {
   return dayFirst ? toBirthDay(dayFirst[1], dayFirst[2]) : '';
 }
 
+/** Whether both rows give a value and the two values differ. */
+const differ = (a: string, b: string) => a !== '' && b !== '' && a !== b;
+
 /** How well two rows of one name and tambon fit: 0 for two people, 3 for an equal birth date. */
 function compareIdentities(a: PersonIdentity, b: PersonIdentity): 0 | 1 | 2 | 3 {
-  if (a.idDigits !== '' && b.idDigits !== '' && a.idDigits !== b.idDigits) return 0;
+  if (differ(a.idDigits, b.idDigits)) return 0;
   // A row without a birth year fits any
   if (a.birthYear === null || b.birthYear === null) return 1;
   const gap = Math.abs(a.birthYear - b.birthYear);
   if (gap > 0) return gap === 1 ? 1 : 0;
   return a.birthDay !== '' && a.birthDay === b.birthDay ? 3 : 2;
+}
+
+/** Rows without a name are left out: nobody knows who they are about. */
+function groupNamesakes<T extends PersonIdentity>(people: readonly T[]): Map<string, T[]> {
+  const byName = new Map<string, T[]>();
+  for (const person of people) {
+    if (person.name.trim() === '') continue;
+    const key = personInTambon(person.tambon, person.name);
+    const namesakes = byName.get(key);
+    if (namesakes) namesakes.push(person);
+    else byName.set(key, [person]);
+  }
+  return byName;
 }
 
 /**
@@ -65,18 +81,29 @@ function compareIdentities(a: PersonIdentity, b: PersonIdentity): 0 | 1 | 2 | 3 
 export function indexPeople<T extends PersonIdentity>(
   people: readonly T[],
 ): (person: PersonIdentity) => T[] {
-  const byName = new Map<string, T[]>();
-  for (const person of people) {
-    if (person.name.trim() === '') continue;
-    const key = personInTambon(person.tambon, person.name);
-    const namesakes = byName.get(key);
-    if (namesakes) namesakes.push(person);
-    else byName.set(key, [person]);
-  }
+  const byName = groupNamesakes(people);
   return (person) => {
     const namesakes = byName.get(personInTambon(person.tambon, person.name)) ?? [];
     const fits = namesakes.map((namesake) => compareIdentities(person, namesake));
     const best = Math.max(0, ...fits);
     return best === 0 ? [] : namesakes.filter((_, i) => fits[i] === best);
   };
+}
+
+/**
+ * The rows of one list about a person whom an earlier row of it is about. One source wrote both,
+ * so nothing that both rows give may differ, also not the birth year by one.
+ */
+export function findRepeated<T extends PersonIdentity>(list: readonly T[]): Set<T> {
+  const isSame = (a: T, b: T) =>
+    !differ(a.idDigits, b.idDigits) &&
+    !differ(a.birthDay, b.birthDay) &&
+    (a.birthYear === null || b.birthYear === null || a.birthYear === b.birthYear);
+  const repeated = new Set<T>();
+  for (const namesakes of groupNamesakes(list).values()) {
+    namesakes.forEach((person, i) => {
+      if (namesakes.slice(0, i).some((earlier) => isSame(earlier, person))) repeated.add(person);
+    });
+  }
+  return repeated;
 }

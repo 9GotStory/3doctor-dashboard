@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-27
-- **Scope:** Matching in the Worker (`src/worker/services/`, `src/shared/elderly-screening.ts`), the `ตรวจสอบข้อมูล` page and its endpoints, TH Sync Runner, Privacy
+- **Scope:** Matching in the Worker (`src/worker/services/`, `src/shared/person-matching.ts`), the `ตรวจสอบข้อมูล` page and its endpoints, TH Sync Runner, Privacy
 - **Amends:** [ADR-0017](0017-volunteer-care-counts-on-the-ncds-tab.md) (decisions 2 and 3: how an อสม. is matched), [ADR-0020](0020-elderly-tab-definitions-and-person-level-registry-use.md) (decision 2: same person; decision 9: how an อสม. is identified), [ADR-0023](0023-source-data-is-read-only-and-unit-scope-of-screening-results.md) (part 3, step 3: who is the person in the registry), [ADR-0025](0025-jobs-started-per-volunteer-on-the-overview-tab.md) (decisions 3 and 4: identity, two of one name), and [ADR-0026](0026-overview-of-one-service-unit.md) (decisions 5 and 7: village, two อสม. of one name). From now on the rules of matching live in this record, and those records point here.
 - **Related:** [ADR-0008](0008-personal-registry-and-four-tier-rbac.md), [ADR-0019](0019-unit-users-read-names-of-their-own-unit.md), [ADR-0023](0023-source-data-is-read-only-and-unit-scope-of-screening-results.md), [ADR-0027](0027-keep-every-column-the-source-sends.md), [ADR-0028](0028-two-forms-of-every-report-tab.md), [ADR-0030](0030-the-worker-reads-thaiphc.md)
 
@@ -29,7 +29,7 @@ For rows of the two elderly lists, the registry and the year before:
 
 1. The name without spaces and the tambon must be equal.
 2. If both rows carry the eight digits and they differ, the rows are two people.
-3. Among the rows left, an equal full birth date beats an equal birth year, and an equal birth year beats one that is a year apart.
+3. Among the rows left, an equal full birth date beats an equal birth year, and an equal birth year beats one that is a year apart. Rows that are more than a year apart are two people (ADR-0020).
 4. A row without the digits is matched by the rules above without step 2. Nobody is dropped for lack of an ID, and the digits are never the only way to match.
 
 Against the registry, nobody is matched when more than one person still fits (ADR-0020).
@@ -84,8 +84,9 @@ An issue that changes a rule of this record reports, before and after: how many 
 - One record holds the rules, and every change of them comes with numbers.
 
 ### Negative / Trade-offs
-- Decision 1 is in force since #220 (`src/shared/person-matching.ts`). Three things follow from it:
-  - Two rows of one list are the same person only when their birth dates are equal too, where both give one.
+- Decision 1 is in force since #220 (`src/shared/person-matching.ts`). Four things follow from it:
+  - Two rows of one list are the same person only when nothing that both give differs: digits, birth year, day and month of birth.
+  - A registry entry without a birth year takes part by name and tambon. It fits as well as one that is a year apart, so a person can lose a match of that kind. Nobody without a birth year is counted as aged 60 or over.
   - The step that places a screened row by the person's village in the registry asks for a unit and not for a person. When two entries still fit and both live in villages of one unit, the row gets that unit; otherwise it gets none from this step (ADR-0023).
   - Rows stored before #182 have neither the digits nor the birth date and are matched by name, tambon and birth year. A file that no longer has `เลขบัตรประชาชน` is accepted and reported (ADR-0027, decision 7).
 - A national ID entered wrongly in the registry now keeps a person unmatched. They stay in every total, without village from the registry and without dependency group.
