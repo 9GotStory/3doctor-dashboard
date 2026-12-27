@@ -47,6 +47,8 @@ const CARB: ReportRow[] = [
   ]),
   // On this report only
   ['A', 'บ้านกลาง', 'นาง', 'ห้า ทดสอบ', []],
+  ['A', 'บ้านกลาง', 'นาง', 'คู่ ทดสอบ', []],
+  ['A', 'บ้านกลาง', 'นาย', 'คู่ ทดสอบ', []],
 ];
 /** Service unit, tambon, name on the elderly list, people. */
 const WAITING: Array<[string, string, string, number]> = [
@@ -82,6 +84,12 @@ const HASH = expect.stringMatching(/^[0-9a-f]{32}$/) as string;
 const cookies: Record<string, string> = {};
 const testEnv: WorkerBindings = { ...env, SYNC_RUNNER_TOKEN: 'synthetic-runner-token-volunteers' };
 
+async function signIn() {
+  for (const user of ['super', 'admin', 'head', 'staff', 'both', 'office', 'lost']) {
+    cookies[user] = (await createSession(env.DB, `uv-${user}@example.test`, NOW_MS)).rawToken;
+  }
+}
+
 const request = (user: string, query: string, bindings = testEnv, now = NOW_MS) =>
   createApp({ now: () => now }).request(
     `${ORIGIN}/api/dashboard/unit-volunteers?budgetYear=2570${query}`,
@@ -110,6 +118,7 @@ const items = (...positions: number[]) => ({ kind: 'items', items: positions });
 const screen = (people: number) => ({ kind: 'screen', people });
 /** What the row of someone without any item done says. */
 const ALL_MISSING = {
+  notOnReports: [],
   ncdsMissing: [0, 1, 2, 3, 4, 5],
   carbMissing: [0, 1],
   nextSteps: { ncds: items(0), carb: items(0, 1), elderly: null },
@@ -226,9 +235,7 @@ describe('GET /api/dashboard/unit-volunteers (#174, ADR-0026)', () => {
         ),
       ),
     ]);
-    for (const user of ['super', 'admin', 'head', 'staff', 'both', 'office', 'lost']) {
-      cookies[user] = (await createSession(env.DB, `uv-${user}@example.test`, NOW_MS)).rawToken;
-    }
+    await signIn();
   });
 
   describe('scope', () => {
@@ -323,12 +330,14 @@ describe('GET /api/dashboard/unit-volunteers (#174, ADR-0026)', () => {
         { ...nothing, name: 'นางสี่ ทดสอบ', ...waitingWith(4) },
         // Two spellings on the waiting list, and most of the people in care in village 3
         { ...nothing, name: 'นางหนึ่ง ทดสอบ', village: three, ...waitingWith(3) },
+        { ...shared, name: 'นางคู่ ทดสอบ', waiting: 0, notOnReports: ['ncds'] },
         // On the นับคาร์บ report only: nothing is known of the NCDs items
         {
           ...nothing,
           name: 'นางห้า ทดสอบ',
           village: one,
           waiting: 0,
+          notOnReports: ['ncds'],
           ncdsMissing: null,
           nextSteps: { ncds: null, carb: items(0, 1), elderly: null },
         },
@@ -423,6 +432,7 @@ describe('GET /api/dashboard/unit-volunteers (#174, ADR-0026)', () => {
       const { volunteers } = await load('staff');
       const closed = volunteers?.filter(({ screenerHash }) => screenerHash === null);
       expect(closed?.map(({ name }) => name)).toEqual([
+        'นางคู่ ทดสอบ',
         'นางห้า ทดสอบ',
         'นางแฝด ทดสอบ',
         'นางซ้ำ ทดสอบ',
@@ -473,7 +483,7 @@ describe('GET /api/dashboard/unit-volunteers (#174, ADR-0026)', () => {
     const list = await load('staff');
     await env.DB.prepare('UPDATE personal_records SET is_active = 1').run();
     expect(list.registryStatus).toBe('empty');
-    expect(list.volunteers).toHaveLength(7);
+    expect(list.volunteers).toHaveLength(8);
     expect(list.volunteers?.every(({ village }) => village === null)).toBe(true);
   });
 
@@ -492,7 +502,6 @@ describe('GET /api/dashboard/unit-volunteers (#174, ADR-0026)', () => {
   });
 
   it('has the missing items and no next step once the fiscal year has ended', async () => {
-    // Last in the file: a later login removes the sessions of the others
     const at = async (time: string) => {
       const now = Date.parse(time);
       cookies.late = (await createSession(env.DB, 'uv-staff@example.test', now)).rawToken;
@@ -509,5 +518,7 @@ describe('GET /api/dashboard/unit-volunteers (#174, ADR-0026)', () => {
       isYearEnded: true,
       volunteers: running.volunteers?.map((v) => ({ ...v, nextSteps: none })),
     });
+    // The logins above ended the sessions of the others
+    await signIn();
   });
 });

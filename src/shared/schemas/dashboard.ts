@@ -551,6 +551,8 @@ const unitVolunteerSchema = z.object({
   ncdsDone: z.number().int().min(0).max(NCDS_STATUS_COLUMNS.length),
   /** Of the two นับคาร์บ items. */
   carbDone: z.number().int().min(0).max(CARB_STATUS_COLUMNS.length),
+  /** Reports without this name in the unit: nothing is known of those items, which is not 0. */
+  notOnReports: z.array(z.enum(['ncds', 'carb'])),
   /** NCDs items not done; `null` for a shared name, and for a name that is not on the report. */
   ncdsMissing: itemPositions(NCDS_STATUS_COLUMNS).nullable(),
   /** The same for the นับคาร์บ items. */
@@ -948,6 +950,7 @@ export type JobWork = z.infer<typeof jobWorkSchema>;
 export type DashboardTrendsResponse = z.infer<typeof dashboardTrendsResponseSchema>;
 export type VolunteersStarted = z.infer<typeof volunteersStartedSchema>;
 export type VolunteersStartedResponse = z.infer<typeof volunteersStartedResponseSchema>;
+export type NextSteps = z.infer<typeof nextStepsSchema>;
 export type UnitVolunteersResponse = z.infer<typeof unitVolunteersResponseSchema>;
 export type VolunteerCare = z.infer<typeof volunteerCareSchema>;
 export type VolunteerCareSummary = z.infer<typeof volunteerCareSummarySchema>;

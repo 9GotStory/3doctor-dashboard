@@ -319,6 +319,7 @@ export async function queryUnitVolunteers(
           village: sharedBy === 1 ? villageOf(name) : null,
           ncdsDone: ncds?.size ?? 0,
           carbDone: carb?.size ?? 0,
+          notOnReports: [...(ncds ? [] : ['ncds' as const]), ...(carb ? [] : ['carb' as const])],
           ncdsMissing,
           carbMissing,
           nextSteps: findNextSteps({ ncdsMissing, carbMissing, waiting }, isYearEnded),

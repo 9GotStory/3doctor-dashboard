@@ -144,6 +144,7 @@ const volunteer = (name: string, figures: Partial<Volunteer> = {}): Volunteer =>
   village: { tambon: 'บ้านกลาง', villageNo: 1, villageName: 'บ้านหนึ่ง' },
   ncdsDone: 0,
   carbDone: 0,
+  notOnReports: [],
   ncdsMissing: [0, 1, 2, 3, 4, 5].slice(figures.ncdsDone),
   carbMissing: [0, 1].slice(figures.carbDone),
   nextSteps: { ncds: null, carb: null, elderly: null },

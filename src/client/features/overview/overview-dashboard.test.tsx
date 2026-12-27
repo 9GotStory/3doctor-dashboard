@@ -595,6 +595,7 @@ describe('Overview of one service unit (#173, ADR-0026)', () => {
       village: null,
       ncdsDone: 6,
       carbDone: 2,
+      notOnReports: [],
       ncdsMissing: [],
       carbMissing: [],
       nextSteps: { ncds: null, carb: null, elderly: null },
@@ -680,12 +681,24 @@ describe('Overview of one service unit (#173, ADR-0026)', () => {
       expect(await rowOf('นางสาม')).not.toContain('คัดกรองครบแล้ว');
     });
 
+    it('calls it complete when every tambon of the unit is chosen', async () => {
+      renderOverview(showVolunteers([volunteer('นางสาม ทดสอบ')]), ['บ้านกลาง', 'บ้านหนุน']);
+      expect(await rowOf('นางสาม')).toContain('คัดกรองครบแล้ว');
+    });
+
     it('states nothing that the data does not know', async () => {
       const unknown = { ncdsMissing: null, carbMissing: null };
       renderOverview(
         showVolunteers([
           volunteer('นางซ้ำ ทดสอบ', { people: 2, sharedBy: 2, ...unknown }),
-          volunteer('นางห้า ทดสอบ', { ncdsDone: 0, ncdsMissing: null }),
+          volunteer('นางห้า ทดสอบ', { ncdsDone: 0, ncdsMissing: null, notOnReports: ['ncds'] }),
+          volunteer('นางคู่ ทดสอบ', {
+            people: 2,
+            sharedBy: 2,
+            carbDone: 0,
+            ...unknown,
+            notOnReports: ['carb'],
+          }),
         ]),
       );
       const shared = await rowOf('นางซ้ำ');
@@ -694,6 +707,9 @@ describe('Overview of one service unit (#173, ADR-0026)', () => {
       const absent = await rowOf('นางห้า');
       expect(absent).toMatch(/ไม่มีชื่อในรายงาน.*นับครบทั้ง 2 รายการ/);
       expect(absent).not.toContain('0 จาก 6');
+      const both = await rowOf('นางคู่');
+      expect(both).toMatch(/แยกผลงานไม่ได้.*6 จาก 6.*ไม่มีชื่อในรายงาน/);
+      expect(both).not.toContain('0 จาก 2');
     });
 
     it('speaks of an ended year as ended, without a next step', async () => {

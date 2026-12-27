@@ -1,14 +1,9 @@
+import type { NextSteps } from './schemas';
+
 /**
  * Missing items and ขั้นต่อไป of one อสม. (ADR-0028). The Worker applies these rules and a page only
  * puts the answer into words. They state what the data shows, never why.
  */
-export interface NextSteps {
-  /** Do these items, by position in the status columns of the job. */
-  ncds: { kind: 'items'; items: number[] } | null;
-  carb: { kind: 'items'; items: number[] } | null;
-  /** Screen the elderly people still waiting. */
-  elderly: { kind: 'screen'; people: number } | null;
-}
 
 /** Positions of the items not done, in the order of the source. */
 export const listMissingItems = (done: readonly boolean[]): number[] =>

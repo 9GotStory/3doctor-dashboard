@@ -5,8 +5,10 @@ import {
   describeMissing,
   describeNextStep,
   describeNotScreened,
+  ITEM_JOBS,
   NEXT_STEP,
   NOT_ON_REPORT,
+  type ItemJob,
 } from '@/features/report/next-step';
 import {
   Blank,
@@ -23,7 +25,6 @@ import { useMediaQuery } from '@/hooks/use-media-query';
 import type { DashboardOverviewUnitRow } from '@/types/api';
 import { formatCount, keepWords } from '../format';
 import { unitVolunteersQueryOptions } from '../queries';
-import { CARB_ITEM_LABELS, NCDS_ITEM_LABELS } from '../roster';
 import { formatVillage } from '../talking-points';
 import {
   describeUnmatched,
@@ -66,7 +67,7 @@ function VolunteerName({
 }
 
 /** What is missing or done in a job, and the ขั้นต่อไป (ADR-0028). */
-function WorkLeft({ state, nextStep }: { state: string | null; nextStep: string | null }) {
+function WorkLines({ state, nextStep }: { state: string | null; nextStep: string | null }) {
   return (
     <>
       {state && <span className="mt-1 block text-sm">{keepWords(state)}</span>}
@@ -100,26 +101,23 @@ function ItemsDone({ done, items }: { done: number; items: number }) {
 }
 
 /** One of the two reports of items: how many are done, which are missing, and what comes next. */
-function ItemJob({
+function ItemsCell({
   job,
   volunteer,
   isYearEnded,
 }: {
-  job: 'ncds' | 'carb';
+  job: ItemJob;
   volunteer: UnitVolunteer;
   isYearEnded: boolean;
 }) {
-  const [done, missing, items] =
-    job === 'ncds'
-      ? [volunteer.ncdsDone, volunteer.ncdsMissing, NCDS_ITEM_LABELS]
-      : [volunteer.carbDone, volunteer.carbMissing, CARB_ITEM_LABELS];
-  if (missing === null && volunteer.sharedBy === 1) {
+  const missing = volunteer[`${job}Missing` as const];
+  if (volunteer.notOnReports.includes(job)) {
     return <span className="text-kram-soft">{NOT_ON_REPORT}</span>;
   }
   return (
     <>
-      <ItemsDone done={done} items={items.length} />
-      <WorkLeft
+      <ItemsDone done={volunteer[`${job}Done` as const]} items={ITEM_JOBS[job].items.length} />
+      <WorkLines
         state={missing && describeMissing(job, missing, isYearEnded)}
         nextStep={describeNextStep(job, volunteer.nextSteps)}
       />
@@ -165,7 +163,7 @@ function ElderlyScreened({
             : `${formatCount(screened)} จาก ${formatCount(all)} คน`}
         </span>
       </span>
-      <WorkLeft
+      <WorkLines
         state={isKnown ? describeNotScreened(waiting, isYearEnded) : null}
         nextStep={describeNextStep('elderly', nextSteps)}
       />
@@ -257,11 +255,11 @@ export function UnitVolunteerList({
     { name: 'หมู่บ้าน', cell: (v) => placeOf(v) || <Blank>{UNKNOWN_VILLAGE_NAME}</Blank> },
     {
       name: '5 บทบาท NCDs',
-      cell: (v) => <ItemJob job="ncds" volunteer={v} isYearEnded={isYearEnded} />,
+      cell: (v) => <ItemsCell job="ncds" volunteer={v} isYearEnded={isYearEnded} />,
     },
     {
       name: 'นับคาร์บ',
-      cell: (v) => <ItemJob job="carb" volunteer={v} isYearEnded={isYearEnded} />,
+      cell: (v) => <ItemsCell job="carb" volunteer={v} isYearEnded={isYearEnded} />,
     },
     {
       name: 'คัดกรองผู้สูงอายุ',
@@ -270,7 +268,9 @@ export function UnitVolunteerList({
           volunteer={v}
           most={most}
           isYearEnded={isYearEnded}
-          isWholeUnit={!withTambon || tambons.length === 0}
+          isWholeUnit={
+            tambons.length === 0 || unit.coveredTambons.every((t) => tambons.includes(t))
+          }
         />
       ),
     },

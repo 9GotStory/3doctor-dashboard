@@ -527,6 +527,7 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
         village: null,
         ncdsDone: 1,
         carbDone: 0,
+        notOnReports: [],
         ncdsMissing: null,
         carbMissing: null,
         nextSteps: { ncds: null, carb: null, elderly: null },

@@ -11,21 +11,22 @@ export const NEXT_STEP = 'ขั้นต่อไป';
 /** In place of 0: the name may only be spelled differently on that report. */
 export const NOT_ON_REPORT = 'ไม่มีชื่อในรายงาน';
 
-const JOBS = {
+/** The two reports of items, with the names of the items in the order of the source. */
+export const ITEM_JOBS = {
   ncds: { items: NCDS_ITEM_LABELS, complete: 'ทำครบ 6 รายการ' },
   carb: { items: CARB_ITEM_LABELS, complete: 'นับครบทั้ง 2 รายการ' },
 } as const;
-type ItemJob = keyof typeof JOBS;
+export type ItemJob = keyof typeof ITEM_JOBS;
 
 const nameItems = (job: ItemJob, positions: readonly number[]) =>
-  joinThaiList(JOBS[job].items.filter((_, item) => positions.includes(item)));
+  joinThaiList(ITEM_JOBS[job].items.filter((_, item) => positions.includes(item)));
 
 export function describeMissing(
   job: ItemJob,
   missing: readonly number[],
   isYearEnded: boolean,
 ): string {
-  const { items, complete } = JOBS[job];
+  const { items, complete } = ITEM_JOBS[job];
   if (missing.length === 0) return complete;
   const notDone = isYearEnded ? 'ไม่ได้ทำ' : 'ยังไม่ได้ทำ';
   return missing.length === items.length

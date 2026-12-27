@@ -59,12 +59,13 @@ Who reads which name is unchanged: Service-Unit Scoping limits the rows, and `ma
 ### Negative / Trade-offs
 - More endpoints return names. Each needs the tests of the elderly lists: no role receives a name outside its scope.
 - A name spelled in two ways, or work that staff recorded, now shows as "not done" next to a name. ADR-0029 reduces the first case; the notes state both.
+  _Since #203 a name that is missing from one of the two reports reads `ไม่มีชื่อในรายงาน`; see In force._
 - The record of first days is the first table of this system's own that names a person. It follows the retention and the scoping of the reports.
 - Diabetes counts stay per unit and stage (ADR-0018). A list per อสม. on the นับคาร์บ tab never carries them.
 - Three decisions of 2026-12-25 and 2026-12-27 are reversed within days. Pages built on them (#89, #96, #106, #174) change again.
 
 ### In force
-- Decisions 3, 5 and 9 on `ภาพรวม` since #203. The rules are in `src/shared/next-step.ts` and `isBudgetYearEnded()`, the words in `src/client/features/report/next-step.ts`; the other tabs use the same two files.
+- Decisions 3, 5 and 9 on `ภาพรวม` since #203. Its elderly step is the number of people waiting; the names, the priority groups and decision 7 come with the elderly tab. The rules are in `src/shared/next-step.ts` and `isBudgetYearEnded()`, the words in `src/client/features/report/next-step.ts`; the other tabs use the same two files.
 - Two อสม. of one name get neither missing items nor a next step, because nobody can tell whose they are. A name that is on only one of the two reports reads `ไม่มีชื่อในรายงาน` for the other job, not `0 จาก 2`. The PO approved both on 2026-12-27.
 
 ### Invariants & Guardrails

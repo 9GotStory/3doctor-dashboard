@@ -124,7 +124,7 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
   A person waiting whose row names no อสม., a name that is on neither report of the area on view, or a name that two อสม. of one unit share.
 
 - **ขั้นต่อไป (`Next step` — [ADR-0028](docs/adr/0028-two-forms-of-every-report-tab.md))**
-  What the data shows that an อสม. still has to do: the first NCDs item not done, in the order of the source; the นับคาร์บ item not done; the people still waiting under their name, with ผู้ที่ควรได้รับการคัดกรองก่อน first. For an อสม. ที่บันทึกผลเหมือนกันทุกคน it is ทบทวนผลร่วมกับ อสม. It states what is missing, never why, and never how to record it in the source system. `findNextSteps()` in `src/shared/next-step.ts` decides, and the page only puts the answer into words.
+  What the data shows that an อสม. still has to do: the first NCDs item not done, in the order of the source; the นับคาร์บ item not done; the people still waiting under their name, with ผู้ที่ควรได้รับการคัดกรองก่อน first. For an อสม. ที่บันทึกผลเหมือนกันทุกคน it is ทบทวนผลร่วมกับ อสม. It states what is missing, never why, and never how to record it in the source system. `findNextSteps()` in `src/shared/next-step.ts` decides for the three jobs on `ภาพรวม`, and the page only puts the answer into words. The priority groups and the review of uniform results come with the คัดกรองผู้สูงอายุ tab.
 
   | Job | Running year | Ended year |
   | --- | --- | --- |
