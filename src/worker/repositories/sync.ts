@@ -25,10 +25,10 @@ const ICT_OFFSET_MS = 7 * 60 * 60 * 1000;
  * - Generic tables (`ncds_records`, `carb_records`, `elderly_wait_records`):
  *   6 params/row + 1 status-guard param -> 16 rows/statement = 97 bound params (<= 100).
  * - `elderly_ok_records`:
- *   19 params/row + 1 status-guard param -> 5 rows/statement = 96 bound params (<= 100).
+ *   20 params/row + 1 status-guard param -> 4 rows/statement = 81 bound params (<= 100).
  */
 export const GENERIC_INSERT_BATCH_ROWS = 16 as const;
-export const ELDERLY_OK_INSERT_BATCH_ROWS = 5 as const;
+export const ELDERLY_OK_INSERT_BATCH_ROWS = 4 as const;
 
 const MODULE_TABLE_MAP: Readonly<Record<DatasetModuleKey, string>> = Object.freeze({
   NCDS: 'ncds_records',
@@ -382,9 +382,9 @@ function buildElderlyOkInsertStatements(
   for (let i = 0; i < rows.length; i += ELDERLY_OK_INSERT_BATCH_ROWS) {
     const slice = rows.slice(i, i + ELDERLY_OK_INSERT_BATCH_ROWS);
     const placeholders = slice
-      .map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .join(', ');
-    const params: (string | number)[] = [];
+    const params: (string | number | null)[] = [];
 
     for (const row of slice) {
       params.push(
@@ -407,6 +407,7 @@ function buildElderlyOkInsertStatements(
         row.dim7,
         row.dim8,
         row.dim9,
+        row.record ? JSON.stringify(stripForbiddenPiiFields(row.record)) : null,
       );
     }
     params.push(runId);
@@ -417,17 +418,17 @@ function buildElderlyOkInsertStatements(
           `WITH batch(
              budget_year, sync_run_id, row_index, tambon, unit_code, prefix, full_name,
              birth_year_be, summary_result, screener,
-             dim1, dim2, dim3, dim4, dim5, dim6, dim7, dim8, dim9
+             dim1, dim2, dim3, dim4, dim5, dim6, dim7, dim8, dim9, record_json
            ) AS (VALUES ${placeholders})
            INSERT OR REPLACE INTO elderly_ok_records (
              budget_year, sync_run_id, row_index, tambon, unit_code, prefix, full_name,
              birth_year_be, summary_result, screener,
-             dim1, dim2, dim3, dim4, dim5, dim6, dim7, dim8, dim9
+             dim1, dim2, dim3, dim4, dim5, dim6, dim7, dim8, dim9, record_json
            )
            SELECT
              budget_year, sync_run_id, row_index, tambon, unit_code, prefix, full_name,
              birth_year_be, summary_result, screener,
-             dim1, dim2, dim3, dim4, dim5, dim6, dim7, dim8, dim9
+             dim1, dim2, dim3, dim4, dim5, dim6, dim7, dim8, dim9, record_json
            FROM batch
            WHERE EXISTS (SELECT 1 FROM sync_runs WHERE run_id = ? AND status = 'staged')`,
         )
@@ -484,16 +485,14 @@ export async function ingestSyncChunk(
   }
 
   // Defense-in-depth PDPA check in addition to Zod validation
-  if (chunk.moduleKey !== 'ELDERLY_OK') {
-    for (const row of chunk.rows) {
-      if (hasForbiddenPiiKey(row.record)) {
-        return {
-          ok: false,
-          status: 400,
-          code: 'FORBIDDEN_PII_FIELD',
-          message: 'Record must not contain forbidden PDPA field เลขบัตรประชาชน',
-        };
-      }
+  for (const row of chunk.rows) {
+    if (row.record && hasForbiddenPiiKey(row.record)) {
+      return {
+        ok: false,
+        status: 400,
+        code: 'FORBIDDEN_PII_FIELD',
+        message: 'Record must not contain forbidden PDPA field เลขบัตรประชาชน',
+      };
     }
   }
 

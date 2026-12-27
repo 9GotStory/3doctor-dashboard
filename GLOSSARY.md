@@ -324,7 +324,7 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
 
 ---
 
-## D1 Table-to-Entity Mapping (`migrations/0001_init.sql` – `0010_registry_snapshots.sql` — 18 Tables)
+## D1 Table-to-Entity Mapping (`migrations/0001_init.sql` – `0011_screened_source_row.sql` — 18 Tables)
 
 All 18 tables live in Cloudflare D1 (`DB` binding), preserving multi-year `budget_year` (`2565..2650`), Service-Unit Scoping (`UNIT_ADMIN`/`STAFF`), four-tier RBAC, Paid D1 composite read indexes (`0007`), and PDPA invariants:
 
@@ -340,7 +340,7 @@ All 18 tables live in Cloudflare D1 (`DB` binding), preserving multi-year `budge
 | `ncds_records` | Multi-Year Data (`NCDS`) | `(sync_run_id, tambon, row_index)` `WITHOUT ROWID` | 1 row per **อสม.** with inline `unit_code` + Paid read index `idx_ncds_run_unit_tambon`; names are returned only inside the reader's Service-Unit Scoping. |
 | `carb_records` | Multi-Year Data (`CARB`) | `(sync_run_id, tambon, row_index)` `WITHOUT ROWID` | 1 row per **อสม.** with inline `unit_code` + Paid read index `idx_carb_run_unit_tambon`; the นับคาร์บ tab gets counts only; names are returned only in the list of อสม. on the ภาพรวม of one service unit (ADR-0026), inside the reader's Service-Unit Scoping. |
 | `elderly_wait_records` | Multi-Year Data (`ELDERLY_WAIT`) | `(sync_run_id, tambon, row_index)` `WITHOUT ROWID` | 1 row per awaiting elderly person with inline `unit_code` + `idx_elderly_wait_run_unit_tambon`; `เลขบัตรประชาชน` stripped/blocked by `CHECK` constraint; names are returned only inside the reader's Service-Unit Scoping. |
-| `elderly_ok_records` | Multi-Year Data (`ELDERLY_OK`) | `(sync_run_id, tambon, row_index)` `WITHOUT ROWID` | Normalized relational columns (`prefix`, `full_name`, `birth_year_be`, `summary_result`, `screener`, `dim1`..`dim9`, inline `unit_code` found by screener, village or tambon per ADR-0023) + `idx_elderly_ok_run_unit_tambon`. |
+| `elderly_ok_records` | Multi-Year Data (`ELDERLY_OK`) | `(sync_run_id, tambon, row_index)` `WITHOUT ROWID` | Normalized relational columns (`prefix`, `full_name`, `birth_year_be`, `summary_result`, `screener`, `dim1`..`dim9`, inline `unit_code` found by screener, village or tambon per ADR-0023) + `idx_elderly_ok_run_unit_tambon`; `record_json` holds the whole source row (`0011`, ADR-0027), without `เลขบัตรประชาชน`, `NULL` in rows stored before it, and no endpoint returns it. |
 | `unit_progress_snapshots` | Daily Trend Snapshots | `(budget_year, snapshot_date, unit_code)` `WITHOUT ROWID` | Aggregate-only daily per-unit coverage & risk metrics, volunteers done per item, volunteers not started and citizens reached (`Asia/Bangkok` `YYYY-MM-DD`, zero PII) + `idx_unit_progress_snapshots_year_unit_date` powering `GET /api/dashboard/trends` (`ADR-0012`, `ADR-0024`). |
 | `personal_records` | Master Registry (`PERSONAL`) | `personal_id` (`TEXT PRIMARY KEY`) | Non-fiscal-year citizen master registry (`hospcode`, profile, address, phone, 3 doctors, elderly group, อสค., 7 diseases, `cid_masked`, AES-256-GCM `cid_encrypted`/`doctor1_cid_encrypted`, `cid_hmac`, `is_active`). Strictly `SUPER_ADMIN` / `ADMIN` read-only. |
 | `personal_sync_meta` | Master Sync Status (`PERSONAL`) | `id = 1` | Tracks latest Stage 1/Stage 2 counts (`records_total`, `active_count`, `detail_synced_count`), timestamps, status, and `last_colo`. |

@@ -172,6 +172,7 @@ function sheetToMatrix(sheet) {
     defval: '',
     blankrows: true,
     raw: true,
+    UTC: true, // As in the shared parser: keeps the day of a date cell in any time zone
   });
 }
 
@@ -421,11 +422,11 @@ function generateImportSql({ users, units, datasets, budgetYear, nowMs }) {
         const values = slice
           .map(
             (r) =>
-              `(${sqlLiteral(budgetYear)}, ${sqlLiteral(runId)}, ${r.rowIndex}, ${sqlLiteral(r.tambon)}, ${sqlLiteral(r.prefix)}, ${sqlLiteral(r.full_name)}, ${sqlLiteral(r.birth_year_be)}, ${sqlLiteral(r.summary_result)}, ${sqlLiteral(r.screener)}, ${sqlLiteral(r.dim1)}, ${sqlLiteral(r.dim2)}, ${sqlLiteral(r.dim3)}, ${sqlLiteral(r.dim4)}, ${sqlLiteral(r.dim5)}, ${sqlLiteral(r.dim6)}, ${sqlLiteral(r.dim7)}, ${sqlLiteral(r.dim8)}, ${sqlLiteral(r.dim9)})`,
+              `(${sqlLiteral(budgetYear)}, ${sqlLiteral(runId)}, ${r.rowIndex}, ${sqlLiteral(r.tambon)}, ${sqlLiteral(r.prefix)}, ${sqlLiteral(r.full_name)}, ${sqlLiteral(r.birth_year_be)}, ${sqlLiteral(r.summary_result)}, ${sqlLiteral(r.screener)}, ${sqlLiteral(r.dim1)}, ${sqlLiteral(r.dim2)}, ${sqlLiteral(r.dim3)}, ${sqlLiteral(r.dim4)}, ${sqlLiteral(r.dim5)}, ${sqlLiteral(r.dim6)}, ${sqlLiteral(r.dim7)}, ${sqlLiteral(r.dim8)}, ${sqlLiteral(r.dim9)}, ${sqlLiteral(r.record && JSON.stringify(r.record))})`,
           )
           .join(', ');
         lines.push(
-          `INSERT OR REPLACE INTO elderly_ok_records (budget_year, sync_run_id, row_index, tambon, prefix, full_name, birth_year_be, summary_result, screener, dim1, dim2, dim3, dim4, dim5, dim6, dim7, dim8, dim9) VALUES ${values};`,
+          `INSERT OR REPLACE INTO elderly_ok_records (budget_year, sync_run_id, row_index, tambon, prefix, full_name, birth_year_be, summary_result, screener, dim1, dim2, dim3, dim4, dim5, dim6, dim7, dim8, dim9, record_json) VALUES ${values};`,
         );
       }
     } else {

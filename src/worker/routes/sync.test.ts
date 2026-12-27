@@ -616,10 +616,10 @@ describe('Worker Sync API routes (/api/sync/*)', () => {
     expect(dashBody.records[0]?.['ตำบล']).toBe('เตาปูน');
   });
 
-  it('ingests ELDERLY_OK chunks respecting D1 100-bound-parameter limit (18 params/row -> <= 5 rows/stmt)', async () => {
+  it('ingests ELDERLY_OK chunks respecting D1 100-bound-parameter limit (20 params/row -> <= 4 rows/stmt)', async () => {
     const app = createApp({ now: () => FIXED_NOW_MS });
 
-    // 23 rows * 18 params = 414 params -> must split across 5 statements inside 1 db.batch()
+    // 23 rows * 20 params = 460 params -> must split across 6 statements inside 1 db.batch()
     const elderlyRows: SyncElderlyOkChunkRow[] = Array.from({ length: 23 }, (_, idx) => ({
       rowIndex: idx,
       tambon: idx % 2 === 0 ? 'บ้านกลาง' : 'บ้านหนุน',

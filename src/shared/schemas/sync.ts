@@ -80,7 +80,8 @@ export const syncGenericChunkRowSchema = z
 
 /**
  * Strict relational row schema for `elderly_ok_records`.
- * `.strict()` guarantees unexpected PII keys such as `เลขบัตรประชาชน` are rejected.
+ * `.strict()` rejects unexpected keys such as `เลขบัตรประชาชน`, and `genericRecordSchema` rejects
+ * that one inside `record`.
  */
 export const syncElderlyOkChunkRowSchema = z
   .object({
@@ -100,6 +101,8 @@ export const syncElderlyOkChunkRowSchema = z
     dim7: z.string(),
     dim8: z.string(),
     dim9: z.string(),
+    /** The whole source row. A client from before #182 does not send it. */
+    record: genericRecordSchema.optional(),
   })
   .strict();
 

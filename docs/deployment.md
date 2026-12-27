@@ -1,6 +1,6 @@
 # Deployment & Rollout Runbook — 3Doctor Dashboard v6.x
 
-> **Architecture:** Single Cloudflare Worker with Static Assets + Cloudflare D1 Paid Plan (**18 tables**, `migrations/0001_init.sql` – `0010_registry_snapshots.sql`, [ADR-0007](adr/0007-cloudflare-workers-d1-single-worker-migration.md) – [ADR-0013](adr/0013-personal-analytics-and-elderly-unit-resolution.md))
+> **Architecture:** Single Cloudflare Worker with Static Assets + Cloudflare D1 Paid Plan (**18 tables**, `migrations/0001_init.sql` – `0011_screened_source_row.sql`, [ADR-0007](adr/0007-cloudflare-workers-d1-single-worker-migration.md) – [ADR-0013](adr/0013-personal-analytics-and-elderly-unit-resolution.md))
 > **Rollback Baseline:** GAS `@160` (`git tag gas-deployed/v5.7.0`) + `https://3doctor-dashboard.pages.dev`
 
 ---
@@ -121,7 +121,7 @@ pnpm deploy:staging
 5. **PDPA Data Minimization:** Confirm zero raw `เลขบัตรประชาชน` exist in D1:
    ```bash
    pnpm exec wrangler d1 execute DB --remote --env staging \
-     --command "SELECT COUNT(*) AS forbidden_count FROM elderly_wait_records WHERE instr(record_json, 'เลขบัตรประชาชน') > 0;"
+     --command "SELECT COUNT(*) AS forbidden_count FROM (SELECT record_json FROM elderly_wait_records UNION ALL SELECT record_json FROM elderly_ok_records) WHERE instr(record_json, 'เลขบัตรประชาชน') > 0;"
    ```
 6. **Live `colo: "BKK"` Manual Sync & TH Sync Runner:**
    - Press `5 บทบาท NCDs` (or `ทุกงาน`) on `/sync` for the current fiscal year (`2570`) → verify `Terminal` shows `colo=BKK` and commits rows; click again to confirm `/api/sync/touch` skip.
