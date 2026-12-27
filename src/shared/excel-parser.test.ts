@@ -541,6 +541,22 @@ describe('every cell of a source file is kept (#183, ADR-0027)', () => {
       expect(await hashOf([...headers, 'ใหม่'], [])).not.toBe(await hashOf(headers, []));
     });
 
+    // The source writes the time of the export into a title line of the elderly lists
+    it('gives one content hash for one content that is exported twice', async () => {
+      const area = 'ข้อมูลพื้นที่ : อำเภอสอง จังหวัดแพร่ จำนวน 1 รายการ';
+      const exported = (secondLine: string) =>
+        parse(['ลำดับ', 'ตำบล'], [[1, 'บ้านกลาง']], [['รายงานตัวอย่าง'], [secondLine]]);
+      const first = await exported(`${area} ข้อมูล ณ วันที่ 2026-12-27 14:18:08`);
+
+      expect(first.titleLines[1]).toBe(`${area} ข้อมูล ณ วันที่ 2026-12-27 14:18:08`);
+      for (const later of ['2026-12-28 08:06:59', '28-12-2569']) {
+        const { contentHash } = await exported(`${area} ข้อมูล ณ วันที่ ${later}`);
+        expect(contentHash).toBe(first.contentHash);
+      }
+      const otherArea = await exported('ข้อมูลพื้นที่ : อื่น ข้อมูล ณ วันที่ 2026-12-27 14:18:08');
+      expect(otherArea.contentHash).not.toBe(first.contentHash);
+    });
+
     // A header merged over two columns leaves the second one blank
     it.each([['1111111111111'], [1111111111111], ['1 1111 11111 11 1'], ['11111111XXXXX']])(
       'drops a column with a blank header that holds a national ID such as %s',
