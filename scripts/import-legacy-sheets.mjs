@@ -348,7 +348,7 @@ async function parseDatasetMatrix(matrix, moduleKey, format, shared) {
       dim9: getDim(row, 9),
     }));
 
-    const contentHash = await computeContentHash({ moduleKey: 'ELDERLY_OK', rows });
+    const contentHash = await computeContentHash({ moduleKey: 'ELDERLY_OK', headers, rows });
     return { moduleKey: 'ELDERLY_OK', headers, rowCount: rows.length, rows, contentHash };
   }
 
@@ -369,7 +369,7 @@ async function parseDatasetMatrix(matrix, moduleKey, format, shared) {
     return { rowIndex, tambon, record };
   });
 
-  const contentHash = await computeContentHash({ moduleKey, rows });
+  const contentHash = await computeContentHash({ moduleKey, headers, rows });
   return { moduleKey, headers, rowCount: rows.length, rows, contentHash };
 }
 

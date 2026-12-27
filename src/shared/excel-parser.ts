@@ -233,9 +233,15 @@ function uniqueName(name: string, taken: ReadonlySet<string>): string {
   return unique;
 }
 
+/** A national ID in full, or in the form that the source masks: 8 digits and 5 X. */
+function looksLikeNationalId(cell: unknown): boolean {
+  return /^\d{8}(?:\d{5}|X{5})$/i.test(asTrimmedString(cell).replace(/[\s-]/g, ''));
+}
+
 /**
  * Every column that has a header or holds a value, except the ones that are never stored
- * (ADR-0027). A column with a blank header is named by its position in the file, from 1.
+ * (ADR-0027). A column with a blank header is named by its position in the file, from 1. One that
+ * holds a national ID is not stored: a header merged over two columns leaves the second one blank.
  */
 function readColumns(
   headerRows: readonly (readonly unknown[] | undefined)[],
@@ -251,7 +257,10 @@ function readColumns(
   for (let index = 0; index < width; index++) {
     const header = readHeader(headerRows, index);
     if (header === null) continue;
-    if (!header && dataRows.every((row) => isEmptyCell(row[index]))) continue;
+    if (!header) {
+      const cells = dataRows.map((row) => row[index]);
+      if (cells.every(isEmptyCell) || cells.some(looksLikeNationalId)) continue;
+    }
     const name = uniqueName(header || `คอลัมน์ที่ ${index + 1}`, taken);
     taken.add(name);
     columns.push({ index, name });

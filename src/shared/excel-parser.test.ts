@@ -541,6 +541,22 @@ describe('every cell of a source file is kept (#183, ADR-0027)', () => {
       expect(await hashOf([...headers, 'ใหม่'], [])).not.toBe(await hashOf(headers, []));
     });
 
+    // A header merged over two columns leaves the second one blank
+    it.each([['1111111111111'], [1111111111111], ['1 1111 11111 11 1'], ['11111111XXXXX']])(
+      'drops a column with a blank header that holds a national ID such as %s',
+      async (nationalId) => {
+        const parsed = await parse(
+          ['ลำดับ', 'เลขบัตรประชาชน', '', 'ตำบล', ''],
+          [
+            [1, nationalId, '', 'บ้านกลาง', 'มีค่า'],
+            [2, '', nationalId, 'บ้านหนุน', ''],
+          ],
+        );
+        expect(parsed.headers).toEqual(['ลำดับ', 'ตำบล', 'คอลัมน์ที่ 5']);
+        expect(JSON.stringify(parsed)).not.toContain(String(nationalId));
+      },
+    );
+
     it('drops the national ID and reserved keys, repeated or not', async () => {
       const parsed = await parse(
         ['ลำดับ', 'เลขบัตรประชาชน', ' เลขบัตรประชาชน ', '__proto__', 'constructor', 'ตำบล'],
