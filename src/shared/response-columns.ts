@@ -6,7 +6,8 @@ import { NCDS_STATUS_COLUMNS } from './ncds-stage';
  * is a decision of the PO, since the source may start to send personal data.
  *
  * Only the datasets whose rows are returned have a list. Responses about นับคาร์บ and the screened
- * list are built field by field.
+ * list are built field by field. The Worker adds the unit code, and to the waiting list the names of
+ * the unit and the village, from its own area data.
  */
 export const RESPONSE_COLUMNS = {
   NCDS: [

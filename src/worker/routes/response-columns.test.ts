@@ -94,14 +94,6 @@ describe('columns that a response may carry (#181, ADR-0027)', () => {
       env.DB.prepare(
         `INSERT INTO ${table} (budget_year, sync_run_id, row_index, tambon, unit_code, record_json) VALUES (?, ?, ?, ?, ?, ?)`,
       ).bind(YEAR, runId, index, TAMBON, UNIT, JSON.stringify(record));
-    const run = (module: string) => [
-      env.DB.prepare(
-        "INSERT INTO sync_runs (run_id, budget_year, module_key, status, content_hash, expected_rows, received_rows) VALUES (?, ?, ?, 'committed', ?, 2, 2)",
-      ).bind(`${module}-${YEAR}`, YEAR, module, 'e'.repeat(64)),
-      env.DB.prepare(
-        "INSERT INTO sync_meta (budget_year, module_key, active_run_id, updated_at, last_status) VALUES (?, ?, ?, '25/12/2569 08:04', 'ok')",
-      ).bind(YEAR, module, `${module}-${YEAR}`),
-    ];
     const user = env.DB.prepare(
       'INSERT OR REPLACE INTO users (email, tambon, unit_code, role, active) VALUES (?, ?, ?, ?, 1)',
     );
@@ -134,8 +126,8 @@ describe('columns that a response may carry (#181, ADR-0027)', () => {
           role,
         );
       }),
-      ...run('NCDS'),
-      ...run('CARB'),
+      ...syncedRun(YEAR, 'NCDS'),
+      ...syncedRun(YEAR, 'CARB'),
       ...syncedRun(YEAR, 'ELDERLY_WAIT'),
       ...syncedRun(YEAR, 'ELDERLY_OK'),
       row('ncds_records', `NCDS-${YEAR}`, 0, { ...NCDS_ROW, ...added }),

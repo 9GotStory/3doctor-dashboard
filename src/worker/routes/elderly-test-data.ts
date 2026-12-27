@@ -1,3 +1,4 @@
+import type { DatasetModuleKey } from '@shared/index';
 import { env } from 'cloudflare:workers';
 
 /** Synthetic rows for the tests of the elderly endpoints. */
@@ -87,7 +88,7 @@ export const citizen = (
   ).bind(`eld-${id++}`, first, last, sex, String(birthYear), moo, tambon, group);
 };
 
-export const syncedRun = (year: string, module: 'ELDERLY_OK' | 'ELDERLY_WAIT') => [
+export const syncedRun = (year: string, module: DatasetModuleKey) => [
   env.DB.prepare(
     "INSERT INTO sync_runs (run_id, budget_year, module_key, status, content_hash, expected_rows, received_rows) VALUES (?, ?, ?, 'committed', ?, 1, 1)",
   ).bind(`${module}-${year}`, year, module, 'd'.repeat(64)),

@@ -451,12 +451,8 @@ function buildUnitDirectory(
   return { unitByCode, coveredTambonsByUnit, villageCountByUnit, villageNameByKey };
 }
 
-/** A stored row with the columns that a response may carry; one that the row lacks is left out. */
-function readResponseRecord(
-  recordJson: string,
-  dataset: ReturnedDataset,
-  maskNames: boolean,
-): GenericRecord {
+/** Every column of a stored row, for computing only: a response takes `readResponseRecord`. */
+function readStoredRecord(recordJson: string): Record<string, unknown> {
   let parsed: unknown;
   try {
     parsed = JSON.parse(recordJson);
@@ -468,7 +464,16 @@ function readResponseRecord(
     return {};
   }
 
-  const stored = parsed as Record<string, unknown>;
+  return parsed as Record<string, unknown>;
+}
+
+/** A stored row with the columns that a response may carry; one that the row lacks is left out. */
+function readResponseRecord(
+  recordJson: string,
+  dataset: ReturnedDataset,
+  maskNames: boolean,
+): GenericRecord {
+  const stored = readStoredRecord(recordJson);
   const out: GenericRecord = {};
   for (const column of RESPONSE_COLUMNS[dataset]) {
     if (!Object.hasOwn(stored, column)) continue;
@@ -1341,7 +1346,7 @@ async function loadVolunteerCare(
 ): Promise<Pick<NcdsResponse, 'care' | 'careStatus'>> {
   const volunteers = rows.map((row) => {
     // Names are matched as stored; what the reader sees is masked separately
-    const source = readResponseRecord(row.record_json, 'NCDS', false);
+    const source = readStoredRecord(row.record_json);
     return {
       unitCode: row.unit_code ?? '',
       name: `${source['คำนำหน้า'] ?? ''}${source['ชื่อ-นามสกุล'] ?? ''}`,
@@ -1486,12 +1491,12 @@ export async function queryNcdsLastYear(
   let total = 0;
   let complete = 0;
   const itemsDone = NCDS_STATUS_COLUMNS.map(() => 0);
-  const lastYearRecords: GenericRecord[] = [];
+  const lastYearRecords: Record<string, unknown>[] = [];
   // Two volunteers of one name in one unit are counted together, so none is counted twice.
   // The prefix is left out: it changes from one year to the next more often than the name does.
   const byName = new Map<string, { complete: number; listed: number; notStarted: number }>();
   for (const row of rows.results) {
-    const record = readResponseRecord(row.record_json, 'NCDS', false);
+    const record = readStoredRecord(row.record_json);
     const items = readNcdsItems(record);
     const stage = getNcdsStage(items);
     const name = String(record['ชื่อ-นามสกุล'] ?? '').replace(/\s+/g, '');
