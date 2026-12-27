@@ -39,6 +39,7 @@ Today a single service unit sees `4 จาก 6` for an อสม. and has to fi
 12. **The phone number of an อสม.** from the ทะเบียน อสม. is shown in the specific form and in the downloads of the job tabs, for the units of the reader. No other column of that list is shown, apart from name and village.
 13. **What cannot be matched inside one job** is named in the specific form of that tab: a person waiting whose อสม. matches nobody, and two อสม. of one name who cannot be told apart, with the words that nothing needs correcting. Where the two source systems do not agree, the tab shows one line with a count and a link to `ตรวจสอบข้อมูล` ([ADR-0029](0029-matching-of-people-and-volunteers-and-the-data-check-page.md)).
 14. **A mockup first.** Each tab gets a mockup and the PO's Design Approval before it is built.
+    _Exception, decided by the PO on 2026-12-27 (#203): `ภาพรวม` has no mockup, because its list of อสม. exists and only its rows gain text. The words are approved first, and the page itself is approved on Staging._
 
 Who reads which name is unchanged: Service-Unit Scoping limits the rows, and `masksReportNames()` alone decides on masking (ADR-0019).
 
@@ -61,6 +62,10 @@ Who reads which name is unchanged: Service-Unit Scoping limits the rows, and `ma
 - The record of first days is the first table of this system's own that names a person. It follows the retention and the scoping of the reports.
 - Diabetes counts stay per unit and stage (ADR-0018). A list per อสม. on the นับคาร์บ tab never carries them.
 - Three decisions of 2026-12-25 and 2026-12-27 are reversed within days. Pages built on them (#89, #96, #106, #174) change again.
+
+### In force
+- Decisions 3, 5 and 9 on `ภาพรวม` since #203. The rules are in `src/shared/next-step.ts` and `isBudgetYearEnded()`, the words in `src/client/features/report/next-step.ts`; the other tabs use the same two files.
+- Two อสม. of one name get neither missing items nor a next step, because nobody can tell whose they are. A name that is on only one of the two reports reads `ไม่มีชื่อในรายงาน` for the other job, not `0 จาก 2`. The PO approved both on 2026-12-27.
 
 ### Invariants & Guardrails
 - Never return a name from an endpoint without Service-Unit Scoping.

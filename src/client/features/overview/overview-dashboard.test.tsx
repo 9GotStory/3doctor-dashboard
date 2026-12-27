@@ -4,6 +4,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '@/lib/api';
+import type { UnitVolunteersResponse, VolunteersStarted } from '@/types/api';
 import * as excelLib from '@/lib/excel';
 import { keepWords } from './format';
 import { OverviewDashboard } from './overview-dashboard';
@@ -583,6 +584,147 @@ describe('Overview of one service unit (#173, ADR-0026)', () => {
       /อสม\. ที่ไม่ได้เริ่ม 15 คน/,
     );
     expect(container.textContent?.replaceAll('\u2060', '')).not.toMatch(/ยังไม่เริ่ม|รอคัดกรอง/);
+  });
+
+  describe('items not done and ขั้นต่อไป of each อสม. (#203, ADR-0028)', () => {
+    type Volunteer = NonNullable<UnitVolunteersResponse['volunteers']>[number];
+    const volunteer = (name: string, overrides: Partial<Volunteer> = {}): Volunteer => ({
+      name,
+      people: 1,
+      sharedBy: 1,
+      village: null,
+      ncdsDone: 6,
+      carbDone: 2,
+      ncdsMissing: [],
+      carbMissing: [],
+      nextSteps: { ncds: null, carb: null, elderly: null },
+      screened: 3,
+      waiting: 0,
+      screenerHash: null,
+      ...overrides,
+    });
+    const showVolunteers = (volunteers: Volunteer[], isYearEnded = false) => {
+      const budgetYear = isYearEnded ? '2569' : '2570';
+      const figures = {
+        volunteers: [volunteers.length, 0, 0, 0],
+        waiting: [0, 0, 0, 0],
+        waitingUnmatched: 0,
+      } satisfies VolunteersStarted;
+      showUnits(budgetYear);
+      vi.spyOn(api, 'getVolunteersStarted').mockResolvedValue({
+        budgetYear,
+        total: figures,
+        units: [{ unitCode: 'S', unitName: 'หน่วยหนึ่ง', ...figures }],
+      });
+      vi.spyOn(api, 'getUnitVolunteers').mockResolvedValue({
+        budgetYear,
+        unitCode: 'S',
+        isYearEnded,
+        volunteers,
+        waitingUnmatched: 0,
+        registryStatus: 'ok',
+      });
+      return budgetYear;
+    };
+    const rowOf = async (name: string) => {
+      const list = await screen.findByRole('table', { name: 'รายชื่อ อสม. และงานทั้ง 3' });
+      const row = within(list)
+        .getAllByRole('row')
+        .find((item) => item.textContent?.includes(name));
+      return row?.textContent?.replaceAll('\u2060', '').replaceAll('\u00a0', ' ');
+    };
+    const behind = volunteer('นางหนึ่ง ทดสอบ', {
+      ncdsDone: 4,
+      carbDone: 0,
+      ncdsMissing: [4, 5],
+      carbMissing: [0, 1],
+      nextSteps: {
+        ncds: { kind: 'items', items: [4] },
+        carb: { kind: 'items', items: [0, 1] },
+        elderly: { kind: 'screen', people: 12 },
+      },
+      waiting: 12,
+    });
+    const idle = volunteer('นางสอง ทดสอบ', {
+      ncdsDone: 0,
+      carbDone: 1,
+      ncdsMissing: [0, 1, 2, 3, 4, 5],
+      carbMissing: [1],
+      nextSteps: {
+        ncds: { kind: 'items', items: [0] },
+        carb: { kind: 'items', items: [1] },
+        elderly: null,
+      },
+    });
+
+    it('says in the row which items are missing and what comes next in each job', async () => {
+      renderOverview(showVolunteers([behind, idle]));
+      const first = await rowOf('นางหนึ่ง');
+      expect(first).toMatch(/4 จาก 6\s*ยังไม่ได้ทำ เยี่ยมบ้านและร่วมรณรงค์\s*ขั้นต่อไป เยี่ยมบ้าน/);
+      expect(first).toMatch(/0 จาก 2\s*ยังไม่ได้ทำทั้ง 2 รายการ\s*ขั้นต่อไป นับของตนเองและนับให้ประชาชน/);
+      expect(first).toMatch(/3 จาก 15 คน\s*ขั้นต่อไป คัดกรองอีก 12 คน/);
+      const second = await rowOf('นางสอง');
+      expect(second).toMatch(/0 จาก 6\s*ยังไม่ได้ทำทั้ง 6 รายการ\s*ขั้นต่อไป คัดกรองตนเอง/);
+      expect(second).toMatch(/1 จาก 2\s*ยังไม่ได้ทำ นับให้ประชาชน\s*ขั้นต่อไป นับให้ประชาชน/);
+    });
+
+    it('says that everything is done, without a next step', async () => {
+      renderOverview(showVolunteers([volunteer('นางสาม ทดสอบ')]));
+      const row = await rowOf('นางสาม');
+      expect(row).toMatch(/ทำครบ 6 รายการ.*นับครบทั้ง 2 รายการ.*คัดกรองครบแล้ว/);
+      expect(row).not.toMatch(/ขั้นต่อไป|ยังไม่ได้ทำ/);
+    });
+
+    it('does not call the screening complete when only a part of the unit is on view', async () => {
+      renderOverview(showVolunteers([volunteer('นางสาม ทดสอบ')]), ['บ้านกลาง']);
+      expect(await rowOf('นางสาม')).not.toContain('คัดกรองครบแล้ว');
+    });
+
+    it('states nothing that the data does not know', async () => {
+      const unknown = { ncdsMissing: null, carbMissing: null };
+      renderOverview(
+        showVolunteers([
+          volunteer('นางซ้ำ ทดสอบ', { people: 2, sharedBy: 2, ...unknown }),
+          volunteer('นางห้า ทดสอบ', { ncdsDone: 0, ncdsMissing: null }),
+        ]),
+      );
+      const shared = await rowOf('นางซ้ำ');
+      expect(shared).toContain('ชื่อซ้ำ 2 คน แยกผลงานไม่ได้');
+      expect(shared).not.toMatch(/ยังไม่ได้ทำ|ขั้นต่อไป|ครบ|ไม่มีชื่อ/);
+      const absent = await rowOf('นางห้า');
+      expect(absent).toMatch(/ไม่มีชื่อในรายงาน.*นับครบทั้ง 2 รายการ/);
+      expect(absent).not.toContain('0 จาก 6');
+    });
+
+    it('speaks of an ended year as ended, without a next step', async () => {
+      const nextSteps = { ncds: null, carb: null, elderly: null };
+      renderOverview(showVolunteers([{ ...behind, nextSteps }], true));
+      const row = await rowOf('นางหนึ่ง');
+      expect(row).toMatch(/ไม่ได้ทำ เยี่ยมบ้านและร่วมรณรงค์.*ไม่ได้ทำทั้ง 2 รายการ.*ไม่ได้คัดกรอง 12 คน/);
+      expect(row).not.toMatch(/ยังไม่|ขั้นต่อไป/);
+    });
+
+    it('says who may have recorded the work and how names are matched, and takes no input', async () => {
+      const { container } = renderOverview(showVolunteers([behind]));
+      await rowOf('นางหนึ่ง');
+      const text = container.textContent?.replaceAll('\u2060', '').replaceAll('\u00a0', ' ');
+      expect(text).toContain('หากเจ้าหน้าที่บันทึกแทน ผลงานนั้นจะไม่อยู่ในชื่อของ อสม.');
+      expect(text).toContain('หากสะกดต่างกันในแต่ละงาน งานที่สะกดต่างไปจะไม่แสดงในแถวของ อสม. คนนั้น');
+      expect(text).not.toMatch(/รูปแบบภาพรวม|รูปแบบเฉพาะเจาะจง/);
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+      expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+      expect(screen.getAllByRole('searchbox')).toHaveLength(1);
+      expect(screen.queryByRole('button', { name: /ดาวน์โหลด/ })).not.toBeInTheDocument();
+    });
+
+    it('asks for no name while several units are on view', async () => {
+      showVolunteers([behind]);
+      showUnits('2570', [only, makeUnitRow('T', { unitName: 'หน่วยสอง' })]);
+      renderOverview('2570');
+      expect(await screen.findByRole('button', { name: /ดาวน์โหลด Excel/ })).toBeInTheDocument();
+      await waitFor(() => expect(api.getVolunteersStarted).toHaveBeenCalled());
+      expect(api.getUnitVolunteers).not.toHaveBeenCalled();
+    });
   });
 
   it('names the only unit of a chosen tambon, which the filter bar does not', async () => {

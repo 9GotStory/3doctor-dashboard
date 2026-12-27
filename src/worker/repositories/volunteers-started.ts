@@ -1,6 +1,9 @@
 import {
   CARB_STATUS_COLUMNS,
   countJobsStarted,
+  findNextSteps,
+  isBudgetYearEnded,
+  listMissingItems,
   maskName,
   NCDS_STATUS_COLUMNS,
   type UnitVolunteersResponse,
@@ -40,9 +43,9 @@ interface Volunteer {
   people: number;
   /** The same in every tambon that the reader may see: a chosen one must not hide a namesake. */
   sharedBy: number;
-  /** Items that anyone of this name has done, by position. */
-  ncds: Set<number>;
-  carb: Set<number>;
+  /** Items that anyone of this name has done, by position; `null` when not on the report. */
+  ncds: Set<number> | null;
+  carb: Set<number> | null;
   screened: number;
   /** Stays 0 for a shared name, whose people are not matched. */
   waiting: number;
@@ -66,7 +69,11 @@ const nameOf = ({ name }: NamedRow) => volunteerNameKey(name);
 const keyOf = (row: NamedRow) => `${row.unit_code || `|${row.tambon}`}|${nameOf(row)}`;
 
 const countJobs = ({ ncds, carb, screened }: Volunteer) =>
-  countJobsStarted({ ncdsDone: ncds.size, carbDone: carb.size, screened });
+  countJobsStarted({ ncdsDone: ncds?.size ?? 0, carbDone: carb?.size ?? 0, screened });
+
+/** Whose item it is cannot be told for a shared name. */
+const findMissing = (done: Set<number> | null, columns: readonly string[], sharedBy: number) =>
+  done && sharedBy === 1 ? listMissingItems(columns.map((_, item) => done.has(item))) : null;
 
 const emptyFigures = (): VolunteersStarted => ({
   volunteers: [0, 0, 0, 0],
@@ -155,8 +162,8 @@ async function loadVolunteers(
         name: '',
         people: 0,
         sharedBy: 0,
-        ncds: new Set(),
-        carb: new Set(),
+        ncds: null,
+        carb: null,
         screened: 0,
         waiting: 0,
       };
@@ -170,8 +177,9 @@ async function loadVolunteers(
       }
       volunteer.people = Math.max(volunteer.people, rowsOfName.inArea);
       volunteer.sharedBy = Math.max(volunteer.sharedBy, rowsOfName.all);
+      const itemsDone = (volunteer[job] ??= new Set());
       [...row.done].forEach((done, item) => {
-        if (done === '1') volunteer[job].add(item);
+        if (done === '1') itemsDone.add(item);
       });
     }
   };
@@ -269,14 +277,26 @@ export async function queryUnitVolunteers(
   budgetYear: string,
   unitCode: string,
   tambonScope: readonly string[],
-  options: Omit<AreaOptions, 'unitFilter'> & { maskNames: boolean; screenerHmacKey: CryptoKey },
+  options: Omit<AreaOptions, 'unitFilter'> & {
+    maskNames: boolean;
+    screenerHmacKey: CryptoKey;
+    nowMs: number;
+  },
 ): Promise<UnitVolunteersResponse> {
   const area = await loadVolunteers(db, budgetYear, tambonScope, {
     ...options,
     unitFilter: [unitCode],
   });
+  const isYearEnded = isBudgetYearEnded(budgetYear, options.nowMs);
   if (!area) {
-    return { budgetYear, unitCode, volunteers: null, waitingUnmatched: 0, registryStatus: null };
+    return {
+      budgetYear,
+      unitCode,
+      isYearEnded,
+      volunteers: null,
+      waitingUnmatched: 0,
+      registryStatus: null,
+    };
   }
 
   const { status, villageOf } = await readMainVillages(db, budgetYear, unitCode);
@@ -287,19 +307,29 @@ export async function queryUnitVolunteers(
   return {
     budgetYear,
     unitCode,
+    isYearEnded,
     volunteers: await Promise.all(
-      sorted.map(async ({ name, people, sharedBy, ncds, carb, screened, waiting }) => ({
-        name: options.maskNames ? maskName(name) : name,
-        people,
-        sharedBy,
-        village: sharedBy === 1 ? villageOf(name) : null,
-        ncdsDone: ncds.size,
-        carbDone: carb.size,
-        screened,
-        waiting,
-        screenerHash:
-          waiting > 0 ? await computeVolunteerHash(unitCode, name, options.screenerHmacKey) : null,
-      })),
+      sorted.map(async ({ name, people, sharedBy, ncds, carb, screened, waiting }) => {
+        const ncdsMissing = findMissing(ncds, NCDS_STATUS_COLUMNS, sharedBy);
+        const carbMissing = findMissing(carb, CARB_STATUS_COLUMNS, sharedBy);
+        return {
+          name: options.maskNames ? maskName(name) : name,
+          people,
+          sharedBy,
+          village: sharedBy === 1 ? villageOf(name) : null,
+          ncdsDone: ncds?.size ?? 0,
+          carbDone: carb?.size ?? 0,
+          ncdsMissing,
+          carbMissing,
+          nextSteps: findNextSteps({ ncdsMissing, carbMissing, waiting }, isYearEnded),
+          screened,
+          waiting,
+          screenerHash:
+            waiting > 0
+              ? await computeVolunteerHash(unitCode, name, options.screenerHmacKey)
+              : null,
+        };
+      }),
     ),
     waitingUnmatched: area.unmatched.reduce((sum, { people }) => sum + people, 0),
     registryStatus: status,

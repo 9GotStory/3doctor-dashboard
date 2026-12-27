@@ -71,6 +71,8 @@ export function keepWords(text: string): string {
     .replaceAll('รับผิดชอบ', 'รับ\u2060ผิด\u2060ชอบ')
     .replaceAll('ปีก่อน', 'ปี\u2060ก่อน')
     .replaceAll('ประจำวัน', 'ประจำ\u2060วัน')
+    .replaceAll('เยี่ยมบ้าน', 'เยี่ยม\u2060บ้าน')
+    .replaceAll('ร่วมรณรงค์', 'ร่วม\u2060รณรงค์')
     .replaceAll('ความจำ', 'ความ\u2060จำ')
     .replaceAll('ผู้ใด', 'ผู้\u2060ใด')
     .replaceAll('สารอาหาร', 'สาร\u2060อาหาร')

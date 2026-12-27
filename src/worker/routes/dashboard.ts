@@ -378,6 +378,7 @@ export function createDashboardRoutes(options: WorkerAppOptions = {}) {
         unitScope: access.unitScope,
         screenerHmacKey: await importScreenerHmacKey(secret),
         maskNames: masksReportNames(user),
+        nowMs: getNowMs(),
       });
       return c.json(result, 200);
     })
