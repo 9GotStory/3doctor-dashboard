@@ -848,6 +848,36 @@ describe('th-sync-runner.mjs and a refused file (#165, #185)', () => {
     expect(lastLine).toContain(`--module NCDS --year 2570 ${flag}`);
   });
 
+  it('still ends with what to check when the next attempt fails for another reason', async () => {
+    let attempts = 0;
+    const url = await startMockServer((req, _body, res) => {
+      if (req.url === '/api/sync/fetch-raw' && ++attempts === 1) {
+        res.writeHead(200, { 'X-CF-Colo': 'BKK' });
+        res.end(syntheticWorkbook);
+        return;
+      }
+      const [status, json] =
+        req.url === '/api/sync/touch'
+          ? [200, { matched: false, skipped: false }]
+          : req.url === '/api/sync/stage'
+            ? [409, { error: REFUSALS.acceptMissingColumns }]
+            : [502, { error: { code: 'UPSTREAM_LOGIN_FAILED', message: 'down' } }];
+      res.writeHead(status as number, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(json));
+    });
+    const result = await run(url, ['--module', 'NCDS']);
+    expect(attempts).toBe(2);
+    expect(result.stderr.trim().split('\n').at(-1)).toContain('--accept-missing-columns');
+  });
+
+  it('keeps an option already given in the command, for a file that lost rows and columns', async () => {
+    const worker = await startRefusingWorker('acceptMissingColumns');
+    const result = await run(worker.url, ['--module', 'NCDS', '--accept-fewer-rows']);
+    expect(result.stderr.trim().split('\n').at(-1)).toContain(
+      '--module NCDS --year 2570 --accept-fewer-rows --accept-missing-columns',
+    );
+  });
+
   it('commits a file that lost a computed column with the option', async () => {
     const worker = await startRefusingWorker('acceptMissingColumns');
     const result = await run(worker.url, ['--module', 'NCDS', '--accept-missing-columns']);

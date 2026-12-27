@@ -1,4 +1,4 @@
-import { maskPII, quoteColumns } from '@shared/index';
+import { listColumns, maskPII } from '@shared/index';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -112,18 +112,18 @@ function ColumnChanges({
 }) {
   if (!changes) return null;
   // The parser joins a merged header and the one under it with `_`
-  const quote = (columns: readonly string[]) =>
-    quoteColumns(columns.map((column) => column.replaceAll('_', ' ')));
+  const list = (columns: readonly string[]) =>
+    listColumns(columns.map((column) => column.replaceAll('_', ' ')));
   return (
     <>
       {changes.added.length > 0 && (
         <div className="mt-1 break-words text-amber-400">
-          {`ไฟล์ปีงบประมาณ ${budgetYear} มีคอลัมน์ใหม่ ${quote(changes.added)}`}
+          {`คอลัมน์ใหม่ในไฟล์ปีงบประมาณ ${budgetYear} ${list(changes.added)}`}
         </div>
       )}
       {changes.removed.length > 0 && (
         <div className="mt-1 break-words text-amber-400">
-          {`ไฟล์ปีงบประมาณ ${budgetYear} ไม่มีคอลัมน์ ${quote(changes.removed)} แล้ว`}
+          {`คอลัมน์ที่หายไปจากไฟล์ปีงบประมาณ ${budgetYear} ${list(changes.removed)}`}
         </div>
       )}
     </>

@@ -84,3 +84,7 @@ export function quoteColumns(columns: readonly string[]): string {
     ? `${quoted.slice(0, -1).join(' ')} และ ${quoted.at(-1)}`
     : quoted.join('');
 }
+
+/** The end of a sentence about columns: `คือ “ก”`, or `ได้แก่ “ก” และ “ข”`. */
+export const listColumns = (columns: readonly string[]) =>
+  `${columns.length > 1 ? 'ได้แก่' : 'คือ'} ${quoteColumns(columns)}`;

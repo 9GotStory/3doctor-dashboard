@@ -2,6 +2,7 @@ import {
   type ColumnChanges,
   compareColumns,
   findLostColumns,
+  listColumns,
   maskPII,
   MODULE_KEYS,
   quoteColumns,
@@ -81,7 +82,7 @@ export type SyncRepoResult<T> =
       code: SyncRepoErrorCode;
       message: string;
       /** Why a source file was refused, for the audit log. */
-      refusal?: string;
+      refusalDetail?: string;
     };
 
 function pad2(n: number): string {
@@ -313,12 +314,11 @@ function checkColumns(
   if (!headers) return null;
   const lost = findLostColumns(moduleKey, inUse.headers, headers);
   if (lost.length === 0) return null;
-  const columns = quoteColumns(lost);
   return {
     code: 'COLUMNS_MISSING',
-    message: `ไม่บันทึกไฟล์ใหม่และใช้ข้อมูลเดิมต่อ เพราะไม่มีคอลัมน์ที่ใช้คำนวณตัวเลข ได้แก่ ${columns}`,
-    status: `⚠️ ไม่บันทึกไฟล์ใหม่ เพราะไม่มีคอลัมน์ที่ใช้คำนวณตัวเลข ได้แก่ ${columns} โปรดตรวจรายงานนี้ในระบบ 3 หมอ หากต้นทางเปลี่ยนจริง ให้รับไฟล์ตามคู่มือผู้ดูแลระบบ`,
-    detail: `missing=${columns}`,
+    message: `ไม่บันทึกไฟล์ใหม่และใช้ข้อมูลเดิมต่อ เพราะไม่มีคอลัมน์ที่ใช้คำนวณตัวเลข ${listColumns(lost)}`,
+    status: `⚠️ ไม่บันทึกไฟล์ใหม่ เพราะไม่มีคอลัมน์ที่ใช้คำนวณตัวเลข ${listColumns(lost)} โปรดตรวจรายงานนี้ในระบบ 3 หมอ หากต้นทางเปลี่ยนจริง ให้รับไฟล์ตามคู่มือผู้ดูแลระบบ`,
+    detail: `missing=${quoteColumns(lost)}`,
   };
 }
 
@@ -363,7 +363,7 @@ export async function stageSyncRun(
   if (refusal) {
     await noteRefusal(db, input, refusal);
     const { code, message, detail } = refusal;
-    return { ok: false, status: 409, code, message, refusal: detail };
+    return { ok: false, status: 409, code, message, refusalDetail: detail };
   }
 
   const columnChanges = findColumnChanges(inUse, input);

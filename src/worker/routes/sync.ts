@@ -322,6 +322,13 @@ function badRequest(c: Context, message: string, code = 'BAD_REQUEST') {
   );
 }
 
+/** The details of an audit entry about one source file. */
+const describeRun = (
+  { moduleKey, budgetYear }: { moduleKey: string; budgetYear: string },
+  what: string,
+  { source, colo }: { source: string; colo: string },
+) => `${moduleKey} [${budgetYear}] ${what} source=${source} colo=${colo || 'unknown'}`;
+
 export function createSyncRoutes(options: WorkerAppOptions = {}) {
   const getNowMs = () => (options.now ? options.now() : Date.now());
   const syncAuth = requireAuth(ROLES.SUPER_ADMIN, {
@@ -531,7 +538,7 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
             email: user.email,
             scope: 'ALL',
             action: 'SYNC_REFUSED',
-            details: `${body.moduleKey} [${body.budgetYear}] ${staged.refusal} source=${source} colo=${colo || 'unknown'}`,
+            details: describeRun(body, staged.refusalDetail ?? '', { source, colo }),
             now: new Date(nowMs),
           });
           return c.json({ error: { code: staged.code, message: staged.message } }, staged.status);
@@ -608,7 +615,7 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
           email: user.email,
           scope: 'ALL',
           action: 'RUN_FETCH',
-          details: `${response.moduleKey} [${response.budgetYear}] rows=${response.rowCount}${cutIds} source=${source} colo=${colo || 'unknown'}`,
+          details: describeRun(response, `rows=${response.rowCount}${cutIds}`, { source, colo }),
           now: new Date(nowMs),
         });
         if (columnChanges) {
@@ -621,7 +628,7 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
             email: user.email,
             scope: 'ALL',
             action: 'SYNC_COLUMNS_CHANGED',
-            details: `${response.moduleKey} [${response.budgetYear}] ${changes} source=${source} colo=${colo || 'unknown'}`,
+            details: describeRun(response, changes, { source, colo }),
             now: new Date(nowMs),
           });
         }

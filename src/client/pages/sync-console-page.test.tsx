@@ -224,7 +224,7 @@ describe('SyncConsolePage', () => {
           NCDS: {
             updatedAt: '29/12/2569 08:00',
             lastStatus:
-              '⚠️ ไม่บันทึกไฟล์ใหม่ เพราะไม่มีคอลัมน์ที่ใช้คำนวณตัวเลข ได้แก่ “ตำบล” โปรดตรวจรายงานนี้ในระบบ 3 หมอ',
+              '⚠️ ไม่บันทึกไฟล์ใหม่ เพราะไม่มีคอลัมน์ที่ใช้คำนวณตัวเลข คือ “ตำบล” โปรดตรวจรายงานนี้ในระบบ 3 หมอ',
           },
           CARB: {
             updatedAt: '29/12/2569 08:00',
@@ -257,15 +257,15 @@ describe('SyncConsolePage', () => {
     );
 
     const added = await screen.findByText(
-      'ไฟล์ปีงบประมาณ 2570 มีคอลัมน์ใหม่ “ผลการคัดกรอง ด้านที่ 1” และ “โทรศัพท์”',
+      'คอลัมน์ใหม่ในไฟล์ปีงบประมาณ 2570 ได้แก่ “ผลการคัดกรอง ด้านที่ 1” และ “โทรศัพท์”',
     );
     expect(added.parentElement).toHaveTextContent(/^ผลการคัดกรองผู้สูงอายุ/);
     expect(
-      screen.getByText('ไฟล์ปีงบประมาณ 2570 ไม่มีคอลัมน์ “ด้านที่ 1” “บ้านเลขที่” และ “จังหวัด” แล้ว'),
+      screen.getByText('คอลัมน์ที่หายไปจากไฟล์ปีงบประมาณ 2570 ได้แก่ “ด้านที่ 1” “บ้านเลขที่” และ “จังหวัด”'),
     ).toBeInTheDocument();
-    const removed = screen.getByText('ไฟล์ปีงบประมาณ 2570 ไม่มีคอลัมน์ “อำเภอ” แล้ว');
+    const removed = screen.getByText('คอลัมน์ที่หายไปจากไฟล์ปีงบประมาณ 2570 คือ “อำเภอ”');
     expect(removed.parentElement).toHaveTextContent(/^นับคาร์บ/);
-    expect(screen.getAllByText(/มีคอลัมน์ใหม่/)).toHaveLength(1);
+    expect(screen.getAllByText(/^คอลัมน์ใหม่/)).toHaveLength(1);
     expect(screen.getByText(/โปรดตรวจรายงานนี้ในระบบ 3 หมอ/)).toHaveClass('text-amber-400');
   });
 });

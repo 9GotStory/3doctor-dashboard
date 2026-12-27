@@ -44,7 +44,10 @@ const PERSONAL_MODULE_MODES = new Set(['PERSONAL', 'PERSONAL_LIST', 'PERSONAL_DE
 const DATASET_ARGS = ['NCDS', 'CARB', 'ELDERLY_WAIT', 'ELDERLY_OK'];
 const EXPLICIT_MODULE_ARGS = [...DATASET_ARGS, 'ELDERLY'];
 
-/** By the error code of a file that the Worker refused: what the operator checks, and the option. */
+/**
+ * By the error code of a file that the Worker refused: what the operator checks, up to the condition
+ * for accepting the file, and the option that accepts it.
+ */
 const REFUSED_FILE_CHECKS = {
   ROWS_DROPPED: {
     check: 'compare its number of rows with the refusal above. If the source really has so few',
@@ -819,7 +822,7 @@ export async function runSyncRunner(
 
     let moduleSucceeded = false;
     let lastError = null;
-    let lastCode;
+    let refusedFile;
 
     for (let attempt = 1; attempt <= opts.maxRetries; attempt++) {
       log.info(`── [${moduleKey}] attempt ${attempt}/${opts.maxRetries} (year=${budgetYear}) ──`);
@@ -843,7 +846,8 @@ export async function runSyncRunner(
         break;
       } catch (err) {
         lastError = err instanceof Error ? err.message : String(err);
-        lastCode = err?.code;
+        // Kept when a later attempt fails for another reason
+        refusedFile = REFUSED_FILE_CHECKS[err?.code] ?? refusedFile;
         log.error(`❌ [${moduleKey}] attempt ${attempt}/${opts.maxRetries} failed: ${lastError}`);
         if (attempt < opts.maxRetries && opts.retryDelayMs > 0) {
           await sleep(opts.retryDelayMs);
@@ -853,8 +857,7 @@ export async function runSyncRunner(
 
     if (!moduleSucceeded) {
       failedCount += 1;
-      const refused = REFUSED_FILE_CHECKS[lastCode];
-      if (refused) refusedFiles.push({ moduleKey, ...refused });
+      if (refusedFile) refusedFiles.push({ moduleKey, ...refusedFile });
       results.push({
         moduleKey,
         status: 'failed',
@@ -866,8 +869,14 @@ export async function runSyncRunner(
   if (failedCount > 0) {
     log.error(`⚠️ TH Sync Runner finished with ${failedCount}/${modules.length} failed module(s)`);
     for (const { moduleKey, check, option } of refusedFiles) {
+      // A file can lack both rows and columns, and then needs both options
+      const options = [
+        ...(opts.acceptFewerRows ? ['--accept-fewer-rows'] : []),
+        ...(opts.acceptMissingColumns ? ['--accept-missing-columns'] : []),
+        option,
+      ].join(' ');
       log.error(
-        `🔎 [${moduleKey}] The file was refused and the data in use stays. Open this report in the 3-doctor system and ${check}, accept the file with: node scripts/th-sync-runner.mjs --module ${moduleKey} --year ${budgetYear} ${option}`,
+        `🔎 [${moduleKey}] The file was refused and the data in use stays. Open this report in the 3-doctor system and ${check}, accept the file with: node scripts/th-sync-runner.mjs --module ${moduleKey} --year ${budgetYear} ${options}`,
       );
     }
     return { ok: false, budgetYear, results };
