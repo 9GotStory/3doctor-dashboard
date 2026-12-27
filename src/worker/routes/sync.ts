@@ -520,6 +520,8 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
           colo,
           nowMs,
           acceptFewerRows: body.acceptFewerRows,
+          titleLines: body.titleLines,
+          headers: body.headers,
         });
         if (!staged.ok) {
           await appendAudit(c.env.DB, {

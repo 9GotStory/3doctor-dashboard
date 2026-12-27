@@ -1,5 +1,6 @@
 import * as XLSX from 'xlsx';
 import { describe, expect, it, vi } from 'vitest';
+import type { DatasetModuleKey } from './budget-year';
 import {
   canonicalJson,
   computeContentHash,
@@ -400,6 +401,21 @@ describe('parseExcelBuffer — headerRows: 2 (ELDERLY_OK merged 9-dimension head
     );
   });
 
+  it('drops the national ID column of a file with two header rows, repeated or not', async () => {
+    const parsed = await parseExcelBuffer(
+      buildSyntheticXlsx([
+        ['รายงาน'],
+        ['อำเภอสอง'],
+        ['ลำดับ', 'เลขบัตรประชาชน', 'เลขบัตรประชาชน', 'ตำบล', 'ผลการคัดกรอง'],
+        ['', '', '', '', 'ด้านที่ 1'],
+        [1, '1111111111111', '1111111111111', 'บ้านกลาง', 'ปกติ'],
+      ]),
+      'ELDERLY_OK',
+    );
+    expect(parsed.headers).toEqual(['ลำดับ', 'ตำบล', 'ผลการคัดกรอง_ด้านที่ 1']);
+    expect(JSON.stringify(parsed)).not.toContain('1111111111111');
+  });
+
   it('rejects malformed matrices, invalid moduleKey, and filters prototype-polluting headers', async () => {
     await expect(parseWorksheetMatrix([['only row 1']], 'NCDS')).rejects.toThrow(/header/i);
     await expect(parseWorksheetMatrix([['r1'], ['r2'], ['r3']], 'ELDERLY_OK')).rejects.toThrow(
@@ -421,5 +437,118 @@ describe('parseExcelBuffer — headerRows: 2 (ELDERLY_OK merged 9-dimension head
     expect(parsed.headers).toEqual(['ลำดับ', 'ตำบล']);
     expect(Object.hasOwn(parsed.rows[0]?.record ?? {}, '__proto__')).toBe(false);
     expect(Object.hasOwn(parsed.rows[0]?.record ?? {}, 'constructor')).toBe(false);
+  });
+});
+
+describe('every cell of a source file is kept (#183, ADR-0027)', () => {
+  const TITLES = [['รายงานตัวอย่าง'], ['อำเภอสอง', '', 'ปีงบประมาณ 2570']];
+  /** Three of the files have one header row. The screened list has two. */
+  const FILES: [DatasetModuleKey, unknown[][]][] = [
+    ['NCDS', []],
+    ['CARB', []],
+    ['ELDERLY_WAIT', []],
+    ['ELDERLY_OK', [['', '', '', '', '', '']]],
+  ];
+
+  describe.each(FILES)('%s', (moduleKey, secondHeaderRow) => {
+    const parse = (headers: unknown[], rows: unknown[][], titles: unknown[][] = TITLES) =>
+      parseExcelBuffer(
+        buildSyntheticXlsx([...titles, headers, ...secondHeaderRow, ...rows]),
+        moduleKey,
+      );
+
+    it('names a column with a blank header by its position, when it holds a value', async () => {
+      const parsed = await parse(
+        ['ลำดับ', '', 'ตำบล', ' ', 'หมายเหตุ'],
+        [
+          [1, '', 'บ้านกลาง', '', '', ''],
+          [2, ' ', 'บ้านหนุน', 'มีค่า', '', 'นอกหัวตาราง'],
+        ],
+      );
+      expect(parsed.headers).toEqual(['ลำดับ', 'ตำบล', 'คอลัมน์ที่ 4', 'หมายเหตุ', 'คอลัมน์ที่ 6']);
+      expect(parsed.rows.map((row) => row.record)).toEqual([
+        { ลำดับ: 1, ตำบล: 'บ้านกลาง', 'คอลัมน์ที่ 4': '', หมายเหตุ: '', 'คอลัมน์ที่ 6': '' },
+        {
+          ลำดับ: 2,
+          ตำบล: 'บ้านหนุน',
+          'คอลัมน์ที่ 4': 'มีค่า',
+          หมายเหตุ: '',
+          'คอลัมน์ที่ 6': 'นอกหัวตาราง',
+        },
+      ]);
+    });
+
+    it('keeps every column of a repeated header, and reads the first one', async () => {
+      const parsed = await parse(
+        ['ลำดับ', 'ตำบล', 'ตำบล', 'หมายเหตุ (2)', 'หมายเหตุ', 'หมายเหตุ'],
+        [[1, 'บ้านกลาง', 'บ้านหนุน', 'ก', 'ข', 'ค']],
+      );
+      expect(parsed.rows[0]?.record).toEqual({
+        ลำดับ: 1,
+        ตำบล: 'บ้านกลาง',
+        'ตำบล (2)': 'บ้านหนุน',
+        'หมายเหตุ (2)': 'ก',
+        หมายเหตุ: 'ข',
+        'หมายเหตุ (3)': 'ค',
+      });
+      expect(parsed.rows[0]?.tambon).toBe('บ้านกลาง');
+    });
+
+    it('keeps a row with any value, and skips a row that is empty throughout', async () => {
+      const parsed = await parse(
+        ['ลำดับ', 'ชื่อ-นามสกุล', 'ตำบล'],
+        [
+          ['', '', ''],
+          [1, 'ทดสอบ หนึ่ง', 'บ้านกลาง'],
+          ['', 'ทดสอบ สอง', 'บ้านหนุน'],
+          [' ', '', ''],
+          ['', '', 'เตาปูน'],
+        ],
+      );
+      expect(parsed.rowCount).toBe(3);
+      expect(parsed.rows.map((row) => [row.rowIndex, row.tambon])).toEqual([
+        [0, 'บ้านกลาง'],
+        [1, 'บ้านหนุน'],
+        [2, 'เตาปูน'],
+      ]);
+    });
+
+    it('returns the two title lines', async () => {
+      const row = [[1, 'บ้านกลาง']];
+      expect((await parse(['ลำดับ', 'ตำบล'], row)).titleLines).toEqual([
+        'รายงานตัวอย่าง',
+        'อำเภอสอง ปีงบประมาณ 2570',
+      ]);
+      expect((await parse(['ลำดับ', 'ตำบล'], row, [['รายงาน'], ['']])).titleLines).toEqual([
+        'รายงาน',
+        '',
+      ]);
+    });
+
+    it('gives one content hash for one content, and another when any stored part changes', async () => {
+      const headers = ['ลำดับ', 'ตำบล', '', 'หมายเหตุ', 'หมายเหตุ'];
+      const row = [1, 'บ้านกลาง', 'ก', 'ข', 'ค'];
+      const { contentHash } = await parse(headers, [row]);
+      const hashOf = async (...args: Parameters<typeof parse>) =>
+        (await parse(...args)).contentHash;
+
+      expect(await hashOf(headers, [row, ['', '', '', '', '']])).toBe(contentHash);
+      expect(await hashOf(headers, [[1, 'บ้านกลาง', 'อื่น', 'ข', 'ค']])).not.toBe(contentHash);
+      expect(await hashOf(headers, [[1, 'บ้านกลาง', 'ก', 'ข', 'อื่น']])).not.toBe(contentHash);
+      expect(await hashOf(headers, [row, ['', 'บ้านหนุน', '', '', '']])).not.toBe(contentHash);
+      expect(await hashOf(headers, [row], [['รายงานอื่น'], ['อำเภอสอง']])).not.toBe(contentHash);
+      // A header without a single value is stored in the list of headers only
+      expect(await hashOf([...headers, 'ใหม่'], [])).not.toBe(await hashOf(headers, []));
+    });
+
+    it('drops the national ID and reserved keys, repeated or not', async () => {
+      const parsed = await parse(
+        ['ลำดับ', 'เลขบัตรประชาชน', ' เลขบัตรประชาชน ', '__proto__', 'constructor', 'ตำบล'],
+        [[1, '1111111111111', '1111111111111', 'x', 'y', 'บ้านกลาง']],
+      );
+      expect(parsed.headers).toEqual(['ลำดับ', 'ตำบล']);
+      expect(parsed.rows[0]?.record).toEqual({ ลำดับ: 1, ตำบล: 'บ้านกลาง' });
+      expect(JSON.stringify(parsed)).not.toContain('1111111111111');
+    });
   });
 });

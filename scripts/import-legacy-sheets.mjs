@@ -413,7 +413,7 @@ function generateImportSql({ users, units, datasets, budgetYear, nowMs }) {
 
     lines.push(`-- Dataset ${ds.moduleKey} (budgetYear=${budgetYear}, rows=${ds.rowCount})`);
     lines.push(
-      `INSERT INTO sync_runs (run_id, budget_year, module_key, status, content_hash, expected_rows, received_rows, actor_email, source, colo, started_at, finished_at) VALUES (${sqlLiteral(runId)}, ${sqlLiteral(budgetYear)}, ${sqlLiteral(ds.moduleKey)}, 'committed', ${sqlLiteral(ds.contentHash)}, ${ds.rowCount}, ${ds.rowCount}, 'legacy-import@offline.invalid', 'import', 'local', ${sqlLiteral(finishedAtIso)}, ${sqlLiteral(finishedAtIso)});`,
+      `INSERT INTO sync_runs (run_id, budget_year, module_key, status, content_hash, expected_rows, received_rows, actor_email, source, colo, started_at, finished_at, title_lines_json, headers_json) VALUES (${sqlLiteral(runId)}, ${sqlLiteral(budgetYear)}, ${sqlLiteral(ds.moduleKey)}, 'committed', ${sqlLiteral(ds.contentHash)}, ${ds.rowCount}, ${ds.rowCount}, 'legacy-import@offline.invalid', 'import', 'local', ${sqlLiteral(finishedAtIso)}, ${sqlLiteral(finishedAtIso)}, ${sqlLiteral(ds.titleLines && JSON.stringify(ds.titleLines))}, ${sqlLiteral(JSON.stringify(ds.headers))});`,
     );
 
     if (ds.moduleKey === 'ELDERLY_OK') {
@@ -520,6 +520,8 @@ async function ingestDatasetsViaApi({
         budgetYear,
         contentHash: ds.contentHash,
         expectedRows: ds.rowCount,
+        titleLines: ds.titleLines,
+        headers: ds.headers,
         source: 'import',
         colo: 'local',
       },

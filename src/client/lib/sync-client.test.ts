@@ -144,6 +144,10 @@ describe('runBrowserSync (Sync Console client orchestrator)', () => {
     for (const c of calls) {
       expect(c.csrf).toBe(CSRF_HEADER_VALUE);
     }
+    expect(calls[2]?.body).toMatchObject({
+      titleLines: ['รายงานผู้สูงอายุรอคัดกรอง', 'ปีงบประมาณ 2569'],
+      headers: ['ลำดับ', 'คำนำหน้า', 'ชื่อ-นามสกุล', 'ตำบล', 'อสม.รับผิดชอบ'],
+    });
 
     expect(logs.some((l) => l.msg.includes('colo=BKK'))).toBe(true);
     expect(logs.some((l) => l.msg.includes('ชุดที่ 1/2'))).toBe(true);

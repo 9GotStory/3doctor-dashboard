@@ -61,6 +61,10 @@ export const syncStageRequestSchema = z.object({
   colo: z.string().max(16).optional(),
   /** An operator has checked that the source really has fewer rows now (ADR-0024). */
   acceptFewerRows: z.boolean().optional(),
+  /** The lines above the header row. A client from before #183 sends neither these nor `headers`. */
+  titleLines: z.array(z.string()).optional(),
+  /** The name of every stored column, in the order of the file. */
+  headers: z.array(z.string()).optional(),
 });
 
 export const syncStageResponseSchema = z.object({

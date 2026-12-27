@@ -55,6 +55,9 @@ export interface ElderlyOkDatasetRow {
 
 export interface ParsedGenericExcelResult {
   moduleKey: GenericModuleKey;
+  /** The rows above the header row, one text per row. */
+  titleLines: string[];
+  /** The name of every stored column, in the order of the file. */
   headers: string[];
   rowCount: number;
   rows: GenericDatasetRow[];
@@ -63,6 +66,9 @@ export interface ParsedGenericExcelResult {
 
 export interface ParsedElderlyOkResult {
   moduleKey: 'ELDERLY_OK';
+  /** The rows above the header row, one text per row. */
+  titleLines: string[];
+  /** The name of every stored column, in the order of the file. */
   headers: string[];
   rowCount: number;
   rows: ElderlyOkDatasetRow[];
@@ -195,87 +201,107 @@ function asTrimmedString(cell: unknown): string {
   return String(cell).trim();
 }
 
-function extractHeadersAndData(
-  allValues: readonly (readonly unknown[])[],
-  headerRows: 1 | 2,
-): { rawHeaders: string[]; dataRows: readonly (readonly unknown[])[] } {
-  const minRequiredRows = headerRows === 2 ? 4 : 3;
-  if (allValues.length < minRequiredRows) {
+/** A stored column: its place in a row of the file, and its name in `headers` and in a record. */
+interface SourceColumn {
+  index: number;
+  name: string;
+}
+
+interface SourceSheet {
+  titleLines: string[];
+  columns: SourceColumn[];
+  dataRows: readonly (readonly unknown[])[];
+}
+
+const TITLE_ROWS = 2;
+
+/** The header of a column, or `null` for a column that is never stored. */
+function readHeader(
+  headerRows: readonly (readonly unknown[] | undefined)[],
+  index: number,
+): string | null {
+  const [top = '', sub = ''] = headerRows.map((row) => normalizeHeaderCell(row?.[index]));
+  if (isUnsafeHeaderKey(top) || isUnsafeHeaderKey(sub)) return null;
+  if (sub && sub !== top) return `${top}${top ? '_' : ''}${sub}`;
+  return top;
+}
+
+/** The first column of a name keeps it. The next ones get a number: `หมายเหตุ (2)`. */
+function uniqueName(name: string, taken: ReadonlySet<string>): string {
+  let unique = name;
+  for (let n = 2; taken.has(unique); n++) unique = `${name} (${n})`;
+  return unique;
+}
+
+/**
+ * Every column that has a header or holds a value, except the ones that are never stored
+ * (ADR-0027). A column with a blank header is named by its position in the file, from 1.
+ */
+function readColumns(
+  headerRows: readonly (readonly unknown[] | undefined)[],
+  dataRows: readonly (readonly unknown[])[],
+): SourceColumn[] {
+  const width = [...headerRows, ...dataRows].reduce(
+    (widest, row) => Math.max(widest, row?.length ?? 0),
+    0,
+  );
+  const columns: SourceColumn[] = [];
+  const taken = new Set<string>();
+
+  for (let index = 0; index < width; index++) {
+    const header = readHeader(headerRows, index);
+    if (header === null) continue;
+    if (!header && dataRows.every((row) => isEmptyCell(row[index]))) continue;
+    const name = uniqueName(header || `คอลัมน์ที่ ${index + 1}`, taken);
+    taken.add(name);
+    columns.push({ index, name });
+  }
+  return columns;
+}
+
+function readSheet(allValues: readonly (readonly unknown[])[], headerRowCount: 1 | 2): SourceSheet {
+  const dataStart = TITLE_ROWS + headerRowCount;
+  if (allValues.length < dataStart) {
     throw new Error(
-      `Excel worksheet has ${allValues.length} row(s); expected at least ${minRequiredRows} rows for headerRows=${headerRows}`,
+      `Excel worksheet has ${allValues.length} row(s); expected at least ${dataStart} rows for headerRows=${headerRowCount}`,
     );
   }
 
-  let rawHeaders: string[];
-  let dataStart: number;
+  const titleLines = allValues.slice(0, TITLE_ROWS).map((row) =>
+    row
+      .filter((cell) => !isEmptyCell(cell))
+      .map((cell) => String(normalizeCellValue(cell)).trim())
+      .join(' '),
+  );
+  const dataRows = allValues.slice(dataStart).filter((row) => !row.every(isEmptyCell));
+  const columns = readColumns(allValues.slice(TITLE_ROWS, dataStart), dataRows);
 
-  if (headerRows === 2) {
-    const h3 = allValues[2] ?? [];
-    const h4 = allValues[3] ?? [];
-    const colCount = Math.max(h3.length, h4.length);
-    rawHeaders = [];
-    for (let i = 0; i < colCount; i++) {
-      const top = normalizeHeaderCell(h3[i]);
-      const sub = normalizeHeaderCell(h4[i]);
-      if (isUnsafeHeaderKey(top) || isUnsafeHeaderKey(sub)) {
-        rawHeaders.push('');
-      } else if (sub && sub !== top) {
-        rawHeaders.push(`${top}${top ? '_' : ''}${sub}`);
-      } else {
-        rawHeaders.push(top);
-      }
-    }
-    dataStart = 4;
-  } else {
-    const h3 = allValues[2] ?? [];
-    rawHeaders = h3.map(normalizeHeaderCell);
-    dataStart = 3;
-    const row4 = allValues[3];
-    if (row4 && row4.every(isEmptyCell)) {
-      dataStart = 4;
-    }
+  return { titleLines, columns, dataRows };
+}
+
+/** Reads a row as an object of every stored column. */
+function readSourceRecord(
+  columns: readonly SourceColumn[],
+  row: readonly unknown[],
+): Record<string, RecordCellValue> {
+  const record: Record<string, RecordCellValue> = {};
+  for (const { index, name } of columns) {
+    record[name] = normalizeCellValue(row[index]);
   }
-
-  const dataRows = allValues
-    .slice(dataStart)
-    .filter((row) => Array.isArray(row) && !isEmptyCell(row[0]));
-
-  return { rawHeaders, dataRows };
+  return record;
 }
 
-/** Reads a row as an object of every named column, without the columns that are never stored. */
-function buildSourceRecordReader(
-  rawHeaders: readonly string[],
-): (row: readonly unknown[]) => Record<string, RecordCellValue> {
-  const keptColumns = rawHeaders
-    .map((header, index) => ({ header, index }))
-    .filter(({ header }) => header && !isUnsafeHeaderKey(header));
-
-  return (row) => {
-    const record: Record<string, RecordCellValue> = {};
-    for (const { header, index } of keptColumns) {
-      record[header] = normalizeCellValue(row[index]);
-    }
-    return record;
-  };
-}
-
-function buildElderlyOkRows(
-  rawHeaders: readonly string[],
-  dataRows: readonly (readonly unknown[])[],
-): ElderlyOkDatasetRow[] {
-  const colIdx = new Map<string, number>();
+function buildElderlyOkRows({ columns, dataRows }: SourceSheet): ElderlyOkDatasetRow[] {
+  const colIdx = new Map(columns.map(({ name, index }) => [name, index]));
   const dimIdx = new Map<number, number>();
 
-  rawHeaders.forEach((h, i) => {
-    if (!h || FORBIDDEN_PII_HEADERS.has(h)) return;
-    if (!colIdx.has(h)) colIdx.set(h, i);
-    const dimMatch = h.match(/^(?:ผลการคัดกรอง_)?ด้านที่\s*([1-9])$/);
+  for (const { name, index } of columns) {
+    const dimMatch = name.match(/^(?:ผลการคัดกรอง_)?ด้านที่\s*([1-9])$/);
     if (dimMatch?.[1]) {
       const dimNum = Number.parseInt(dimMatch[1], 10);
-      if (!dimIdx.has(dimNum)) dimIdx.set(dimNum, i);
+      if (!dimIdx.has(dimNum)) dimIdx.set(dimNum, index);
     }
-  });
+  }
 
   const getCell = (row: readonly unknown[], headerName: string): unknown => {
     const idx = colIdx.get(headerName);
@@ -286,8 +312,6 @@ function buildElderlyOkRows(
     const idx = dimIdx.get(dimNum);
     return idx === undefined ? '' : asTrimmedString(row[idx]);
   };
-
-  const sourceRecordOf = buildSourceRecordReader(rawHeaders);
 
   return dataRows.map((row, rowIndex) => ({
     rowIndex,
@@ -306,21 +330,17 @@ function buildElderlyOkRows(
     dim7: getDim(row, 7),
     dim8: getDim(row, 8),
     dim9: getDim(row, 9),
-    record: sourceRecordOf(row),
+    record: readSourceRecord(columns, row),
   }));
 }
 
-function buildGenericRows(
-  rawHeaders: readonly string[],
-  dataRows: readonly (readonly unknown[])[],
-): GenericDatasetRow[] {
-  const sourceRecordOf = buildSourceRecordReader(rawHeaders);
-  const tambonIdx = rawHeaders.indexOf('ตำบล');
+function buildGenericRows({ columns, dataRows }: SourceSheet): GenericDatasetRow[] {
+  const tambonIdx = columns.find(({ name }) => name === 'ตำบล')?.index;
 
   return dataRows.map((row, rowIndex) => ({
     rowIndex,
-    tambon: tambonIdx === -1 ? '' : asTrimmedString(row[tambonIdx]),
-    record: sourceRecordOf(row),
+    tambon: tambonIdx === undefined ? '' : asTrimmedString(row[tambonIdx]),
+    record: readSourceRecord(columns, row),
   }));
 }
 
@@ -344,30 +364,19 @@ export async function parseWorksheetMatrix(
     throw new Error(`Invalid moduleKey for Excel parser: ${String(moduleKey).slice(0, 50)}`);
   }
   const cfg = MODULE_CONFIG[moduleKey];
-  const { rawHeaders, dataRows } = extractHeadersAndData(allValues, cfg.headerRows);
-  const headers = rawHeaders.filter((h) => h.length > 0 && !isUnsafeHeaderKey(h));
+  const sheet = readSheet(allValues, cfg.headerRows);
+  const { titleLines } = sheet;
+  const headers = sheet.columns.map(({ name }) => name);
 
   if (moduleKey === 'ELDERLY_OK') {
-    const rows = buildElderlyOkRows(rawHeaders, dataRows);
-    const contentHash = await computeContentHash({ moduleKey, rows });
-    return {
-      moduleKey: 'ELDERLY_OK',
-      headers,
-      rowCount: rows.length,
-      rows,
-      contentHash,
-    };
+    const rows = buildElderlyOkRows(sheet);
+    const contentHash = await computeContentHash({ moduleKey, titleLines, headers, rows });
+    return { moduleKey, titleLines, headers, rowCount: rows.length, rows, contentHash };
   }
 
-  const rows = buildGenericRows(rawHeaders, dataRows);
-  const contentHash = await computeContentHash({ moduleKey, rows });
-  return {
-    moduleKey,
-    headers,
-    rowCount: rows.length,
-    rows,
-    contentHash,
-  };
+  const rows = buildGenericRows(sheet);
+  const contentHash = await computeContentHash({ moduleKey, titleLines, headers, rows });
+  return { moduleKey, titleLines, headers, rowCount: rows.length, rows, contentHash };
 }
 
 export async function parseExcelBuffer(

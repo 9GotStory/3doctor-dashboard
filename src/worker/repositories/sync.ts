@@ -235,6 +235,8 @@ export interface StageSyncRunInput {
   nowMs: number;
   /** Skips the check for lost rows. */
   acceptFewerRows?: boolean;
+  titleLines?: readonly string[];
+  headers?: readonly string[];
 }
 
 /** With fewer rows than this in use, losing half of them can be ordinary work. */
@@ -299,8 +301,9 @@ export async function stageSyncRun(
     .prepare(
       `INSERT INTO sync_runs (
          run_id, budget_year, module_key, status, content_hash,
-         expected_rows, received_rows, actor_email, source, colo, started_at
-       ) VALUES (?, ?, ?, 'staged', ?, ?, 0, ?, ?, ?, ?)`,
+         expected_rows, received_rows, actor_email, source, colo, started_at,
+         title_lines_json, headers_json
+       ) VALUES (?, ?, ?, 'staged', ?, ?, 0, ?, ?, ?, ?, ?, ?)`,
     )
     .bind(
       runId,
@@ -312,6 +315,8 @@ export async function stageSyncRun(
       input.source,
       input.colo,
       startedAt,
+      input.titleLines ? JSON.stringify(input.titleLines) : null,
+      input.headers ? JSON.stringify(input.headers) : null,
     )
     .run();
 

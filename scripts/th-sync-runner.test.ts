@@ -185,6 +185,10 @@ describe('th-sync-runner.mjs', () => {
     const chunkCalls = seenCalls.filter((c) => c.path === '/api/sync/chunk');
     expect(chunkCalls).toHaveLength(2);
     expect(seenCalls.some((c) => c.path === '/api/sync/commit')).toBe(true);
+    expect(seenCalls.find((c) => c.path === '/api/sync/stage')?.json).toMatchObject({
+      titleLines: ['รายงานผู้สูงอายุรอคัดกรอง', ''],
+      headers: ['ลำดับ', 'คำนำหน้า', 'ชื่อ-นามสกุล', 'ตำบล', 'อสม.รับผิดชอบ'],
+    });
 
     // Logs must never contain the bearer token or national IDs
     expect(result.stdout + result.stderr).not.toContain(token);
