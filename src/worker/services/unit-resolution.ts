@@ -259,6 +259,32 @@ function stripThaiPersonPrefix(normalizedName: string): string {
   return stripped && stripped !== normalizedName ? stripped : '';
 }
 
+interface VillageUnitRow {
+  tambon: string;
+  village_no: number;
+  unit_code: string;
+}
+
+/** The active villages that an active service unit looks after. */
+const VILLAGE_UNITS_SQL = `SELECT v.tambon, v.village_no, v.unit_code
+  FROM villages v
+  INNER JOIN units u ON u.code = v.unit_code AND u.active = 1 AND ${SQL_NOT_OFFICE}
+  WHERE v.active = 1 AND v.unit_code != '' AND trim(v.tambon) != ''`;
+
+/**
+ * Finds the unit of the village that a row of either elderly list names by its tambon and
+ * `หมู่ที่`. Blank when the row names no village, or one without a service unit.
+ */
+function indexVillageUnits(
+  villages: readonly VillageUnitRow[],
+): (tambon: string, record: Record<string, unknown> | undefined) => string {
+  const codeByVillage = new Map(
+    villages.map((v) => [`${v.tambon.trim()}|${Number(v.village_no)}`, v.unit_code]),
+  );
+  return (tambon, record) =>
+    codeByVillage.get(`${tambon.trim()}|${normalizeVillageNo(record?.['หมู่ที่'])}`) ?? '';
+}
+
 /** What two rows about one person have in common: the tambon, and the name without spaces. */
 export const personInTambon = (tambon: string, fullName: string) =>
   `${tambon.trim()}|${fullName.replace(/\s+/g, '')}`;
@@ -330,30 +356,11 @@ export async function buildUnitResolverForChunk(
   }
 
   if (moduleKey === 'ELDERLY_WAIT') {
-    const villages = await db
-      .prepare(
-        `SELECT v.tambon, v.village_no, v.unit_code
-         FROM villages v
-         INNER JOIN units u ON u.code = v.unit_code AND u.active = 1 AND ${SQL_NOT_OFFICE}
-         WHERE v.active = 1 AND v.unit_code != ''`,
-      )
-      .all<{ tambon: string; village_no: number; unit_code: string }>();
-
-    const codeByTambonMoo = new Map<string, string>();
-    for (const v of villages.results) {
-      const t = v.tambon.trim();
-      if (t && v.unit_code) {
-        codeByTambonMoo.set(`${t}|${Number(v.village_no)}`, v.unit_code);
-      }
-    }
+    const villages = await db.prepare(VILLAGE_UNITS_SQL).all<VillageUnitRow>();
+    const unitOfVillage = indexVillageUnits(villages.results);
 
     return {
-      resolveGeneric: (row) => {
-        const t = row.tambon.trim();
-        const moo = normalizeVillageNo(row.record['หมู่ที่']);
-        if (!t || moo === null) return '';
-        return codeByTambonMoo.get(`${t}|${moo}`) ?? '';
-      },
+      resolveGeneric: (row) => unitOfVillage(row.tambon, row.record),
       resolveElderlyOk: () => '',
     };
   }
@@ -361,9 +368,10 @@ export async function buildUnitResolverForChunk(
   // ELDERLY_OK: resolve via (tambon, screener) -> NCDS active อสม. unit_code,
   // then district-unique screener -> NCDS unit_code,
   // then personal_records (doctor1_name + hospcode -> units.hospcode9) fail-closed fallback (ADR-0013),
+  // then the village in the file (ADR-0027),
   // then the village of the screened person in personal_records (ADR-0023),
   // then sole-unit tambon fallback, else '' (fail-closed).
-  const [ncdsMeta, unitsRes, soleTambonRes, personalDoctorsRes] = await db.batch([
+  const [ncdsMeta, unitsRes, villagesRes, personalDoctorsRes] = await db.batch([
     db
       .prepare(
         `SELECT budget_year, active_run_id
@@ -374,13 +382,7 @@ export async function buildUnitResolverForChunk(
       )
       .bind(budgetYear),
     db.prepare(NAMED_UNITS_SQL),
-    db.prepare(
-      `SELECT v.tambon, MIN(v.unit_code) AS unit_code, COUNT(DISTINCT v.unit_code) AS unit_cnt
-       FROM villages v
-       INNER JOIN units u ON u.code = v.unit_code AND u.active = 1 AND ${SQL_NOT_OFFICE}
-       WHERE v.active = 1 AND v.unit_code != ''
-       GROUP BY v.tambon`,
-    ),
+    db.prepare(VILLAGE_UNITS_SQL),
     db.prepare(
       `SELECT DISTINCT pr.tambon, pr.doctor1_name, u.code AS unit_code
        FROM personal_records pr
@@ -398,16 +400,17 @@ export async function buildUnitResolverForChunk(
     namedUnits.filter((u) => u.service_type === DISTRICT_OFFICE_SERVICE_TYPE).map((u) => u.code),
   );
 
-  const soleUnitByTambon = new Map<string, string>();
-  for (const row of (soleTambonRes?.results ?? []) as Array<{
-    tambon: string;
-    unit_code: string;
-    unit_cnt: number;
-  }>) {
-    if (Number(row.unit_cnt) === 1 && row.tambon?.trim() && row.unit_code) {
-      soleUnitByTambon.set(row.tambon.trim(), row.unit_code);
-    }
+  const villages = (villagesRes?.results ?? []) as VillageUnitRow[];
+  const unitOfVillage = indexVillageUnits(villages);
+  const unitsByTambon = new Map<string, Set<string>>();
+  for (const v of villages) {
+    const tambon = v.tambon.trim();
+    unitsByTambon.set(tambon, (unitsByTambon.get(tambon) ?? new Set()).add(v.unit_code));
   }
+  const soleUnitOf = (tambon: string): string => {
+    const [unitCode = '', ...others] = unitsByTambon.get(tambon.trim()) ?? [];
+    return others.length === 0 ? unitCode : '';
+  };
 
   type NameLookupResult =
     { status: 'matched'; unitCode: string } | { status: 'ambiguous' } | { status: 'not_found' };
@@ -544,7 +547,10 @@ export async function buildUnitResolverForChunk(
 
   const unitByPerson = await loadUnitsByPerson(
     db,
-    screenedRows.filter((row) => lookupScreener(row).status !== 'matched'),
+    screenedRows.filter(
+      (row) =>
+        lookupScreener(row).status !== 'matched' && unitOfVillage(row.tambon, row.record) === '',
+    ),
   );
 
   return {
@@ -553,12 +559,14 @@ export async function buildUnitResolverForChunk(
       const screener = lookupScreener(row);
       if (screener.status === 'matched') return screener.unitCode;
 
-      const ofVillage = unitByPerson.get(personInTambon(row.tambon, row.full_name));
+      const ofVillage =
+        unitOfVillage(row.tambon, row.record) ||
+        unitByPerson.get(personInTambon(row.tambon, row.full_name));
       if (ofVillage) return ofVillage;
 
       // The only unit of a tambon would be a guess for a screener who works in two units
       if (screener.status === 'ambiguous') return '';
-      return soleUnitByTambon.get(row.tambon.trim()) ?? '';
+      return soleUnitOf(row.tambon);
     },
   };
 }
