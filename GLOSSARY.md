@@ -308,7 +308,7 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
   - _Avoid_: pointing the timers at a development checkout, or switching branches in the Sync Checkout.
 
 - **Content-Hash Skip (`POST /api/sync/touch`)**
-  D1 write-efficiency optimization: before staging chunks, the caller computes a deterministic SHA-256 `content_hash` of everything that is stored (title lines, headers and rows); when unchanged, `/api/sync/touch` updates only `sync_meta` timestamps (`1` row write) and ensures a daily snapshot exists (`skipIfExistsForDate: true`).
+  D1 write-efficiency optimization: before staging chunks, the caller computes a deterministic SHA-256 `content_hash` of everything that is stored (title lines, headers and rows), but for the date and time of the export in a title line; when unchanged, `/api/sync/touch` updates only `sync_meta` timestamps (`1` row write) and ensures a daily snapshot exists (`skipIfExistsForDate: true`).
 
 - **จับคู่หน่วยบริการใหม่ (`Forced Re-Resolve`)**
   Operator-initiated re-sync of a dataset whose source content has not changed, bypassing the Content-Hash Skip so that every record is matched to a service unit again using the current unit and registry data.

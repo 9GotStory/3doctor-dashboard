@@ -353,6 +353,20 @@ function buildGenericRows({ columns, dataRows }: SourceSheet): GenericDatasetRow
   }));
 }
 
+/**
+ * The hash of everything that is stored, but for the date and time of the export that the source
+ * writes into a title line. With it, no file would ever count as unchanged.
+ */
+function hashSheet(
+  moduleKey: DatasetModuleKey,
+  titleLines: readonly string[],
+  headers: readonly string[],
+  rows: readonly unknown[],
+): Promise<string> {
+  const timelessTitleLines = titleLines.map((line) => line.replace(/(ข้อมูล ณ วันที่)[\d\s:/-]+/, '$1'));
+  return computeContentHash({ moduleKey, titleLines: timelessTitleLines, headers, rows });
+}
+
 export async function parseWorksheetMatrix(
   allValues: readonly (readonly unknown[])[],
   moduleKey: 'ELDERLY_OK',
@@ -379,12 +393,12 @@ export async function parseWorksheetMatrix(
 
   if (moduleKey === 'ELDERLY_OK') {
     const rows = buildElderlyOkRows(sheet);
-    const contentHash = await computeContentHash({ moduleKey, titleLines, headers, rows });
+    const contentHash = await hashSheet(moduleKey, titleLines, headers, rows);
     return { moduleKey, titleLines, headers, rowCount: rows.length, rows, contentHash };
   }
 
   const rows = buildGenericRows(sheet);
-  const contentHash = await computeContentHash({ moduleKey, titleLines, headers, rows });
+  const contentHash = await hashSheet(moduleKey, titleLines, headers, rows);
   return { moduleKey, titleLines, headers, rowCount: rows.length, rows, contentHash };
 }
 
