@@ -4,6 +4,7 @@ import {
   personalSyncDetailBatchRequestSchema,
   personalSyncListBatchRequestSchema,
   personalSyncSnapshotRequestSchema,
+  quoteColumns,
   ROLES,
   syncAbortRequestSchema,
   syncChunkRequestSchema,
@@ -321,6 +322,13 @@ function badRequest(c: Context, message: string, code = 'BAD_REQUEST') {
   );
 }
 
+/** The details of an audit entry about one source file. */
+const describeRun = (
+  { moduleKey, budgetYear }: { moduleKey: string; budgetYear: string },
+  what: string,
+  { source, colo }: { source: string; colo: string },
+) => `${moduleKey} [${budgetYear}] ${what} source=${source} colo=${colo || 'unknown'}`;
+
 export function createSyncRoutes(options: WorkerAppOptions = {}) {
   const getNowMs = () => (options.now ? options.now() : Date.now());
   const syncAuth = requireAuth(ROLES.SUPER_ADMIN, {
@@ -520,6 +528,7 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
           colo,
           nowMs,
           acceptFewerRows: body.acceptFewerRows,
+          acceptMissingColumns: body.acceptMissingColumns,
           titleLines: body.titleLines,
           headers: body.headers,
           cutIdCount: body.cutIdCount,
@@ -529,7 +538,7 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
             email: user.email,
             scope: 'ALL',
             action: 'SYNC_REFUSED',
-            details: `${body.moduleKey} [${body.budgetYear}] rows=${body.expectedRows} inUse=${staged.rowsInUse} source=${source} colo=${colo || 'unknown'}`,
+            details: describeRun(body, staged.refusalDetail ?? '', { source, colo }),
             now: new Date(nowMs),
           });
           return c.json({ error: { code: staged.code, message: staged.message } }, staged.status);
@@ -591,7 +600,7 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
           );
         }
 
-        const { response, cutIdCount, source, colo } = committed.data;
+        const { response, cutIdCount, columnChanges, source, colo } = committed.data;
         const cutIds = cutIdCount > 0 ? ` cutIds=${cutIdCount}` : '';
         try {
           await captureDailyProgressSnapshot(c.env.DB, response.budgetYear, nowMs);
@@ -606,9 +615,23 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
           email: user.email,
           scope: 'ALL',
           action: 'RUN_FETCH',
-          details: `${response.moduleKey} [${response.budgetYear}] rows=${response.rowCount}${cutIds} source=${source} colo=${colo || 'unknown'}`,
+          details: describeRun(response, `rows=${response.rowCount}${cutIds}`, { source, colo }),
           now: new Date(nowMs),
         });
+        if (columnChanges) {
+          const { added, removed } = columnChanges;
+          const changes = [
+            ...(added.length > 0 ? [`added=${quoteColumns(added)}`] : []),
+            ...(removed.length > 0 ? [`removed=${quoteColumns(removed)}`] : []),
+          ].join(' ');
+          await appendAudit(c.env.DB, {
+            email: user.email,
+            scope: 'ALL',
+            action: 'SYNC_COLUMNS_CHANGED',
+            details: describeRun(response, changes, { source, colo }),
+            now: new Date(nowMs),
+          });
+        }
 
         return c.json(response, 200);
       },

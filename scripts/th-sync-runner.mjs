@@ -20,7 +20,8 @@
  * Usage:
  *   node scripts/th-sync-runner.mjs [--url <origin>] [--module ALL|NCDS|CARB|ELDERLY_WAIT|ELDERLY_OK|ELDERLY]
  *     [--year <YYYY_BE>] [--chunk-size 250] [--max-retries 2] [--retry-delay-ms 5000]
- *     [--inter-module-delay-ms 2000] [--force] [--accept-fewer-rows] [--dry-run] [--now <ISO>]
+ *     [--inter-module-delay-ms 2000] [--force] [--accept-fewer-rows]
+ *     [--accept-missing-columns] [--dry-run] [--now <ISO>]
  */
 
 import { pathToFileURL } from 'node:url';
@@ -40,7 +41,23 @@ const MAX_FAILED_DETAIL_BATCHES_IN_A_ROW = 10;
 const REQUEST_TIMEOUT_MS = 60_000;
 
 const PERSONAL_MODULE_MODES = new Set(['PERSONAL', 'PERSONAL_LIST', 'PERSONAL_DETAIL']);
-const EXPLICIT_MODULE_ARGS = ['NCDS', 'CARB', 'ELDERLY_WAIT', 'ELDERLY_OK', 'ELDERLY'];
+const DATASET_ARGS = ['NCDS', 'CARB', 'ELDERLY_WAIT', 'ELDERLY_OK'];
+const EXPLICIT_MODULE_ARGS = [...DATASET_ARGS, 'ELDERLY'];
+
+/**
+ * By the error code of a file that the Worker refused: what the operator checks, up to the condition
+ * for accepting the file, and the option that accepts it.
+ */
+const REFUSED_FILE_CHECKS = {
+  ROWS_DROPPED: {
+    check: 'compare its number of rows with the refusal above. If the source really has so few',
+    option: '--accept-fewer-rows',
+  },
+  COLUMNS_MISSING: {
+    check: 'look for these columns, which the refusal above names. If they are gone for good',
+    option: '--accept-missing-columns',
+  },
+};
 
 function createTimeoutSignal(ms) {
   if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
@@ -100,6 +117,7 @@ export function parseCliArgs(argv, env = process.env) {
     dryRun: false,
     force: false,
     acceptFewerRows: false,
+    acceptMissingColumns: false,
     nowIso: (env.SYNC_NOW_ISO ?? '').trim(),
     help: false,
   };
@@ -195,6 +213,9 @@ export function parseCliArgs(argv, env = process.env) {
       case '--accept-fewer-rows':
         opts.acceptFewerRows = true;
         break;
+      case '--accept-missing-columns':
+        opts.acceptMissingColumns = true;
+        break;
       case '--now':
         opts.nowIso = next().trim();
         break;
@@ -207,15 +228,15 @@ export function parseCliArgs(argv, env = process.env) {
   return opts;
 }
 
-/** Fails before any network request unless the option has an explicit dataset module or `ELDERLY`. */
-function assertExplicitModule(option, moduleArg) {
-  if (EXPLICIT_MODULE_ARGS.includes(moduleArg)) return;
+/** Fails before any network request unless the option has one of the `allowed` modules. */
+function assertExplicitModule(option, moduleArg, allowed = EXPLICIT_MODULE_ARGS) {
+  if (allowed.includes(moduleArg)) return;
   const personalHint =
     option === '--force' && PERSONAL_MODULE_MODES.has(moduleArg)
       ? '. To re-fetch personal registry details, use --force-refresh instead'
       : '';
   throw new Error(
-    `${option} requires an explicit --module (one of ${EXPLICIT_MODULE_ARGS.join(', ')})${personalHint}`,
+    `${option} requires an explicit --module (one of ${allowed.join(', ')})${personalHint}`,
   );
 }
 
@@ -235,14 +256,14 @@ function createSafeLogger(maskPII, secretToken, logStream = console) {
   };
 }
 
-async function readErrorMessage(response, maskPII) {
+async function readError(response, maskPII) {
   const text = await response.text().catch(() => '');
   try {
     const parsed = JSON.parse(text);
     const errMsg = parsed?.error?.message || parsed?.error || text;
-    return maskPII(String(errMsg)).slice(0, 200);
+    return { code: parsed?.error?.code, message: maskPII(String(errMsg)).slice(0, 500) };
   } catch {
-    return maskPII(text).slice(0, 200);
+    return { message: maskPII(text).slice(0, 200) };
   }
 }
 
@@ -259,8 +280,9 @@ async function postJson(fetchFn, url, token, payload, maskPII) {
   });
 
   if (!res.ok) {
-    const msg = await readErrorMessage(res, maskPII);
-    throw new Error(`HTTP ${res.status} from ${new URL(url).pathname}: ${msg}`);
+    const { code, message } = await readError(res, maskPII);
+    const error = new Error(`HTTP ${res.status} from ${new URL(url).pathname}: ${message}`);
+    throw Object.assign(error, { code });
   }
 
   return res.json();
@@ -276,6 +298,7 @@ async function syncSingleModuleOnce({
   dryRun,
   force,
   acceptFewerRows,
+  acceptMissingColumns,
   shared,
   log,
 }) {
@@ -296,8 +319,8 @@ async function syncSingleModuleOnce({
   const fileName = rawRes.headers.get('X-Upstream-FileName') || 'export.xlsx';
 
   if (!rawRes.ok) {
-    const msg = await readErrorMessage(rawRes, maskPII);
-    throw new Error(`fetch-raw HTTP ${rawRes.status} (colo=${colo}): ${msg}`);
+    const { message } = await readError(rawRes, maskPII);
+    throw new Error(`fetch-raw HTTP ${rawRes.status} (colo=${colo}): ${message}`);
   }
 
   if (colo !== 'BKK' && colo !== 'local') {
@@ -364,6 +387,7 @@ async function syncSingleModuleOnce({
       source: 'runner',
       colo,
       ...(acceptFewerRows ? { acceptFewerRows: true } : {}),
+      ...(acceptMissingColumns ? { acceptMissingColumns: true } : {}),
     },
     maskPII,
   );
@@ -713,6 +737,8 @@ export async function runSyncRunner(
         '                                 (requires --module NCDS | CARB | ELDERLY_WAIT | ELDERLY_OK | ELDERLY; do not use in scheduled timers)',
         '  --accept-fewer-rows            Use a file that lost more than half of its rows, after checking the source',
         '                                 (requires --module as --force does; do not use in scheduled timers)',
+        '  --accept-missing-columns       Use a file that lost a column that figures are computed from, after checking the source',
+        '                                 (requires --module NCDS | CARB | ELDERLY_WAIT | ELDERLY_OK; do not use in scheduled timers)',
         '  --dry-run                      Fetch, parse, and check /api/sync/touch without committing (with --force: fetch and parse only)',
         '  --now <ISO>                    Override clock for fiscal year rollover testing',
       ].join('\n'),
@@ -722,6 +748,9 @@ export async function runSyncRunner(
 
   if (opts.force) assertExplicitModule('--force', opts.moduleArg);
   if (opts.acceptFewerRows) assertExplicitModule('--accept-fewer-rows', opts.moduleArg);
+  if (opts.acceptMissingColumns) {
+    assertExplicitModule('--accept-missing-columns', opts.moduleArg, DATASET_ARGS);
+  }
 
   const log = createSafeLogger(maskPII, opts.token, logStream);
 
@@ -783,6 +812,7 @@ export async function runSyncRunner(
 
   const results = [];
   let failedCount = 0;
+  const refusedFiles = [];
 
   for (let idx = 0; idx < modules.length; idx++) {
     const moduleKey = modules[idx];
@@ -792,6 +822,7 @@ export async function runSyncRunner(
 
     let moduleSucceeded = false;
     let lastError = null;
+    let refusedFile;
 
     for (let attempt = 1; attempt <= opts.maxRetries; attempt++) {
       log.info(`── [${moduleKey}] attempt ${attempt}/${opts.maxRetries} (year=${budgetYear}) ──`);
@@ -806,6 +837,7 @@ export async function runSyncRunner(
           dryRun: opts.dryRun,
           force: opts.force,
           acceptFewerRows: opts.acceptFewerRows,
+          acceptMissingColumns: opts.acceptMissingColumns,
           shared,
           log,
         });
@@ -814,6 +846,8 @@ export async function runSyncRunner(
         break;
       } catch (err) {
         lastError = err instanceof Error ? err.message : String(err);
+        // Kept when a later attempt fails for another reason
+        refusedFile = REFUSED_FILE_CHECKS[err?.code] ?? refusedFile;
         log.error(`❌ [${moduleKey}] attempt ${attempt}/${opts.maxRetries} failed: ${lastError}`);
         if (attempt < opts.maxRetries && opts.retryDelayMs > 0) {
           await sleep(opts.retryDelayMs);
@@ -823,6 +857,7 @@ export async function runSyncRunner(
 
     if (!moduleSucceeded) {
       failedCount += 1;
+      if (refusedFile) refusedFiles.push({ moduleKey, ...refusedFile });
       results.push({
         moduleKey,
         status: 'failed',
@@ -833,6 +868,17 @@ export async function runSyncRunner(
 
   if (failedCount > 0) {
     log.error(`⚠️ TH Sync Runner finished with ${failedCount}/${modules.length} failed module(s)`);
+    for (const { moduleKey, check, option } of refusedFiles) {
+      // A file can lack both rows and columns, and then needs both options
+      const options = [
+        ...(opts.acceptFewerRows ? ['--accept-fewer-rows'] : []),
+        ...(opts.acceptMissingColumns ? ['--accept-missing-columns'] : []),
+        option,
+      ].join(' ');
+      log.error(
+        `🔎 [${moduleKey}] The file was refused and the data in use stays. Open this report in the 3-doctor system and ${check}, accept the file with: node scripts/th-sync-runner.mjs --module ${moduleKey} --year ${budgetYear} ${options}`,
+      );
+    }
     return { ok: false, budgetYear, results };
   }
 

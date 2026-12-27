@@ -766,7 +766,7 @@ describe('th-sync-runner.mjs --force (Forced Re-Resolve, #48)', () => {
   });
 });
 
-describe('th-sync-runner.mjs --accept-fewer-rows (#165)', () => {
+describe('th-sync-runner.mjs and a refused file (#165, #185)', () => {
   const syntheticWorkbook = buildSyntheticWorkbookBuffer([
     ['รายงาน NCDs'],
     [''],
@@ -774,8 +774,13 @@ describe('th-sync-runner.mjs --accept-fewer-rows (#165)', () => {
     ['นาง', 'ทดสอบ หนึ่ง', 'บ้านกลาง'],
   ]);
 
-  /** Mock Worker that refuses a short file unless the operator accepted it. */
-  async function startRefusingWorker() {
+  const REFUSALS = {
+    acceptFewerRows: { code: 'ROWS_DROPPED', message: 'ไฟล์จากต้นทางมีเพียง 1 แถว' },
+    acceptMissingColumns: { code: 'COLUMNS_MISSING', message: 'ไม่มีคอลัมน์ “ตำบล”' },
+  };
+
+  /** Mock Worker that refuses the file unless the operator accepted it. */
+  async function startRefusingWorker(option: keyof typeof REFUSALS = 'acceptFewerRows') {
     const calls: Array<{ path: string; json: Record<string, unknown> }> = [];
     const url = await startMockServer((req, body, res) => {
       const path = req.url ?? '/';
@@ -786,7 +791,7 @@ describe('th-sync-runner.mjs --accept-fewer-rows (#165)', () => {
         res.end(syntheticWorkbook);
         return;
       }
-      const isRefused = path === '/api/sync/stage' && json.acceptFewerRows !== true;
+      const isRefused = path === '/api/sync/stage' && json[option] !== true;
       const replies: Record<string, unknown> = {
         '/api/sync/touch': { matched: false, skipped: false },
         '/api/sync/stage': { runId: 'run-short', status: 'staged' },
@@ -794,13 +799,7 @@ describe('th-sync-runner.mjs --accept-fewer-rows (#165)', () => {
         '/api/sync/commit': { runId: 'run-short', rowCount: 1, updatedAt: '24/12/2569 09:00' },
       };
       res.writeHead(isRefused ? 409 : 200, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify(
-          isRefused
-            ? { error: { code: 'ROWS_DROPPED', message: 'ไฟล์จากต้นทางมีเพียง 1 แถว' } }
-            : replies[path],
-        ),
-      );
+      res.end(JSON.stringify(isRefused ? { error: REFUSALS[option] } : replies[path]));
     });
     return { url, calls };
   }
@@ -834,4 +833,68 @@ describe('th-sync-runner.mjs --accept-fewer-rows (#165)', () => {
     expect(result.stderr).toContain('--accept-fewer-rows requires an explicit --module');
     expect(worker.calls).toHaveLength(0);
   });
+
+  it.each([
+    ['acceptFewerRows', '--accept-fewer-rows', 'number of rows'],
+    ['acceptMissingColumns', '--accept-missing-columns', 'these columns'],
+  ] as const)('ends with what to check when %s is needed', async (option, flag, check) => {
+    const worker = await startRefusingWorker(option);
+    const result = await run(worker.url, ['--module', 'NCDS']);
+    expect(result.status).toBe(1);
+    const lastLine = result.stderr.trim().split('\n').at(-1);
+    expect(lastLine).toContain('[NCDS]');
+    expect(lastLine).toContain('3-doctor system');
+    expect(lastLine).toContain(check);
+    expect(lastLine).toContain(`--module NCDS --year 2570 ${flag}`);
+  });
+
+  it('still ends with what to check when the next attempt fails for another reason', async () => {
+    let attempts = 0;
+    const url = await startMockServer((req, _body, res) => {
+      if (req.url === '/api/sync/fetch-raw' && ++attempts === 1) {
+        res.writeHead(200, { 'X-CF-Colo': 'BKK' });
+        res.end(syntheticWorkbook);
+        return;
+      }
+      const [status, json] =
+        req.url === '/api/sync/touch'
+          ? [200, { matched: false, skipped: false }]
+          : req.url === '/api/sync/stage'
+            ? [409, { error: REFUSALS.acceptMissingColumns }]
+            : [502, { error: { code: 'UPSTREAM_LOGIN_FAILED', message: 'down' } }];
+      res.writeHead(status as number, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(json));
+    });
+    const result = await run(url, ['--module', 'NCDS']);
+    expect(attempts).toBe(2);
+    expect(result.stderr.trim().split('\n').at(-1)).toContain('--accept-missing-columns');
+  });
+
+  it('keeps an option already given in the command, for a file that lost rows and columns', async () => {
+    const worker = await startRefusingWorker('acceptMissingColumns');
+    const result = await run(worker.url, ['--module', 'NCDS', '--accept-fewer-rows']);
+    expect(result.stderr.trim().split('\n').at(-1)).toContain(
+      '--module NCDS --year 2570 --accept-fewer-rows --accept-missing-columns',
+    );
+  });
+
+  it('commits a file that lost a computed column with the option', async () => {
+    const worker = await startRefusingWorker('acceptMissingColumns');
+    const result = await run(worker.url, ['--module', 'NCDS', '--accept-missing-columns']);
+    expect(result.status).toBe(0);
+    expect(worker.calls.at(-1)?.path).toBe('/api/sync/commit');
+  });
+
+  it.each([[], ['--module', 'ALL'], ['--module', 'ELDERLY'], ['--module', 'PERSONAL']])(
+    'accepts missing columns for one named dataset only, not for "%s %s"',
+    async (...moduleArgs) => {
+      const worker = await startRefusingWorker('acceptMissingColumns');
+      const result = await run(worker.url, [...moduleArgs, '--accept-missing-columns']);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(
+        '--accept-missing-columns requires an explicit --module (one of NCDS, CARB, ELDERLY_WAIT, ELDERLY_OK)',
+      );
+      expect(worker.calls).toHaveLength(0);
+    },
+  );
 });

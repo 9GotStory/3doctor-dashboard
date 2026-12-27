@@ -15,6 +15,7 @@
 import * as XLSX from 'xlsx';
 import { MODULE_CONFIG, type DatasetModuleKey } from './budget-year';
 import { cutNationalIds } from './pdpa';
+import { readDimension } from './source-columns';
 
 const ICT_OFFSET_MS = 7 * 60 * 60 * 1000;
 const PROTOTYPE_POLLUTION_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
@@ -328,11 +329,8 @@ function buildElderlyOkRows({ columns, dataRows }: SourceSheet): ElderlyOkDatase
   const dimIdx = new Map<number, number>();
 
   for (const { name, index } of columns) {
-    const dimMatch = name.match(/^(?:ผลการคัดกรอง_)?ด้านที่\s*([1-9])$/);
-    if (dimMatch?.[1]) {
-      const dimNum = Number.parseInt(dimMatch[1], 10);
-      if (!dimIdx.has(dimNum)) dimIdx.set(dimNum, index);
-    }
+    const dimension = readDimension(name);
+    if (dimension !== null && !dimIdx.has(dimension)) dimIdx.set(dimension, index);
   }
 
   const getCell = (row: readonly unknown[], headerName: string): unknown => {

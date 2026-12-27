@@ -71,6 +71,8 @@ export const syncStageRequestSchema = z.object({
   colo: z.string().max(16).optional(),
   /** An operator has checked that the source really has fewer rows now (ADR-0024). */
   acceptFewerRows: z.boolean().optional(),
+  /** An operator has checked that the source dropped a column that figures use (ADR-0027). */
+  acceptMissingColumns: z.boolean().optional(),
   /** The lines above the header row. A client from before #183 sends neither these nor `headers`. */
   titleLines: withoutNationalId(z.array(z.string())).optional(),
   /** The name of every stored column, in the order of the file. */

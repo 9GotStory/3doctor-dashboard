@@ -1,6 +1,11 @@
 import {
+  type ColumnChanges,
+  compareColumns,
+  findLostColumns,
+  listColumns,
   maskPII,
   MODULE_KEYS,
+  quoteColumns,
   stripReservedKeys,
   type DatasetModuleKey,
   type SyncAbortResponse,
@@ -66,7 +71,8 @@ export type SyncRepoErrorCode =
   | 'SYNC_RUN_ALREADY_COMMITTED'
   | 'MODULE_KEY_MISMATCH'
   | 'ROW_COUNT_MISMATCH'
-  | 'ROWS_DROPPED';
+  | 'ROWS_DROPPED'
+  | 'COLUMNS_MISSING';
 
 export type SyncRepoResult<T> =
   | { ok: true; data: T }
@@ -75,7 +81,8 @@ export type SyncRepoResult<T> =
       status: 400 | 404 | 409;
       code: SyncRepoErrorCode;
       message: string;
-      rowsInUse?: number;
+      /** Why a source file was refused, for the audit log. */
+      refusalDetail?: string;
     };
 
 function pad2(n: number): string {
@@ -110,6 +117,9 @@ function getTableName(moduleKey: DatasetModuleKey): string {
   return MODULE_TABLE_MAP[moduleKey];
 }
 
+const readColumnChanges = (json: string | null) =>
+  json === null ? undefined : (JSON.parse(json) as ColumnChanges);
+
 export async function querySyncStatus(
   db: D1Database,
   budgetYear: string,
@@ -120,13 +130,13 @@ export async function querySyncStatus(
     db
       .prepare(
         `SELECT m.budget_year, m.module_key, m.active_run_id, m.content_hash, m.row_count,
-                m.updated_at, m.last_run, m.last_status, r.cut_id_count
+                m.updated_at, m.last_run, m.last_status, r.cut_id_count, r.column_changes_json
          FROM sync_meta m
          LEFT JOIN sync_runs r ON r.run_id = m.active_run_id
          WHERE m.budget_year = ?`,
       )
       .bind(budgetYear)
-      .all<SyncMetaRow & { cut_id_count: number | null }>(),
+      .all<SyncMetaRow & { cut_id_count: number | null; column_changes_json: string | null }>(),
   ]);
 
   const byModule = new Map(metaRows.results.map((row) => [row.module_key, row]));
@@ -148,6 +158,7 @@ export async function querySyncStatus(
           rowCount: Number(row.row_count) || 0,
           contentHash: row.content_hash,
           cutIdCount: row.cut_id_count ?? 0,
+          columnChanges: readColumnChanges(row.column_changes_json),
         }
       : {
           updatedAt: '-',
@@ -233,6 +244,8 @@ export interface StageSyncRunInput {
   nowMs: number;
   /** Skips the check for lost rows. */
   acceptFewerRows?: boolean;
+  /** Skips the check for lost columns. */
+  acceptMissingColumns?: boolean;
   titleLines?: readonly string[];
   headers?: readonly string[];
   cutIdCount?: number;
@@ -242,57 +255,118 @@ export interface StageSyncRunInput {
 const MIN_GUARDED_ROWS = 100;
 const MIN_KEPT_SHARE = 0.5;
 
-/**
- * The source sometimes sends a file with a small part of its usual rows (ADR-0024). Returns the
- * number of rows in use when the new file looks like one, after noting the refusal in `sync_meta`.
- */
-async function refuseShrunkenFile(
+const formatRows = (count: number) => count.toLocaleString('en-US');
+
+interface FileInUse {
+  rowCount: number;
+  /** `null` where the columns are unknown: the run was staged without them (`0012`). */
+  headers: readonly string[] | null;
+}
+
+async function readFileInUse(
   db: D1Database,
-  { budgetYear, moduleKey, expectedRows, nowMs }: StageSyncRunInput,
-): Promise<number | null> {
-  const inUse = await db
+  { budgetYear, moduleKey }: StageSyncRunInput,
+): Promise<FileInUse | null> {
+  const row = await db
     .prepare(
-      `SELECT row_count FROM sync_meta
-       WHERE budget_year = ? AND module_key = ? AND active_run_id IS NOT NULL`,
+      `SELECT m.row_count, r.headers_json
+       FROM sync_meta m
+       LEFT JOIN sync_runs r ON r.run_id = m.active_run_id
+       WHERE m.budget_year = ? AND m.module_key = ? AND m.active_run_id IS NOT NULL`,
     )
     .bind(budgetYear, moduleKey)
-    .first<{ row_count: number }>();
-  const rowsInUse = Number(inUse?.row_count) || 0;
-  if (rowsInUse < MIN_GUARDED_ROWS || expectedRows >= rowsInUse * MIN_KEPT_SHARE) return null;
+    .first<{ row_count: number; headers_json: string | null }>();
+  return (
+    row && {
+      rowCount: Number(row.row_count) || 0,
+      headers: row.headers_json === null ? null : (JSON.parse(row.headers_json) as string[]),
+    }
+  );
+}
 
+interface FileRefusal {
+  code: 'ROWS_DROPPED' | 'COLUMNS_MISSING';
+  message: string;
+  /** For `sync_meta.last_status`, which the `ซิงก์ข้อมูล` page shows. */
+  status: string;
+  /** For the audit log. */
+  detail: string;
+}
+
+/** The source sometimes sends a file with a small part of its usual rows (ADR-0024). */
+function checkRows(inUse: FileInUse, { expectedRows }: StageSyncRunInput): FileRefusal | null {
+  const { rowCount } = inUse;
+  if (rowCount < MIN_GUARDED_ROWS || expectedRows >= rowCount * MIN_KEPT_SHARE) return null;
+  const [now, before] = [formatRows(expectedRows), formatRows(rowCount)];
+  return {
+    code: 'ROWS_DROPPED',
+    message: `ไฟล์จากต้นทางมีเพียง ${now} แถว จากที่ใช้อยู่ ${before} แถว จึงไม่บันทึก และใช้ข้อมูลเดิมต่อ`,
+    status: `⚠️ ไม่บันทึกไฟล์ใหม่ เพราะมีเพียง ${now} แถว จากเดิม ${before} แถว`,
+    detail: `rows=${expectedRows} inUse=${rowCount}`,
+  };
+}
+
+/** Without a column that figures are computed from, a whole item would read 0 (ADR-0027). */
+function checkColumns(
+  inUse: FileInUse,
+  { moduleKey, headers }: StageSyncRunInput,
+): FileRefusal | null {
+  if (!headers) return null;
+  const lost = findLostColumns(moduleKey, inUse.headers, headers);
+  if (lost.length === 0) return null;
+  return {
+    code: 'COLUMNS_MISSING',
+    message: `ไม่บันทึกไฟล์ใหม่และใช้ข้อมูลเดิมต่อ เพราะไม่มีคอลัมน์ที่ใช้คำนวณตัวเลข ${listColumns(lost)}`,
+    status: `⚠️ ไม่บันทึกไฟล์ใหม่ เพราะไม่มีคอลัมน์ที่ใช้คำนวณตัวเลข ${listColumns(lost)} โปรดตรวจรายงานนี้ในระบบ 3 หมอ หากต้นทางเปลี่ยนจริง ให้รับไฟล์ตามคู่มือผู้ดูแลระบบ`,
+    detail: `missing=${quoteColumns(lost)}`,
+  };
+}
+
+/**
+ * The difference to report once this run is in use. Where the columns in use are unknown, only a
+ * computed column that an operator accepted as gone can be told.
+ */
+function findColumnChanges(
+  inUse: FileInUse | null,
+  { moduleKey, headers }: StageSyncRunInput,
+): ColumnChanges | null {
+  if (!inUse || !headers) return null;
+  if (inUse.headers) return compareColumns(inUse.headers, headers);
+  const removed = findLostColumns(moduleKey, null, headers);
+  return removed.length > 0 ? { added: [], removed } : null;
+}
+
+async function noteRefusal(
+  db: D1Database,
+  { budgetYear, moduleKey, nowMs }: StageSyncRunInput,
+  { status }: FileRefusal,
+): Promise<void> {
   await db
     .prepare(
       `UPDATE sync_meta
        SET last_run = ?, last_status = ? || ' (ใช้ข้อมูลเก่า ณ ' || updated_at || ')'
        WHERE budget_year = ? AND module_key = ?`,
     )
-    .bind(
-      formatThaiDateTimeSecond(nowMs),
-      `⚠️ ไม่บันทึกไฟล์ใหม่ เพราะมีเพียง ${formatRows(expectedRows)} แถว จากเดิม ${formatRows(rowsInUse)} แถว`,
-      budgetYear,
-      moduleKey,
-    )
+    .bind(formatThaiDateTimeSecond(nowMs), status, budgetYear, moduleKey)
     .run();
-  return rowsInUse;
 }
-
-const formatRows = (count: number) => count.toLocaleString('en-US');
 
 export async function stageSyncRun(
   db: D1Database,
   input: StageSyncRunInput,
 ): Promise<SyncRepoResult<SyncStageResponse>> {
-  const rowsInUse = input.acceptFewerRows ? null : await refuseShrunkenFile(db, input);
-  if (rowsInUse !== null) {
-    return {
-      ok: false,
-      status: 409,
-      code: 'ROWS_DROPPED',
-      message: `ไฟล์จากต้นทางมีเพียง ${formatRows(input.expectedRows)} แถว จากที่ใช้อยู่ ${formatRows(rowsInUse)} แถว จึงไม่บันทึก และใช้ข้อมูลเดิมต่อ`,
-      rowsInUse,
-    };
+  const inUse = await readFileInUse(db, input);
+  const refusal =
+    inUse &&
+    ((input.acceptFewerRows ? null : checkRows(inUse, input)) ??
+      (input.acceptMissingColumns ? null : checkColumns(inUse, input)));
+  if (refusal) {
+    await noteRefusal(db, input, refusal);
+    const { code, message, detail } = refusal;
+    return { ok: false, status: 409, code, message, refusalDetail: detail };
   }
 
+  const columnChanges = findColumnChanges(inUse, input);
   const runId = crypto.randomUUID();
   const startedAt = new Date(input.nowMs).toISOString();
 
@@ -301,8 +375,8 @@ export async function stageSyncRun(
       `INSERT INTO sync_runs (
          run_id, budget_year, module_key, status, content_hash,
          expected_rows, received_rows, actor_email, source, colo, started_at,
-         title_lines_json, headers_json, cut_id_count
-       ) VALUES (?, ?, ?, 'staged', ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)`,
+         title_lines_json, headers_json, cut_id_count, column_changes_json
+       ) VALUES (?, ?, ?, 'staged', ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .bind(
       runId,
@@ -317,6 +391,7 @@ export async function stageSyncRun(
       input.titleLines ? JSON.stringify(input.titleLines) : null,
       input.headers ? JSON.stringify(input.headers) : null,
       input.cutIdCount ?? 0,
+      columnChanges && JSON.stringify(columnChanges),
     )
     .run();
 
@@ -566,6 +641,7 @@ export async function ingestSyncChunk(
 export interface CommitSyncRunResultData {
   response: SyncCommitResponse;
   cutIdCount: number;
+  columnChanges?: ColumnChanges;
   source: SyncSource;
   colo: string;
 }
@@ -582,12 +658,12 @@ export async function commitSyncRun(
 ): Promise<SyncRepoResult<CommitSyncRunResultData>> {
   const run = await db
     .prepare(
-      `SELECT run_id, budget_year, module_key, status, content_hash, expected_rows, received_rows, actor_email, source, colo, cut_id_count
+      `SELECT run_id, budget_year, module_key, status, content_hash, expected_rows, received_rows, actor_email, source, colo, cut_id_count, column_changes_json
        FROM sync_runs
        WHERE run_id = ?`,
     )
     .bind(runId)
-    .first<SyncRunRow & { cut_id_count: number }>();
+    .first<SyncRunRow & { cut_id_count: number; column_changes_json: string | null }>();
 
   if (!run) {
     return {
@@ -736,6 +812,7 @@ export async function commitSyncRun(
         lastStatus,
       },
       cutIdCount: run.cut_id_count,
+      columnChanges: readColumnChanges(run.column_changes_json),
       source: run.source,
       colo: run.colo,
     },
