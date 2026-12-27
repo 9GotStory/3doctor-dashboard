@@ -236,6 +236,7 @@ export const makePerson = (overrides: Partial<Person> = {}): Person => ({
   unitCode: '90001',
   unitName: 'รพ.สต.ตัวอย่างหนึ่ง',
   tambon: 'บ้านกลาง',
+  houseNumber: null,
   villageNo: 1,
   villageName: 'บ้านตัวอย่าง',
   volunteer: 'นางทดลอง ตัวอย่าง',

@@ -5,6 +5,7 @@ import {
   getElderlyAge,
   getElderlyGroup,
   PERSONAL_ELDERLY_GROUP_MAP,
+  RESPONSE_COLUMNS,
   type ElderlyDimensionResult,
   type ElderlyResultGroup,
 } from '@shared/index';
@@ -12,6 +13,7 @@ import { latestSyncDateTime } from '../lib/thai-datetime';
 import {
   DISTRICT_OFFICE_SERVICE_TYPE,
   NAMED_UNITS_SQL,
+  normalizeVillageNo,
   personInTambon,
   type NamedUnitRow,
 } from '../services/unit-resolution';
@@ -22,7 +24,7 @@ import {
   resolveEffectiveTambonFilter,
   resolveEffectiveUnitFilter,
   SQL_COUNTED_UNIT_CODE,
-  SQL_WAIT_VILLAGE_NO_EXPR,
+  SQL_FILE_VILLAGE_NO,
   UNMAPPED_UNIT_LABEL,
   volunteerNameKey,
 } from './dashboard';
@@ -57,7 +59,9 @@ export interface ListedPerson extends Identity {
   /** `null` while the person waits, and when their results are not known. */
   resultGroup: ElderlyResultGroup | null;
   isSummarisedAtRisk: boolean;
-  /** The waiting list states it. For screened people it comes from the registry. */
+  /** Of the screened list; `null` for a row stored without its source, and while the person waits. */
+  houseNumber: string | null;
+  /** As the file of the list states it. A `MatchedPerson` without one takes that of the registry. */
   villageNo: number | null;
   /** The whole row of the waiting list, only when it was asked for. */
   recordJson: string | null;
@@ -133,6 +137,10 @@ const SQL_RESULTS = Array.from(
   { length: 9 },
   (_, i) => `CASE dim${i + 1} WHEN 'เสี่ยง' THEN 'R' WHEN 'ปกติ' THEN 'N' ELSE '-' END`,
 ).join(' || ');
+
+/** Empty when the file says nothing, and `NULL` when the row was stored without its source. */
+const SQL_HOUSE_NUMBER = `CASE WHEN record_json IS NOT NULL
+  THEN trim(coalesce(json_extract(record_json, '$."${RESPONSE_COLUMNS.ELDERLY_OK[0]}"'), '')) END`;
 
 const readResults = (letters: string): ElderlyDimensionResult[] =>
   Array.from(letters, (letter) => (letter === 'R' ? 'risk' : letter === 'N' ? 'normal' : null));
@@ -217,6 +225,8 @@ interface ScreenedSqlRow {
   volunteer: string;
   prefix: string;
   results: string;
+  house_number: string | null;
+  village_no: number;
   at_risk: number;
   in_scope: number;
 }
@@ -351,6 +361,7 @@ export async function loadElderlyPeople(
                   CASE WHEN ${SQL_BIRTH_YEAR} BETWEEN ${EARLIEST_BIRTH_YEAR} AND CAST(budget_year AS INTEGER) - 1
                     THEN ${SQL_BIRTH_YEAR} END AS birth_year,
                   screener AS volunteer, prefix, ${SQL_RESULTS} AS results,
+                  ${SQL_HOUSE_NUMBER} AS house_number, ${SQL_FILE_VILLAGE_NO} AS village_no,
                   summary_result = 'เสี่ยง' AS at_risk, (1 = 1${whereUnit.sql}) AS in_scope
            FROM elderly_ok_records
            WHERE sync_run_id IN (?, ?)${whereScreenedTambon.sql}`,
@@ -361,7 +372,7 @@ export async function loadElderlyPeople(
           `SELECT tambon, ${SQL_COUNTED_UNIT_CODE} AS unit_code,
                   coalesce(json_extract(record_json, '$."ชื่อ-นามสกุล"'), '') AS name,
                   CAST(json_extract(record_json, '$."อายุ (ปี)"') AS INTEGER) AS age,
-                  ${SQL_WAIT_VILLAGE_NO_EXPR} AS village_no,
+                  ${SQL_FILE_VILLAGE_NO} AS village_no,
                   coalesce(json_extract(record_json, '$."คำนำหน้า"'), '') AS prefix,
                   coalesce(json_extract(record_json, '$."อสม.รับผิดชอบ"'), '') AS volunteer,
                   (1 = 1${whereUnit.sql}) AS in_scope,
@@ -403,31 +414,31 @@ export async function loadElderlyPeople(
           riskDimensions: results.filter((result) => result === 'risk').length,
           resultGroup: getElderlyGroup(results),
           isSummarisedAtRisk: r.at_risk === 1,
-          villageNo: null,
+          houseNumber: r.house_number,
+          // The number means nothing without its tambon
+          villageNo: r.tambon === '' ? null : normalizeVillageNo(r.village_no),
           recordJson: null,
         };
       });
   const screened = readScreened(budgetYear);
   const lastYear = readScreened(previousYear).filter((p) => p.resultGroup !== null);
-  const waiting = waitingRows.map((r): ListedPerson => {
-    const villageNo = r.village_no ?? 0;
-    return {
-      isScreened: false,
-      tambon: r.tambon,
-      unitCode: r.unit_code,
-      inScope: r.in_scope === 1 && (scopeTambons?.includes(r.tambon) ?? true),
-      prefix: r.prefix,
-      name: r.name,
-      birthYear: r.age && r.age > 0 ? getBirthYearFromAge(budgetYear, r.age) : null,
-      volunteer: r.volunteer,
-      results: [],
-      riskDimensions: 0,
-      resultGroup: null,
-      isSummarisedAtRisk: false,
-      villageNo: villageNo >= 1 && villageNo <= 99 ? villageNo : null,
-      recordJson: r.record_json,
-    };
-  });
+  const waiting = waitingRows.map((r): ListedPerson => ({
+    isScreened: false,
+    tambon: r.tambon,
+    unitCode: r.unit_code,
+    inScope: r.in_scope === 1 && (scopeTambons?.includes(r.tambon) ?? true),
+    prefix: r.prefix,
+    name: r.name,
+    birthYear: r.age && r.age > 0 ? getBirthYearFromAge(budgetYear, r.age) : null,
+    volunteer: r.volunteer,
+    results: [],
+    riskDimensions: 0,
+    resultGroup: null,
+    isSummarisedAtRisk: false,
+    houseNumber: null,
+    villageNo: normalizeVillageNo(r.village_no),
+    recordJson: r.record_json,
+  }));
 
   const elders = registry && registry.elders.length > 0 ? registry.elders : null;
   const findScreened = indexPeople(screened);

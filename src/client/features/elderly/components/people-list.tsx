@@ -23,6 +23,7 @@ import { formatUnitName } from '@/lib/unit';
 import {
   buildPeopleRows,
   describeDependency,
+  describeHouse,
   describeLastYear,
   describeResult,
   getPeopleFile,
@@ -93,20 +94,24 @@ const getColumns = (
   { name: 'อายุ (ปี)', isNumber: true, cell: (p) => p.age ?? 'ไม่ทราบ' },
   {
     name: 'หมู่บ้านและหน่วยบริการ',
-    cell: (p) => (
-      <>
-        {p.villageNo === null ? (
-          <>
-            ต.{p.tambon} <span className="sr-only">{UNKNOWN_VILLAGE_NAME}</span>
-          </>
-        ) : (
-          <VillageName village={{ ...p, villageNo: p.villageNo }} />
-        )}
-        <span className="block text-sm text-kram-soft">
-          {p.unitCode ? formatUnitName(p.unitName) : p.unitName}
-        </span>
-      </>
-    ),
+    cell: (p) => {
+      const house = describeHouse(p);
+      return (
+        <>
+          {p.villageNo === null ? (
+            <>
+              ต.{p.tambon} <span className="sr-only">{UNKNOWN_VILLAGE_NAME}</span>
+            </>
+          ) : (
+            <VillageName village={{ ...p, villageNo: p.villageNo }} />
+          )}
+          {house && <span className="block text-sm text-kram-soft">{keepWords(house)}</span>}
+          <span className="block text-sm text-kram-soft">
+            {p.unitCode ? formatUnitName(p.unitName) : p.unitName}
+          </span>
+        </>
+      );
+    },
   },
   {
     name: 'อสม.',

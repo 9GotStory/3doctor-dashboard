@@ -1110,7 +1110,7 @@ export async function queryDashboardUnitDetail(
     db.prepare('SELECT tambon, village_no, name_th, unit_code FROM villages WHERE active = 1'),
     db
       .prepare(
-        `SELECT tambon, ${SQL_WAIT_VILLAGE_NO_EXPR} AS village_no, COUNT(*) AS cnt
+        `SELECT tambon, ${SQL_FILE_VILLAGE_NO} AS village_no, COUNT(*) AS cnt
          FROM elderly_wait_records
          WHERE budget_year = ? AND ${activeRun}${whereTambon.sql}${whereUnit.sql}
          GROUP BY 1, 2`,
@@ -1907,7 +1907,8 @@ export async function computeScreenerHash(
 export const computeVolunteerHash = (unitCode: string, name: string, hmacKey: CryptoKey) =>
   computeScreenerHash(unitCode, volunteerNameKey(name), hmacKey);
 
-export const SQL_WAIT_VILLAGE_NO_EXPR =
+/** The `หมู่ที่` of a row of either elderly list, which the source writes as text such as `'04`. */
+export const SQL_FILE_VILLAGE_NO =
   "CAST(ltrim(replace(coalesce(json_extract(record_json, '$.\"หมู่ที่\"'), ''), '''', ''), '0') AS INTEGER)";
 
 export function formatShortUnitForSearch(name: string): string {
@@ -2024,7 +2025,7 @@ export async function queryElderlyWaitPage(
   const whereTambon = buildTambonWhereClause(effectiveTambons);
   const whereUnit = buildUnitWhereClause(effectiveUnits);
 
-  const villageClause = parsedVillage ? ` AND tambon = ? AND ${SQL_WAIT_VILLAGE_NO_EXPR} = ?` : '';
+  const villageClause = parsedVillage ? ` AND tambon = ? AND ${SQL_FILE_VILLAGE_NO} = ?` : '';
   const villageParams: (string | number)[] = parsedVillage
     ? [parsedVillage.tambon, parsedVillage.villageNo]
     : [];
@@ -2061,7 +2062,7 @@ export async function queryElderlyWaitPage(
     db.prepare('SELECT tambon, village_no, name_th, unit_code FROM villages WHERE active = 1'),
     db
       .prepare(
-        `SELECT tambon, ${SQL_WAIT_VILLAGE_NO_EXPR} AS village_no, COUNT(*) AS cnt
+        `SELECT tambon, ${SQL_FILE_VILLAGE_NO} AS village_no, COUNT(*) AS cnt
          FROM elderly_wait_records
          WHERE budget_year = ? AND sync_run_id = ?${whereTambon.sql}${whereUnit.sql}
          GROUP BY tambon, village_no`,
@@ -2329,7 +2330,7 @@ export async function queryElderlyActionPlan(
           `SELECT
              ${SQL_COUNTED_UNIT_CODE} AS unit_code,
              tambon,
-             ${SQL_WAIT_VILLAGE_NO_EXPR} AS village_no,
+             ${SQL_FILE_VILLAGE_NO} AS village_no,
              trim(coalesce(json_extract(record_json, '$."อสม.รับผิดชอบ"'), '')) AS screener,
              COUNT(*) AS wait_cnt
            FROM elderly_wait_records

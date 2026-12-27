@@ -807,7 +807,12 @@ const elderlyPersonSchema = z.object({
   unitCode: z.string(),
   unitName: z.string(),
   tambon: z.string(),
-  /** `null` for a screened person who is not matched to the registry. */
+  /**
+   * As the file of the screened list has it, which can be `-` or empty. `null` when the row was stored
+   * without its source, and for a person who waits.
+   */
+  houseNumber: z.string().nullable(),
+  /** From the file of the list. Without one there, that of the registry; `null` when neither says. */
   villageNo: z.number().int().positive().nullable(),
   villageName: z.string(),
   /** The screener, or the volunteer responsible while the person waits. */

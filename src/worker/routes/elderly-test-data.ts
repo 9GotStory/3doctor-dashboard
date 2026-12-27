@@ -9,7 +9,8 @@ const LABELS: Record<string, string> = { R: 'เสี่ยง', N: 'ปกต�
 
 /**
  * `risks`: how many dimensions are at risk, from the first one on, or one letter per dimension:
- * R at risk, N normal, anything else a value that the source does not use today.
+ * R at risk, N normal, anything else a value that the source does not use today. `source` is the row
+ * of the file, which rows stored before #182 do not have.
  */
 export const screened = (
   year: string,
@@ -20,13 +21,14 @@ export const screened = (
   risks: number | string,
   screener = 'ครบหนึ่ง ตัวอย่าง',
   summary = risks === 0 ? 'ปกติ' : 'เสี่ยง',
+  source: Record<string, string | number> | null = null,
 ) => {
   const letters = typeof risks === 'string' ? risks : 'R'.repeat(risks).padEnd(9, 'N');
   return env.DB.prepare(
     `INSERT INTO elderly_ok_records (
        budget_year, sync_run_id, row_index, tambon, unit_code, prefix, full_name, birth_year_be,
-       summary_result, screener, dim1, dim2, dim3, dim4, dim5, dim6, dim7, dim8, dim9
-     ) VALUES (?, ?, ?, ?, ?, 'นาย', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       summary_result, screener, dim1, dim2, dim3, dim4, dim5, dim6, dim7, dim8, dim9, record_json
+     ) VALUES (?, ?, ?, ?, ?, 'นาย', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).bind(
     year,
     `ELDERLY_OK-${year}`,
@@ -38,6 +40,7 @@ export const screened = (
     summary,
     screener,
     ...Array.from(letters, (letter) => LABELS[letter] ?? 'ไม่ทราบ'),
+    source && JSON.stringify(source),
   );
 };
 

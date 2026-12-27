@@ -1,6 +1,6 @@
 import { ELDERLY_DIMENSIONS } from '@shared/index';
 import type { ElderlyPeopleExportResponse, ElderlyPeopleResponse } from '@/types/api';
-import { joinThaiList } from '@/features/overview/format';
+import { joinThaiList, NO_DATA_LABEL } from '@/features/overview/format';
 import type { ElderlyGroupChoice } from '@/lib/dashboard-view';
 import { getGroupName } from './progress';
 
@@ -34,6 +34,18 @@ const DEPENDENCY_NAMES = { social: 'ติดสังคม', homebound: 'ต�
 export const describeDependency = ({ dependency }: Person) =>
   dependency ? DEPENDENCY_NAMES[dependency] : 'ไม่มีข้อมูลกลุ่ม';
 
+/**
+ * The house number of a screened person, or `null` for nothing to say. The source writes `-` where it
+ * has none, and a row of a year that was synced before the source rows were kept has nothing (#186).
+ */
+export function describeHouse({ results, houseNumber, villageNo }: Person): string | null {
+  if (!results) return null;
+  if (houseNumber === null) {
+    return `${villageNo === null ? 'บ้านเลขที่และหมู่ที่' : 'บ้านเลขที่'} ${NO_DATA_LABEL}`;
+  }
+  return /[1-9๑-๙]/.test(houseNumber) ? `บ้านเลขที่ ${houseNumber}` : null;
+}
+
 /** Columns of the two source lists, which the Excel files have always carried. */
 const SOURCE_COLUMNS = [
   'คำนำหน้า',
@@ -66,7 +78,8 @@ function toSourceCells(person: ExportedPerson): Record<string, Cell> {
     'ชื่อ-นามสกุล': person.name,
     'อายุ (ปี)': person.age,
     'ปีเกิด (พ.ศ.)': person.birthYear,
-    หมู่ที่: person.villageNo,
+    บ้านเลขที่: person.houseNumber ?? NO_DATA_LABEL,
+    หมู่ที่: person.villageNo ?? (person.houseNumber === null ? NO_DATA_LABEL : null),
     ชื่อหมู่บ้าน: person.villageName,
     ตำบล: person.tambon,
     หน่วยบริการ: person.unitName,

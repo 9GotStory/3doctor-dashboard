@@ -14,7 +14,7 @@ const UNIT = '90001';
 const RUNNER_TOKEN = 'synthetic-runner-token-source-row';
 const testEnv: WorkerBindings = { ...env, SYNC_RUNNER_TOKEN: RUNNER_TOKEN };
 
-/** The columns of the source file that no figure reads, with values found nowhere else. */
+/** Columns of the source file, with values found nowhere else. */
 const HOUSE_NUMBER = '88/8';
 const BIRTH_DATE = '30/11/2492';
 
@@ -78,6 +78,15 @@ const ENDPOINTS = [
   'elderly/action-plan',
   'elderly/summary',
   'elderly/results',
+  'elderly/volunteers',
+  'elderly/screeners',
+  'elderly/people',
+  'elderly/people/export',
+];
+
+/** What reads the house number or the village of the file (#186). */
+const READS_ADDRESS = [
+  'elderly/summary',
   'elderly/volunteers',
   'elderly/screeners',
   'elderly/people',
@@ -195,7 +204,7 @@ describe('the source row of a screened person (#182, ADR-0027)', () => {
     ).rejects.toThrow(/CHECK/);
   });
 
-  it('changes no figure, no list and no daily snapshot, and appears in no response', async () => {
+  it('gives the house number and the village only, and changes no daily snapshot', async () => {
     const readAll = async () => {
       const bodies: Record<string, string> = {};
       for (const user of ['super', 'staff']) {
@@ -229,10 +238,15 @@ describe('the source row of a screened person (#182, ADR-0027)', () => {
     await sync(ROWS);
     const after = await readAll();
 
-    expect(after).toEqual(before);
+    expect(after.snapshots).toEqual(before.snapshots);
+    for (const [key, body] of Object.entries(after.bodies)) {
+      if (!READS_ADDRESS.includes(key.split(' ')[1] ?? '')) {
+        expect(body, key).toBe(before.bodies[key]);
+      }
+    }
     expect(JSON.parse(after.bodies['staff elderly/screened'] ?? '')).toMatchObject({ total: 23 });
     for (const [endpoint, body] of Object.entries(after.bodies)) {
-      expect(body, endpoint).not.toContain(HOUSE_NUMBER);
+      expect(body.includes(HOUSE_NUMBER), endpoint).toBe(/elderly\/people/.test(endpoint));
       expect(body, endpoint).not.toContain(BIRTH_DATE);
     }
   });

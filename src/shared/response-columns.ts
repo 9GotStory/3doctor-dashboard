@@ -5,9 +5,10 @@ import { NCDS_STATUS_COLUMNS } from './ncds-stage';
  * decision 8). A column that is stored but not named here reaches no page and no download: naming it
  * is a decision of the PO, since the source may start to send personal data.
  *
- * Only the datasets whose rows are returned have a list. Responses about นับคาร์บ and the screened
- * list are built field by field. The Worker adds the unit code, and to the waiting list the names of
- * the unit and the village, from its own area data.
+ * Responses about นับคาร์บ are built field by field, so it has no list. So are those about the
+ * screened list: its two columns here are all that is read from the stored row of the file. The Worker
+ * adds the unit code, and to the waiting list the names of the unit and the village, from its own area
+ * data.
  */
 export const RESPONSE_COLUMNS = {
   NCDS: [
@@ -33,6 +34,7 @@ export const RESPONSE_COLUMNS = {
     'จังหวัด',
     'อสม.รับผิดชอบ',
   ],
+  ELDERLY_OK: ['บ้านเลขที่', 'หมู่ที่'],
 } as const;
 
 export type ReturnedDataset = keyof typeof RESPONSE_COLUMNS;

@@ -124,7 +124,17 @@ export function groupVolunteers(units: readonly ElderlyUnit[]): StageGroup[] {
     .toSorted((a, b) => idleShare(b) - idleShare(a) || byName(a, b));
 }
 
-/** `hasScreened`: without the registry nobody knows where the screened people live. */
+/**
+ * Whether anybody knows where the screened people live. The file of the list says it, and for a year
+ * that was synced before the source rows were kept only the registry does (#186).
+ */
+export const knowsScreenedVillages = (
+  summary: readonly ElderlySummaryUnit[],
+  registryStatus: ElderlySummaryResponse['registryStatus'],
+): boolean =>
+  registryStatus === 'ok' || summary.some(({ villages }) => villages.some((v) => v.screened > 0));
+
+/** `hasScreened`: as `knowsScreenedVillages` says. */
 export const getVillageSteps = (isRunning: boolean, hasScreened: boolean): StageStep[] => [
   {
     key: 'waiting',

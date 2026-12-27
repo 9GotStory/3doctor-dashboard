@@ -23,6 +23,7 @@ import {
   getVolunteerSteps,
   groupVillages,
   groupVolunteers,
+  knowsScreenedVillages,
   SCREENED_COLOR,
   sortByCoverage,
   sumWithoutVillage,
@@ -39,9 +40,10 @@ const VILLAGE_ROW_HEIGHT = { phone: 62, wide: 48 };
 /** The bars hold less than their title says while nobody knows where the screened people live. */
 const describeMissing = (
   status: ElderlySummaryResponse['registryStatus'],
+  hasScreened: boolean,
   isRunning: boolean,
 ): string | null =>
-  status === 'empty' || status === 'failed'
+  !hasScreened && (status === 'empty' || status === 'failed')
     ? `${explainRegistry(status)} จึงแสดงเฉพาะผู้ที่${getGroupName('waiting', isRunning)}`
     : null;
 
@@ -127,6 +129,7 @@ function VillageRanking({
   units,
   summaryUnits,
   isRunning,
+  hasScreened,
   registryStatus,
   selected,
   onSelect,
@@ -134,13 +137,13 @@ function VillageRanking({
   units: readonly ElderlyUnit[];
   summaryUnits: readonly ElderlySummaryUnit[];
   isRunning: boolean;
+  hasScreened: boolean;
   registryStatus: ElderlySummaryResponse['registryStatus'];
   selected: string;
   onSelect: (code: string) => void;
 }) {
   const [showsAll, setShowsAll] = useState(false);
-  const hasScreened = registryStatus === 'ok';
-  const missing = describeMissing(registryStatus, isRunning);
+  const missing = describeMissing(registryStatus, hasScreened, isRunning);
   const isMobile = useIsMobile();
   const { villages, unknown } = useMemo(
     () => groupVillages(units, sumWithoutVillage(summaryUnits), { isRunning, hasScreened }),
@@ -259,14 +262,15 @@ function UnitCard({
 function UnitVillages({
   unit,
   isRunning,
+  hasScreened,
   registryStatus,
 }: {
   unit: ElderlyUnit;
   isRunning: boolean;
+  hasScreened: boolean;
   registryStatus: ElderlySummaryResponse['registryStatus'];
 }) {
-  const hasScreened = registryStatus === 'ok';
-  const missing = describeMissing(registryStatus, isRunning);
+  const missing = describeMissing(registryStatus, hasScreened, isRunning);
   const groups = useMemo(() => {
     const { villages, unknown } = groupVillages([unit], unit.withoutVillage, {
       isRunning,
@@ -337,6 +341,7 @@ export function UnitSection({
   const { unit, select, cardRef } = useUnitPick(units, byCoverage[0], pick);
   if (!unit) return null;
 
+  const hasScreened = knowsScreenedVillages(summaryUnits, registryStatus);
   const card = (
     <UnitCard
       unit={unit}
@@ -347,7 +352,12 @@ export function UnitSection({
     />
   );
   const villages = (
-    <UnitVillages unit={unit} isRunning={isRunning} registryStatus={registryStatus} />
+    <UnitVillages
+      unit={unit}
+      isRunning={isRunning}
+      hasScreened={hasScreened}
+      registryStatus={registryStatus}
+    />
   );
 
   if (units.length === 1) {
@@ -411,6 +421,7 @@ export function UnitSection({
                 units={units}
                 summaryUnits={summaryUnits}
                 isRunning={isRunning}
+                hasScreened={hasScreened}
                 registryStatus={registryStatus}
                 selected={unit.code}
                 onSelect={select}

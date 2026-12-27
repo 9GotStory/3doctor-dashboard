@@ -80,6 +80,7 @@ function toEntry(
     unitCode,
     unitName: people.unitNameOf(unitCode),
     tambon,
+    houseNumber: person.houseNumber,
     villageNo,
     villageName: villageNo === null ? '' : people.villageNameOf(tambon, villageNo),
     volunteer: show(person.volunteer),

@@ -30,6 +30,7 @@ export const COMPUTED_COLUMNS: Readonly<Record<DatasetModuleKey, readonly string
   ELDERLY_WAIT: ['ตำบล', 'หมู่ที่', 'คำนำหน้า', 'ชื่อ-นามสกุล', 'อายุ (ปี)', 'อสม.รับผิดชอบ'],
   ELDERLY_OK: [
     'ตำบล',
+    'หมู่ที่',
     'คำนำหน้า',
     'ชื่อ-นามสกุล',
     'วัน/เดือน/ปี(เกิด)',
