@@ -3,9 +3,7 @@ import {
   decryptPersonalPiiWithKey,
   derivePersonalPiiKeys,
   encryptPersonalPiiWithKey,
-  holdsNationalId,
-  normalizeThaiCid,
-  PERSONAL_ID_FIELDS,
+  isSecretSourceField,
   PERSONAL_PAGE_SIZE,
   UNASSIGNED_HOSPCODE_FILTER,
   type ParsedPersonalListRow,
@@ -137,9 +135,8 @@ async function sealSourceFields(
 ): Promise<Record<string, string>> {
   const sealed = await Promise.all(
     Object.entries(fields).map(async ([name, value]): Promise<[string, string]> => {
-      const isSecret =
-        PERSONAL_ID_FIELDS.has(name) || holdsNationalId(value) || normalizeThaiCid(value) !== '';
-      return [name, isSecret ? await encryptPersonalPiiWithKey(value, aesKey) : value];
+      const secret = isSecretSourceField(name, value);
+      return [name, secret ? await encryptPersonalPiiWithKey(value, aesKey) : value];
     }),
   );
   return Object.fromEntries(sealed);

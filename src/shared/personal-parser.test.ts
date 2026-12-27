@@ -221,6 +221,59 @@ describe('personal-parser', () => {
       expect(detail.sourceFields.inputAddress).toBe('10/1 (1111111111111)');
     });
 
+    it('cuts a national ID in every column, also from a select or with other grouping', async () => {
+      const detail = await parsePersonalModalHtml(
+        SYNTHETIC_MODAL_HTML.replace('selected>นาง<', 'selected>นาง 1111111111111<')
+          .replace('value="2506" selected', 'value="1111111111111" selected')
+          .replace('selected>บ้านกลาง<', 'selected>1111111111111<')
+          .replace('value="ซอย 1"', 'value="1234-5678-90123"'),
+      );
+      expect(detail).toMatchObject({
+        prefix: 'นาง 11111111XXXXX',
+        birthYearBe: '11111111XXXXX',
+        tambon: '11111111XXXXX',
+        soi: '12345678XXXXX',
+      });
+      expect(detail.sourceFields).toMatchObject({
+        'prename (ข้อความ)': 'นาง 1111111111111',
+        byear: '1111111111111',
+        'select_tb (ข้อความ)': '1111111111111',
+        inputSoi: '1234-5678-90123',
+      });
+    });
+
+    it('reads a form that breaks off inside a tag', { timeout: 1000 }, async () => {
+      const { prefix } = await parsePersonalModalHtml(
+        `${SYNTHETIC_MODAL_HTML}<input ${'a="b" '.repeat(300)}`,
+      );
+      expect(prefix).toBe('นาง');
+    });
+
+    it('keeps a known field that comes twice or as another kind of control', async () => {
+      const detail = await parsePersonalModalHtml(
+        SYNTHETIC_MODAL_HTML.replace(
+          '<input type="text" name="inputSoi" value="ซอย 1">',
+          '<textarea name="inputSoi">ซอย 1</textarea>',
+        ).replace('</form>', '<input type="text" name="inputAddress" value="99/9"></form>'),
+      );
+      expect(detail).toMatchObject({ soi: 'ซอย 1', address: '10/1' });
+      expect(detail.sourceFields.inputAddress).toBe('99/9');
+    });
+
+    it('reads tags the way a browser does', async () => {
+      const { sourceFields } = await parseWith(`
+        <input name=bare value=abc>
+        <input data-name="wrong" name="right" data-value="wrong" value="a > b">
+        <input type="checkbox" name="untickedBox" value="is checked here">
+        <input name="stray" value="x"" readonly>`);
+      expect(sourceFields).toMatchObject({
+        bare: 'abc',
+        right: 'a > b',
+        untickedBox: '',
+        stray: 'x',
+      });
+    });
+
     it('counts a change of any stored field, but not of the session', async () => {
       const hashOf = async (from: string, to: string) =>
         (
@@ -266,6 +319,17 @@ describe('personal-parser', () => {
     expect(known.listHash).toBe('6fd09327c72da23b01a23fc3e0a3941c53a6102f3d1b33ac0e9af492f0e57950');
     expect(added.sourceFields).toEqual({ 'คอลัมน์ที่ 11': 'ค่าใหม่' });
     expect(added.listHash).not.toBe(known.listHash);
+
+    // Without text, the cell itself is what the source sent
+    const button = '<button data-extra="55"></button>';
+    expect((await parse(row(button))).sourceFields).toEqual({ 'คอลัมน์ที่ 11': button });
+
+    const otherId = row().map((cell) => cell.replace('1234567890123', 'G-12345'));
+    otherId[0] = 'G-12***';
+    expect((await parse(otherId)).sourceFields).toEqual({
+      'คอลัมน์ที่ 1': 'G-12***',
+      'data-cid': 'G-12345',
+    });
 
     const withId = row();
     withId[8] = 'ซ้ำกับ 1111111111111';

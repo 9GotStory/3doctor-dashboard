@@ -122,7 +122,7 @@ Order: the migration, then the Worker. The runner does not change. The migration
 
 ```bash
 pnpm exec wrangler d1 execute DB --remote --env <env> \
-  --command "SELECT COUNT(*) AS active, SUM(detail_synced_at IS NOT NULL) AS with_details, SUM(source_fields_json IS NOT NULL) AS with_source_fields FROM personal_records WHERE is_active = 1;"
+  --command "SELECT COUNT(*) AS active, SUM(detail_synced_at IS NOT NULL) AS with_details, SUM(source_fields_json -> '$.form' IS NOT NULL) AS with_source_fields FROM personal_records WHERE is_active = 1;"
 ```
 
 ### Live Staging Verification Checklist
