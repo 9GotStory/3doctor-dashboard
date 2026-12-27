@@ -52,6 +52,10 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
   Two forms of the `ภาพรวม` tab. **ภาพรวมอำเภอ** compares several service units. **ภาพรวมของหน่วยบริการ** shows one service unit, with a list of its อสม. by name and the three jobs of each side by side (`GET /api/dashboard/unit-volunteers`). The number of units on view decides which form shows, not the role of the reader.
   - _Avoid_: `ภาพรวมหน่วยบริการ` for either form, because it reads as one unit but compares them all.
 
+- **รูปแบบภาพรวม / รูปแบบเฉพาะเจาะจง (`Overview form` / `Specific form` — [ADR-0028](docs/adr/0028-two-forms-of-every-report-tab.md))**
+  Two forms of every report tab. The **รูปแบบภาพรวม** shows several service units side by side. The **รูปแบบเฉพาะเจาะจง** shows one service unit: it names its อสม. and people, says what each has not done yet, and gives the **ขั้นต่อไป**. The number of units on view decides which form shows, not the role of the reader. Both are words for documents; a page never shows the name of a form.
+  - _Avoid_: `ภาพรวม` alone for the form, because it is the name of a tab, which has both forms.
+
 - **5 บทบาท NCDs** *(NCDs Module — ต่อสู้โรค NCDs)*
   Dashboard module (`NCDS`, table `ncds_records`, endpoint `GET /api/ncds`, upstream export `export-osm-ncds` with dynamic `report_budget=<budgetYear>`) tracking non-communicable disease volunteer activities across **6 status columns** per อสม. (`NCDS_STATUS_COLUMNS` in `src/shared/ncds-stage.ts`; short names in `NCDS_ITEM_LABELS`):
   1. `สถานะการคัดกรองตนเอง` (`คัดกรองตนเอง` — self-screening)
@@ -119,6 +123,10 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
 - **จับคู่ อสม. ไม่ได้ (`Unmatched waiting`)**
   A person waiting whose row names no อสม., a name that is on neither report of the area on view, or a name that two อสม. of one unit share.
 
+- **ขั้นต่อไป (`Next step` — [ADR-0028](docs/adr/0028-two-forms-of-every-report-tab.md))**
+  What the data shows that an อสม. still has to do: the first NCDs item not done, in the order of the source; the นับคาร์บ item not done; the people still waiting under their name, with ผู้ที่ควรได้รับการคัดกรองก่อน first. For an อสม. ที่บันทึกผลเหมือนกันทุกคน it is ทบทวนผลร่วมกับ อสม. It states what is missing, never why, and never how to record it in the source system.
+  - _Avoid_: a guessed cause such as `ไม่ทำงาน`, because staff may have recorded the work or a name may be spelled in two ways.
+
 **5 บทบาท NCDs ([ADR-0017](docs/adr/0017-volunteer-care-counts-on-the-ncds-tab.md))**
 
 - **ขั้นของงาน (`Stage`)**
@@ -137,7 +145,11 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
 
 - **ฐานข้อมูล อสม. (`Doctor-1 data`)**
   The part of `personal_records` that says which อสม. (หมอคนที่ 1) looks after which citizens. Report tabs take counts from it, never people, except for the three fields of กลุ่มศักยภาพ, sex and village on the คัดกรองผู้สูงอายุ tab ([ADR-0020](docs/adr/0020-elderly-tab-definitions-and-person-level-registry-use.md)). The ภาพรวม of one service unit takes the main village of each อสม. and no count ([ADR-0026](docs/adr/0026-overview-of-one-service-unit.md)).
-  - _Avoid_: `ทะเบียนประชากร` (that is the `/personal` page).
+  - _Avoid_: `ทะเบียนประชากร` (that is the `/personal` page), and `ทะเบียน อสม.` (that is the list from thaiphc).
+
+- **ทะเบียน อสม. (`Volunteer roster` — [ADR-0029](docs/adr/0029-matching-of-people-and-volunteers-and-the-data-check-page.md), [ADR-0030](docs/adr/0030-the-worker-reads-thaiphc.md))**
+  The list of อสม. that thaiphc keeps: who is an อสม. of which service unit and which village. It tells one อสม. from another and gives their village. The totals of the three jobs still come from the reports of the 3-doctor system. It is not the **ฐานข้อมูล อสม.**, which says whom an อสม. looks after. Decided on 2026-12-27 and not built yet.
+  - _Avoid_: `ฐานข้อมูล อสม.` for this list, or counting the work of a job from it.
 
 - **ผู้ที่อยู่ในความดูแล (`People in care`)**
   Citizens whose หมอคนที่ 1 is this อสม. and who live in a village of the same service unit.
@@ -250,6 +262,14 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
   - Every current role reads the names inside its own scope on the report pages ([ADR-0019](docs/adr/0019-unit-users-read-names-of-their-own-unit.md)), so **Service-Unit Scoping** is what protects names there. Applied **server-side** only when `masksReportNames(user)` says so (an unknown role), across the exact whitelisted columns `ชื่อ-นามสกุล`, `ชื่อ`, `ผู้คัดกรอง`, and `อสม.รับผิดชอบ` (while keeping `คำนำหน้า` unmasked for readability).
   - **`maskPII(text)`**: defense-in-depth log redaction utility scrubbing 13-digit Thai national IDs (plain or dashed), Thai mobile numbers (`06`/`08`/`09`, `+66`), and sensitive JSON keys (`tel`, `phone`, `mobile`, `ชื่อ-นามสกุล`, `fullName`, `name`, `เลขบัตรประชาชน`, `idCard`, `pid`).
   - _Avoid_: client-side-only masking, wildcard substring header matching (`indexOf('ชื่อ')`), logging raw citizen PII/PIDs.
+
+- **เลขบัตรที่ต้นทางปิดไว้ (`Source-masked ID` — [ADR-0027](docs/adr/0027-keep-every-column-the-source-sends.md))**
+  The national ID as the two elderly lists send it: the first 8 digits, and X for the last 5. It helps to tell people of one name apart and is never the only way to match. No page, file or log shows it. A full 13-digit number is never kept in this form: it is cut to the first 8 digits first. Decided on 2026-12-27 and not built yet: until then the elderly lists store no national ID in any form.
+  - _Avoid_: `เลขบัตรประชาชน` alone for this form, or using it as a key.
+
+- **ตรวจสอบข้อมูล (`Data check page` — [ADR-0029](docs/adr/0029-matching-of-people-and-volunteers-and-the-data-check-page.md))**
+  The page that lists where the 3-doctor system and thaiphc do not agree: on area data (service units, villages, the unit of a village) and on who an อสม. is (name, service unit, village). An item shows the value of each system side by side and asks staff to make them agree at the source. The page never says which system is right, and nothing can be changed on it. An item leaves by itself once the two sources agree. The results of the three jobs are not compared, because only the 3-doctor system has them. Decided on 2026-12-27 and not built yet.
+  - _Avoid_: `ข้อมูลผิด`, `แก้ไขข้อมูล`, `ตั้งค่า`, or any word that names one system as the correct one.
 
 - **ลิงก์มุมมอง (`View Link` — [ADR-0014](docs/adr/0014-url-state-and-return-to-link.md))**
   A link that reopens the same Dashboard view: module tab, fiscal year, comparison year, and ตำบล / service-unit filters. It describes what to show and never grants access, so each recipient sees only the data within their own Service-Unit Scoping. Without a chosen fiscal year it follows the default year on the day it is opened.

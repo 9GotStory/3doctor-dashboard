@@ -4,6 +4,7 @@
 - **Date:** 2026-12-25
 - **Scope:** Dashboard API (`src/worker/`), NCDs tab (`src/client/`), Privacy
 - **Related:** [ADR-0008](0008-personal-registry-and-four-tier-rbac.md), [ADR-0009](0009-admin-portal-area-master-data-and-service-unit-scoping.md), [ADR-0013](0013-personal-analytics-and-elderly-unit-resolution.md), [ADR-0016](0016-pace-concept-and-visual-language.md), [Issue #84](https://github.com/9GotStory/3doctor-dashboard/issues/84), [Issue #85](https://github.com/9GotStory/3doctor-dashboard/issues/85), [Issue #86](https://github.com/9GotStory/3doctor-dashboard/issues/86), [Issue #99](https://github.com/9GotStory/3doctor-dashboard/issues/99)
+- **Amended by:** [ADR-0028](0028-two-forms-of-every-report-tab.md) (decision 3: the NCDs tab lists อสม. again when one service unit is on view) and [ADR-0029](0029-matching-of-people-and-volunteers-and-the-data-check-page.md) (decisions 2 and 3: the rules of matching)
 
 ---
 

@@ -3,6 +3,7 @@
 - **Status:** Accepted. Editing of service units and villages (section 3), and for `ELDERLY_OK` the tambon condition and the order of steps (section 2), superseded by [ADR-0023](0023-source-data-is-read-only-and-unit-scope-of-screening-results.md)
 - **Date:** 2026-12-23
 - **Scope:** Full-Stack Architecture (`migrations/0006_admin_areas_and_unit_scoping.sql`, `src/shared/`, `src/worker/`, `src/client/`, `scripts/seed-song-areas-from-thaiphc.mjs`), RBAC, Service-Unit Scoping, Admin Portal UI (Tier 2 PO Approved)
+- **Amended by:** [ADR-0030](0030-the-worker-reads-thaiphc.md) (the Worker reads thaiphc every day; the script is no longer the only way in)
 
 ---
 
