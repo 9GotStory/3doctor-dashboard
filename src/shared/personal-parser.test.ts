@@ -139,6 +139,141 @@ describe('personal-parser', () => {
     expect(detail.detailHash).toMatch(/^[0-9a-f]{64}$/);
   });
 
+  describe('fields without a column of their own (#190)', () => {
+    const parseWith = (html: string) =>
+      parsePersonalModalHtml(SYNTHETIC_MODAL_HTML.replace('</form>', `${html}</form>`));
+
+    const OTHER_KNOWN_FIELDS = `
+      <input type="hidden" name="cidDoctor2" value="12345">
+      <input type="hidden" name="cidDoctor3" value="6789">
+      <select name="selDoctor1"><option value="">— เลือก —</option></select>
+      <select name="selDoctor2"><option value="" selected>— เลือก —</option></select>
+      <select name="selDoctor3"><option value="">— เลือก —</option></select>
+      <input type="hidden" name="ses_idName" value="4321">`;
+
+    it('keeps the fields that had none and the raw code of each label', async () => {
+      const { sourceFields } = await parseWith(OTHER_KNOWN_FIELDS);
+
+      expect(sourceFields).toEqual({
+        csrf_test_name: 'synthetic-csrf-token',
+        ses_idName: '4321',
+        cidDoctor2: '12345',
+        cidDoctor3: '6789',
+        selDoctor1: '',
+        selDoctor2: '',
+        selDoctor3: '',
+        prename: '005',
+        sex: '2',
+        select_pv: '54-แพร่',
+        select_ap: '5406-สอง',
+        select_tb: '540602-บ้านกลาง',
+        disease_group: '1',
+        osk_status: '1',
+      });
+    });
+
+    it('keeps every kind of field that the code does not know', async () => {
+      const { sourceFields } = await parseWith(`
+        <input type="text" name="newText" value="ข้อความ &amp; อื่น">
+        <input type="text" name="newText" value="ช่องที่สอง">
+        <textarea name="newNote" rows="2">บันทึก
+บรรทัดสอง</textarea>
+        <select name="newSelect"><option value="1">ก</option><option value="2" selected>ข</option></select>
+        <select name="newYear"><option value="2569" selected>2569</option></select>
+        <input type="radio" name="newRadio" value="a"><input type="radio" name="newRadio" value="b" checked>
+        <input type="checkbox" name="dise9" value="d9" checked>
+        <input type="checkbox" name="newBoxes[]" value="x" checked>
+        <input type="checkbox" name="newBoxes[]" value="y">
+        <input type="checkbox" name="newBoxes[]" value="z" checked>
+        <input type="checkbox" name="newUnticked" value="1">
+        <input type="checkbox" name="newPlainBox" checked>`);
+
+      expect(sourceFields).toMatchObject({
+        newText: 'ข้อความ & อื่น',
+        'newText (2)': 'ช่องที่สอง',
+        newNote: 'บันทึก\nบรรทัดสอง',
+        newSelect: '2',
+        'newSelect (ข้อความ)': 'ข',
+        newYear: '2569',
+        newRadio: 'b',
+        dise9: 'd9',
+        'newBoxes[]': 'x',
+        'newBoxes[] (2)': 'z',
+        newUnticked: '',
+        newPlainBox: 'on',
+      });
+      expect(sourceFields).not.toHaveProperty('newYear (ข้อความ)');
+    });
+
+    it('keeps the ID of a person or a doctor that is not a national ID', async () => {
+      const { rawCid, doctor1RawCid, sourceFields } = await parsePersonalModalHtml(
+        SYNTHETIC_MODAL_HTML.replace('1234567890123', 'G-12345').replace('9876543210987', '54321'),
+      );
+      expect([rawCid, doctor1RawCid]).toEqual(['', '']);
+      expect(sourceFields).toMatchObject({ inputCid: 'G-12345', cidDoctor1: '54321' });
+    });
+
+    it('cuts a full national ID in a text column and hands over the full text', async () => {
+      const detail = await parsePersonalModalHtml(
+        SYNTHETIC_MODAL_HTML.replace('value="10/1"', 'value="10/1 (1111111111111)"'),
+      );
+      expect(detail.address).toBe('10/1 (11111111XXXXX)');
+      expect(detail.sourceFields.inputAddress).toBe('10/1 (1111111111111)');
+    });
+
+    it('counts a change of any stored field, but not of the session', async () => {
+      const hashOf = async (from: string, to: string) =>
+        (
+          await parsePersonalModalHtml(
+            SYNTHETIC_MODAL_HTML.replace(
+              '</form>',
+              `${OTHER_KNOWN_FIELDS}<input name="newText" value="เดิม"></form>`,
+            ).replace(from, to),
+          )
+        ).detailHash;
+      const before = await hashOf('', '');
+
+      expect(await hashOf('synthetic-csrf-token', 'another-token')).toBe(before);
+      expect(await hashOf('value="4321"', 'value="8765"')).toBe(before);
+      const changes: Array<[string, string]> = [
+        ['value="12345"', 'value="12346"'],
+        ['value="005" selected', 'value="006" selected'],
+        ['540602-บ้านกลาง', '540699-บ้านกลาง'],
+        ['value="เดิม"', 'value="ใหม่"'],
+        ['value="หนึ่ง"', 'value="สอง"'],
+      ];
+      for (const [from, to] of changes) expect(await hashOf(from, to), from).not.toBe(before);
+    });
+  });
+
+  it('keeps a list cell that the code does not know, and counts it as a change (#190)', async () => {
+    const row = (...added: string[]) => [
+      '1-2345-6789X-XX-X',
+      ...['นาง', 'ทด**', 'หนึ**', 'บ้านกลาง', 'สอง', 'แพร่'],
+      '<button data-id="990001" data-cid="1234567890123">รายละเอียด</button>',
+      'ดำเนินการแล้ว',
+      '<button data-id="990001" data-cid="1234567890123">ลบ</button>',
+      ...added,
+    ];
+    const parse = async (cells: string[]) =>
+      (await parsePersonalListResponse({ recordsTotal: 1, data: [cells] })).rows[0]!;
+
+    const known = await parse(row());
+    const added = await parse(row('<span>ค่าใหม่</span>', ''));
+
+    expect(known.sourceFields).toEqual({});
+    // Must not change with the release: a new list hash sends everybody back for their details
+    expect(known.listHash).toBe('6fd09327c72da23b01a23fc3e0a3941c53a6102f3d1b33ac0e9af492f0e57950');
+    expect(added.sourceFields).toEqual({ 'คอลัมน์ที่ 11': 'ค่าใหม่' });
+    expect(added.listHash).not.toBe(known.listHash);
+
+    const withId = row();
+    withId[8] = 'ซ้ำกับ 1111111111111';
+    const cut = await parse(withId);
+    expect(cut.listStatus).toBe('ซ้ำกับ 11111111XXXXX');
+    expect(cut.sourceFields).toEqual({ 'คอลัมน์ที่ 9': 'ซ้ำกับ 1111111111111' });
+  });
+
   it('fails closed when modalPersonal HTML does not contain the expected form', async () => {
     await expect(
       parsePersonalModalHtml('<html><body>Login required</body></html>'),

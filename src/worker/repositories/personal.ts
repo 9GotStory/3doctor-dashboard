@@ -3,6 +3,9 @@ import {
   decryptPersonalPiiWithKey,
   derivePersonalPiiKeys,
   encryptPersonalPiiWithKey,
+  holdsNationalId,
+  normalizeThaiCid,
+  PERSONAL_ID_FIELDS,
   PERSONAL_PAGE_SIZE,
   UNASSIGNED_HOSPCODE_FILTER,
   type ParsedPersonalListRow,
@@ -29,8 +32,8 @@ import { formatThaiDateTimeSecond } from './sync';
 export { UNASSIGNED_HOSPCODE_FILTER };
 
 const ID_LOOKUP_BATCH_SIZE = 80 as const;
-const LIST_UPSERT_BATCH_ROWS = 5 as const; // 15 params/row -> 75 <= 100 D1 bound param limit
-const DETAIL_UPSERT_BATCH_ROWS = 2 as const; // 33 params/row -> 66 <= 100 D1 bound param limit
+const LIST_UPSERT_BATCH_ROWS = 5 as const; // 16 params/row -> 80 <= 100 D1 bound param limit
+const DETAIL_UPSERT_BATCH_ROWS = 2 as const; // 34 params/row -> 68 <= 100 D1 bound param limit
 
 interface PersonalSyncMetaRow {
   records_total: number;
@@ -122,6 +125,24 @@ interface PersonalDetailSqlRow {
   is_active: number;
   list_synced_at: string;
   detail_synced_at: string | null;
+}
+
+/**
+ * Encrypts every field that holds a national ID, or that is there to hold one, and returns the
+ * others as they are (ADR-0027, decision 11).
+ */
+async function sealSourceFields(
+  fields: Readonly<Record<string, string>>,
+  aesKey: CryptoKey,
+): Promise<Record<string, string>> {
+  const sealed = await Promise.all(
+    Object.entries(fields).map(async ([name, value]): Promise<[string, string]> => {
+      const isSecret =
+        PERSONAL_ID_FIELDS.has(name) || holdsNationalId(value) || normalizeThaiCid(value) !== '';
+      return [name, isSecret ? await encryptPersonalPiiWithKey(value, aesKey) : value];
+    }),
+  );
+  return Object.fromEntries(sealed);
 }
 
 function parseDiseasesArray(rawJson: string): string[] {
@@ -226,6 +247,7 @@ export async function upsertPersonalListBatch(
     row: ParsedPersonalListRow;
     cidEncrypted: string;
     cidHmac: string;
+    sourceFieldsJson: string | null;
   }> = [];
   const toStampScanOnly: string[] = [];
   let skipped = 0;
@@ -251,7 +273,8 @@ export async function upsertPersonalListBatch(
       continue;
     }
 
-    if (row.rawCid && !derivedKeys) {
+    const hasSourceFields = Object.keys(row.sourceFields).length > 0;
+    if ((row.rawCid || hasSourceFields) && !derivedKeys) {
       derivedKeys = await derivePersonalPiiKeys(options.piiKeyHex);
     }
 
@@ -263,7 +286,12 @@ export async function upsertPersonalListBatch(
           ])
         : ['', ''];
 
-    toUpsert.push({ row, cidEncrypted, cidHmac });
+    const sourceFieldsJson =
+      hasSourceFields && derivedKeys
+        ? JSON.stringify({ list: await sealSourceFields(row.sourceFields, derivedKeys.aesKey) })
+        : null;
+
+    toUpsert.push({ row, cidEncrypted, cidHmac, sourceFieldsJson });
   }
 
   const statements: D1PreparedStatement[] = [];
@@ -271,9 +299,9 @@ export async function upsertPersonalListBatch(
   for (let i = 0; i < toUpsert.length; i += LIST_UPSERT_BATCH_ROWS) {
     const slice = toUpsert.slice(i, i + LIST_UPSERT_BATCH_ROWS);
     const placeholders = slice
-      .map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)')
+      .map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)')
       .join(', ');
-    const params: (string | number)[] = [];
+    const params: (string | number | null)[] = [];
 
     for (const item of slice) {
       const r = item.row;
@@ -293,6 +321,7 @@ export async function upsertPersonalListBatch(
         options.scanId,
         nowIso,
         nowIso,
+        item.sourceFieldsJson,
       );
     }
 
@@ -302,7 +331,8 @@ export async function upsertPersonalListBatch(
           `INSERT INTO personal_records (
              personal_id, cid_masked, cid_encrypted, cid_hmac, list_status,
              prefix, first_name, last_name, tambon, amphoe, changwat,
-             list_hash, is_active, last_scan_id, list_synced_at, updated_at
+             list_hash, is_active, last_scan_id, list_synced_at, updated_at,
+             source_fields_json
            ) VALUES ${placeholders}
            ON CONFLICT(personal_id) DO UPDATE SET
              cid_masked = CASE WHEN excluded.cid_masked != '' THEN excluded.cid_masked ELSE personal_records.cid_masked END,
@@ -320,7 +350,11 @@ export async function upsertPersonalListBatch(
              is_active = 1,
              last_scan_id = excluded.last_scan_id,
              list_synced_at = excluded.list_synced_at,
-             updated_at = excluded.updated_at`,
+             updated_at = excluded.updated_at,
+             source_fields_json = CASE
+               WHEN excluded.source_fields_json IS NULL THEN json_remove(personal_records.source_fields_json, '$.list')
+               ELSE json_set(COALESCE(personal_records.source_fields_json, '{}'), '$.list', json(excluded.source_fields_json -> '$.list'))
+             END`,
         )
         .bind(...params),
     );
@@ -519,6 +553,7 @@ export async function upsertPersonalDetailBatch(
     cidEncrypted: string;
     cidHmac: string;
     doctor1CidEncrypted: string;
+    sourceFieldsJson: string;
   }> = [];
   const toStampOnly: string[] = [];
 
@@ -529,12 +564,13 @@ export async function upsertPersonalDetailBatch(
       continue;
     }
 
-    const [cidEncrypted, cidHmac, doctor1CidEncrypted] = await Promise.all([
+    const [cidEncrypted, cidHmac, doctor1CidEncrypted, formFields] = await Promise.all([
       detail.rawCid ? encryptPersonalPiiWithKey(detail.rawCid, derivedKeys.aesKey) : '',
       detail.rawCid ? computeCidHmacWithKey(detail.rawCid, derivedKeys.hmacKey) : '',
       detail.doctor1RawCid
         ? encryptPersonalPiiWithKey(detail.doctor1RawCid, derivedKeys.aesKey)
         : '',
+      sealSourceFields(detail.sourceFields, derivedKeys.aesKey),
     ]);
 
     toWrite.push({
@@ -542,6 +578,7 @@ export async function upsertPersonalDetailBatch(
       cidEncrypted,
       cidHmac,
       doctor1CidEncrypted,
+      sourceFieldsJson: JSON.stringify({ form: formFields }),
     });
   }
 
@@ -552,7 +589,7 @@ export async function upsertPersonalDetailBatch(
     const placeholders = slice
       .map(
         () =>
-          '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)',
+          '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)',
       )
       .join(', ');
     const params: (string | number)[] = [];
@@ -593,6 +630,7 @@ export async function upsertPersonalDetailBatch(
         d.detailHash,
         nowIso,
         nowIso,
+        item.sourceFieldsJson,
       );
     }
 
@@ -607,7 +645,7 @@ export async function upsertPersonalDetailBatch(
              doctor1_name, doctor1_tel, doctor1_cid_encrypted,
              doctor2_name, doctor2_tel, doctor3_name, doctor3_tel,
              elderly_group, osk_status, diseases_json, detail_hash,
-             is_active, detail_synced_at, updated_at
+             is_active, detail_synced_at, updated_at, source_fields_json
            ) VALUES ${placeholders}
            ON CONFLICT(personal_id) DO UPDATE SET
              cid_masked = CASE WHEN excluded.cid_masked != '' THEN excluded.cid_masked ELSE personal_records.cid_masked END,
@@ -642,7 +680,8 @@ export async function upsertPersonalDetailBatch(
              detail_hash = excluded.detail_hash,
              is_active = 1,
              detail_synced_at = excluded.detail_synced_at,
-             updated_at = excluded.updated_at`,
+             updated_at = excluded.updated_at,
+             source_fields_json = json_set(COALESCE(personal_records.source_fields_json, '{}'), '$.form', json(excluded.source_fields_json -> '$.form'))`,
         )
         .bind(...params),
     );

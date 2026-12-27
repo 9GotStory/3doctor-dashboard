@@ -7,7 +7,9 @@
  * zero DOM/HTML-parser library overhead) and 100% usable in Node.js tests.
  */
 
+import { cutNationalIds } from './pdpa';
 import { formatMaskedCid, normalizeThaiCid } from './personal-crypto';
+import { nameByPosition, uniqueName } from './source-columns';
 
 export const PERSONAL_ELDERLY_GROUP_MAP: Readonly<Record<string, string>> = Object.freeze({
   '1': 'กลุ่มติดสังคม',
@@ -60,6 +62,11 @@ export interface ParsedPersonalListRow {
   amphoe: string;
   changwat: string;
   listStatus: string;
+  /**
+   * What the source sent and no column holds in full, by the name of the source (ADR-0027). It may
+   * hold a full national ID, so it must be encrypted before D1 storage.
+   */
+  sourceFields: Record<string, string>;
   listHash: string;
 }
 
@@ -103,6 +110,11 @@ export interface ParsedPersonalModalDetail {
   elderlyGroup: string;
   oskStatus: string;
   diseases: string[];
+  /**
+   * What the source sent and no column holds in full, by the name of the source (ADR-0027). It may
+   * hold a full national ID, so it must be encrypted before D1 storage.
+   */
+  sourceFields: Record<string, string>;
   detailHash: string;
 }
 
@@ -142,6 +154,30 @@ async function sha256Hex(payload: unknown): Promise<string> {
     .join('');
 }
 
+/** A field of the source by its name. Names can repeat until `toRecord` numbers them. */
+type SourceField = readonly [name: string, value: string];
+
+function toRecord(fields: readonly SourceField[]): Record<string, string> {
+  const record = new Map<string, string>();
+  for (const [name, value] of fields) {
+    record.set(uniqueName(cutNationalIds(name), record), value);
+  }
+  return Object.fromEntries(record);
+}
+
+/**
+ * Returns the text that a column without encryption may hold. A full national ID in it is cut, and
+ * the full text joins `fields`, which are encrypted before they are stored.
+ */
+function cutForColumn(name: string, text: string, fields: SourceField[]): string {
+  const cut = cutNationalIds(text);
+  if (cut !== text) fields.push([name, text]);
+  return cut;
+}
+
+/** Cells of a list row that have a meaning today. Later ones are kept by their position. */
+const KNOWN_LIST_CELLS = 10;
+
 /**
  * Parses a DataTables JSON payload from `GET /main/PersonalController/fetch_personal`.
  */
@@ -174,13 +210,20 @@ export async function parsePersonalListResponse(body: unknown): Promise<ParsedPe
     const col0Text = stripHtmlTags(item[0]);
     const cidMasked = formatMaskedCid(rawCid || col0Text);
 
-    const prefix = stripHtmlTags(item[1]);
-    const firstName = stripHtmlTags(item[2]);
-    const lastName = stripHtmlTags(item[3]);
-    const tambon = stripHtmlTags(item[4]);
-    const amphoe = stripHtmlTags(item[5]);
-    const changwat = stripHtmlTags(item[6]);
-    const listStatus = stripHtmlTags(item[8]);
+    const fields: SourceField[] = [];
+    const readCell = (index: number) =>
+      cutForColumn(nameByPosition(index), stripHtmlTags(item[index]), fields);
+    const prefix = readCell(1);
+    const firstName = readCell(2);
+    const lastName = readCell(3);
+    const tambon = readCell(4);
+    const amphoe = readCell(5);
+    const changwat = readCell(6);
+    const listStatus = readCell(8);
+    for (let index = KNOWN_LIST_CELLS; index < item.length; index++) {
+      const text = stripHtmlTags(item[index]);
+      if (text) fields.push([nameByPosition(index), text]);
+    }
 
     const listHash = await sha256Hex([
       personalId,
@@ -192,6 +235,8 @@ export async function parsePersonalListResponse(body: unknown): Promise<ParsedPe
       amphoe,
       changwat,
       listStatus,
+      // Nothing is added for a row without such fields: a new hash fetches the details again
+      ...(fields.length > 0 ? [fields] : []),
     ]);
 
     rows.push({
@@ -205,6 +250,7 @@ export async function parsePersonalListResponse(body: unknown): Promise<ParsedPe
       amphoe,
       changwat,
       listStatus,
+      sourceFields: toRecord(fields),
       listHash,
     });
   }
@@ -250,11 +296,17 @@ function scanInputTags(html: string): Map<string, string[]> {
   return byName;
 }
 
+interface SelectedOption {
+  value: string;
+  label: string;
+}
+
 /**
- * Extracts selected `<option>` `{ value, label }` for every `<select name="...">` in one pass.
+ * Extracts the selected `<option>`s of every `<select name="...">` in one pass. A select where the
+ * source marks none has an empty list: the first option that a browser shows is nobody's choice.
  */
-function scanSelectedOptions(html: string): Map<string, { value: string; label: string }> {
-  const result = new Map<string, { value: string; label: string }>();
+function scanSelectedOptions(html: string): Map<string, SelectedOption[]> {
+  const result = new Map<string, SelectedOption[]>();
   const selectRe = /<select\b([^>]*)>([\s\S]*?)<\/select>/gi;
   let selectMatch: RegExpExecArray | null;
 
@@ -263,6 +315,8 @@ function scanSelectedOptions(html: string): Map<string, { value: string; label: 
     const inner = selectMatch[2] ?? '';
     const name = getTagAttr(`<select ${openAttrs}>`, 'name');
     if (!name) continue;
+    const selected = result.get(name) ?? [];
+    result.set(name, selected);
 
     const optionRe = /<option\b([^>]*)>([\s\S]*?)<\/option>/gi;
     let optMatch: RegExpExecArray | null;
@@ -271,16 +325,96 @@ function scanSelectedOptions(html: string): Map<string, { value: string; label: 
       if (!hasBooleanAttr(optOpen, 'selected')) continue;
       const value = getTagAttr(optOpen, 'value');
       const label = stripHtmlTags(optMatch[2] ?? '');
-      if (value === '' && /^—/.test(label)) {
-        result.set(name, { value: '', label: '' });
-      } else {
-        result.set(name, { value, label });
-      }
-      break;
+      const isPlaceholder = value === '' && /^—/.test(label);
+      selected.push({ value, label: isPlaceholder ? '' : label });
     }
   }
 
   return result;
+}
+
+/** Extracts the text of every `<textarea name="...">`. */
+function scanTextareas(html: string): SourceField[] {
+  return Array.from(
+    html.matchAll(/<textarea\b([^>]*)>([\s\S]*?)<\/textarea>/gi),
+    (match): SourceField => [
+      getTagAttr(`<textarea ${match[1] ?? ''}>`, 'name'),
+      decodeHtmlEntities(match[2] ?? '').trim(),
+    ],
+  ).filter(([name]) => name);
+}
+
+/** Selects whose label is in a column. Only their code is kept with the other fields. */
+const SELECTS_WITH_LABEL_COLUMN: ReadonlySet<string> = new Set([
+  'prename',
+  'sex',
+  'select_pv',
+  'select_ap',
+  'select_tb',
+]);
+
+/** Fields that a column holds as sent. Any other name on the form is kept, known or not. */
+const FIELDS_WITH_COLUMN: ReadonlySet<string> = new Set([
+  'no',
+  'inputCid',
+  'hospcode',
+  'inputName',
+  'inputLastName',
+  'bday',
+  'bmouth',
+  'byear',
+  'inputTelephone',
+  'inputAddress',
+  'inputMoo',
+  'inputSoi',
+  'inputRoad',
+  'cidDoctor1',
+  'nameDoctor1',
+  'telDoctor1',
+  'nameDoctor2',
+  'telDoctor2',
+  'nameDoctor3',
+  'telDoctor3',
+  ...PERSONAL_DISEASE_FIELDS.map((d) => d.name),
+]);
+
+/** Fields of a national ID. What their column cannot take is no less personal. */
+export const PERSONAL_ID_FIELDS: ReadonlySet<string> = new Set(['inputCid', 'cidDoctor1']);
+
+/** They belong to the session that reads the form, so they say nothing about the person (#190). */
+const SESSION_FIELDS: ReadonlySet<string> = new Set(['ses_idName', 'csrf_test_name']);
+
+/** Every field of the form without a column. One without a value is kept too, as ''. */
+function collectOtherFields(
+  html: string,
+  inputs: Map<string, string[]>,
+  selects: Map<string, SelectedOption[]>,
+): SourceField[] {
+  const fields: SourceField[] = [];
+
+  for (const [name, tags] of inputs) {
+    if (FIELDS_WITH_COLUMN.has(name)) continue;
+    const values: string[] = [];
+    for (const tag of tags) {
+      const value = getTagAttr(tag, 'value');
+      if (!/^(?:radio|checkbox)$/i.test(getTagAttr(tag, 'type'))) values.push(value);
+      else if (hasBooleanAttr(tag, 'checked')) values.push(value || 'on');
+    }
+    for (const value of values.length > 0 ? values : ['']) fields.push([name, value]);
+  }
+
+  for (const [name, options] of selects) {
+    if (FIELDS_WITH_COLUMN.has(name)) continue;
+    if (options.length === 0) fields.push([name, '']);
+    for (const { value, label } of options) {
+      fields.push([name, value]);
+      if (label && label !== value && !SELECTS_WITH_LABEL_COLUMN.has(name)) {
+        fields.push([`${name} (ข้อความ)`, label]);
+      }
+    }
+  }
+
+  return [...fields, ...scanTextareas(html)];
 }
 
 function getInputValue(inputs: Map<string, string[]>, name: string): string {
@@ -333,44 +467,55 @@ export async function parsePersonalModalHtml(
     throw new Error('Upstream modalPersonal missing personalId (no)');
   }
 
-  const rawCid = normalizeThaiCid(getInputValue(inputs, 'inputCid'));
+  const fields = collectOtherFields(html, inputs, selects);
+  const readText = (name: string) => cutForColumn(name, getInputValue(inputs, name), fields);
+  const readOptionalText = (name: string) => normalizeOptionalField(readText(name));
+  /** Its column takes 13 digits only, so anything else is kept with the other fields. */
+  const readCid = (name: string) => {
+    const value = getInputValue(inputs, name);
+    const cid = normalizeThaiCid(value);
+    if (value && !cid) fields.push([name, value]);
+    return cid;
+  };
+
+  const rawCid = readCid('inputCid');
   const cidMasked = formatMaskedCid(rawCid);
-  const hospcode = getInputValue(inputs, 'hospcode').toUpperCase();
+  const hospcode = readText('hospcode').toUpperCase();
 
-  const prenameSel = selects.get('prename');
+  const prenameSel = selects.get('prename')?.[0];
   const prefix = prenameSel?.label ?? '';
-  const firstName = getInputValue(inputs, 'inputName');
-  const lastName = getInputValue(inputs, 'inputLastName');
+  const firstName = readText('inputName');
+  const lastName = readText('inputLastName');
 
-  const sexSel = selects.get('sex');
+  const sexSel = selects.get('sex')?.[0];
   const sex = sexSel?.label ?? '';
 
-  const birthDay = selects.get('bday')?.value ?? '';
-  const birthMonth = selects.get('bmouth')?.value ?? '';
-  const birthYearBe = selects.get('byear')?.value ?? '';
+  const birthDay = selects.get('bday')?.[0]?.value ?? '';
+  const birthMonth = selects.get('bmouth')?.[0]?.value ?? '';
+  const birthYearBe = selects.get('byear')?.[0]?.value ?? '';
 
-  const telephone = normalizeOptionalField(getInputValue(inputs, 'inputTelephone'));
-  const address = normalizeOptionalField(getInputValue(inputs, 'inputAddress'));
-  const moo = normalizeOptionalField(getInputValue(inputs, 'inputMoo'));
-  const soi = normalizeOptionalField(getInputValue(inputs, 'inputSoi'));
-  const road = normalizeOptionalField(getInputValue(inputs, 'inputRoad'));
+  const telephone = readOptionalText('inputTelephone');
+  const address = readOptionalText('inputAddress');
+  const moo = readOptionalText('inputMoo');
+  const soi = readOptionalText('inputSoi');
+  const road = readOptionalText('inputRoad');
 
-  const pvSel = selects.get('select_pv');
-  const apSel = selects.get('select_ap');
-  const tbSel = selects.get('select_tb');
+  const pvSel = selects.get('select_pv')?.[0];
+  const apSel = selects.get('select_ap')?.[0];
+  const tbSel = selects.get('select_tb')?.[0];
   const changwat = stripLocationCodePrefix(pvSel?.value ?? '', pvSel?.label ?? '');
   const amphoe = stripLocationCodePrefix(apSel?.value ?? '', apSel?.label ?? '');
   const tambon = stripLocationCodePrefix(tbSel?.value ?? '', tbSel?.label ?? '');
 
-  const doctor1Name = normalizeOptionalField(getInputValue(inputs, 'nameDoctor1'));
-  const doctor1Tel = normalizeOptionalField(getInputValue(inputs, 'telDoctor1'));
-  const doctor1RawCid = normalizeThaiCid(getInputValue(inputs, 'cidDoctor1'));
+  const doctor1Name = readOptionalText('nameDoctor1');
+  const doctor1Tel = readOptionalText('telDoctor1');
+  const doctor1RawCid = readCid('cidDoctor1');
 
-  const doctor2Name = normalizeOptionalField(getInputValue(inputs, 'nameDoctor2'));
-  const doctor2Tel = normalizeOptionalField(getInputValue(inputs, 'telDoctor2'));
+  const doctor2Name = readOptionalText('nameDoctor2');
+  const doctor2Tel = readOptionalText('telDoctor2');
 
-  const doctor3Name = normalizeOptionalField(getInputValue(inputs, 'nameDoctor3'));
-  const doctor3Tel = normalizeOptionalField(getInputValue(inputs, 'telDoctor3'));
+  const doctor3Name = readOptionalText('nameDoctor3');
+  const doctor3Tel = readOptionalText('telDoctor3');
 
   const elderlyCode = getCheckedRadioValue(inputs, 'disease_group');
   const elderlyGroup = PERSONAL_ELDERLY_GROUP_MAP[elderlyCode] ?? '';
@@ -414,6 +559,7 @@ export async function parsePersonalModalHtml(
     elderlyGroup,
     oskStatus,
     diseases,
+    otherFields: fields.filter(([name]) => !SESSION_FIELDS.has(name)),
   });
 
   return {
@@ -446,6 +592,7 @@ export async function parsePersonalModalHtml(
     elderlyGroup,
     oskStatus,
     diseases,
+    sourceFields: toRecord(fields),
     detailHash,
   };
 }

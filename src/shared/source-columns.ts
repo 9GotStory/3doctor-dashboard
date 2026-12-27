@@ -89,3 +89,15 @@ export function quoteColumns(columns: readonly string[]): string {
 /** The end of a sentence about columns: `คือ “ก”`, or `ได้แก่ “ก” และ “ข”`. */
 export const listColumns = (columns: readonly string[]) =>
   `${columns.length > 1 ? 'ได้แก่' : 'คือ'} ${quoteColumns(columns)}`;
+
+/** The first column or field of a name keeps it. The next ones get a number: `หมายเหตุ (2)`. */
+export function uniqueName(name: string, taken: Pick<ReadonlySet<string>, 'has'>): string {
+  let unique = name;
+  for (let n = 2; taken.has(unique); n++) unique = `${name} (${n})`;
+  return unique;
+}
+
+/** Names a column that has no header of its own. */
+export function nameByPosition(index: number): string {
+  return `คอลัมน์ที่ ${index + 1}`;
+}

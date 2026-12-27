@@ -75,6 +75,11 @@ Production, totals only, 2026-12-27, screened rows of fiscal year 2570. The vill
 - Decision 6 is in force since #186. A `หมู่ที่` in the file counts also when the area data has no village of that number, as on the waiting list. The PO decided on 2026-12-27:
   - The page shows a house number only where the source has one, because the file of 2570 has `-` in every row. The Excel file always has the column, as the source sends it.
   - For a year without source rows the house number reads `ไม่มีข้อมูล`. `หมู่ที่` keeps the number of the registry, and reads `ไม่มีข้อมูล` only for a person whom the registry does not know.
+- Decision 11 is in force since #190 (`migrations/0015_registry_source_fields.sql`). `personal_records.source_fields_json` holds the raw codes and every field that no column holds in full. Each person gets it when their details are next fetched.
+  - The detail hash covers every stored field but `ses_idName` and `csrf_test_name`, which belong to the session and not to the person (decided by the PO on 2026-12-27). They are stored as they were when the person was last written.
+  - A text column that was sent a national ID holds it cut to 8 digits and 5 X, so that the page still shows the rest of the text. The full text is stored as ciphertext.
+  - `inputCid` and `cidDoctor1` are fields of a national ID. What their columns cannot take, because it is not 13 digits, is stored as ciphertext too.
+  - A cell that the source adds to the list is kept by its position. The list hash then changes for everybody, so the details of everybody are fetched again.
 - A refused file leaves a dataset at its last state until a `SUPER_ADMIN` looks at the `ซิงก์ข้อมูล` page. Nothing outside this system tells them.
 
 ### Invariants & Guardrails
