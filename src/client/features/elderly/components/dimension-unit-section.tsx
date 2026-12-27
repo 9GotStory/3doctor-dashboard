@@ -170,6 +170,7 @@ export function DimensionUnitSection({
       ),
     [units],
   );
+  // With several units on view as well: one row alone compares nothing
   if (units.length < 2) return null;
   const isComparable = units.some((unit) => !unit.isSmall);
   const Heat = isWide ? HeatTable : HeatBlocks;

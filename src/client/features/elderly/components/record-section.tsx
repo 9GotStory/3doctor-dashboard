@@ -103,6 +103,7 @@ export function RecordSection({
 }) {
   const [view, setView] = useState<'all' | 'units'>('all');
   if (screeners.compared === 0) return null;
+  // With several units on view as well: one unit alone compares nothing
   const hasUnits = units.filter((unit) => unit.unitCode !== '').length > 1;
   return (
     <section aria-labelledby="elderly-records-heading">

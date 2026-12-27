@@ -11,6 +11,7 @@ import {
   UNKNOWN_VILLAGE_NAME,
 } from '@/features/report/villages';
 import { formatUnitName } from '@/lib/unit';
+import { getUnitOnView, WHOLE_AREA, type AreaFilters } from '@/lib/unit-on-view';
 import { sumVolunteers } from './backlog';
 import { countPeople, getCoverage, type Coverage, getGroupName } from './progress';
 
@@ -29,24 +30,37 @@ export interface ElderlyUnit extends Omit<ElderlySummaryUnit, 'unitCode' | 'unit
   tambons: string[];
 }
 
+export const findWithPeople = (summary: readonly ElderlySummaryUnit[]): ElderlySummaryUnit[] =>
+  summary.filter((unit) => unit.unitCode !== '' && countPeople(unit) > 0);
+
 /** The units with people on the lists, and what the section leaves out. */
 export function buildUnits(
   summary: readonly ElderlySummaryUnit[],
   options: readonly DashboardUnitOption[],
   tambonFilter: readonly string[],
-): { units: ElderlyUnit[]; withoutUnit: number; withoutPeople: string[] } {
+  chosen: AreaFilters['units'] = WHOLE_AREA.units,
+): {
+  units: ElderlyUnit[];
+  /** Of the one unit on view, if there is one. */
+  onlyUnitCode: string | undefined;
+  withoutUnit: number;
+  withoutPeople: string[];
+} {
   const isOnView = (tambon: string) => tambonFilter.length === 0 || tambonFilter.includes(tambon);
   const known = summary.filter((unit) => unit.unitCode !== '');
   const unknown = summary.find((unit) => unit.unitCode === '');
+  const withPeople = findWithPeople(summary);
   return {
-    units: known
-      .filter((unit) => countPeople(unit) > 0)
-      .map(({ unitCode, unitName, ...unit }) => ({
-        ...unit,
-        code: unitCode,
-        name: formatUnitName(unitName),
-        tambons: (options.find((o) => o.code === unitCode)?.coveredTambons ?? []).filter(isOnView),
-      })),
+    units: withPeople.map(({ unitCode, unitName, ...unit }) => ({
+      ...unit,
+      code: unitCode,
+      name: formatUnitName(unitName),
+      tambons: (options.find((o) => o.code === unitCode)?.coveredTambons ?? []).filter(isOnView),
+    })),
+    onlyUnitCode: getUnitOnView(
+      { tambons: tambonFilter, units: chosen, unitOptions: options },
+      withPeople.map((unit) => unit.unitCode),
+    ),
     withoutUnit: unknown ? countPeople(unknown) : 0,
     withoutPeople: known
       .filter((unit) => countPeople(unit) === 0)

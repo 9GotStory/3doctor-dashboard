@@ -19,6 +19,7 @@ Today a single service unit sees `4 จาก 6` for an อสม. and has to fi
 ## Decision
 
 1. **Two forms on every report tab.** The `รูปแบบภาพรวม` shows several service units side by side. The `รูปแบบเฉพาะเจาะจง` shows one service unit. The number of units on view decides, not the role: the district office sees the same page as the unit when it chooses that unit. A page never shows the name of a form.
+   _In force since #201: one unit is on view when exactly one is chosen, when the reader has one, or when the chosen tambons leave one with rows in the report of the tab. The district office and rows without a service unit never count. The rule is `getUnitOnView()` in `src/client/lib/unit-on-view.ts`, and no tab has one of its own._
 2. **The overview form loses nothing.** Every figure, chart and list that a tab shows today with several units on view stays. The specific form is what one unit on view adds.
 3. **The specific form names people.** It names the อสม. and the people of the unit, says what each has not done yet, and gives the `ขั้นต่อไป`.
 4. **Each tab has its own question.**

@@ -65,6 +65,7 @@ export function ListsTab({
         <PeopleList
           view={view}
           summaryUnits={summary.units}
+          isStale={isStale}
           onOpenOverview={onOpenOverview}
           {...area}
         />

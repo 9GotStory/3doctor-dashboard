@@ -1,4 +1,5 @@
 import { PACE_NOTE } from '@/features/report/pace-legend';
+import { WHOLE_AREA } from '@/lib/unit-on-view';
 import type { DashboardOverviewResponse, DashboardOverviewUnitRow } from '@/types/api';
 import { formatCount, joinThaiList } from './format';
 import type { FiscalYearProgress } from './pace';
@@ -16,11 +17,15 @@ function describeUnmapped(row: DashboardOverviewUnitRow, waiting: string): strin
 }
 
 /** Everything a reader has to know about the figures of the Overview tab. */
-export function buildNotes(data: DashboardOverviewResponse, year: FiscalYearProgress): string[] {
+export function buildNotes(
+  data: DashboardOverviewResponse,
+  year: FiscalYearProgress,
+  area = WHOLE_AREA,
+): string[] {
   const { totals, units } = data;
   const volunteers = totals.ncdsTotal || totals.carbTotal;
   const unmapped = units.find((row) => row.isUnmapped);
-  const onlyUnit = getOnlyUnit(units);
+  const onlyUnit = getOnlyUnit(units, area);
   const isOneUnit = onlyUnit !== undefined;
   const words = startWords(year.isRunning);
   return [
