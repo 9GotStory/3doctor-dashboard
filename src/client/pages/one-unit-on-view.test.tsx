@@ -306,4 +306,39 @@ describe('the overview of a tambon where other units have no data (#201)', () =>
       ),
     );
   });
+
+  it('never asks for the work of the unit before in an area chosen since', async () => {
+    const trends = vi
+      .spyOn(api, 'getDashboardTrends')
+      .mockReturnValue(new Promise<never>(() => {}));
+    const router = openPage('overview', '&tambons=บ้านกลาง');
+    await userEvent.click(
+      await screen.findByRole('button', { name: /ผลงานตามช่วงเวลา/ }, { timeout: 5_000 }),
+    );
+    vi.mocked(api.getDashboardOverview).mockReturnValue(new Promise<never>(() => {}));
+    await act(() => router.navigate('/?tab=overview&tambons=บ้านหนุน'));
+    await waitFor(() =>
+      expect(trends).toHaveBeenLastCalledWith(expect.objectContaining({ tambons: ['บ้านหนุน'] })),
+    );
+    expect(trends.mock.lastCall?.[0]).not.toMatchObject({ units: [A.code] });
+  });
+});
+
+describe('a village of the one unit on view (#201)', () => {
+  const HASH = '0123456789abcdef'.repeat(2);
+
+  it.each([
+    ['its unit is chosen', `&units=${A.code}`],
+    ['only its tambon is chosen', '&tambons=บ้านกลาง'],
+  ])('narrows the people of the chosen อสม. when %s', async (_, filters) => {
+    Element.prototype.scrollIntoView = vi.fn();
+    vi.spyOn(api, 'getElderlyPeople').mockResolvedValue(elderly.makePeople());
+    const router = openPage('elderly', `${filters}&section=list&screenerHash=${HASH}`);
+    const villages = await screen.findByRole('combobox', { name: 'หมู่บ้าน' }, { timeout: 5_000 });
+    await userEvent.selectOptions(villages, 'หมู่ที่ 2 บ้านสมมติ');
+    const params = new URLSearchParams(router.state.location.search);
+    expect(params.get('village')).toBe('บ้านกลาง|2');
+    expect(params.get('units')).toBe(A.code);
+    expect(params.get('screenerHash')).toBe(HASH);
+  });
 });

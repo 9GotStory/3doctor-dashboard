@@ -50,6 +50,7 @@ Who reads which name is unchanged: Service-Unit Scoping limits the rows, and `ma
 - The Overview tab now returns names. A scoping mistake there would expose them, so its endpoint needs the same tests as the elderly lists: no role receives a name outside its scope.
 - A link that staff of one unit shared from the NCDs tab before carries no tab, so it now opens on `ภาพรวม`. The URL cannot tell the two apart.
 - A tambon with one service unit opens the form for one unit and names that unit. People of the tambon without a known unit are in the totals and not in the villages; the notes state how many.
+  _Amended by [ADR-0028](0028-two-forms-of-every-report-tab.md), decision 1: so does a tambon where only one unit has rows._
 - The registry gains one more use outside `/personal`: a village name on the Overview. `AGENTS.md` lists the exceptions and has to name this one when it is built.
 - An อสม. is matched by name across four datasets. A name spelled in two ways shows as not started in one job; the notes say so.
 - The link from an อสม. lists everyone under that name in the unit, whatever the spelling and the prefix, so that it holds as many people as the row. On the elderly tab, `ราย อสม.` still tells two people of one name apart by their prefix (ADR-0020, decision 9). Its work sheets have a token of their own, which does not open this list.

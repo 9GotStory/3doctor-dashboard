@@ -199,6 +199,7 @@ export function PeopleList({
   const shouldReveal = useRef(screenerHash !== null);
   const download = useDownload();
 
+  // By the filters of now, not of the figures: a pick below acts on them
   const unitCode = getUnitOnView(
     area,
     isOldSummary ? [] : findWithPeople(summaryUnits).map((u) => u.unitCode),
@@ -318,8 +319,12 @@ export function PeopleList({
             onChange={(value) =>
               onChange({
                 village: value || null,
-                // A link keeps a village only beside its unit, which the tambon alone may have left
-                ...(value && unitCode && unitOptions.length > 1 && { units: [unitCode] }),
+                // A link keeps a village only beside its unit, which the tambon alone may have left.
+                // It is the unit on view already, so the อสม. stays
+                ...(value &&
+                  unitCode &&
+                  units.length !== 1 &&
+                  unitOptions.length > 1 && { units: [unitCode], screenerHash }),
               })
             }
           >

@@ -246,7 +246,7 @@ export function OverviewDashboard({
             budgetYear={budgetYear}
             tambons={tambons}
             // This card counts whole units, also what the others did outside the chosen tambon
-            units={onlyUnit && hasOtherUnits ? [onlyUnit.unitCode] : units}
+            units={onlyUnit && hasOtherUnits && !isPlaceholderData ? [onlyUnit.unitCode] : units}
             isRunning={progress.isRunning}
           />
           <DataNotes notes={buildNotes(data, progress, area)} />
