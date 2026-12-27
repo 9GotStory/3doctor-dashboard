@@ -132,6 +132,30 @@ describe('import-legacy-sheets.mjs', () => {
     expect(sql).not.toContain('1234567890123');
   });
 
+  it('writes the source row of a screened person that its content hash covers (#182)', () => {
+    const workbookPath = path.join(createTempDir(), 'elderly-ok.xlsx');
+    const birthDate = { t: 'n', v: 18232, z: 'dd/mm/yyyy' }; // 30 November 1949
+    writeWorkbook(workbookPath, {
+      Sheet1: [
+        ['รายงานผลการคัดกรองผู้สูงอายุ 9 ด้าน'],
+        ['อำเภอสอง จังหวัดแพร่'],
+        ['ลำดับ', 'ชื่อ-นามสกุล', 'วัน/เดือน/ปี(เกิด)', 'หมู่ที่', 'ตำบล', 'ผลการคัดกรอง'],
+        ['', '', '', '', '', 'ด้านที่ 1'],
+        [1, 'ทดสอบ คัดกรอง', birthDate, 3, 'บ้านกลาง', 'ปกติ'],
+      ],
+    });
+
+    const result = spawnSync(
+      process.execPath,
+      [importerScript, '--elderly-ok', workbookPath, '--year', '2569', '--stdout'],
+      { cwd: repoRoot, encoding: 'utf8', env: { ...process.env, TZ: 'Asia/Bangkok' } },
+    );
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain(
+      '\'{"ลำดับ":1,"ชื่อ-นามสกุล":"ทดสอบ คัดกรอง","วัน/เดือน/ปี(เกิด)":"1949-11-30T00:00:00.000Z","หมู่ที่":3,"ตำบล":"บ้านกลาง","ผลการคัดกรอง_ด้านที่ 1":"ปกติ"}\'',
+    );
+  });
+
   it('supports authenticated chunked API ingest (--mode api) with source=import and strips เลขบัตรประชาชน', async () => {
     const dir = createTempDir();
     const waitCsvPath = path.join(dir, 'ELDERLY_WAIT.csv');
