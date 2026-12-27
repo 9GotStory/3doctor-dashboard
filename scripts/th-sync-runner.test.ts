@@ -92,7 +92,7 @@ function runRunnerCli(
 }
 
 describe('th-sync-runner.mjs', () => {
-  it('auto-detects Oct-1 Thai fiscal year rollover, strips เลขบัตรประชาชน, chunks rows, and commits', async () => {
+  it('auto-detects Oct-1 Thai fiscal year rollover, cuts full national IDs, chunks rows, and commits', async () => {
     const waitWorkbook = buildSyntheticWorkbookBuffer([
       ['รายงานผู้สูงอายุรอคัดกรอง'],
       [''],
@@ -131,9 +131,9 @@ describe('th-sync-runner.mjs', () => {
       }
       if (reqPath === '/api/sync/chunk') {
         const rows = (json?.rows as Array<{ record: Record<string, unknown> }>) ?? [];
-        // Assert เลขบัตรประชาชน was stripped before ever leaving the runner
+        // A full national ID never leaves the runner (ADR-0027)
         for (const r of rows) {
-          if ('เลขบัตรประชาชน' in r.record) {
+          if (!/^\d{8}X{5}$/.test(String(r.record['เลขบัตรประชาชน']))) {
             res.writeHead(400, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify({ error: { code: 'FORBIDDEN_PII_FIELD', message: 'PII' } }));
             return;
@@ -187,12 +187,14 @@ describe('th-sync-runner.mjs', () => {
     expect(seenCalls.some((c) => c.path === '/api/sync/commit')).toBe(true);
     expect(seenCalls.find((c) => c.path === '/api/sync/stage')?.json).toMatchObject({
       titleLines: ['รายงานผู้สูงอายุรอคัดกรอง', ''],
-      headers: ['ลำดับ', 'คำนำหน้า', 'ชื่อ-นามสกุล', 'ตำบล', 'อสม.รับผิดชอบ'],
+      headers: ['ลำดับ', 'เลขบัตรประชาชน', 'คำนำหน้า', 'ชื่อ-นามสกุล', 'ตำบล', 'อสม.รับผิดชอบ'],
+      cutIdCount: 3,
     });
+    expect(result.stderr).toContain('3 cells held a full 13-digit national ID');
 
     // Logs must never contain the bearer token or national IDs
     expect(result.stdout + result.stderr).not.toContain(token);
-    expect(result.stdout + result.stderr).not.toContain('1234567890123');
+    expect(result.stdout + result.stderr).not.toContain('12345678');
   });
 
   it('skips staging and chunking when /api/sync/touch matches contentHash', async () => {

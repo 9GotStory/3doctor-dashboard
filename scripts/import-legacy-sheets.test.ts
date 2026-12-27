@@ -159,6 +159,49 @@ describe('import-legacy-sheets.mjs', () => {
     );
   });
 
+  it('cuts a full national ID of a source file and records how many it cut (#184)', () => {
+    const workbookPath = path.join(createTempDir(), 'elderly-wait.xlsx');
+    writeWorkbook(workbookPath, {
+      Sheet1: [
+        ['รายงานผู้สูงอายุรอคัดกรอง'],
+        ['อำเภอสอง จังหวัดแพร่'],
+        ['ลำดับ', 'เลขบัตรประชาชน', 'ชื่อ-นามสกุล', 'ตำบล'],
+        [1, '1234567890123', 'ทดสอบ รอคัดกรอง', 'บ้านกลาง'],
+      ],
+    });
+
+    const result = runImporterSync(['--elderly-wait', workbookPath, '--year', '2569', '--stdout']);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('"เลขบัตรประชาชน":"12345678XXXXX"');
+    expect(result.stdout).not.toContain('1234567890123');
+    expect(result.stdout).toMatch(/headers_json, cut_id_count\) VALUES \(.*, 1\);/);
+  });
+
+  it('cuts a full national ID in another column of a Google Sheets export (#184)', () => {
+    const workbookPath = path.join(createTempDir(), 'ncds.xlsx');
+    writeWorkbook(workbookPath, {
+      Sheet1: [
+        ['ลำดับ', 'ชื่อ-นามสกุล', 'ตำบล', 'หมายเหตุ', 'เลขบัตรประชาชน'],
+        [1, 'ทดสอบ หนึ่ง', 'บ้านกลาง', 'เลข 1234567890123', '1111111111111'],
+      ],
+    });
+
+    const result = runImporterSync([
+      '--ncds',
+      workbookPath,
+      '--format',
+      'sheets',
+      '--year',
+      '2569',
+      '--stdout',
+    ]);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('"หมายเหตุ":"เลข 12345678XXXXX"');
+    expect(result.stdout).not.toMatch(/\d{13}/);
+    expect(result.stdout).not.toContain('เลขบัตรประชาชน');
+    expect(result.stdout).toMatch(/headers_json, cut_id_count\) VALUES \(.*, 1\);/);
+  });
+
   it('supports authenticated chunked API ingest (--mode api) with source=import and strips เลขบัตรประชาชน', async () => {
     const dir = createTempDir();
     const waitCsvPath = path.join(dir, 'ELDERLY_WAIT.csv');

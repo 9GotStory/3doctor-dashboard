@@ -178,7 +178,7 @@ describe('the source row of a screened person (#182, ADR-0027)', () => {
     expect(stored).toEqual(Array.from({ length: 23 }, () => null));
   });
 
-  it('is refused with a national ID, by the Worker and by the database', async () => {
+  it('is refused with a full national ID, by the Worker and by the database', async () => {
     const runId = await stage(1);
     const row = { ...ROWS[0], record: { ลำดับ: 1, เลขบัตรประชาชน: '1111111111111' } };
     const res = await post('chunk', { runId, moduleKey: 'ELDERLY_OK', rows: [row] });

@@ -68,7 +68,7 @@ Extracted from `src/client/components/layout/header.tsx` and the former `carb-ta
 | Fiscal year `<select>` | `h-10 sm:h-9 w-full sm:w-auto rounded-md border border-zinc-700 bg-zinc-800 px-3 text-base sm:text-sm text-zinc-100` | Paired with `Calendar` icon (`size-4 text-zinc-400`); marks current year with `(ปัจจุบัน)` |
 | Auto-Sync target year banner | `bg-zinc-800/50 border border-zinc-800 rounded-lg px-4 py-2.5 text-xs` | `Clock` icon (`size-3.5 text-sky-400`) + `text-amber-400` line when the buttons sync another year |
 | Module trigger buttons | `bg-zinc-800 border-zinc-700 hover:bg-zinc-700 text-zinc-100 hover:text-zinc-100` | Module icons: NCDs `text-emerald-400`, CARB `text-orange-400`, Elderly `text-violet-400`, ALL `text-sky-400` |
-| Status cards & live banner | `bg-zinc-800/50 border border-zinc-800 rounded-lg` | Dataset names from `SYNC_NAMES`, dates in Thai, a failed result in `text-amber-400`; heading `ข้อมูลล่าสุดของปีงบประมาณ {year}` |
+| Status cards & live banner | `bg-zinc-800/50 border border-zinc-800 rounded-lg` | Dataset names from `SYNC_NAMES`, dates in Thai, a failed result and the count of full national IDs that were cut in `text-amber-400`; heading `ข้อมูลล่าสุดของปีงบประมาณ {year}` |
 | `Terminal` log frame | `bg-black border border-zinc-800 rounded-lg` | Header bar `text-zinc-500 border-b border-zinc-800`, scroll viewport `max-h-96` |
 | Terminal log levels (`classifyLog`) | `success: text-emerald-400`, `error: text-red-400`, `warning: text-amber-400`, `info: text-sky-400`, `muted: text-zinc-500`, `default: text-zinc-200` | By the sign at the start of a line (`✅`, `❌`, `⚠️`, `──` for a dataset); other lines are plain |
 

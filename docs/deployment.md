@@ -1,6 +1,6 @@
 # Deployment & Rollout Runbook — 3Doctor Dashboard v6.x
 
-> **Architecture:** Single Cloudflare Worker with Static Assets + Cloudflare D1 Paid Plan (**18 tables**, `migrations/0001_init.sql` – `0012_source_file_head.sql`, [ADR-0007](adr/0007-cloudflare-workers-d1-single-worker-migration.md) – [ADR-0013](adr/0013-personal-analytics-and-elderly-unit-resolution.md))
+> **Architecture:** Single Cloudflare Worker with Static Assets + Cloudflare D1 Paid Plan (**18 tables**, `migrations/0001_init.sql` – `0013_source_masked_national_id.sql`, [ADR-0007](adr/0007-cloudflare-workers-d1-single-worker-migration.md) – [ADR-0013](adr/0013-personal-analytics-and-elderly-unit-resolution.md))
 > **Rollback Baseline:** GAS `@160` (`git tag gas-deployed/v5.7.0`) + `https://3doctor-dashboard.pages.dev`
 
 ---
@@ -105,6 +105,17 @@ node scripts/import-legacy-sheets.mjs \
 pnpm deploy:staging
 ```
 
+### Before migration `0013` (source-masked national ID)
+
+Migration `0013` rebuilds both elderly tables with a `CHECK` that refuses 13 digits in a row. One row that breaks it stops the migration, and D1 keeps the old tables. Count such rows first (read-only, the answer must be `0` for both), and note the rows per year to compare afterwards:
+
+```bash
+pnpm exec wrangler d1 execute DB --remote --env <env> \
+  --command "SELECT list, budget_year, COUNT(*) AS row_count, SUM(instr(replace(replace(replace(replace(replace(replace(replace(replace(replace(t, '1', '0'), '2', '0'), '3', '0'), '4', '0'), '5', '0'), '6', '0'), '7', '0'), '8', '0'), '9', '0'), '0000000000000') > 0) AS refused FROM (SELECT 'wait' AS list, budget_year, tambon || '|' || record_json AS t FROM elderly_wait_records UNION ALL SELECT 'ok', budget_year, full_name || '|' || screener || '|' || summary_result || '|' || coalesce(record_json, '') FROM elderly_ok_records) GROUP BY list, budget_year;"
+```
+
+Order: the migration, then the Worker, then the Sync Checkout of the Thailand host. The new runner sends `เลขบัตรประชาชน` as the source masks it, which the Worker before `0013` refuses; a rollback of the Worker needs the older Sync Checkout too.
+
 ### Live Staging Verification Checklist
 
 1. **Health & Thailand Edge PoP (`colo: "BKK"`):**
@@ -118,10 +129,10 @@ pnpm deploy:staging
    - Login as `UNIT_ADMIN` / `STAFF` → verify Service-Unit Scoping (`users.unit_code`), full names inside the assigned units only ([ADR-0019](adr/0019-unit-users-read-names-of-their-own-unit.md)), and `/personal`, `/admin`, `/sync` redirect back to `/`. A Test Session (below) can replace the Google login for these two roles.
 3. **SPA security headers (`public/_headers`):** `curl -fsSI https://<staging-worker-domain>/personal` must show `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin` and `Permissions-Policy`. While logged in, confirm that fonts, charts, toasts and Excel export work. One `script-src eval` console report from Zod's feature probe is expected and harmless.
 4. **Instant Revocation:** Set `active = 0` for a test user in Staging D1 → next API request must immediately return HTTP `401` and redirect to `/login` (without waiting for the 1-hour session TTL).
-5. **PDPA Data Minimization:** Confirm zero raw `เลขบัตรประชาชน` exist in D1:
+5. **PDPA Data Minimization:** Confirm that D1 refuses a full national ID in both elderly tables. The answer must name `elderly_wait_records` and `elderly_ok_records` (`CHECK`, [ADR-0027](adr/0027-keep-every-column-the-source-sends.md)):
    ```bash
    pnpm exec wrangler d1 execute DB --remote --env staging \
-     --command "SELECT COUNT(*) AS forbidden_count FROM (SELECT record_json FROM elderly_wait_records UNION ALL SELECT record_json FROM elderly_ok_records) WHERE instr(record_json, 'เลขบัตรประชาชน') > 0;"
+     --command "SELECT name FROM sqlite_master WHERE type = 'table' AND instr(sql, 'no_full_national_id') > 0;"
    ```
 6. **Live `colo: "BKK"` Manual Sync & TH Sync Runner:**
    - Press `5 บทบาท NCDs` (or `ทุกงาน`) on `/sync` for the current fiscal year (`2570`) → verify `Terminal` shows `colo=BKK` and commits rows; click again to confirm `/api/sync/touch` skip.

@@ -10,11 +10,10 @@ import {
   budgetYearsResponseSchema,
   elderlyJsonResponseSchema,
   elderlyScreenedListResponseSchema,
-  genericRecordSchema,
   healthResponseSchema,
   ncdsResponseSchema,
   roleSchema,
-  stripForbiddenPiiFields,
+  stripReservedKeys,
   syncAbortRequestSchema,
   syncAbortResponseSchema,
   syncChunkRequestSchema,
@@ -149,26 +148,11 @@ describe('dashboard API response schemas', () => {
     ).toBe(1);
   });
 
-  it('rejects เลขบัตรประชาชน in genericRecordSchema and dashboard records (PDPA Data Minimization)', () => {
-    const withPid = {
-      คำนำหน้า: 'นาย',
-      เลขบัตรประชาชน: '1234567890123',
-      'ชื่อ-นามสกุล': 'ตัวอย่าง หนึ่ง',
-      ตำบล: 'บ้านกลาง',
-    };
-    expect(genericRecordSchema.safeParse(withPid).success).toBe(false);
-
-    const withSpacedPid = {
-      ' เลขบัตรประชาชน ': '1234567890123',
-      ตำบล: 'บ้านกลาง',
-    };
-    expect(genericRecordSchema.safeParse(withSpacedPid).success).toBe(false);
-
-    // stripForbiddenPiiFields removes เลขบัตรประชาชน AND blocks prototype pollution
+  it('blocks prototype pollution by the headers of a source file', () => {
     const hostile = JSON.parse(
-      '{"__proto__":{"isAdmin":true},"constructor":"bad","เลขบัตรประชาชน":"1234567890123","ตำบล":"บ้านกลาง"}',
+      '{"__proto__":{"isAdmin":true},"constructor":"bad","ตำบล":"บ้านกลาง"}',
     ) as Record<string, unknown>;
-    const cleaned = stripForbiddenPiiFields(hostile);
+    const cleaned = stripReservedKeys(hostile);
     expect(cleaned).toEqual({ ตำบล: 'บ้านกลาง' });
     expect(Object.getPrototypeOf(cleaned)).toBe(Object.prototype);
     expect((cleaned as { isAdmin?: boolean }).isAdmin).toBeUndefined();
@@ -264,7 +248,7 @@ describe('chunked sync schemas', () => {
     ).toBe('aborted');
   });
 
-  it('validates ELDERLY_WAIT and ELDERLY_OK chunks and rejects เลขบัตรประชาชน', () => {
+  it('validates ELDERLY_WAIT and ELDERLY_OK chunks and rejects a full เลขบัตรประชาชน', () => {
     const validWaitChunk = syncChunkRequestSchema.safeParse({
       runId: 'run-wait-1',
       moduleKey: 'ELDERLY_WAIT',

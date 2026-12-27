@@ -12,7 +12,8 @@
  *
  * Security & PDPA Invariants:
  *   - NEVER commit exported spreadsheets or generated SQL files containing PII to Git.
- *   - Unconditionally strips `เลขบัตรประชาชน` from all dataset rows before SQL or API output.
+ *   - Drops the column `เลขบัตรประชาชน` of a Google Sheets export. A full national ID in any other
+ *     cell, and in a file of the 3-doctor system, is cut to its first 8 digits (ADR-0027).
  *   - Temporary SQL files used by `--execute-local` / `--execute-remote` are written with
  *     `0600` permissions in `os.tmpdir()` and deleted immediately in `finally`.
  *
@@ -62,6 +63,8 @@ function scrubFatalMessage(msg, token) {
   return safe
     .replace(/\b\d{13}\b/g, 'XXXXXXXXXXXXX')
     .replace(/\b\d-\d{4}-\d{5}-\d{2}-\d\b/g, 'X-XXXX-XXXXX-XX-X')
+    .replace(/\d{8}X{5}/gi, 'XXXXXXXXXXXXX')
+    .replace(/\d-\d{4}-\d{3}XX-XX-X/gi, 'X-XXXX-XXXXX-XX-X')
     .replace(/\b0[689]\d{8}\b/g, 'XXX')
     .replace(/\+66[689]\d{8}\b/g, '+66XXX');
 }
@@ -292,8 +295,7 @@ function looksLikeGoogleSheetsExport(matrix) {
 }
 
 async function parseDatasetMatrix(matrix, moduleKey, format, shared) {
-  const { parseWorksheetMatrix, computeContentHash, formatBirthYear, FORBIDDEN_PII_HEADERS } =
-    shared;
+  const { parseWorksheetMatrix, computeContentHash, cutSheet, formatBirthYear } = shared;
 
   const isSheets =
     format === 'sheets' || (format === 'auto' && looksLikeGoogleSheetsExport(matrix));
@@ -301,10 +303,14 @@ async function parseDatasetMatrix(matrix, moduleKey, format, shared) {
     return parseWorksheetMatrix(matrix, moduleKey);
   }
 
-  const rawHeaders = (matrix[0] ?? []).map(asTrimmedString);
-  const dataRows = matrix.slice(1).filter((row) => Array.isArray(row) && !isEmptyRow(row));
+  const isUnsafe = (h) => !h || h === 'เลขบัตรประชาชน' || PROTOTYPE_POLLUTION_KEYS.has(h);
+  const isDropped = (matrix[0] ?? []).map((h) => isUnsafe(asTrimmedString(h)));
+  const { values, cutIdCount } = cutSheet(
+    matrix.filter(Array.isArray).map((row) => row.map((cell, i) => (isDropped[i] ? '' : cell))),
+  );
+  const rawHeaders = (values[0] ?? []).map(asTrimmedString);
+  const dataRows = values.slice(1).filter((row) => !isEmptyRow(row));
 
-  const isUnsafe = (h) => !h || FORBIDDEN_PII_HEADERS.has(h) || PROTOTYPE_POLLUTION_KEYS.has(h);
   const headers = rawHeaders.filter((h) => !isUnsafe(h));
 
   if (moduleKey === 'ELDERLY_OK') {
@@ -349,7 +355,14 @@ async function parseDatasetMatrix(matrix, moduleKey, format, shared) {
     }));
 
     const contentHash = await computeContentHash({ moduleKey: 'ELDERLY_OK', headers, rows });
-    return { moduleKey: 'ELDERLY_OK', headers, rowCount: rows.length, rows, contentHash };
+    return {
+      moduleKey: 'ELDERLY_OK',
+      headers,
+      cutIdCount,
+      rowCount: rows.length,
+      rows,
+      contentHash,
+    };
   }
 
   const keptColumns = [];
@@ -370,7 +383,7 @@ async function parseDatasetMatrix(matrix, moduleKey, format, shared) {
   });
 
   const contentHash = await computeContentHash({ moduleKey, headers, rows });
-  return { moduleKey, headers, rowCount: rows.length, rows, contentHash };
+  return { moduleKey, headers, cutIdCount, rowCount: rows.length, rows, contentHash };
 }
 
 function generateImportSql({ users, units, datasets, budgetYear, nowMs }) {
@@ -413,7 +426,7 @@ function generateImportSql({ users, units, datasets, budgetYear, nowMs }) {
 
     lines.push(`-- Dataset ${ds.moduleKey} (budgetYear=${budgetYear}, rows=${ds.rowCount})`);
     lines.push(
-      `INSERT INTO sync_runs (run_id, budget_year, module_key, status, content_hash, expected_rows, received_rows, actor_email, source, colo, started_at, finished_at, title_lines_json, headers_json) VALUES (${sqlLiteral(runId)}, ${sqlLiteral(budgetYear)}, ${sqlLiteral(ds.moduleKey)}, 'committed', ${sqlLiteral(ds.contentHash)}, ${ds.rowCount}, ${ds.rowCount}, 'legacy-import@offline.invalid', 'import', 'local', ${sqlLiteral(finishedAtIso)}, ${sqlLiteral(finishedAtIso)}, ${sqlLiteral(ds.titleLines && JSON.stringify(ds.titleLines))}, ${sqlLiteral(JSON.stringify(ds.headers))});`,
+      `INSERT INTO sync_runs (run_id, budget_year, module_key, status, content_hash, expected_rows, received_rows, actor_email, source, colo, started_at, finished_at, title_lines_json, headers_json, cut_id_count) VALUES (${sqlLiteral(runId)}, ${sqlLiteral(budgetYear)}, ${sqlLiteral(ds.moduleKey)}, 'committed', ${sqlLiteral(ds.contentHash)}, ${ds.rowCount}, ${ds.rowCount}, 'legacy-import@offline.invalid', 'import', 'local', ${sqlLiteral(finishedAtIso)}, ${sqlLiteral(finishedAtIso)}, ${sqlLiteral(ds.titleLines && JSON.stringify(ds.titleLines))}, ${sqlLiteral(JSON.stringify(ds.headers))}, ${ds.cutIdCount ?? 0});`,
     );
 
     if (ds.moduleKey === 'ELDERLY_OK') {
@@ -522,6 +535,7 @@ async function ingestDatasetsViaApi({
         expectedRows: ds.rowCount,
         titleLines: ds.titleLines,
         headers: ds.headers,
+        cutIdCount: ds.cutIdCount,
         source: 'import',
         colo: 'local',
       },
@@ -692,7 +706,7 @@ export async function runLegacyImport(argv, { env = process.env, fetchFn = fetch
         '  --units <file.xlsx|csv>  UNITS sheet export',
         '  --ncds <file.xlsx|csv>   NCDS_DATA export',
         '  --carb <file.xlsx|csv>   CARB_DATA export',
-        '  --elderly-wait <file>    ELDERLY_WAIT export (เลขบัตรประชาชน is stripped automatically)',
+        '  --elderly-wait <file>    ELDERLY_WAIT export (a full เลขบัตรประชาชน is never stored)',
         '  --elderly-ok <file>      ELDERLY_OK export',
         '',
         'Options:',

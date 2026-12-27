@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FORBIDDEN_PII_HEADERS, maskName, maskPII, maskRecordNames, NAME_HEADERS } from './pdpa';
+import { maskName, maskPII, maskRecordNames, NAME_HEADERS } from './pdpa';
 
 describe('maskName', () => {
   it('keeps single-character words unchanged', () => {
@@ -40,11 +40,10 @@ describe('maskName', () => {
 });
 
 describe('NAME_HEADERS and maskRecordNames', () => {
-  it('contains the exact 4 whitelisted name headers and forbidden PID header', () => {
+  it('contains the exact 4 whitelisted name headers', () => {
     expect(Array.from(NAME_HEADERS).sort()).toEqual(
       ['ชื่อ', 'ชื่อ-นามสกุล', 'ผู้คัดกรอง', 'อสม.รับผิดชอบ'].sort(),
     );
-    expect(FORBIDDEN_PII_HEADERS.has('เลขบัตรประชาชน')).toBe(true);
   });
 
   it('masks only exact whitelisted columns while keeping คำนำหน้า and ชื่อเล่น unmasked', () => {
@@ -109,6 +108,20 @@ describe('maskPII', () => {
     expect(masked).not.toContain('มานี');
     expect(masked).toContain('[REDACTED]');
     expect(masked).toContain('"tel":"XXX"');
+  });
+
+  it.each([
+    ['id=12345678XXXXX'],
+    ['12345678xxxxx ซ้ำ'],
+    ['cid12345678XXXXX'],
+    ['"เลขบัตร":"12345678XXXXX"'],
+    ['1-2345-678XX-XX-X'],
+  ])('redacts the national ID as the source masks it, in %s', (text) => {
+    expect(maskPII(text).replace(/-/g, '')).not.toContain('12345678');
+  });
+
+  it('redacts the masked national ID with spaces between its groups', () => {
+    expect(maskPII('เลข 1 2345 678XX XX X')).not.toMatch(/\d/);
   });
 
   it('handles escaped quotes, dashed IDs, +66 mobile numbers, objects, and Errors', () => {

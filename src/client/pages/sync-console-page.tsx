@@ -434,6 +434,12 @@ export function SyncConsolePage() {
                         <div className="text-zinc-400 mb-1">{SYNC_NAMES[k]}</div>
                         <div className="text-zinc-100">{formatSyncTime(m?.updatedAt)}</div>
                         <LastStatus>{m?.lastStatus}</LastStatus>
+                        {Boolean(m?.cutIdCount) && (
+                          <div className="mt-1 text-amber-400">
+                            ต้นทางส่งเลขประจำตัวประชาชนเต็ม 13 หลักมา{' '}
+                            {m?.cutIdCount?.toLocaleString('th-TH')}&nbsp;ช่อง ระบบเก็บเพียง 8 หลักแรก
+                          </div>
+                        )}
                       </div>
                     );
                   })}

@@ -7,7 +7,7 @@
  *
  * Pipeline per concrete dataset module:
  *   1. `POST /api/sync/fetch-raw` -> streams raw `.xlsx` + `X-CF-Colo` + `X-Upstream-FileName`
- *   2. Lazy-load `@shared/excel-parser` (SheetJS) -> parses rows, strips `เลขบัตรประชาชน`, computes SHA-256
+ *   2. Lazy-load `@shared/excel-parser` (SheetJS) -> parses rows, cuts full national IDs, computes SHA-256
  *   3. `POST /api/sync/touch` -> 1-row D1 skip when `content_hash` is unchanged
  *   4. `POST /api/sync/stage` -> `POST /api/sync/chunk` (~250 rows) -> `POST /api/sync/commit`
  *      (invokes `POST /api/sync/abort` on mid-sync failure so active data stays 100% intact)
@@ -243,12 +243,18 @@ async function syncSingleModule(params: {
   emit(`ดึงไฟล์แล้ว ${buffer.byteLength.toLocaleString('th-TH')} ไบต์ (${fileName}, colo=${colo})`);
   onProgress?.({ moduleKey, moduleIndex, moduleTotal, phase: 'parsing', colo });
 
-  // 2. Lazy-load SheetJS parser outside the main dashboard bundle (strips เลขบัตรประชาชน + SHA-256)
+  // 2. Lazy-load SheetJS parser outside the main dashboard bundle (cuts full national IDs + SHA-256)
   const { parseExcelBuffer } = await import('@shared/excel-parser');
   const parsed = await parseExcelBuffer(buffer, moduleKey);
   emit(
     `อ่านไฟล์แล้ว ${parsed.rowCount.toLocaleString('th-TH')} แถว (hash=${parsed.contentHash.slice(0, 12)})`,
   );
+
+  if (parsed.cutIdCount > 0) {
+    emit(
+      `⚠️ ไฟล์มีเลขประจำตัวประชาชนเต็ม 13 หลัก ${parsed.cutIdCount.toLocaleString('th-TH')} ช่อง ระบบเก็บเพียง 8 หลักแรก`,
+    );
+  }
 
   // 3. Content-hash skip check (1 D1 row write when data is unchanged)
   onProgress?.({
@@ -302,6 +308,7 @@ async function syncSingleModule(params: {
     expectedRows: parsed.rowCount,
     titleLines: parsed.titleLines,
     headers: parsed.headers,
+    cutIdCount: parsed.cutIdCount,
     source: 'console',
     colo,
   });

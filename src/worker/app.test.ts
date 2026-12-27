@@ -195,7 +195,7 @@ describe('Worker scaffold & D1 migration smoke tests', () => {
       ).rejects.toThrow();
     }
 
-    // PDPA Data Minimization: เลขบัตรประชาชน key must be rejected in elderly_wait_records
+    // A full national ID must be rejected in elderly_wait_records (ADR-0027)
     await env.DB.prepare(
       "INSERT OR REPLACE INTO sync_runs (run_id, budget_year, module_key, status) VALUES ('pdpa-check-run', '2570', 'ELDERLY_WAIT', 'staged')",
     ).run();
