@@ -177,6 +177,10 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
 
 **คัดกรองผู้สูงอายุ ([ADR-0020](docs/adr/0020-elderly-tab-definitions-and-person-level-registry-use.md))**
 
+- **คนเดียวกัน (`Same person` — [ADR-0029](docs/adr/0029-matching-of-people-and-volunteers-and-the-data-check-page.md))**
+  Two rows of the elderly lists, of the year before or of the ทะเบียนประชากร that are about one person (`src/shared/person-matching.ts`, the only copy of the rules). The name without spaces and the tambon are equal, and the first 8 digits of the national ID do not differ. Of the rows left, an equal birth date beats an equal birth year, and an equal year beats one a year apart. A row without the digits or the date is matched by the rest. Nobody is matched to the registry when two entries still fit.
+  - _Avoid_: matching by the digits alone, or a second copy of these rules in SQL.
+
 - **การคัดกรอง 9 ด้าน (`Dimension`)**
   The nine results of one screening (`ELDERLY_DIMENSIONS` in `src/shared/elderly-screening.ts`), in the order of the source columns: 1 ความคิดความจำ, 2 การเคลื่อนไหวของร่างกาย, 3 การขาดสารอาหาร, 4 การมองเห็น, 5 การได้ยิน, 6 ภาวะซึมเศร้า, 7 การกลั้นปัสสาวะ, 8 การปฏิบัติกิจวัตรประจำวัน, 9 สุขภาพช่องปาก. Each is `ปกติ` or `เสี่ยง`; any other value is no result. The source has numbers only, so the order still has to be checked against the official guide.
 
@@ -264,7 +268,7 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
   - _Avoid_: client-side-only masking, wildcard substring header matching (`indexOf('ชื่อ')`), logging raw citizen PII/PIDs.
 
 - **เลขบัตรที่ต้นทางปิดไว้ (`Source-masked ID` — [ADR-0027](docs/adr/0027-keep-every-column-the-source-sends.md))**
-  The national ID as the two elderly lists send it: the first 8 digits, and X for the last 5. It helps to tell people of one name apart and is never the only way to match. No page, file or log shows it. If the source ever sends a full 13-digit number, the parser cuts it to this form (`cutNationalIds()`), the sync goes on, and the `ซิงก์ข้อมูล` page and the audit log say how many cells were cut.
+  The national ID as the two elderly lists send it: the first 8 digits, and X for the last 5. It tells people of one name apart (**คนเดียวกัน**) and is never the only way to match. No page, file or log shows it. If the source ever sends a full 13-digit number, the parser cuts it to this form (`cutNationalIds()`), the sync goes on, and the `ซิงก์ข้อมูล` page and the audit log say how many cells were cut.
   - _Avoid_: `เลขบัตรประชาชน` alone for this form, or using it as a key.
 
 - **ตรวจสอบข้อมูล (`Data check page` — [ADR-0029](docs/adr/0029-matching-of-people-and-volunteers-and-the-data-check-page.md))**

@@ -1,12 +1,18 @@
 import {
-  EARLIEST_BIRTH_YEAR,
+  BIRTH_DATE_COLUMN,
   ELDERLY_AGE_BANDS,
   getBirthYearFromAge,
   getElderlyAge,
   getElderlyGroup,
+  indexPeople,
   PERSONAL_ELDERLY_GROUP_MAP,
+  readBirthDay,
+  readBirthYear,
+  readIdDigits,
+  SHOWN_ID_COLUMN,
   type ElderlyDimensionResult,
   type ElderlyResultGroup,
+  type PersonIdentity,
   type RESPONSE_COLUMNS,
 } from '@shared/index';
 import { latestSyncDateTime } from '../lib/thai-datetime';
@@ -14,8 +20,10 @@ import {
   DISTRICT_OFFICE_SERVICE_TYPE,
   NAMED_UNITS_SQL,
   normalizeVillageNo,
-  personInTambon,
+  readRegistryPerson,
+  SQL_REGISTRY_PERSON,
   type NamedUnitRow,
+  type RegistryPersonRow,
 } from '../services/unit-resolution';
 import {
   buildScreenedTambonsQuery,
@@ -35,16 +43,8 @@ export interface ElderlyFilter {
   unitFilter?: readonly string[];
 }
 
-/** What tells whether two rows are about the same person (ADR-0020). */
-interface Identity {
-  tambon: string;
-  name: string;
-  /** พ.ศ.; `null` when the source has none that can be used. */
-  birthYear: number | null;
-}
-
 /** A row of the screened list or of the waiting list. */
-export interface ListedPerson extends Identity {
+export interface ListedPerson extends PersonIdentity {
   isScreened: boolean;
   unitCode: string;
   /** Whether the row counts for the reader. The others of the tambon only serve matching. */
@@ -70,7 +70,7 @@ export interface ListedPerson extends Identity {
 export type DependencyGroup = 'social' | 'homebound' | 'bedridden' | 'unspecified';
 export type Sex = 'female' | 'male' | 'unspecified';
 
-export interface RegistryElder extends Identity {
+export interface RegistryElder extends PersonIdentity {
   villageNo: number;
   dependency: DependencyGroup;
   sex: Sex;
@@ -131,7 +131,6 @@ export const compareUnitCodes = (a: string, b: string) =>
 
 export const villageKey = (tambon: string, villageNo: number) => `${tambon}|${villageNo}`;
 
-const SQL_BIRTH_YEAR = 'CAST(birth_year_be AS INTEGER)';
 /** The results of the nine dimensions as one letter each. */
 const SQL_RESULTS = Array.from(
   { length: 9 },
@@ -143,6 +142,10 @@ const HOUSE_NUMBER_COLUMN: (typeof RESPONSE_COLUMNS.ELDERLY_OK)[number] = 'บ�
 /** Empty when the file says nothing, and `NULL` when the row was stored without its source. */
 const SQL_HOUSE_NUMBER = `CASE WHEN record_json IS NOT NULL
   THEN trim(coalesce(json_extract(record_json, '$."${HOUSE_NUMBER_COLUMN}"'), '')) END`;
+
+/** Read to match people, and never returned (ADR-0029). */
+const SQL_SHOWN_ID = `json_extract(record_json, '$."${SHOWN_ID_COLUMN}"')`;
+const SQL_BIRTH_DATE = `json_extract(record_json, '$."${BIRTH_DATE_COLUMN}"')`;
 
 const readResults = (letters: string): ElderlyDimensionResult[] =>
   Array.from(letters, (letter) => (letter === 'R' ? 'risk' : letter === 'N' ? 'normal' : null));
@@ -193,37 +196,14 @@ function identifyVolunteers(
   };
 }
 
-/**
- * Finds the rows about the same person: same name without spaces, same tambon, and a birth year
- * at most one apart, where an equal year beats a year apart. A row without a birth year fits any.
- */
-function indexPeople<T extends Identity>(people: readonly T[]): (person: Identity) => T[] {
-  const keyOf = (p: Identity) => personInTambon(p.tambon, p.name);
-  const byKey = new Map<string, T[]>();
-  for (const person of people) {
-    if (person.name.trim() === '') continue;
-    const key = keyOf(person);
-    const group = byKey.get(key);
-    if (group) group.push(person);
-    else byKey.set(key, [person]);
-  }
-  return (person) => {
-    const namesakes = byKey.get(keyOf(person)) ?? [];
-    const gapTo = (p: T) =>
-      p.birthYear === null || person.birthYear === null
-        ? 1
-        : Math.abs(p.birthYear - person.birthYear);
-    const equal = namesakes.filter((p) => gapTo(p) === 0);
-    return equal.length > 0 ? equal : namesakes.filter((p) => gapTo(p) === 1);
-  };
-}
-
 interface ScreenedSqlRow {
   budget_year: string;
   tambon: string;
   unit_code: string;
   name: string;
-  birth_year: number | null;
+  shown_id: string | null;
+  birth_date: string | null;
+  birth_year_be: string;
   volunteer: string;
   prefix: string;
   results: string;
@@ -237,6 +217,7 @@ interface WaitingSqlRow {
   tambon: string;
   unit_code: string;
   name: string;
+  shown_id: string | null;
   age: number | null;
   village_no: number | null;
   prefix: string;
@@ -252,18 +233,16 @@ interface VillageSqlRow {
   unit_code: string;
 }
 
-interface RegistrySqlRow {
-  tambon: string;
-  name: string;
-  birth_year: number;
+interface RegistrySqlRow extends RegistryPersonRow {
   village_no: number;
   sex: string;
   elderly_group: string;
 }
 
 /**
- * Reads the registry fields that ADR-0020 allows: dependency group, sex and village, with name
- * and birth year to match on. The year of slack lets a person match whose sources differ by one.
+ * Reads the registry fields that ADR-0020 allows: dependency group, sex and village, with what
+ * people are matched by. The year of slack lets a person match whose sources differ by one.
+ * People without a usable birth year are read too: their name and tambon decide.
  */
 async function readRegistryElders(
   db: D1Database,
@@ -275,21 +254,19 @@ async function readRegistryElders(
   const [eldersRes, metaRes] = await db.batch([
     db
       .prepare(
-        `SELECT tambon, first_name || last_name AS name, ${SQL_BIRTH_YEAR} AS birth_year,
-                CAST(moo AS INTEGER) AS village_no, sex, elderly_group
-         FROM personal_records
-         WHERE is_active = 1 AND ${SQL_BIRTH_YEAR} BETWEEN ? AND ?${whereTambon.sql}`,
+        `SELECT ${SQL_REGISTRY_PERSON},
+                CAST(pr.moo AS INTEGER) AS village_no, pr.sex, pr.elderly_group
+         FROM personal_records pr
+         WHERE pr.is_active = 1 AND CAST(pr.birth_year_be AS INTEGER) <= ?${whereTambon.sql}`,
       )
-      .bind(EARLIEST_BIRTH_YEAR, latestBirthYear, ...whereTambon.params),
+      .bind(latestBirthYear, ...whereTambon.params),
     db.prepare('SELECT last_detail_sync_at FROM personal_sync_meta WHERE id = 1'),
   ]);
   const updatedAt = (metaRes?.results?.[0] as { last_detail_sync_at?: string } | undefined)
     ?.last_detail_sync_at;
   return {
     elders: ((eldersRes?.results ?? []) as RegistrySqlRow[]).map((r) => ({
-      tambon: r.tambon,
-      name: r.name,
-      birthYear: r.birth_year,
+      ...readRegistryPerson(r),
       villageNo: r.village_no,
       dependency: DEPENDENCY_BY_LABEL.get(r.elderly_group) ?? 'unspecified',
       sex: SEX_BY_LABEL.get(r.sex) ?? 'unspecified',
@@ -360,8 +337,7 @@ export async function loadElderlyPeople(
       db
         .prepare(
           `SELECT budget_year, tambon, ${SQL_COUNTED_UNIT_CODE} AS unit_code, full_name AS name,
-                  CASE WHEN ${SQL_BIRTH_YEAR} BETWEEN ${EARLIEST_BIRTH_YEAR} AND CAST(budget_year AS INTEGER) - 1
-                    THEN ${SQL_BIRTH_YEAR} END AS birth_year,
+                  ${SQL_SHOWN_ID} AS shown_id, ${SQL_BIRTH_DATE} AS birth_date, birth_year_be,
                   screener AS volunteer, prefix, ${SQL_RESULTS} AS results,
                   ${SQL_HOUSE_NUMBER} AS house_number, ${SQL_FILE_VILLAGE_NO} AS village_no,
                   summary_result = 'เสี่ยง' AS at_risk, (1 = 1${whereUnit.sql}) AS in_scope
@@ -373,6 +349,7 @@ export async function loadElderlyPeople(
         .prepare(
           `SELECT tambon, ${SQL_COUNTED_UNIT_CODE} AS unit_code,
                   coalesce(json_extract(record_json, '$."ชื่อ-นามสกุล"'), '') AS name,
+                  ${SQL_SHOWN_ID} AS shown_id,
                   CAST(json_extract(record_json, '$."อายุ (ปี)"') AS INTEGER) AS age,
                   ${SQL_FILE_VILLAGE_NO} AS village_no,
                   coalesce(json_extract(record_json, '$."คำนำหน้า"'), '') AS prefix,
@@ -410,7 +387,9 @@ export async function loadElderlyPeople(
           inScope: r.in_scope === 1,
           prefix: r.prefix,
           name: r.name,
-          birthYear: r.birth_year,
+          idDigits: readIdDigits(r.shown_id),
+          birthYear: readBirthYear(r.birth_year_be, Number(year) - 1),
+          birthDay: readBirthDay(r.birth_date),
           volunteer: r.volunteer,
           results,
           riskDimensions: results.filter((result) => result === 'risk').length,
@@ -431,7 +410,9 @@ export async function loadElderlyPeople(
     inScope: r.in_scope === 1 && (scopeTambons?.includes(r.tambon) ?? true),
     prefix: r.prefix,
     name: r.name,
+    idDigits: readIdDigits(r.shown_id),
     birthYear: r.age && r.age > 0 ? getBirthYearFromAge(budgetYear, r.age) : null,
+    birthDay: '',
     volunteer: r.volunteer,
     results: [],
     riskDimensions: 0,
@@ -442,16 +423,18 @@ export async function loadElderlyPeople(
     recordJson: r.record_json,
   }));
 
-  const elders = registry && registry.elders.length > 0 ? registry.elders : null;
+  // Someone without a birth year can be matched, but nobody knows whether they are aged 60 or over
+  const withBirthYear = registry?.elders.filter((elder) => elder.birthYear !== null) ?? [];
+  const elders = withBirthYear.length > 0 ? withBirthYear : null;
   const findScreened = indexPeople(screened);
   const findWaiting = indexPeople(waiting);
   const findLastYear = indexPeople(lastYear);
-  const findElder = indexPeople(elders ?? []);
+  const findElder = indexPeople(elders && registry ? registry.elders : []);
   const isRepeated = (person: ListedPerson) => {
     const [first] = person.isScreened ? findScreened(person) : findWaiting(person);
     return first !== undefined && first !== person;
   };
-  const withListed = <T extends Identity>(person: T): WithListed<T> => ({
+  const withListed = <T extends PersonIdentity>(person: T): WithListed<T> => ({
     ...person,
     isListed: findScreened(person).length > 0 || findWaiting(person).length > 0,
   });

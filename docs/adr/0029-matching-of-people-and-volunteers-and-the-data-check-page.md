@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-27
 - **Scope:** Matching in the Worker (`src/worker/services/`, `src/shared/elderly-screening.ts`), the `ตรวจสอบข้อมูล` page and its endpoints, TH Sync Runner, Privacy
-- **Amends:** [ADR-0017](0017-volunteer-care-counts-on-the-ncds-tab.md) (decisions 2 and 3: how an อสม. is matched), [ADR-0020](0020-elderly-tab-definitions-and-person-level-registry-use.md) (decision 2: same person; decision 9: how an อสม. is identified), [ADR-0025](0025-jobs-started-per-volunteer-on-the-overview-tab.md) (decisions 3 and 4: identity, two of one name), and [ADR-0026](0026-overview-of-one-service-unit.md) (decisions 5 and 7: village, two อสม. of one name). From now on the rules of matching live in this record, and those records point here.
+- **Amends:** [ADR-0017](0017-volunteer-care-counts-on-the-ncds-tab.md) (decisions 2 and 3: how an อสม. is matched), [ADR-0020](0020-elderly-tab-definitions-and-person-level-registry-use.md) (decision 2: same person; decision 9: how an อสม. is identified), [ADR-0023](0023-source-data-is-read-only-and-unit-scope-of-screening-results.md) (part 3, step 3: who is the person in the registry), [ADR-0025](0025-jobs-started-per-volunteer-on-the-overview-tab.md) (decisions 3 and 4: identity, two of one name), and [ADR-0026](0026-overview-of-one-service-unit.md) (decisions 5 and 7: village, two อสม. of one name). From now on the rules of matching live in this record, and those records point here.
 - **Related:** [ADR-0008](0008-personal-registry-and-four-tier-rbac.md), [ADR-0019](0019-unit-users-read-names-of-their-own-unit.md), [ADR-0023](0023-source-data-is-read-only-and-unit-scope-of-screening-results.md), [ADR-0027](0027-keep-every-column-the-source-sends.md), [ADR-0028](0028-two-forms-of-every-report-tab.md), [ADR-0030](0030-the-worker-reads-thaiphc.md)
 
 ---
@@ -84,6 +84,10 @@ An issue that changes a rule of this record reports, before and after: how many 
 - One record holds the rules, and every change of them comes with numbers.
 
 ### Negative / Trade-offs
+- Decision 1 is in force since #220 (`src/shared/person-matching.ts`). Three things follow from it:
+  - Two rows of one list are the same person only when their birth dates are equal too, where both give one.
+  - The step that places a screened row by the person's village in the registry asks for a unit and not for a person. When two entries still fit and both live in villages of one unit, the row gets that unit; otherwise it gets none from this step (ADR-0023).
+  - Rows stored before #182 have neither the digits nor the birth date and are matched by name, tambon and birth year. A file that no longer has `เลขบัตรประชาชน` is accepted and reported (ADR-0027, decision 7).
 - A national ID entered wrongly in the registry now keeps a person unmatched. They stay in every total, without village from the registry and without dependency group.
 - Decision 3.5 is the first case in which a unit user reads the name of an อสม. whom one system places in another unit. Its endpoint needs a test that it returns the item and nothing else of that unit.
 - The registry needs a blind index for the national ID of หมอคนที่ 1. Existing rows get it inside the Worker, where the ciphertext is already read for the sync.

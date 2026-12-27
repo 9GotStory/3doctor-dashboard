@@ -271,7 +271,7 @@ The runner automatically computes the current Thai fiscal year (`Asia/Bangkok`, 
 
 ### 7.1 จับคู่หน่วยบริการใหม่ (Forced Re-Resolve)
 
-`ELDERLY_OK` service units are resolved while rows are ingested, so the Content-Hash Skip keeps the old mapping when only the unit data, the registry or the order of the steps has changed. The order is in [ADMIN_GUIDE §2.3](ADMIN_GUIDE.md#23-ผลคัดกรองผู้สูงอายุอยู่ในหน่วยบริการใด). Since #187 the village in the file comes before the village of the registry; rows stored earlier take the new order only from this procedure or from the next changed file. `--force` skips `/api/sync/touch` and ingests the unchanged dataset again.
+`ELDERLY_OK` service units are resolved while rows are ingested, so the Content-Hash Skip keeps the old mapping when only the unit data, the registry or the order of the steps has changed. The order is in [ADMIN_GUIDE §2.3](ADMIN_GUIDE.md#23-ผลคัดกรองผู้สูงอายุอยู่ในหน่วยบริการใด). Since #187 the village in the file comes before the village of the registry; since #220 the digits of the national ID and the birth date also tell who the person in the registry is. Rows stored earlier take the new rules only from this procedure or from the next changed file. `--force` skips `/api/sync/touch` and ingests the unchanged dataset again.
 
 1. Look at `/admin` → `หน่วยบริการ` for units without `hospcode9`. The step that finds a screener in the registry joins through it. Correct a missing code in thaiphc and import the areas again; do not edit it here. The script does not check this.
 2. Note the current `ยังไม่ระบุหน่วยบริการ` count for the year. To count the rows whose unit changes, save the unit of each row too, because the old run is deleted afterwards. The query returns no names:

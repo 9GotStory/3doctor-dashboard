@@ -59,6 +59,8 @@ The first step that gives a unit wins:
 
 _Amended by [ADR-0027](0027-keep-every-column-the-source-sends.md), decision 10: the village in the file comes before the village of the person in the registry._
 
+_Amended by [ADR-0029](0029-matching-of-people-and-volunteers-and-the-data-check-page.md), decision 1: in step 3 the digits of the national ID and the birth date also tell who the person is. Everyone who still fits must have the same unit._
+
 Otherwise the unit stays blank. A screener known in two units is ambiguous. NCDs decides this before the registry is asked, because the registry can hold only one of the two. An ambiguous screener goes to step 3 and never to step 4, which would be a guess.
 
 ## Alternatives Considered
