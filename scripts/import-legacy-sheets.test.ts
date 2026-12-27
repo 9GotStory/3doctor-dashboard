@@ -132,7 +132,7 @@ describe('import-legacy-sheets.mjs', () => {
     expect(sql).not.toContain('1234567890123');
   });
 
-  it('writes the source row of a screened person that its content hash covers (#182)', () => {
+  it('writes the title lines, the headers and the source row that a content hash covers (#182, #183)', () => {
     const workbookPath = path.join(createTempDir(), 'elderly-ok.xlsx');
     const birthDate = { t: 'n', v: 18232, z: 'dd/mm/yyyy' }; // 30 November 1949
     writeWorkbook(workbookPath, {
@@ -153,6 +153,9 @@ describe('import-legacy-sheets.mjs', () => {
     expect(result.status).toBe(0);
     expect(result.stdout).toContain(
       '\'{"ลำดับ":1,"ชื่อ-นามสกุล":"ทดสอบ คัดกรอง","วัน/เดือน/ปี(เกิด)":"1949-11-30T00:00:00.000Z","หมู่ที่":3,"ตำบล":"บ้านกลาง","ผลการคัดกรอง_ด้านที่ 1":"ปกติ"}\'',
+    );
+    expect(result.stdout).toContain(
+      '\'["รายงานผลการคัดกรองผู้สูงอายุ 9 ด้าน","อำเภอสอง จังหวัดแพร่"]\', \'["ลำดับ","ชื่อ-นามสกุล","วัน/เดือน/ปี(เกิด)","หมู่ที่","ตำบล","ผลการคัดกรอง_ด้านที่ 1"]\'',
     );
   });
 
@@ -220,6 +223,7 @@ describe('import-legacy-sheets.mjs', () => {
       '/api/sync/commit',
     ]);
     expect(calls[1]?.body.source).toBe('import');
+    expect(calls[1]?.body.headers).toEqual(['ลำดับ', 'คำนำหน้า', 'ชื่อ-นามสกุล', 'ตำบล']);
     expect(JSON.stringify(calls[2]?.body)).not.toContain('เลขบัตรประชาชน');
     expect(JSON.stringify(calls[2]?.body)).not.toContain('1234567890123');
 

@@ -308,7 +308,7 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
   - _Avoid_: pointing the timers at a development checkout, or switching branches in the Sync Checkout.
 
 - **Content-Hash Skip (`POST /api/sync/touch`)**
-  D1 write-efficiency optimization: before staging chunks, the caller computes a deterministic SHA-256 `content_hash` of the canonicalized dataset; when unchanged, `/api/sync/touch` updates only `sync_meta` timestamps (`1` row write) and ensures a daily snapshot exists (`skipIfExistsForDate: true`).
+  D1 write-efficiency optimization: before staging chunks, the caller computes a deterministic SHA-256 `content_hash` of everything that is stored (title lines, headers and rows); when unchanged, `/api/sync/touch` updates only `sync_meta` timestamps (`1` row write) and ensures a daily snapshot exists (`skipIfExistsForDate: true`).
 
 - **จับคู่หน่วยบริการใหม่ (`Forced Re-Resolve`)**
   Operator-initiated re-sync of a dataset whose source content has not changed, bypassing the Content-Hash Skip so that every record is matched to a service unit again using the current unit and registry data.
@@ -324,7 +324,7 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
 
 ---
 
-## D1 Table-to-Entity Mapping (`migrations/0001_init.sql` – `0011_screened_source_row.sql` — 18 Tables)
+## D1 Table-to-Entity Mapping (`migrations/0001_init.sql` – `0012_source_file_head.sql` — 18 Tables)
 
 All 18 tables live in Cloudflare D1 (`DB` binding), preserving multi-year `budget_year` (`2565..2650`), Service-Unit Scoping (`UNIT_ADMIN`/`STAFF`), four-tier RBAC, Paid D1 composite read indexes (`0007`), and PDPA invariants:
 
@@ -336,7 +336,7 @@ All 18 tables live in Cloudflare D1 (`DB` binding), preserving multi-year `budge
 | `oauth_states` | Auth Transient Store | `state` | One-shot OAuth 2.0 CSRF `state` + PKCE `code_verifier` (`expires_at`, 5-min TTL). Consumed atomically via `DELETE ... RETURNING`. |
 | `sessions` | Auth Session Store | `token_hash` (SHA-256 hex) | Server-side rolling 1-hour sessions (`user_email`, `expires_at`, `created_at`, `last_seen_at`). Raw opaque token lives only in `HttpOnly; Secure; SameSite=Lax` cookie. |
 | `sync_meta` | Multi-Year Sync Pointer | `(budget_year, module_key)` | Live `active_run_id`, `content_hash`, `row_count`, `updated_at`, `last_run`, `last_status`. |
-| `sync_runs` | Staging & Audit Ledger | `run_id` | Tracks `staged` / `committed` / `aborted` chunked ingest runs (`expected_rows`, `received_rows`, `actor_email`, `source`). |
+| `sync_runs` | Staging & Audit Ledger | `run_id` | Tracks `staged` / `committed` / `aborted` chunked ingest runs (`expected_rows`, `received_rows`, `actor_email`, `source`). `title_lines_json` and `headers_json` hold the two title lines and the column names of the source file (`0012`, ADR-0027), `NULL` where they are unknown (runs staged before it, or by a sync host that is not updated yet; a Google Sheets import has no title lines). |
 | `ncds_records` | Multi-Year Data (`NCDS`) | `(sync_run_id, tambon, row_index)` `WITHOUT ROWID` | 1 row per **อสม.** with inline `unit_code` + Paid read index `idx_ncds_run_unit_tambon`; names are returned only inside the reader's Service-Unit Scoping. |
 | `carb_records` | Multi-Year Data (`CARB`) | `(sync_run_id, tambon, row_index)` `WITHOUT ROWID` | 1 row per **อสม.** with inline `unit_code` + Paid read index `idx_carb_run_unit_tambon`; the นับคาร์บ tab gets counts only; names are returned only in the list of อสม. on the ภาพรวม of one service unit (ADR-0026), inside the reader's Service-Unit Scoping. |
 | `elderly_wait_records` | Multi-Year Data (`ELDERLY_WAIT`) | `(sync_run_id, tambon, row_index)` `WITHOUT ROWID` | 1 row per awaiting elderly person with inline `unit_code` + `idx_elderly_wait_run_unit_tambon`; `เลขบัตรประชาชน` stripped/blocked by `CHECK` constraint; names are returned only inside the reader's Service-Unit Scoping. |

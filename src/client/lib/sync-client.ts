@@ -300,6 +300,8 @@ async function syncSingleModule(params: {
     budgetYear,
     contentHash: parsed.contentHash,
     expectedRows: parsed.rowCount,
+    titleLines: parsed.titleLines,
+    headers: parsed.headers,
     source: 'console',
     colo,
   });

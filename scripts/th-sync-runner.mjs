@@ -350,6 +350,8 @@ async function syncSingleModuleOnce({
       budgetYear,
       contentHash: parsed.contentHash,
       expectedRows: parsed.rowCount,
+      titleLines: parsed.titleLines,
+      headers: parsed.headers,
       source: 'runner',
       colo,
       ...(acceptFewerRows ? { acceptFewerRows: true } : {}),
