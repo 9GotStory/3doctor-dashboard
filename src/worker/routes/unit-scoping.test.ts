@@ -752,7 +752,7 @@ describe('Service-Unit Scoping & Inline unit_code Resolution (ADR-0009, #28)', (
     expect(results.map((r) => [r.full_name, r.tambon, r.screener, r.unit_code])).toEqual(cases);
   });
 
-  it('takes the unit from the village in the file before that of the registry, and applies it to stored rows on a Forced Re-Resolve (#187, ADR-0027)', async () => {
+  it('takes the unit from the village in the file before that of the registry, also for rows that are stored again (#187, ADR-0027)', async () => {
     const wangdin = 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านวังดิน';
     const volunteers: Array<[string, string, string]> = [
       ['อสม รพสอง', 'บ้านกลาง', 'โรงพยาบาลสอง'],

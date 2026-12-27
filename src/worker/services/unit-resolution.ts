@@ -545,27 +545,28 @@ export async function buildUnitResolverForChunk(
       : inRegistry;
   };
 
+  /** From what the file itself says: the screener, then the village. */
+  const unitFromFile = (row: SyncElderlyOkChunkRow): string => {
+    const screener = lookupScreener(row);
+    return screener.status === 'matched'
+      ? screener.unitCode
+      : unitOfVillage(row.tambon, row.record);
+  };
+
   const unitByPerson = await loadUnitsByPerson(
     db,
-    screenedRows.filter(
-      (row) =>
-        lookupScreener(row).status !== 'matched' && unitOfVillage(row.tambon, row.record) === '',
-    ),
+    screenedRows.filter((row) => unitFromFile(row) === ''),
   );
 
   return {
     resolveGeneric: () => '',
     resolveElderlyOk: (row) => {
-      const screener = lookupScreener(row);
-      if (screener.status === 'matched') return screener.unitCode;
-
-      const ofVillage =
-        unitOfVillage(row.tambon, row.record) ||
-        unitByPerson.get(personInTambon(row.tambon, row.full_name));
-      if (ofVillage) return ofVillage;
+      const unitCode =
+        unitFromFile(row) || unitByPerson.get(personInTambon(row.tambon, row.full_name));
+      if (unitCode) return unitCode;
 
       // The only unit of a tambon would be a guess for a screener who works in two units
-      if (screener.status === 'ambiguous') return '';
+      if (lookupScreener(row).status === 'ambiguous') return '';
       return soleUnitOf(row.tambon);
     },
   };

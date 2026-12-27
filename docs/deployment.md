@@ -277,12 +277,12 @@ The runner automatically computes the current Thai fiscal year (`Asia/Bangkok`, 
 2. Note the current `ยังไม่ระบุหน่วยบริการ` count for the year. To count the rows whose unit changes, save the unit of each row too, because the old run is deleted afterwards. The query returns no names:
 
    ```bash
-   # <env> is staging or production; run it again after step 3 with /tmp/units-after.json, then compare
+   # <env> is staging or production, 2570 the year. Run it again after step 3 with /tmp/units-after.json
    pnpm exec wrangler d1 execute DB --env <env> --remote --json --command \
      "SELECT r.row_index, r.unit_code, m.content_hash FROM elderly_ok_records r JOIN sync_meta m ON m.active_run_id = r.sync_run_id WHERE m.module_key = 'ELDERLY_OK' AND m.budget_year = '2570' ORDER BY r.row_index" > /tmp/units-before.json
    ```
 
-   Rows can be compared one by one only while `content_hash` is the same. Otherwise the source file changed as well, and only the totals compare.
+   Compare `results`, not the whole files, which also hold run metadata. Rows can be compared one by one only while `content_hash` is the same; otherwise the source file changed as well, and only the totals compare. A changed unit can also come from NCDs or the registry, if they changed since the rows were stored.
 3. Run on Staging, check the result, then run on Production, one fiscal year at a time:
 
    ```bash

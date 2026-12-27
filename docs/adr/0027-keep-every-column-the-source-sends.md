@@ -75,7 +75,7 @@ Production, totals only, 2026-12-27, screened rows of fiscal year 2570. The vill
 - Decision 6 is in force since #186. A `หมู่ที่` in the file counts also when the area data has no village of that number, as on the waiting list. The PO decided on 2026-12-27:
   - The page shows a house number only where the source has one, because the file of 2570 has `-` in every row. The Excel file always has the column, as the source sends it.
   - For a year without source rows the house number reads `ไม่มีข้อมูล`. `หมู่ที่` keeps the number of the registry, and reads `ไม่มีข้อมูล` only for a person whom the registry does not know.
-- Decision 10 is in force since #187. A row stored before it, or without its source row, keeps its unit until a Forced Re-Resolve (`docs/deployment.md`, section 7.1).
+- Decision 10 is in force since #187. A row stored before it, or without its source row, keeps its unit until the next changed file or a Forced Re-Resolve (`docs/deployment.md`, section 7.1).
 - A refused file leaves a dataset at its last state until a `SUPER_ADMIN` looks at the `ซิงก์ข้อมูล` page. Nothing outside this system tells them.
 
 ### Invariants & Guardrails
