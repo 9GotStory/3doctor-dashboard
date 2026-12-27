@@ -76,7 +76,7 @@ Matching with a join in SQL took between 0.1 s and 13 s, depending on whether SQ
 
 ### Negative / Trade-offs
 - A person who changed name or tambon looks new, and their row of last year looks like someone who left the list.
-- When a past fiscal year is on view, dependency group and village still describe today's registry.
+- When a past fiscal year is on view, dependency group and village still describe today's registry. _Amended by [ADR-0027](0027-keep-every-column-the-source-sends.md), decision 6: the village only where the file has no `หมู่ที่`._
 - Every view of the tab reads the lists again.
 - A `screenerHash` (ADR-0011) covers one spelling of a name. If the waiting list ever spells one อสม. in two ways, their work sheet holds the people of one spelling. No such case existed on 2026-12-25.
 - The trend comes for the area on view. The trend of one unit needs a request with that unit as the filter.

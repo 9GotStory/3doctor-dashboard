@@ -5,9 +5,9 @@ import {
   getElderlyAge,
   getElderlyGroup,
   PERSONAL_ELDERLY_GROUP_MAP,
-  RESPONSE_COLUMNS,
   type ElderlyDimensionResult,
   type ElderlyResultGroup,
+  type RESPONSE_COLUMNS,
 } from '@shared/index';
 import { latestSyncDateTime } from '../lib/thai-datetime';
 import {
@@ -138,9 +138,11 @@ const SQL_RESULTS = Array.from(
   (_, i) => `CASE dim${i + 1} WHEN 'เสี่ยง' THEN 'R' WHEN 'ปกติ' THEN 'N' ELSE '-' END`,
 ).join(' || ');
 
+/** Typed so that only a column that a response may carry can be read here. */
+const HOUSE_NUMBER_COLUMN: (typeof RESPONSE_COLUMNS.ELDERLY_OK)[number] = 'บ้านเลขที่';
 /** Empty when the file says nothing, and `NULL` when the row was stored without its source. */
 const SQL_HOUSE_NUMBER = `CASE WHEN record_json IS NOT NULL
-  THEN trim(coalesce(json_extract(record_json, '$."${RESPONSE_COLUMNS.ELDERLY_OK[0]}"'), '')) END`;
+  THEN trim(coalesce(json_extract(record_json, '$."${HOUSE_NUMBER_COLUMN}"'), '')) END`;
 
 const readResults = (letters: string): ElderlyDimensionResult[] =>
   Array.from(letters, (letter) => (letter === 'R' ? 'risk' : letter === 'N' ? 'normal' : null));

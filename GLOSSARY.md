@@ -144,7 +144,7 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
   For a year that has ended ยังไม่ becomes ไม่ได้, and ยังทำไม่ครบ becomes ทำไม่ครบ.
 
 - **ฐานข้อมูล อสม. (`Doctor-1 data`)**
-  The part of `personal_records` that says which อสม. (หมอคนที่ 1) looks after which citizens. Report tabs take counts from it, never people, except for the three fields of กลุ่มศักยภาพ, sex and village on the คัดกรองผู้สูงอายุ tab ([ADR-0020](docs/adr/0020-elderly-tab-definitions-and-person-level-registry-use.md)), where the village counts only for a screened person whose file row has no `หมู่ที่` ([ADR-0027](docs/adr/0027-keep-every-column-the-source-sends.md)). The ภาพรวม of one service unit takes the main village of each อสม. and no count ([ADR-0026](docs/adr/0026-overview-of-one-service-unit.md)).
+  The part of `personal_records` that says which อสม. (หมอคนที่ 1) looks after which citizens. Report tabs take counts from it, never people, except for the three fields of กลุ่มศักยภาพ, sex and village on the คัดกรองผู้สูงอายุ tab ([ADR-0020](docs/adr/0020-elderly-tab-definitions-and-person-level-registry-use.md)), where the village of a person on the lists counts only when their row in the file has no `หมู่ที่` ([ADR-0027](docs/adr/0027-keep-every-column-the-source-sends.md)). The ภาพรวม of one service unit takes the main village of each อสม. and no count ([ADR-0026](docs/adr/0026-overview-of-one-service-unit.md)).
   - _Avoid_: `ทะเบียนประชากร` (that is the `/personal` page), and `ทะเบียน อสม.` (that is the list from thaiphc).
 
 - **ทะเบียน อสม. (`Volunteer roster` — [ADR-0029](docs/adr/0029-matching-of-people-and-volunteers-and-the-data-check-page.md), [ADR-0030](docs/adr/0030-the-worker-reads-thaiphc.md))**

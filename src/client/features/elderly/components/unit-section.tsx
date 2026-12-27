@@ -40,10 +40,9 @@ const VILLAGE_ROW_HEIGHT = { phone: 62, wide: 48 };
 /** The bars hold less than their title says while nobody knows where the screened people live. */
 const describeMissing = (
   status: ElderlySummaryResponse['registryStatus'],
-  hasScreened: boolean,
   isRunning: boolean,
 ): string | null =>
-  !hasScreened && (status === 'empty' || status === 'failed')
+  status === 'empty' || status === 'failed'
     ? `${explainRegistry(status)} จึงแสดงเฉพาะผู้ที่${getGroupName('waiting', isRunning)}`
     : null;
 
@@ -130,7 +129,7 @@ function VillageRanking({
   summaryUnits,
   isRunning,
   hasScreened,
-  registryStatus,
+  missing,
   selected,
   onSelect,
 }: {
@@ -138,12 +137,11 @@ function VillageRanking({
   summaryUnits: readonly ElderlySummaryUnit[];
   isRunning: boolean;
   hasScreened: boolean;
-  registryStatus: ElderlySummaryResponse['registryStatus'];
+  missing: string | null;
   selected: string;
   onSelect: (code: string) => void;
 }) {
   const [showsAll, setShowsAll] = useState(false);
-  const missing = describeMissing(registryStatus, hasScreened, isRunning);
   const isMobile = useIsMobile();
   const { villages, unknown } = useMemo(
     () => groupVillages(units, sumWithoutVillage(summaryUnits), { isRunning, hasScreened }),
@@ -263,14 +261,13 @@ function UnitVillages({
   unit,
   isRunning,
   hasScreened,
-  registryStatus,
+  missing,
 }: {
   unit: ElderlyUnit;
   isRunning: boolean;
   hasScreened: boolean;
-  registryStatus: ElderlySummaryResponse['registryStatus'];
+  missing: string | null;
 }) {
-  const missing = describeMissing(registryStatus, hasScreened, isRunning);
   const groups = useMemo(() => {
     const { villages, unknown } = groupVillages([unit], unit.withoutVillage, {
       isRunning,
@@ -342,6 +339,7 @@ export function UnitSection({
   if (!unit) return null;
 
   const hasScreened = knowsScreenedVillages(summaryUnits, registryStatus);
+  const missing = hasScreened ? null : describeMissing(registryStatus, isRunning);
   const card = (
     <UnitCard
       unit={unit}
@@ -352,12 +350,7 @@ export function UnitSection({
     />
   );
   const villages = (
-    <UnitVillages
-      unit={unit}
-      isRunning={isRunning}
-      hasScreened={hasScreened}
-      registryStatus={registryStatus}
-    />
+    <UnitVillages unit={unit} isRunning={isRunning} hasScreened={hasScreened} missing={missing} />
   );
 
   if (units.length === 1) {
@@ -422,7 +415,7 @@ export function UnitSection({
                 summaryUnits={summaryUnits}
                 isRunning={isRunning}
                 hasScreened={hasScreened}
-                registryStatus={registryStatus}
+                missing={missing}
                 selected={unit.code}
                 onSelect={select}
               />
