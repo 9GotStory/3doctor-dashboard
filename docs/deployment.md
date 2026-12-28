@@ -271,10 +271,18 @@ The runner automatically computes the current Thai fiscal year (`Asia/Bangkok`, 
 
 ### 7.1 จับคู่หน่วยบริการใหม่ (Forced Re-Resolve)
 
-`ELDERLY_OK` service units are resolved while rows are ingested, so the Content-Hash Skip keeps the old mapping when only the unit or registry data has improved. `--force` skips `/api/sync/touch` and ingests the unchanged dataset again.
+`ELDERLY_OK` service units are resolved while rows are ingested, so the Content-Hash Skip keeps the old mapping when only the unit data, the registry or the order of the steps has changed. The order is in [ADMIN_GUIDE §2.3](ADMIN_GUIDE.md#23-ผลคัดกรองผู้สูงอายุอยู่ในหน่วยบริการใด). Since #187 the village in the file comes before the village of the registry; rows stored earlier take the new order only from this procedure or from the next changed file. `--force` skips `/api/sync/touch` and ingests the unchanged dataset again.
 
 1. Look at `/admin` → `หน่วยบริการ` for units without `hospcode9`. The step that finds a screener in the registry joins through it. Correct a missing code in thaiphc and import the areas again; do not edit it here. The script does not check this.
-2. Note the current `ยังไม่ระบุหน่วยบริการ` count for the year.
+2. Note the current `ยังไม่ระบุหน่วยบริการ` count for the year. To count the rows whose unit changes, save the unit of each row too, because the old run is deleted afterwards. The query returns no names:
+
+   ```bash
+   # <env> is staging or production, 2570 the year. Run it again after step 3 with /tmp/units-after.json
+   pnpm exec wrangler d1 execute DB --env <env> --remote --json --command \
+     "SELECT r.row_index, r.unit_code, m.content_hash FROM elderly_ok_records r JOIN sync_meta m ON m.active_run_id = r.sync_run_id WHERE m.module_key = 'ELDERLY_OK' AND m.budget_year = '2570' ORDER BY r.row_index" > /tmp/units-before.json
+   ```
+
+   Compare `results`, not the whole files, which also hold run metadata. Rows can be compared one by one only while `content_hash` is the same; otherwise the source file changed as well, and only the totals compare. A changed unit can also come from NCDs or the registry, if they changed since the rows were stored.
 3. Run on Staging, check the result, then run on Production, one fiscal year at a time:
 
    ```bash

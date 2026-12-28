@@ -751,4 +751,106 @@ describe('Service-Unit Scoping & Inline unit_code Resolution (ADR-0009, #28)', (
     ).all<{ full_name: string; tambon: string; screener: string; unit_code: string }>();
     expect(results.map((r) => [r.full_name, r.tambon, r.screener, r.unit_code])).toEqual(cases);
   });
+
+  it('takes the unit from the village in the file before that of the registry, also for rows that are stored again (#187, ADR-0027)', async () => {
+    const wangdin = 'โรงพยาบาลส่งเสริมสุขภาพตำบลบ้านวังดิน';
+    const volunteers: Array<[string, string, string]> = [
+      ['อสม รพสอง', 'บ้านกลาง', 'โรงพยาบาลสอง'],
+      ['อสม สองหน่วย', 'บ้านกลาง', 'โรงพยาบาลสอง'],
+      ['อสม สองหน่วย', 'บ้านกลาง', wangdin],
+      ['อสม สองหน่วย', 'ทุ่งน้าว', 'โรงพยาบาลสอง'],
+      ['อสม สองหน่วย', 'ทุ่งน้าว', wangdin],
+    ];
+    await syncModule(
+      'NCDS',
+      volunteers.map(([name, tambon, unitName], rowIndex) => ({
+        rowIndex,
+        tambon,
+        record: { 'ชื่อ-นามสกุล': name, ตำบล: tambon, สังกัดหน่วยบริการ: unitName },
+      })),
+      'a',
+    );
+    const person = env.DB.prepare(
+      `INSERT INTO personal_records (personal_id, first_name, last_name, tambon, moo, hospcode, doctor1_name, is_active, detail_synced_at)
+       VALUES (?, ?, 'ตัวอย่าง', 'บ้านกลาง', ?, ?, ?, 1, '2026-12-23T01:00:00Z')`,
+    );
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM personal_records'),
+      person.bind('f1', 'ในทะเบียน', '1', '', ''),
+      person.bind('f2', 'ผู้อื่น', '1', 'GA0006415', 'นางหมอหนึ่ง ตัวอย่าง'),
+      // บ้านกลาง หมู่ 5 is known, but thaiphc names no unit for it. หมู่ 6 belongs to a closed unit
+      env.DB.prepare(
+        `INSERT INTO villages (code, subdistrict_code, tambon, village_no, name_th, unit_code)
+         VALUES ('540602005', '540602', 'บ้านกลาง', 5, 'บ้านไม่มีหน่วย', ''),
+                ('540602006', '540602', 'บ้านกลาง', 6, 'บ้านหน่วยปิด', '9999'),
+                ('540608005', '540608', 'ทุ่งน้าว', 5, 'บ้านไม่มีหน่วย', '')`,
+      ),
+    ]);
+
+    const known = 'ในทะเบียน ตัวอย่าง';
+    const unknown = 'ไม่มีในทะเบียน ตัวอย่าง';
+    const nobody = 'ไม่รู้จัก ตัวอย่าง';
+    // Person, tambon and หมู่ที่ of the file, screener; the unit without the source row, then with it
+    const cases: Array<[string, string, unknown, string, string, string]> = [
+      // The screener comes first: from NCDs, then as doctor 1
+      [unknown, 'บ้านกลาง', "'09", 'อสม รพสอง', '11170', '11170'],
+      [unknown, 'บ้านกลาง', "'01", 'หมอหนึ่ง ตัวอย่าง', '6415', '6415'],
+      // The village in the file, also for a screener known in two units
+      [unknown, 'บ้านกลาง', "'09", nobody, '', '6415'],
+      [unknown, 'บ้านกลาง', 1, '', '', '11170'],
+      [unknown, 'บ้านกลาง', "'09", 'อสม สองหน่วย', '', '6415'],
+      [unknown, 'ทุ่งน้าว', "'02", 'อสม สองหน่วย', '', '6414'],
+      // It comes before the village of the registry
+      [known, 'บ้านกลาง', "'09", nobody, '11170', '6415'],
+      // Without a unit of that village, the registry is asked next
+      [known, 'บ้านกลาง', "'05", nobody, '11170', '11170'],
+      [known, 'บ้านกลาง', "'06", nobody, '11170', '11170'],
+      [known, 'บ้านกลาง', "'77", nobody, '11170', '11170'],
+      [known, 'บ้านกลาง', '-', nobody, '11170', '11170'],
+      [unknown, 'บ้านกลาง', "'05", nobody, '', ''],
+      // Last the only unit of the tambon, never for a screener known in two units
+      [unknown, 'ทุ่งน้าว', "'05", nobody, '6414', '6414'],
+      [unknown, 'ทุ่งน้าว', "'05", 'อสม สองหน่วย', '', ''],
+    ];
+    const rowsOf = (withSource: boolean) =>
+      cases.map(([full_name, tambon, villageNo, screener], rowIndex) => ({
+        rowIndex,
+        tambon,
+        prefix: 'นาย',
+        full_name,
+        birth_year_be: '2495',
+        summary_result: 'ปกติ',
+        screener,
+        ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`dim${i + 1}`, 'ปกติ'])),
+        ...(withSource && { record: { 'ชื่อ-นามสกุล': full_name, หมู่ที่: villageNo } }),
+      }));
+    const storedUnits = async () => {
+      const { results } = await env.DB.prepare(
+        `SELECT unit_code FROM elderly_ok_records
+         WHERE sync_run_id = (SELECT active_run_id FROM sync_meta WHERE budget_year = '2570' AND module_key = 'ELDERLY_OK')
+         ORDER BY row_index`,
+      ).all<{ unit_code: string }>();
+      return results.map((r) => r.unit_code);
+    };
+    const screenedTotal = async (cookie: string) => {
+      const res = await app.request(
+        `${HTTPS_ORIGIN}/api/elderly/screened?budgetYear=2570`,
+        { headers: cookieHeader(cookie) },
+        testEnv,
+      );
+      return ((await res.json()) as { total: number }).total;
+    };
+
+    await syncModule('ELDERLY_OK', rowsOf(false), 'b');
+    expect(await storedUnits()).toEqual(cases.map((c) => c[4]));
+
+    await syncModule('ELDERLY_OK', rowsOf(true), 'b');
+    expect(await storedUnits()).toEqual(cases.map((c) => c[5]));
+
+    // Each unit reads its own rows only; the two without a unit stay with the district roles
+    expect(await screenedTotal(wangdinCookie)).toBe(4);
+    expect(await screenedTotal(songHospCookie)).toBe(6);
+    expect(await screenedTotal(thungNaoCookie)).toBe(2);
+    expect(await screenedTotal(superCookie)).toBe(14);
+  });
 });
