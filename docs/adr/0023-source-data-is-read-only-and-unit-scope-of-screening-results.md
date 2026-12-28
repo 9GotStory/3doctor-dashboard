@@ -59,6 +59,8 @@ The first step that gives a unit wins:
 
 _Amended by [ADR-0027](0027-keep-every-column-the-source-sends.md), decision 10: the village in the file comes before the village of the person in the registry._
 
+_Amended by [ADR-0029](0029-matching-of-people-and-volunteers-and-the-data-check-page.md), decision 1: in step 3 the digits of the national ID, the birth year and the birth date also tell who the person is. Everyone who still fits must have the same unit._
+
 Otherwise the unit stays blank. A screener known in two units is ambiguous. NCDs decides this before the registry is asked, because the registry can hold only one of the two. An ambiguous screener goes to step 3 and never to step 4, which would be a guess.
 
 ## Alternatives Considered
@@ -66,7 +68,7 @@ Otherwise the unit stays blank. A screener known in two units is ambiguous. NCDs
 - **Correcting the tambon of a screened row:** the source would be changed here, against part 1. Rejected.
 - **Dropping the tambon condition on all four datasets:** the other three take their unit from the record itself or from the village, so nothing is hidden there. Rejected until a case shows otherwise.
 - **The village before the screener:** the registry shows today's address and the screener shows who did the work. Rejected.
-- **The birth year in step 3, as ADR-0020 uses it:** stricter, and a mistake needs a namesake in the same tambon whose screener is unknown too. Two namesakes in two units already stay blank. Reopen this if a unit reports a person who is not theirs.
+- **The birth year in step 3, as ADR-0020 uses it:** stricter, and a mistake needs a namesake in the same tambon whose screener is unknown too. Two namesakes in two units already stay blank. Reopen this if a unit reports a person who is not theirs. _Adopted by [ADR-0029](0029-matching-of-people-and-volunteers-and-the-data-check-page.md), decision 1, so that people are matched by one set of rules._
 
 ## Consequences
 

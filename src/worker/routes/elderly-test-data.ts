@@ -52,6 +52,7 @@ export const waiting = (
   age: number,
   moo: string,
   volunteer: string,
+  source: Record<string, string> = {},
 ) =>
   env.DB.prepare(
     'INSERT INTO elderly_wait_records (budget_year, sync_run_id, row_index, tambon, unit_code, record_json) VALUES (?, ?, ?, ?, ?, ?)',
@@ -67,28 +68,43 @@ export const waiting = (
       'อายุ (ปี)': age,
       หมู่ที่: moo,
       'อสม.รับผิดชอบ': volunteer,
+      ...source,
     }),
   );
 
 let id = 0;
 
+/** `shown`: the national ID as the registry shows it, and the day and month of birth. */
 export const citizen = (
   name: string,
-  birthYear: number,
+  birthYear: number | '',
   tambon: string,
   moo: string,
   sex: string,
   group: string,
+  shown: { id?: string; day?: string; month?: string } = {},
 ) => {
   const [first, last] = name.split(' ');
   return env.DB.prepare(
     `INSERT INTO personal_records (
        personal_id, cid_masked, cid_encrypted, cid_hmac, prefix, first_name, last_name, sex,
-       birth_year_be, address, moo, tambon, telephone, doctor1_name, elderly_group,
-       diseases_json, is_active
-     ) VALUES (?, 'X-XXXX-XXXXX-XX-X', 'synthetic-cipher', 'synthetic-hmac', 'นาย', ?, ?, ?, ?,
+       birth_day, birth_month, birth_year_be, address, moo, tambon, telephone, doctor1_name,
+       elderly_group, diseases_json, is_active
+     ) VALUES (?, ?, 'synthetic-cipher', 'synthetic-hmac', 'นาย', ?, ?, ?, ?, ?, ?,
        '99/9 ห้ามแสดง', ?, ?, '0000000000', 'แพทย์ห้ามแสดง', ?, '["โรคห้ามแสดง"]', 1)`,
-  ).bind(`eld-${id++}`, first, last, sex, String(birthYear), moo, tambon, group);
+  ).bind(
+    `eld-${id++}`,
+    shown.id ?? 'X-XXXX-XXXXX-XX-X',
+    first,
+    last,
+    sex,
+    shown.day ?? '',
+    shown.month ?? '',
+    String(birthYear),
+    moo,
+    tambon,
+    group,
+  );
 };
 
 export const syncedRun = (year: string, module: DatasetModuleKey) => [

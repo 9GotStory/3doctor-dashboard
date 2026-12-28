@@ -15,6 +15,7 @@ export * from './elderly-screening';
 export * from './jobs-started';
 export * from './ncds-stage';
 export * from './pdpa';
+export * from './person-matching';
 export * from './personal-crypto';
 export * from './personal-parser';
 export * from './personal-registry';

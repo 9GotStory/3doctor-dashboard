@@ -1,13 +1,21 @@
 import {
+  BIRTH_DATE_COLUMN,
   computeUserUnitScope,
+  indexPeople,
   isDistrictRole,
   NO_TAMBON_SENTINEL,
   NO_UNIT_SENTINEL,
+  personInTambon,
+  readBirthDay,
+  readBirthYear,
+  readIdDigits,
+  SOURCE_MASKED_ID_COLUMN,
   type DatasetModuleKey,
   type Role,
   type SyncElderlyOkChunkRow,
   type SyncGenericChunkRow,
 } from '@shared/index';
+import { readRegistryPerson, SQL_REGISTRY_PERSON, type RegistryPersonRow } from './registry-person';
 
 export interface ResolvedUserAccessScope {
   /** Allowed subdistricts (`[]` = unrestricted district-wide, `[NO_TAMBON_SENTINEL]` = fail-closed). */
@@ -277,56 +285,56 @@ const VILLAGE_UNITS_SQL = `SELECT v.tambon, v.village_no, v.unit_code
  */
 function indexVillageUnits(
   villages: readonly VillageUnitRow[],
-): (tambon: string, record: Record<string, unknown> | undefined) => string {
+): (tambon: string, villageNo: unknown) => string {
   const codeByVillage = new Map(
     villages.map((v) => [`${v.tambon.trim()}|${Number(v.village_no)}`, v.unit_code]),
   );
-  return (tambon, record) =>
-    codeByVillage.get(`${tambon.trim()}|${normalizeVillageNo(record?.['หมู่ที่'])}`) ?? '';
+  return (tambon, villageNo) =>
+    codeByVillage.get(`${tambon.trim()}|${normalizeVillageNo(villageNo)}`) ?? '';
 }
-
-/** What two rows about one person have in common: the tambon, and the name without spaces. */
-export const personInTambon = (tambon: string, fullName: string) =>
-  `${tambon.trim()}|${fullName.replace(/\s+/g, '')}`;
 
 /** `personInTambon` of a registry row `pr`. The characters are tab and no-break space. */
 const SQL_PERSON_IN_TAMBON = `trim(pr.tambon) || '|' || replace(replace(replace(
   pr.first_name || pr.last_name, ' ', ''), char(9), ''), char(160), '')`;
 
 /**
- * The unit that looks after the village of each person in the registry, by `personInTambon`. Only
- * where everyone of that name in the tambon has the same unit (ADR-0023).
+ * Finds the unit that looks after the village of a screened person in the registry. Where more than
+ * one entry fits, their units must be the same: it is then the unit of either person (ADR-0023).
  */
-async function loadUnitsByPerson(
+async function loadRegistryUnits(
   db: D1Database,
   rows: readonly SyncElderlyOkChunkRow[],
-): Promise<Map<string, string>> {
-  if (rows.length === 0) return new Map();
+  latestBirthYear: number,
+  unitOfVillage: ReturnType<typeof indexVillageUnits>,
+): Promise<(row: SyncElderlyOkChunkRow) => string> {
+  if (rows.length === 0) return () => '';
+  // The names only narrow what is read. `indexPeople` decides who is the same person
   const { results } = await db
     .prepare(
-      `SELECT ${SQL_PERSON_IN_TAMBON} AS person,
-              MIN(COALESCE(home.unit_code, '')) AS unit_code
+      `SELECT ${SQL_REGISTRY_PERSON}, CAST(pr.moo AS INTEGER) AS village_no
        FROM personal_records pr
-       LEFT JOIN (
-         SELECT v.tambon, v.village_no, v.unit_code
-         FROM villages v
-         INNER JOIN units u ON u.code = v.unit_code AND u.active = 1 AND ${SQL_NOT_OFFICE}
-         WHERE v.active = 1
-       ) home ON home.tambon = trim(pr.tambon) AND home.village_no = CAST(pr.moo AS INTEGER)
        WHERE pr.is_active = 1
-         AND ${SQL_PERSON_IN_TAMBON} IN (SELECT value FROM json_each(?))
-       GROUP BY 1
-       HAVING COUNT(DISTINCT COALESCE(home.unit_code, '')) = 1 AND MIN(COALESCE(home.unit_code, '')) != ''`,
+         AND ${SQL_PERSON_IN_TAMBON} IN (SELECT value FROM json_each(?))`,
     )
-    .bind(
-      JSON.stringify(
-        rows
-          .filter((row) => row.full_name.trim() !== '')
-          .map((row) => personInTambon(row.tambon, row.full_name)),
-      ),
-    )
-    .all<{ person: string; unit_code: string }>();
-  return new Map(results.map((r) => [r.person, r.unit_code]));
+    .bind(JSON.stringify(rows.map((row) => personInTambon(row.tambon, row.full_name))))
+    .all<RegistryPersonRow & { village_no: number }>();
+  const findInRegistry = indexPeople(
+    results.map((row) => ({
+      ...readRegistryPerson(row),
+      unitCode: unitOfVillage(row.tambon, row.village_no),
+    })),
+  );
+  return (row) => {
+    const entries = findInRegistry({
+      tambon: row.tambon,
+      name: row.full_name,
+      idDigits: readIdDigits(row.record?.[SOURCE_MASKED_ID_COLUMN]),
+      birthYear: readBirthYear(row.birth_year_be, latestBirthYear),
+      birthDay: readBirthDay(row.record?.[BIRTH_DATE_COLUMN]),
+    });
+    const [unitCode = '', ...others] = new Set(entries.map((entry) => entry.unitCode));
+    return others.length === 0 ? unitCode : '';
+  };
 }
 
 /**
@@ -360,7 +368,7 @@ export async function buildUnitResolverForChunk(
     const unitOfVillage = indexVillageUnits(villages.results);
 
     return {
-      resolveGeneric: (row) => unitOfVillage(row.tambon, row.record),
+      resolveGeneric: (row) => unitOfVillage(row.tambon, row.record?.['หมู่ที่']),
       resolveElderlyOk: () => '',
     };
   }
@@ -369,7 +377,7 @@ export async function buildUnitResolverForChunk(
   // then district-unique screener -> NCDS unit_code,
   // then personal_records (doctor1_name + hospcode -> units.hospcode9) fail-closed fallback (ADR-0013),
   // then the village in the file (ADR-0027),
-  // then the village of the screened person in personal_records (ADR-0023),
+  // then the village of the screened person in personal_records (ADR-0023, ADR-0029),
   // then sole-unit tambon fallback, else '' (fail-closed).
   const [ncdsMeta, unitsRes, villagesRes, personalDoctorsRes] = await db.batch([
     db
@@ -550,19 +558,20 @@ export async function buildUnitResolverForChunk(
     const screener = lookupScreener(row);
     return screener.status === 'matched'
       ? screener.unitCode
-      : unitOfVillage(row.tambon, row.record);
+      : unitOfVillage(row.tambon, row.record?.['หมู่ที่']);
   };
 
-  const unitByPerson = await loadUnitsByPerson(
+  const unitFromRegistry = await loadRegistryUnits(
     db,
     screenedRows.filter((row) => unitFromFile(row) === ''),
+    Number(budgetYear) - 1,
+    unitOfVillage,
   );
 
   return {
     resolveGeneric: () => '',
     resolveElderlyOk: (row) => {
-      const unitCode =
-        unitFromFile(row) || unitByPerson.get(personInTambon(row.tambon, row.full_name));
+      const unitCode = unitFromFile(row) || unitFromRegistry(row);
       if (unitCode) return unitCode;
 
       // The only unit of a tambon would be a guess for a screener who works in two units

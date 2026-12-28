@@ -853,4 +853,59 @@ describe('Service-Unit Scoping & Inline unit_code Resolution (ADR-0009, #28)', (
     expect(await screenedTotal(thungNaoCookie)).toBe(2);
     expect(await screenedTotal(superCookie)).toBe(14);
   });
+  it('finds the person of the registry step by the digits and the birth date (#220, ADR-0029)', async () => {
+    const person = env.DB.prepare(
+      `INSERT INTO personal_records (personal_id, first_name, last_name, tambon, moo, cid_masked, birth_day, birth_month, birth_year_be, is_active)
+       VALUES (?, ?, 'ตัวอย่าง', 'บ้านกลาง', ?, ?, ?, ?, ?, 1)`,
+    );
+    const [idA, idB] = ['1-1111-1111X-XX-X', '2-2222-2222X-XX-X'];
+    // หมู่ 1 belongs to 11170 and หมู่ 9 to 6415
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM personal_records'),
+      person.bind('p1', 'เลขแยกคน', '1', idA, '', '', '2495'),
+      person.bind('p2', 'เลขแยกคน', '9', idB, '', '', '2495'),
+      person.bind('p3', 'เลขต่าง', '9', idB, '', '', '2495'),
+      person.bind('p4', 'วันเกิดแยกคน', '1', '', '30', '11', '2495'),
+      person.bind('p5', 'วันเกิดแยกคน', '9', '', '1', '2', '2495'),
+      person.bind('p6', 'ปีเกิดแยกคน', '1', '', '', '', '2494'),
+      person.bind('p7', 'ปีเกิดแยกคน', '9', '', '', '', '2495'),
+      person.bind('p8', 'ห่างหลายปี', '9', '', '', '', '2530'),
+      person.bind('p9', 'สองหน่วย', '1', '', '', '', '2495'),
+      person.bind('p10', 'สองหน่วย', '9', '', '', '', '2495'),
+      person.bind('p11', 'สองคนหน่วยเดียว', '9', '', '', '', '2495'),
+      person.bind('p12', 'สองคนหน่วยเดียว', '9', '', '', '', '2495'),
+      person.bind('p13', 'ไม่มีปีเกิด', '9', idA, '', '', ''),
+    ]);
+    const cases: Array<[string, string, string]> = [
+      ['เลขแยกคน', '11170', 'the digits tell two namesakes apart'],
+      ['เลขต่าง', '', 'other digits are another person'],
+      ['วันเกิดแยกคน', '11170', 'an equal birth date beats an equal year'],
+      ['ปีเกิดแยกคน', '6415', 'an equal year beats one a year apart'],
+      ['ห่างหลายปี', '', 'another birth year is another person'],
+      ['สองหน่วย', '', 'two people of two units still fit'],
+      ['สองคนหน่วยเดียว', '6415', 'whichever of the two it is, the unit is the same'],
+      ['ไม่มีปีเกิด', '6415', 'name and tambon decide without a birth year'],
+    ];
+    await syncModule(
+      'ELDERLY_OK',
+      cases.map(([name], rowIndex) => ({
+        rowIndex,
+        tambon: 'บ้านกลาง',
+        prefix: 'นาย',
+        full_name: `${name} ตัวอย่าง`,
+        birth_year_be: '2495',
+        summary_result: 'ปกติ',
+        screener: '',
+        ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`dim${i + 1}`, 'ปกติ'])),
+        record: { เลขบัตรประชาชน: '11111111XXXXX', 'วัน/เดือน/ปี(เกิด)': '30-11-2495' },
+      })),
+      'c',
+    );
+    const { results } = await env.DB.prepare(
+      `SELECT unit_code FROM elderly_ok_records
+       WHERE sync_run_id = (SELECT active_run_id FROM sync_meta WHERE budget_year = '2570' AND module_key = 'ELDERLY_OK')
+       ORDER BY row_index`,
+    ).all<{ unit_code: string }>();
+    expect(cases.map(([name, , why], i) => [name, results[i]?.unit_code, why])).toEqual(cases);
+  });
 });

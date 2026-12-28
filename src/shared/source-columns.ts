@@ -22,7 +22,7 @@ const VOLUNTEER_COLUMNS = ['ตำบล', 'คำนำหน้า', 'ชื�
 /**
  * The columns that figures are computed from (ADR-0027, decision 7), by the name that `readDimension`
  * leaves as it is. A file that lost one of them is refused. Add a column here when a figure starts to
- * use it.
+ * use it. `เลขบัตรประชาชน` stays out: people are matched without it too (ADR-0029).
  */
 export const COMPUTED_COLUMNS: Readonly<Record<DatasetModuleKey, readonly string[]>> = {
   NCDS: [...VOLUNTEER_COLUMNS, ...NCDS_STATUS_COLUMNS],
