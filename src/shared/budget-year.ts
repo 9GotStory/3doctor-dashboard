@@ -114,6 +114,10 @@ export function getCurrentBudgetYear(now?: Date | string | number): string {
   return String(fiscalCeYear + 543);
 }
 
+/** Whether the last day of a fiscal year has passed in Thailand. */
+export const isBudgetYearEnded = (budgetYear: string, now?: Date | number): boolean =>
+  Number(getCurrentBudgetYear(now)) > Number(budgetYear);
+
 /**
  * Strictly validates a 4-digit Thai Buddhist Era fiscal year in `[2565, 2650]`.
  * Fails closed (`null`) on any malformed, out-of-range, non-integer, or injection input.

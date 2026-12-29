@@ -49,7 +49,7 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
   Default dashboard tab for every reader, backed by pure-SQL `GET /api/dashboard/overview` (pace header, 17-unit roster, drill-down, Zero-PII aggregate Excel export; [ADR-0016](docs/adr/0016-pace-concept-and-visual-language.md)), **Jobs started per อสม.** (`การเริ่มงานของ อสม.`; `GET /api/dashboard/volunteers-started`, [ADR-0025](docs/adr/0025-jobs-started-per-volunteer-on-the-overview-tab.md)), opt-in marker for the result of an earlier year (`เทียบกับปีงบประมาณ`), and lazy collapsible **Work by Period** (`ผลงานตามช่วงเวลา`: work added in 7, 30 or 90 days or the whole year, and the units without added work; `GET /api/dashboard/trends`, `unit_progress_snapshots`, [ADR-0024](docs/adr/0024-work-by-period-and-shrunken-source-files.md)).
 
 - **ภาพรวมอำเภอ / ภาพรวมของหน่วยบริการ** *([ADR-0026](docs/adr/0026-overview-of-one-service-unit.md))*
-  Two forms of the `ภาพรวม` tab. **ภาพรวมอำเภอ** compares several service units. **ภาพรวมของหน่วยบริการ** shows one service unit, with a list of its อสม. by name and the three jobs of each side by side (`GET /api/dashboard/unit-volunteers`). The number of units on view decides which form shows, not the role of the reader.
+  Two forms of the `ภาพรวม` tab. **ภาพรวมอำเภอ** compares several service units. **ภาพรวมของหน่วยบริการ** shows one service unit, with a list of its อสม. by name and the three jobs of each side by side, the items not done and the **ขั้นต่อไป** (`GET /api/dashboard/unit-volunteers`). The number of units on view decides which form shows, not the role of the reader.
   - _Avoid_: `ภาพรวมหน่วยบริการ` for either form, because it reads as one unit but compares them all.
 
 - **รูปแบบภาพรวม / รูปแบบเฉพาะเจาะจง (`Overview form` / `Specific form` — [ADR-0028](docs/adr/0028-two-forms-of-every-report-tab.md))**
@@ -124,7 +124,17 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
   A person waiting whose row names no อสม., a name that is on neither report of the area on view, or a name that two อสม. of one unit share.
 
 - **ขั้นต่อไป (`Next step` — [ADR-0028](docs/adr/0028-two-forms-of-every-report-tab.md))**
-  What the data shows that an อสม. still has to do: the first NCDs item not done, in the order of the source; the นับคาร์บ item not done; the people still waiting under their name, with ผู้ที่ควรได้รับการคัดกรองก่อน first. For an อสม. ที่บันทึกผลเหมือนกันทุกคน it is ทบทวนผลร่วมกับ อสม. It states what is missing, never why, and never how to record it in the source system.
+  What the data shows that an อสม. still has to do: the first NCDs item not done, in the order of the source; the นับคาร์บ item not done; the people still waiting under their name, with ผู้ที่ควรได้รับการคัดกรองก่อน first. For an อสม. ที่บันทึกผลเหมือนกันทุกคน it is ทบทวนผลร่วมกับ อสม. It states what is missing, never why, and never how to record it in the source system. `findNextSteps()` in `src/shared/next-step.ts` decides for the three jobs on `ภาพรวม`, and the page only puts the answer into words. The priority groups and the review of uniform results come with the คัดกรองผู้สูงอายุ tab.
+
+  | Job | Running year | Ended year |
+  | --- | --- | --- |
+  | Some items not done | `ยังไม่ได้ทำ เยี่ยมบ้านและร่วมรณรงค์`, `ขั้นต่อไป เยี่ยมบ้าน` | `ไม่ได้ทำ เยี่ยมบ้านและร่วมรณรงค์` |
+  | No item done | `ยังไม่ได้ทำทั้ง 6 รายการ`, `ขั้นต่อไป คัดกรองตนเอง` | `ไม่ได้ทำทั้ง 6 รายการ` |
+  | Every item done | `ทำครบ 6 รายการ`, `นับครบทั้ง 2 รายการ` | the same |
+  | People waiting | `ขั้นต่อไป คัดกรองอีก 12 คน` | `ไม่ได้คัดกรอง 12 คน` |
+  | Nobody waiting | `คัดกรองครบแล้ว` | the same |
+
+  Two อสม. of one name have neither. `ไม่มีชื่อในรายงาน` is said of a name that is on only one of the two reports.
   - _Avoid_: a guessed cause such as `ไม่ทำงาน`, because staff may have recorded the work or a name may be spelled in two ways.
 
 **5 บทบาท NCDs ([ADR-0017](docs/adr/0017-volunteer-care-counts-on-the-ncds-tab.md))**

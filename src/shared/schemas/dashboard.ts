@@ -517,6 +517,26 @@ export const volunteersStartedResponseSchema = z.object({
  */
 const screenerHashSchema = z.string().regex(SCREENER_HASH);
 
+/** Positions in the status columns of a job, in the order of the source. */
+const itemPositions = (columns: readonly string[]) =>
+  z.array(
+    z
+      .number()
+      .int()
+      .min(0)
+      .max(columns.length - 1),
+  );
+
+const itemsStep = (columns: readonly string[]) =>
+  z.object({ kind: z.literal('items'), items: itemPositions(columns).min(1) });
+
+/** ขั้นต่อไป of each job (ADR-0028); `null` when nothing is left, not known or the year has ended. */
+const nextStepsSchema = z.object({
+  ncds: itemsStep(NCDS_STATUS_COLUMNS).nullable(),
+  carb: itemsStep(CARB_STATUS_COLUMNS).nullable(),
+  elderly: z.object({ kind: z.literal('screen'), people: z.number().int().positive() }).nullable(),
+});
+
 /** One อสม. of a service unit, or several of one name whose work cannot be told apart. */
 const unitVolunteerSchema = z.object({
   /** Prefix and name as the reports write them; empty for a row without a name. */
@@ -531,6 +551,13 @@ const unitVolunteerSchema = z.object({
   ncdsDone: z.number().int().min(0).max(NCDS_STATUS_COLUMNS.length),
   /** Of the two นับคาร์บ items. */
   carbDone: z.number().int().min(0).max(CARB_STATUS_COLUMNS.length),
+  /** Reports without this name in the unit: nothing is known of those items, which is not 0. */
+  notOnReports: z.array(z.enum(['ncds', 'carb'])),
+  /** NCDs items not done; `null` for a shared name, and for a name that is not on the report. */
+  ncdsMissing: itemPositions(NCDS_STATUS_COLUMNS).nullable(),
+  /** The same for the นับคาร์บ items. */
+  carbMissing: itemPositions(CARB_STATUS_COLUMNS).nullable(),
+  nextSteps: nextStepsSchema,
   /** Elderly people they screened, also in tambons that are not chosen. */
   screened: count,
   /** Elderly people waiting with them. Those of a shared name are in `waitingUnmatched`. */
@@ -543,6 +570,8 @@ const unitVolunteerSchema = z.object({
 export const unitVolunteersResponseSchema = z.object({
   budgetYear: budgetYearSchema,
   unitCode: z.string(),
+  /** By the clock of the Worker. The page then says `ไม่ได้ทำ`, and there is no next step. */
+  isYearEnded: z.boolean(),
   /**
    * Fewest jobs started first, then most people waiting; `null` when one of the three jobs has no
    * data for the year.
@@ -921,6 +950,7 @@ export type JobWork = z.infer<typeof jobWorkSchema>;
 export type DashboardTrendsResponse = z.infer<typeof dashboardTrendsResponseSchema>;
 export type VolunteersStarted = z.infer<typeof volunteersStartedSchema>;
 export type VolunteersStartedResponse = z.infer<typeof volunteersStartedResponseSchema>;
+export type NextSteps = z.infer<typeof nextStepsSchema>;
 export type UnitVolunteersResponse = z.infer<typeof unitVolunteersResponseSchema>;
 export type VolunteerCare = z.infer<typeof volunteerCareSchema>;
 export type VolunteerCareSummary = z.infer<typeof volunteerCareSummarySchema>;

@@ -21,7 +21,8 @@ type ReportRow = [unit: string, tambon: string, prefix: string, name: string, do
 
 const NCDS: ReportRow[] = [
   ['A', 'บ้านกลาง', 'นาง', 'หนึ่ง  ทดสอบ', []],
-  ['A', 'บ้านกลาง', 'นาย', 'สอง ทดสอบ', [0, 1, 2]],
+  // Later items done, and earlier ones not
+  ['A', 'บ้านกลาง', 'นาย', 'สอง ทดสอบ', [1, 2, 4]],
   ['A', 'บ้านกลาง', 'นาง', 'สาม ทดสอบ', [0, 1, 2, 3, 4, 5]],
   ['A', 'บ้านหนุน', 'นาง', 'สี่ ทดสอบ', []],
   // Two people of one name, who did different items
@@ -35,16 +36,19 @@ const NCDS: ReportRow[] = [
   ['', 'บ้านกลาง', 'นาง', 'ไร้หน่วย ทดสอบ', []],
   ['OFFICE', 'บ้านกลาง', 'นาง', 'สำนักงาน ทดสอบ', []],
 ];
+const CARB_DONE: Record<string, number[]> = { 'A|สอง ทดสอบ': [1], 'A|สาม ทดสอบ': [0, 1] };
 const CARB: ReportRow[] = [
   ...NCDS.map(([unit, tambon, prefix, name]): ReportRow => [
     unit,
     tambon,
     prefix,
     name,
-    name === 'สาม ทดสอบ' ? [1] : [],
+    CARB_DONE[`${unit}|${name}`] ?? [],
   ]),
   // On this report only
   ['A', 'บ้านกลาง', 'นาง', 'ห้า ทดสอบ', []],
+  ['A', 'บ้านกลาง', 'นาง', 'คู่ ทดสอบ', []],
+  ['A', 'บ้านกลาง', 'นาย', 'คู่ ทดสอบ', []],
 ];
 /** Service unit, tambon, name on the elderly list, people. */
 const WAITING: Array<[string, string, string, number]> = [
@@ -80,8 +84,14 @@ const HASH = expect.stringMatching(/^[0-9a-f]{32}$/) as string;
 const cookies: Record<string, string> = {};
 const testEnv: WorkerBindings = { ...env, SYNC_RUNNER_TOKEN: 'synthetic-runner-token-volunteers' };
 
-const request = (user: string, query: string, bindings = testEnv) =>
-  createApp({ now: () => NOW_MS }).request(
+async function signIn() {
+  for (const user of ['super', 'admin', 'head', 'staff', 'both', 'office', 'lost']) {
+    cookies[user] = (await createSession(env.DB, `uv-${user}@example.test`, NOW_MS)).rawToken;
+  }
+}
+
+const request = (user: string, query: string, bindings = testEnv, now = NOW_MS) =>
+  createApp({ now: () => now }).request(
     `${ORIGIN}/api/dashboard/unit-volunteers?budgetYear=2570${query}`,
     { headers: { Cookie: `${HTTPS_SESSION_COOKIE_NAME}=${cookies[user]}` } },
     bindings,
@@ -103,6 +113,22 @@ async function load(user: string, query = '&unit=A') {
   expect(res.status).toBe(200);
   return unitVolunteersResponseSchema.parse(await res.json());
 }
+
+const items = (...positions: number[]) => ({ kind: 'items', items: positions });
+const screen = (people: number) => ({ kind: 'screen', people });
+/** What the row of someone without any item done says. */
+const ALL_MISSING = {
+  notOnReports: [],
+  ncdsMissing: [0, 1, 2, 3, 4, 5],
+  carbMissing: [0, 1],
+  nextSteps: { ncds: items(0), carb: items(0, 1), elderly: null },
+};
+/** Whose work cannot be told apart. */
+const NOT_KNOWN = {
+  ncdsMissing: null,
+  carbMissing: null,
+  nextSteps: { ncds: null, carb: null, elderly: null },
+};
 
 const setSynced = (moduleKey: string, runId: string | null) =>
   env.DB.prepare('UPDATE sync_meta SET active_run_id = ? WHERE module_key = ?')
@@ -209,9 +235,7 @@ describe('GET /api/dashboard/unit-volunteers (#174, ADR-0026)', () => {
         ),
       ),
     ]);
-    for (const user of ['super', 'admin', 'head', 'staff', 'both', 'office', 'lost']) {
-      cookies[user] = (await createSession(env.DB, `uv-${user}@example.test`, NOW_MS)).rawToken;
-    }
+    await signIn();
   });
 
   describe('scope', () => {
@@ -263,6 +287,8 @@ describe('GET /api/dashboard/unit-volunteers (#174, ADR-0026)', () => {
           screened: 0,
           waiting: 5,
           screenerHash: HASH,
+          ...ALL_MISSING,
+          nextSteps: { ...ALL_MISSING.nextSteps, elderly: screen(5) },
         },
       ]);
     });
@@ -288,30 +314,57 @@ describe('GET /api/dashboard/unit-volunteers (#174, ADR-0026)', () => {
       carbDone: 0,
       screened: 0,
       screenerHash: null,
+      ...ALL_MISSING,
     };
+    const shared = { ...nothing, people: 2, sharedBy: 2, ...NOT_KNOWN };
+    const waitingWith = (people: number, steps: object = ALL_MISSING.nextSteps) => ({
+      waiting: people,
+      screenerHash: HASH,
+      nextSteps: { ...steps, elderly: screen(people) },
+    });
     expect(await load('staff')).toEqual({
       budgetYear: '2570',
       unitCode: 'A',
+      isYearEnded: false,
       volunteers: [
-        { ...nothing, name: 'นางสี่ ทดสอบ', waiting: 4, screenerHash: HASH },
+        { ...nothing, name: 'นางสี่ ทดสอบ', ...waitingWith(4) },
         // Two spellings on the waiting list, and most of the people in care in village 3
-        { ...nothing, name: 'นางหนึ่ง ทดสอบ', village: three, waiting: 3, screenerHash: HASH },
-        // On the นับคาร์บ report only
-        { ...nothing, name: 'นางห้า ทดสอบ', village: one, waiting: 0 },
-        // The people in care live in a village of unit B
-        { ...nothing, name: 'นายสอง ทดสอบ', ncdsDone: 3, waiting: 2, screenerHash: HASH },
-        { ...nothing, name: 'นางแฝด ทดสอบ', people: 2, sharedBy: 2, ncdsDone: 1, waiting: 0 },
-        // One row for two people: what anyone of the name did, and nobody waiting
+        { ...nothing, name: 'นางหนึ่ง ทดสอบ', village: three, ...waitingWith(3) },
+        { ...shared, name: 'นางคู่ ทดสอบ', waiting: 0, notOnReports: ['ncds'] },
+        // On the นับคาร์บ report only: nothing is known of the NCDs items
         {
           ...nothing,
-          name: 'นางซ้ำ ทดสอบ',
-          people: 2,
-          sharedBy: 2,
-          ncdsDone: 2,
-          screened: 1,
+          name: 'นางห้า ทดสอบ',
+          village: one,
           waiting: 0,
+          notOnReports: ['ncds'],
+          ncdsMissing: null,
+          nextSteps: { ncds: null, carb: items(0, 1), elderly: null },
         },
-        { ...nothing, name: 'นางสาม ทดสอบ', ncdsDone: 6, carbDone: 1, screened: 3, waiting: 0 },
+        { ...shared, name: 'นางแฝด ทดสอบ', ncdsDone: 1, waiting: 0 },
+        // The people in care live in a village of unit B
+        {
+          ...nothing,
+          name: 'นายสอง ทดสอบ',
+          ncdsDone: 3,
+          carbDone: 1,
+          ncdsMissing: [0, 3, 5],
+          carbMissing: [0],
+          ...waitingWith(2, { ncds: items(0), carb: items(0) }),
+        },
+        // One row for two people: what anyone of the name did, and nobody waiting
+        { ...shared, name: 'นางซ้ำ ทดสอบ', ncdsDone: 2, screened: 1, waiting: 0 },
+        {
+          ...nothing,
+          name: 'นางสาม ทดสอบ',
+          ncdsDone: 6,
+          carbDone: 2,
+          screened: 3,
+          waiting: 0,
+          ncdsMissing: [],
+          carbMissing: [],
+          nextSteps: { ncds: null, carb: null, elderly: null },
+        },
       ],
       waitingUnmatched: 6,
       registryStatus: 'ok',
@@ -379,6 +432,7 @@ describe('GET /api/dashboard/unit-volunteers (#174, ADR-0026)', () => {
       const { volunteers } = await load('staff');
       const closed = volunteers?.filter(({ screenerHash }) => screenerHash === null);
       expect(closed?.map(({ name }) => name)).toEqual([
+        'นางคู่ ทดสอบ',
         'นางห้า ทดสอบ',
         'นางแฝด ทดสอบ',
         'นางซ้ำ ทดสอบ',
@@ -429,7 +483,7 @@ describe('GET /api/dashboard/unit-volunteers (#174, ADR-0026)', () => {
     const list = await load('staff');
     await env.DB.prepare('UPDATE personal_records SET is_active = 1').run();
     expect(list.registryStatus).toBe('empty');
-    expect(list.volunteers).toHaveLength(7);
+    expect(list.volunteers).toHaveLength(8);
     expect(list.volunteers?.every(({ village }) => village === null)).toBe(true);
   });
 
@@ -440,9 +494,31 @@ describe('GET /api/dashboard/unit-volunteers (#174, ADR-0026)', () => {
     expect(list).toEqual({
       budgetYear: '2570',
       unitCode: 'A',
+      isYearEnded: false,
       volunteers: null,
       waitingUnmatched: 0,
       registryStatus: null,
     });
+  });
+
+  it('has the missing items and no next step once the fiscal year has ended', async () => {
+    const at = async (time: string) => {
+      const now = Date.parse(time);
+      cookies.late = (await createSession(env.DB, 'uv-staff@example.test', now)).rawToken;
+      const res = await request('late', '&unit=A', testEnv, now);
+      return unitVolunteersResponseSchema.parse(await res.json());
+    };
+    const running = await at('2027-09-30T23:59:00+07:00');
+    const ended = await at('2027-10-01T00:00:00+07:00');
+    const none = { ncds: null, carb: null, elderly: null };
+    expect(running.isYearEnded).toBe(false);
+    expect(running.volunteers?.[0]?.nextSteps).not.toEqual(none);
+    expect(ended).toEqual({
+      ...running,
+      isYearEnded: true,
+      volunteers: running.volunteers?.map((v) => ({ ...v, nextSteps: none })),
+    });
+    // The logins above ended the sessions of the others
+    await signIn();
   });
 });

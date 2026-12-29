@@ -1,3 +1,4 @@
+import { isBudgetYearEnded } from '@shared/index';
 import { BUDDHIST_ERA_OFFSET, joinThaiList, padLatinEnd, THAI_SHORT_MONTHS } from './format';
 
 /**
@@ -35,7 +36,7 @@ export function getFiscalYearProgress(
     elapsedDays,
     totalDays,
     elapsedPercent: (elapsedDays / totalDays) * 100,
-    isRunning: daysSinceStart <= totalDays,
+    isRunning: !isBudgetYearEnded(budgetYear, now),
     todayLabel: `${today.getUTCDate()} ${THAI_SHORT_MONTHS[today.getUTCMonth()] ?? ''}`,
     months: FISCAL_YEAR_MONTHS.map((month) => {
       const monthStart = Date.UTC(month >= 9 ? endYear - 1 : endYear, month, 1);

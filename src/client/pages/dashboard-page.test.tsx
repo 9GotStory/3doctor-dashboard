@@ -141,6 +141,7 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
     vi.spyOn(api, 'getUnitVolunteers').mockResolvedValue({
       budgetYear: '2570',
       unitCode: '6415',
+      isYearEnded: false,
       volunteers: [],
       waitingUnmatched: 0,
       registryStatus: 'ok',
@@ -526,6 +527,10 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
         village: null,
         ncdsDone: 1,
         carbDone: 0,
+        notOnReports: [],
+        ncdsMissing: null,
+        carbMissing: null,
+        nextSteps: { ncds: null, carb: null, elderly: null },
         screened: 0,
         waiting,
         screenerHash: waiting > 0 ? hash : null,
@@ -544,6 +549,7 @@ describe('DashboardPage Phase 3 (#30, ADR-0010)', () => {
         vi.spyOn(api, 'getUnitVolunteers').mockResolvedValue({
           budgetYear: '2570',
           unitCode: '6415',
+          isYearEnded: false,
           volunteers: [
             { ...listed('นางหนึ่ง ทดสอบ', 0), ncdsDone: 0 },
             listed('นางสอง ทดสอบ', 5),

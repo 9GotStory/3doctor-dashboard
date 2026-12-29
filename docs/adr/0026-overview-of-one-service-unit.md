@@ -53,6 +53,7 @@ Who reads which name is unchanged: Service-Unit Scoping limits the rows, and `ma
   _Amended by [ADR-0028](0028-two-forms-of-every-report-tab.md), decision 1: so does a tambon where only one unit has rows._
 - The registry gains one more use outside `/personal`: a village name on the Overview. `AGENTS.md` lists the exceptions and has to name this one when it is built.
 - An อสม. is matched by name across four datasets. A name spelled in two ways shows as not started in one job; the notes say so.
+  _Amended by [ADR-0028](0028-two-forms-of-every-report-tab.md), since #203: such a job reads `ไม่มีชื่อในรายงาน`. It still counts as not started in the bars and the filter._
 - The link from an อสม. lists everyone under that name in the unit, whatever the spelling and the prefix, so that it holds as many people as the row. On the elderly tab, `ราย อสม.` still tells two people of one name apart by their prefix (ADR-0020, decision 9). Its work sheets have a token of their own, which does not open this list.
 - Staff who record a screening for an อสม. make that อสม. look as if they have not started (ADR-0025).
 - A check on Staging of this page reports counts only, because it lists names (ADR-0019).

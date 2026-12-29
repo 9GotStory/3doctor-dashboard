@@ -144,6 +144,10 @@ const volunteer = (name: string, figures: Partial<Volunteer> = {}): Volunteer =>
   village: { tambon: 'บ้านกลาง', villageNo: 1, villageName: 'บ้านหนึ่ง' },
   ncdsDone: 0,
   carbDone: 0,
+  notOnReports: [],
+  ncdsMissing: [0, 1, 2, 3, 4, 5].slice(figures.ncdsDone),
+  carbMissing: [0, 1].slice(figures.carbDone),
+  nextSteps: { ncds: null, carb: null, elderly: null },
   screened: 0,
   waiting: 0,
   screenerHash: null,
@@ -158,6 +162,7 @@ describe('VolunteerStartSection of one service unit (#174, ADR-0026)', () => {
     vi.spyOn(api, 'getUnitVolunteers').mockResolvedValue({
       budgetYear: '2570',
       unitCode: 'ก',
+      isYearEnded: false,
       volunteers,
       waitingUnmatched: 0,
       registryStatus: 'ok',
@@ -322,7 +327,11 @@ describe('VolunteerStartSection of one service unit (#174, ADR-0026)', () => {
 
   it('speaks of a past year as ended', async () => {
     vi.spyOn(api, 'getVolunteersStarted').mockResolvedValue(response([unit('ก', 30, 70)], '2569'));
-    mockList([volunteer('นางหนึ่ง ทดสอบ')], { budgetYear: '2569', waitingUnmatched: 1 });
+    mockList([volunteer('นางหนึ่ง ทดสอบ')], {
+      budgetYear: '2569',
+      isYearEnded: true,
+      waitingUnmatched: 1,
+    });
     renderSection(ONLY_UNIT);
     await table();
     expect(textOf(section())).toContain('ผู้สูงอายุที่ไม่ได้คัดกรอง 1 คนจับคู่กับ อสม. ไม่ได้');

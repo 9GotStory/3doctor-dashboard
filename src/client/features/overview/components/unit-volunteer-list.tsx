@@ -2,6 +2,15 @@ import { useQuery } from '@tanstack/react-query';
 import { countJobsStarted } from '@shared/index';
 import { CareNotice } from '@/features/report/care-notice';
 import {
+  describeMissing,
+  describeNextStep,
+  describeNotScreened,
+  ITEM_JOBS,
+  NEXT_STEP,
+  NOT_ON_REPORT,
+  type ItemJob,
+} from '@/features/report/next-step';
+import {
   Blank,
   ListTable,
   Pager,
@@ -16,7 +25,6 @@ import { useMediaQuery } from '@/hooks/use-media-query';
 import type { DashboardOverviewUnitRow } from '@/types/api';
 import { formatCount, keepWords } from '../format';
 import { unitVolunteersQueryOptions } from '../queries';
-import { CARB_ITEM_LABELS, NCDS_ITEM_LABELS } from '../roster';
 import { formatVillage } from '../talking-points';
 import {
   describeUnmatched,
@@ -58,6 +66,21 @@ function VolunteerName({
   );
 }
 
+/** What is missing or done in a job, and the ขั้นต่อไป (ADR-0028). */
+function WorkLines({ state, nextStep }: { state: string | null; nextStep: string | null }) {
+  return (
+    <>
+      {state && <span className="mt-1 block text-sm">{keepWords(state)}</span>}
+      {nextStep && (
+        <span className="mt-0.5 block text-sm">
+          <span className="text-kram-soft">{NEXT_STEP}</span>{' '}
+          <span className="font-semibold">{keepWords(nextStep)}</span>
+        </span>
+      )}
+    </>
+  );
+}
+
 /** Items done of a report: one small block per item, and the figures beside them. */
 function ItemsDone({ done, items }: { done: number; items: number }) {
   return (
@@ -77,30 +100,74 @@ function ItemsDone({ done, items }: { done: number; items: number }) {
   );
 }
 
+/** One of the two reports of items: how many are done, which are missing, and what comes next. */
+function ItemsCell({
+  job,
+  volunteer,
+  isYearEnded,
+}: {
+  job: ItemJob;
+  volunteer: UnitVolunteer;
+  isYearEnded: boolean;
+}) {
+  const missing = volunteer[`${job}Missing` as const];
+  if (volunteer.notOnReports.includes(job)) {
+    return <span className="text-kram-soft">{NOT_ON_REPORT}</span>;
+  }
+  return (
+    <>
+      <ItemsDone done={volunteer[`${job}Done` as const]} items={ITEM_JOBS[job].items.length} />
+      <WorkLines
+        state={missing && describeMissing(job, missing, isYearEnded)}
+        nextStep={describeNextStep(job, volunteer.nextSteps)}
+      />
+    </>
+  );
+}
+
 /** Elderly people screened of all under the name. The bar is as long as there are people. */
-function ElderlyScreened({ volunteer, most }: { volunteer: UnitVolunteer; most: number }) {
-  const { screened, waiting, sharedBy } = volunteer;
+function ElderlyScreened({
+  volunteer,
+  most,
+  isYearEnded,
+  isWholeUnit,
+}: {
+  volunteer: UnitVolunteer;
+  most: number;
+  isYearEnded: boolean;
+  /** `false` when people may wait with the อสม. in a tambon that is not chosen. */
+  isWholeUnit: boolean;
+}) {
+  const { screened, waiting, sharedBy, nextSteps } = volunteer;
   const all = screened + waiting;
   // Who waits under a shared name is stated below the list, so there is no total to give here
   const isShared = sharedBy > 1;
   if (all === 0 && !isShared) return <Blank>ไม่มีผู้สูงอายุในบัญชี</Blank>;
+  // Nobody waiting here says nothing about the people behind a shared name or in another tambon
+  const isKnown = waiting > 0 || (isWholeUnit && !isShared);
   return (
-    <span className="inline-flex flex-wrap items-center gap-x-2.5">
-      <span aria-hidden="true" className="h-[11px] w-[72px] lg:w-[120px]">
-        <span
-          className="flex h-full gap-0.5 *:min-w-1 *:rounded-[3px]"
-          style={{ width: `${(all / most) * 100}%` }}
-        >
-          {screened > 0 && <span className="bg-kram-fill" style={{ flex: screened }} />}
-          {waiting > 0 && <span className="bg-[#c3cbe0]" style={{ flex: waiting }} />}
+    <>
+      <span className="inline-flex flex-wrap items-center gap-x-2.5">
+        <span aria-hidden="true" className="h-[11px] w-[72px] lg:w-[96px]">
+          <span
+            className="flex h-full gap-0.5 *:min-w-1 *:rounded-[3px]"
+            style={{ width: `${(all / most) * 100}%` }}
+          >
+            {screened > 0 && <span className="bg-kram-fill" style={{ flex: screened }} />}
+            {waiting > 0 && <span className="bg-[#c3cbe0]" style={{ flex: waiting }} />}
+          </span>
+        </span>
+        <span className={`whitespace-nowrap ${screened > 0 ? '' : 'text-kram-soft'}`}>
+          {isShared
+            ? `คัดกรองแล้ว ${formatCount(screened)} คน`
+            : `${formatCount(screened)} จาก ${formatCount(all)} คน`}
         </span>
       </span>
-      <span className={`whitespace-nowrap ${screened > 0 ? '' : 'text-kram-soft'}`}>
-        {isShared
-          ? `คัดกรองแล้ว ${formatCount(screened)} คน`
-          : `${formatCount(screened)} จาก ${formatCount(all)} คน`}
-      </span>
-    </span>
+      <WorkLines
+        state={isKnown ? describeNotScreened(waiting, isYearEnded) : null}
+        nextStep={describeNextStep('elderly', nextSteps)}
+      />
+    </>
   );
 }
 
@@ -109,13 +176,11 @@ export function UnitVolunteerList({
   unit,
   budgetYear,
   tambons,
-  isRunning,
   onOpenPeople,
 }: {
   unit: DashboardOverviewUnitRow;
   budgetYear: string;
   tambons: string[];
-  isRunning: boolean;
   onOpenPeople?: OpenPeople;
 }) {
   // What was chosen for one area is not meant for another
@@ -147,7 +212,8 @@ export function UnitVolunteerList({
   }
   if (!data.volunteers) return null;
 
-  const { volunteers, waitingUnmatched, registryStatus } = data;
+  const { volunteers, waitingUnmatched, registryStatus, isYearEnded } = data;
+  const isRunning = !isYearEnded;
   const withTambon = unit.coveredTambons.length > 1;
   const placeOf = ({ village }: UnitVolunteer) =>
     village ? formatVillage(village, withTambon) : '';
@@ -189,13 +255,25 @@ export function UnitVolunteerList({
     { name: 'หมู่บ้าน', cell: (v) => placeOf(v) || <Blank>{UNKNOWN_VILLAGE_NAME}</Blank> },
     {
       name: '5 บทบาท NCDs',
-      cell: (v) => <ItemsDone done={v.ncdsDone} items={NCDS_ITEM_LABELS.length} />,
+      cell: (v) => <ItemsCell job="ncds" volunteer={v} isYearEnded={isYearEnded} />,
     },
     {
       name: 'นับคาร์บ',
-      cell: (v) => <ItemsDone done={v.carbDone} items={CARB_ITEM_LABELS.length} />,
+      cell: (v) => <ItemsCell job="carb" volunteer={v} isYearEnded={isYearEnded} />,
     },
-    { name: 'คัดกรองผู้สูงอายุ', cell: (v) => <ElderlyScreened volunteer={v} most={most} /> },
+    {
+      name: 'คัดกรองผู้สูงอายุ',
+      cell: (v) => (
+        <ElderlyScreened
+          volunteer={v}
+          most={most}
+          isYearEnded={isYearEnded}
+          isWholeUnit={
+            tambons.length === 0 || unit.coveredTambons.every((t) => tambons.includes(t))
+          }
+        />
+      ),
+    },
   ];
 
   return (

@@ -356,7 +356,6 @@ export function VolunteerStartSection({
                 unit={onlyUnit}
                 budgetYear={data.budgetYear}
                 tambons={tambons}
-                isRunning={isRunning}
                 onOpenPeople={onOpenPeople}
               />
             ) : (
