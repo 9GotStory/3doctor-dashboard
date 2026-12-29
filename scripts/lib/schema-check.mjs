@@ -1,11 +1,18 @@
 /**
- * National ID rules of the D1 schema (ADR-0008, ADR-0027), checked on the schema that the
- * migrations end up with: they run in an in-memory SQLite database, without D1 or the network.
+ * National ID rules of the D1 schema (ADR-0008, ADR-0027) and the tables of this system's own
+ * history, checked on the schema that the migrations end up with: they run in an in-memory SQLite
+ * database, without D1 or the network.
  */
 
 import { DatabaseSync } from 'node:sqlite';
 
 const ELDERLY_TABLES = ['elderly_wait_records', 'elderly_ok_records'];
+/** Written by the sync day by day. The source cannot send their past again (ADR-0012, 0022, 0028). */
+const HISTORY_TABLES = [
+  'unit_progress_snapshots',
+  'personal_unit_snapshots',
+  'volunteer_item_first_done',
+];
 /** Columns of an elderly table that come from this system and not from a cell of the source. */
 const OWN_COLUMNS = new Set(['budget_year', 'sync_run_id', 'row_index', 'unit_code']);
 /** `personal_records` holds ciphertext, a masked form and a blind index under other names. */
@@ -27,6 +34,11 @@ export function findSchemaFailures(migrations) {
         .map(({ name }) => name);
 
     const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all();
+    for (const table of HISTORY_TABLES) {
+      if (!tables.some(({ name }) => name === table)) {
+        failures.push(`${table} is missing: a new sync cannot bring its history back`);
+      }
+    }
     for (const { name: table } of tables) {
       for (const column of columnsOf(table)) {
         if (PLAINTEXT_ID_COLUMN.test(column)) {

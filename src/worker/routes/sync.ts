@@ -27,6 +27,7 @@ import {
 } from '../repositories/personal';
 import { captureRegistrySnapshot } from '../repositories/personal-snapshots';
 import { captureDailyProgressSnapshot } from '../repositories/dashboard';
+import { recordFirstDoneItems } from '../repositories/first-done-items';
 import {
   abortSyncRun,
   commitSyncRun,
@@ -53,6 +54,22 @@ import {
 import type { WorkerAppEnv, WorkerAppOptions } from '../types';
 
 const DETAIL_FETCH_CONCURRENCY = 4;
+
+/** The daily data comes first: a failure here never fails the sync. */
+async function tryRecordFirstDoneItems(
+  step: 'touch' | 'commit',
+  ...args: Parameters<typeof recordFirstDoneItems>
+): Promise<void> {
+  try {
+    await recordFirstDoneItems(...args);
+  } catch (err) {
+    // The message of D1 names the table and the rule, never a value of the row
+    console.error(
+      `[sync/${step}] first day of items skipped:`,
+      err instanceof Error ? err.message : 'unknown',
+    );
+  }
+}
 
 interface UpstreamSessionHandle {
   readonly session: MophSession;
@@ -499,6 +516,7 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
               err instanceof Error ? err.message : 'unknown',
             );
           }
+          await tryRecordFirstDoneItems('touch', c.env.DB, { budgetYear, moduleKey, nowMs });
         }
         return c.json(touched, 200);
       },
@@ -610,6 +628,7 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
             err instanceof Error ? err.message : 'unknown',
           );
         }
+        await tryRecordFirstDoneItems('commit', c.env.DB, { ...response, nowMs });
 
         await appendAudit(c.env.DB, {
           email: user.email,

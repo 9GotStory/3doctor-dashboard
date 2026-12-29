@@ -31,7 +31,7 @@ interface NamedRow {
   name: string;
 }
 /** `done` has a `1` or `0` for each item of the report. */
-type ReportRow = NamedRow & { prefix: string; done: string };
+export type ReportRow = NamedRow & { prefix: string; done: string };
 type PeopleRow = NamedRow & { people: number };
 
 /** The rows of one name inside one service unit: one อสม., or several who share the name. */
@@ -61,6 +61,16 @@ interface AreaOptions {
   tambonFilter?: readonly string[];
   unitScope?: readonly string[] | null;
   unitFilter?: readonly string[];
+}
+
+/** The columns of a `ReportRow` that come from the source row. */
+export function sqlReportColumns(statusColumns: readonly string[]): string {
+  const done = statusColumns.map((column) =>
+    sqlColumnIsDone(`trim(coalesce(json_extract(record_json, '$."${column}"'), ''))`),
+  );
+  return `coalesce(json_extract(record_json, '$."ชื่อ-นามสกุล"'), '') AS name,
+          coalesce(json_extract(record_json, '$."คำนำหน้า"'), '') AS prefix,
+          ${done.join(' || ')} AS done`;
 }
 
 const nameOf = ({ name }: NamedRow) => volunteerNameKey(name);
@@ -116,14 +126,6 @@ async function loadVolunteers(
            AND sync_run_id = (SELECT active_run_id FROM sync_meta WHERE budget_year = ? AND module_key = ?)${tambon.sql}${whereUnit.sql}${groupBy}`,
       )
       .bind(budgetYear, budgetYear, moduleKey, ...tambon.params, ...whereUnit.params);
-  const reportColumns = (statusColumns: readonly string[]) => {
-    const done = statusColumns.map((column) =>
-      sqlColumnIsDone(`trim(coalesce(json_extract(record_json, '$."${column}"'), ''))`),
-    );
-    return `coalesce(json_extract(record_json, '$."ชื่อ-นามสกุล"'), '') AS name,
-            coalesce(json_extract(record_json, '$."คำนำหน้า"'), '') AS prefix,
-            ${done.join(' || ')} AS done`;
-  };
 
   const [syncedRes, ncdsRes, carbRes, waitingRes, screenedRes] = await db.batch([
     db
@@ -133,8 +135,8 @@ async function loadVolunteers(
            AND module_key IN ('NCDS', 'CARB', 'ELDERLY_WAIT', 'ELDERLY_OK')`,
       )
       .bind(budgetYear),
-    select(reportColumns(NCDS_STATUS_COLUMNS), 'ncds_records', 'NCDS', whereReportTambon),
-    select(reportColumns(CARB_STATUS_COLUMNS), 'carb_records', 'CARB', whereReportTambon),
+    select(sqlReportColumns(NCDS_STATUS_COLUMNS), 'ncds_records', 'NCDS', whereReportTambon),
+    select(sqlReportColumns(CARB_STATUS_COLUMNS), 'carb_records', 'CARB', whereReportTambon),
     select(
       `coalesce(json_extract(record_json, '$."อสม.รับผิดชอบ"'), '') AS name, COUNT(*) AS people`,
       'elderly_wait_records',

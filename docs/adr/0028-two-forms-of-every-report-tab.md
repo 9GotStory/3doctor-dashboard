@@ -68,6 +68,7 @@ Who reads which name is unchanged: Service-Unit Scoping limits the rows, and `ma
 ### In force
 - Decisions 3, 5 and 9 on `ภาพรวม` since #203. Its elderly step is the number of people waiting; the names, the priority groups and decision 7 come with the elderly tab. The rules are in `src/shared/next-step.ts` and `isBudgetYearEnded()`, the words in `src/client/features/report/next-step.ts`; the other tabs use the same two files.
 - Two อสม. of one name get neither missing items nor a next step, because nobody can tell whose they are. A name that is on only one of the two reports reads `ไม่มีชื่อในรายงาน` for the other job, not `0 จาก 2`. The PO approved both on 2026-12-27.
+- Decision 11 since #200, in the table `volunteer_item_first_done` (`migrations/0016_volunteer_item_first_done.sql`). An entry belongs to a name in a service unit, so an อสม. whose name or unit changes, in the source or because a unit is renamed, closed or placed again here, gets new entries with the day of that sync, not marked as done before. The older entries stay, so a page that shows the day has to look for the name in other units first. The same holds for an อสม. who joins the file later with items already done. `sync_meta.items_recorded_since` holds the day on which recording of a job and year began. No endpoint returns either.
 
 ### Invariants & Guardrails
 - Never return a name from an endpoint without Service-Unit Scoping.

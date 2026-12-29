@@ -1,6 +1,6 @@
 # Deployment & Rollout Runbook — 3Doctor Dashboard v6.x
 
-> **Architecture:** Single Cloudflare Worker with Static Assets + Cloudflare D1 Paid Plan (**18 tables**, `migrations/0001_init.sql` – `0015_registry_source_fields.sql`, [ADR-0007](adr/0007-cloudflare-workers-d1-single-worker-migration.md) – [ADR-0013](adr/0013-personal-analytics-and-elderly-unit-resolution.md))
+> **Architecture:** Single Cloudflare Worker with Static Assets + Cloudflare D1 Paid Plan (**19 tables**, `migrations/0001_init.sql` – `0016_volunteer_item_first_done.sql`, [ADR-0007](adr/0007-cloudflare-workers-d1-single-worker-migration.md) – [ADR-0013](adr/0013-personal-analytics-and-elderly-unit-resolution.md))
 > **Rollback Baseline:** GAS `@160` (`git tag gas-deployed/v5.7.0`) + `https://3doctor-dashboard.pages.dev`
 
 ---
@@ -19,7 +19,7 @@
 ## 2. Prerequisites
 
 - **Node.js 26** (`.nvmrc`) and **pnpm 12+** (`packageManager` in [package.json](../package.json))
-- **Cloudflare account** (Cloudflare Workers + D1 Paid Plan for 18-table schema & Paid read indexes `0007`) authenticated via `pnpm exec wrangler login`
+- **Cloudflare account** (Cloudflare Workers + D1 Paid Plan for 19-table schema & Paid read indexes `0007`) authenticated via `pnpm exec wrangler login`
 - **Google Cloud Console** access to the `3doctor` OAuth 2.0 Client (`Authorized redirect URIs` & `Test users`)
 - **Gitleaks** installed locally (`gitleaks dir . --redact=100` / `gitleaks git . --redact=100`)
 
@@ -124,6 +124,17 @@ Order: the migration, then the Worker. The runner does not change. The migration
 pnpm exec wrangler d1 execute DB --remote --env <env> \
   --command "SELECT COUNT(*) AS active, SUM(detail_synced_at IS NOT NULL) AS with_details, SUM(source_fields_json -> '$.form' IS NOT NULL) AS with_source_fields FROM personal_records WHERE is_active = 1;"
 ```
+
+### Migration `0016` (first day of each item)
+
+Order: the migration, then the Worker. The runner does not change. The first sync after it marks everything that is already done, also when no file has changed. Compare the entries with the items done in the reports, which the snapshot of the same day counts (read-only):
+
+```bash
+pnpm exec wrangler d1 execute DB --remote --env <env> \
+  --command "SELECT f.module_key, COUNT(*) AS entries, SUM(f.done_at_start) AS at_start, (SELECT SUM(CASE f.module_key WHEN 'NCDS' THEN ncds_done_self_screen + ncds_done_citizen_screen + ncds_done_advice + ncds_done_osk + ncds_done_home_visit + ncds_done_campaign ELSE carb_done_self + carb_done_invite END) FROM unit_progress_snapshots s WHERE s.budget_year = f.budget_year AND s.snapshot_date = date('now', '+7 hours')) AS items_done FROM volunteer_item_first_done f WHERE f.budget_year = '2570' GROUP BY f.budget_year, f.module_key;"
+```
+
+On the first day `entries` equals `items_done`, less the items that two อสม. of one name in a unit have both done and those of rows without a name. Later it can also be higher, because an entry stays when a status goes back or a row leaves the file.
 
 ### Live Staging Verification Checklist
 
@@ -376,7 +387,7 @@ During the first 7 days after Production cutover, legacy GAS `@160` (`git tag ga
 | Wrong `UPDATE` or `DELETE`, bad migration, corrupted data | [Time Travel](#101-restore-with-time-travel) | 30 days (Workers Paid) |
 | Database or Cloudflare account lost, or the damage is older than 30 days | [Encrypted export](#103-restore-from-an-export) | 12 months |
 
-A new sync brings back the current 3doctor data. It does **not** bring back `unit_progress_snapshots` (the daily figures), `personal_unit_snapshots` (the weekly registry totals), `audit_log`, `users` or `units`. Only these two backups do.
+A new sync brings back the current 3doctor data. It does **not** bring back `unit_progress_snapshots` (the daily figures), `personal_unit_snapshots` (the weekly registry totals), `volunteer_item_first_done` (the first day each item was seen done), `audit_log`, `users` or `units`. Only these two backups do.
 
 A restore changes live data. Get the maintainer's approval first.
 

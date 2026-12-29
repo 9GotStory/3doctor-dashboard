@@ -23,6 +23,7 @@ const EXPECTED_TABLES = [
   'units',
   'users',
   'villages',
+  'volunteer_item_first_done',
 ];
 
 describe('Worker scaffold & D1 migration smoke tests', () => {
@@ -89,7 +90,7 @@ describe('Worker scaffold & D1 migration smoke tests', () => {
     }
   });
 
-  it('applies migrations and provisions all 18 D1 tables and composite indexes', async () => {
+  it('applies migrations and provisions all 19 D1 tables and composite indexes', async () => {
     const tablesResult = await env.DB.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name != 'd1_migrations' ORDER BY name",
     ).all<{ name: string }>();

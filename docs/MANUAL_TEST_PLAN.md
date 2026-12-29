@@ -1,6 +1,6 @@
 # 🧪 Manual + Automated Test Plan — 3Doctor Dashboard (v6.x)
 
-> **Last updated:** 2026-12-23 (Synced with v6.x Cloudflare Workers + Static Assets + D1 Paid Plan, **18 tables**, [ADR-0007](adr/0007-cloudflare-workers-d1-single-worker-migration.md) – [ADR-0013](adr/0013-personal-analytics-and-elderly-unit-resolution.md))
+> **Last updated:** 2026-12-23 (Synced with v6.x Cloudflare Workers + Static Assets + D1 Paid Plan, **19 tables**, [ADR-0007](adr/0007-cloudflare-workers-d1-single-worker-migration.md) – [ADR-0013](adr/0013-personal-analytics-and-elderly-unit-resolution.md))
 > **Legacy Rollback Baseline:** GAS `@160` (`gas-deployed/v5.7.0`) + `https://3doctor-dashboard.pages.dev`
 
 ---
@@ -11,7 +11,7 @@
 | --- | --- | --- |
 | **Offline Verification Gate** | Every PR / commit / pre-deploy | `pnpm verify` + `gitleaks dir . --redact=100` |
 | **Client, Shared & Script Vitest Suite** | Every PR / client, shared, or script change | `pnpm test:client` (JSDOM + RTL + shared domain + CLI runner/importer/deploy-guard tests) |
-| **Worker + Miniflare D1 Integration Suite** | Every PR / worker or SQL change | `pnpm test:worker` (`@cloudflare/vitest-plugin`, real local SQLite D1 migrations `0001`–`0015`) |
+| **Worker + Miniflare D1 Integration Suite** | Every PR / worker or SQL change | `pnpm test:worker` (`@cloudflare/vitest-plugin`, real local SQLite D1 migrations `0001`–`0016`) |
 | **Deployment Preflight & Guard Dry-Run** | Before any Staging/Prod deploy | `node scripts/deploy-worker.mjs staging --dry-run` / `production --dry-run` |
 | **Offline Browser QA (Desktop + Mobile)** | After UI/client changes (Tier 2/3) | `playwright-cli` against local `pnpm dev` + seeded local Miniflare D1 (`pnpm db:prepare:local`) and `pnpm test-session` |
 | **Live Staging / Production Verification** | Human-authorized rollout only | Live `colo: "BKK"` health check, Google OAuth PKCE, 4-Tier RBAC, Service-Unit Scoping, `/admin`, `/personal`, `/sync`, & `scripts/th-sync-runner.mjs` |
@@ -41,7 +41,7 @@ gitleaks git . --redact=100
 | `pnpm lint` | ESLint 10 + React 19 hooks rules + `no-restricted-imports` guardrails preventing Worker/shared modules from pulling SheetJS (`xlsx`) or React |
 | `pnpm format:check` | Prettier code style compliance |
 | `pnpm test:client` | Client SPA suites (`App`, `dashboard-page`, `personal-page`, `admin-page`, `sync-console-page`, `overview`, `ncds`, `carb`, `elderly`, `api`, `auth`, `sync-client`), shared domain suites (`auth`, `budget-year`, `pdpa`, `excel-parser`, `personal-parser`, Zod v4 `schemas`), and CLI script suites (`deployment-preflight`, `deploy-worker`, `th-sync-runner`, `systemd-units`, `import-legacy-sheets`) |
-| `pnpm test:worker` | Real Miniflare + D1 (`migrations/0001_init.sql` – `0015_registry_source_fields.sql`) integration tests covering `/api/health`, Google OAuth PKCE + HttpOnly cookies + instant revocation + CSRF, 4-Tier RBAC, Service-Unit Scoping + name visibility, Executive Overview + YoY + Daily Snapshots, Lazy Elderly Wait & Action Plan, `/personal` list/detail/figures + AES-256-GCM/HMAC + the unit of screened rows (ADR-0023), `/admin` accounts + read-only areas, and Worker Sync Proxy + `moph_upstream_session` cache + atomic ingest/abort |
+| `pnpm test:worker` | Real Miniflare + D1 (`migrations/0001_init.sql` – `0016_volunteer_item_first_done.sql`) integration tests covering `/api/health`, Google OAuth PKCE + HttpOnly cookies + instant revocation + CSRF, 4-Tier RBAC, Service-Unit Scoping + name visibility, Executive Overview + YoY + Daily Snapshots, Lazy Elderly Wait & Action Plan, `/personal` list/detail/figures + AES-256-GCM/HMAC + the unit of screened rows (ADR-0023), `/admin` accounts + read-only areas, and Worker Sync Proxy + `moph_upstream_session` cache + atomic ingest/abort |
 | `pnpm build` | Dual Vite 8 production build (`dist/3doctor_dashboard_local/` Worker bundle without SheetJS + code-split `dist/client/` SPA chunks with lazy SheetJS & lazy charts) |
 
 ---
@@ -107,7 +107,7 @@ Opening one person's details in `/personal` also needs a `PERSONAL_PII_KEY` in `
 | ID | Test | Steps | Expected |
 | --- | --- | --- | --- |
 | D1 | Full Sync, Session Reuse & `X-CF-Colo` | Press `ทุกงาน` or `5 บทบาท NCDs` on `/sync` | Reuses encrypted `moph_upstream_session` (`colo=BKK` / `local`), cuts any full national ID and shows how many cells were cut, commits atomically, captures daily `unit_progress_snapshots` |
-| D2 | Content-hash skip & failure rollback | Re-sync unchanged dataset; inject chunk error | Unchanged skips via `/api/sync/touch` (1 row write); mid-sync error calls `/api/sync/abort` preserving prior committed data; a file with fewer than half of the rows in use is refused (`ROWS_DROPPED`), and so is one without a column that figures use (`COLUMNS_MISSING`); another new or missing column is named in the card of its dataset |
+| D2 | Content-hash skip & failure rollback | Re-sync unchanged dataset; inject chunk error | Unchanged skips via `/api/sync/touch` (no report row is written again); mid-sync error calls `/api/sync/abort` preserving prior committed data; a file with fewer than half of the rows in use is refused (`ROWS_DROPPED`), and so is one without a column that figures use (`COLUMNS_MISSING`); another new or missing column is named in the card of its dataset |
 | D3 | Fail-closed deploy guard dry-run | Run `node scripts/deploy-worker.mjs staging --dry-run` & `production --dry-run` | Verifies `.wrangler/deploy/config.json` target (`3doctor-staging` / `3doctor` + real D1 IDs) and blocks local/mismatched builds |
 
 ### E — Mobile Responsive (`390×844` / `375×667`) & Desktop (`1440×900`)

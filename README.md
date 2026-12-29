@@ -1,6 +1,6 @@
 # 3Doctor Dashboard — สสอ.สอง
 
-Single Cloudflare Worker (React 19 Static Assets + Hono API) + Cloudflare D1 (**18 ตาราง**) สำหรับ **สำนักงานสาธารณสุขอำเภอสอง (สสอ.สอง, อำเภอสอง จังหวัดแพร่)** ดึงข้อมูล อสม., ผู้สูงอายุ และทะเบียนประชากรจาก `3doctor.hss.moph.go.th` มาแสดงผลหลายปีงบประมาณพร้อมสิทธิ์ระดับหน่วยบริการ (Service-Unit Scoping), ระบบจัดการ `/admin`, ทะเบียนประชากร `/personal` และ Sync Console `/sync`
+Single Cloudflare Worker (React 19 Static Assets + Hono API) + Cloudflare D1 (**19 ตาราง**) สำหรับ **สำนักงานสาธารณสุขอำเภอสอง (สสอ.สอง, อำเภอสอง จังหวัดแพร่)** ดึงข้อมูล อสม., ผู้สูงอายุ และทะเบียนประชากรจาก `3doctor.hss.moph.go.th` มาแสดงผลหลายปีงบประมาณพร้อมสิทธิ์ระดับหน่วยบริการ (Service-Unit Scoping), ระบบจัดการ `/admin`, ทะเบียนประชากร `/personal` และ Sync Console `/sync`
 
 ## 📚 คู่มือและเอกสาร SSOT
 
@@ -15,7 +15,7 @@ Single Cloudflare Worker (React 19 Static Assets + Hono API) + Cloudflare D1 (**
 - **[docs/agent-workflow.md](docs/agent-workflow.md)** — Proportional Execution Workflow, 3-Tier UI Overlay, Graceful Degradation และ Two-Layer Acceptance Verification
 - **[PRODUCT.md](PRODUCT.md)** — As-Is Product Truth & Core Modules (v6.x)
 - **[DESIGN.md](DESIGN.md)** — As-Is Design System Snapshot (Open `DESIGN.md` Spec — Mandatory PO Design Approval Gate)
-- **[GLOSSARY.md](GLOSSARY.md)** — Canonical Domain Vocabulary & 18-Table D1 Entity Mapping
+- **[GLOSSARY.md](GLOSSARY.md)** — Canonical Domain Vocabulary & 19-Table D1 Entity Mapping
 - **[docs/adr/](docs/adr/)** — Architecture Decision Records (`0001`–`0030`)
 - **[docs/agents/](docs/agents/)** — Issue Tracker (`issue-tracker.md`), Triage Labels (`triage-labels.md`), Domain Metadata (`domain.md`)
 - **[docs/archive/README.md](docs/archive/README.md)** — ดัชนีเอกสารประวัติศาสตร์ v4.x–v5.x และไฟล์ legacy HTML
@@ -98,10 +98,10 @@ Timers รันจาก sync checkout แยกที่มีเฉพาะ 
 ├── CLAUDE.md                ← single-line Claude Code adapter (@AGENTS.md)
 ├── PRODUCT.md               ← As-Is Product Truth (v6.x)
 ├── DESIGN.md                ← As-Is Design System Snapshot
-├── GLOSSARY.md              ← Canonical Domain Glossary & 18-Table D1 Mapping
+├── GLOSSARY.md              ← Canonical Domain Glossary & 19-Table D1 Mapping
 ├── wrangler.jsonc           ← Single Worker + Static Assets + D1 config (local / staging / production)
 ├── package.json             ← pnpm 12 scripts (`pnpm verify`, `pnpm deploy:staging`, `pnpm deploy:production`)
-├── migrations/              ← Ordered Cloudflare D1 SQL migrations (`0001_init.sql` – `0015_registry_source_fields.sql`)
+├── migrations/              ← Ordered Cloudflare D1 SQL migrations (`0001_init.sql` – `0016_volunteer_item_first_done.sql`)
 ├── scripts/                 ← Operational & verification scripts
 │   ├── deploy-worker.mjs    ← Fail-closed staging/production deploy guard
 │   ├── deployment-preflight.mjs

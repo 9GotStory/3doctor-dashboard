@@ -313,6 +313,10 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
   Head counts of the ทะเบียนประชากร per service unit, kept under the day on which a complete weekly refresh started. Never holds a person. It is not the daily progress snapshot (`unit_progress_snapshots`), which counts the work of the three jobs per fiscal year.
   - _Avoid_: `registry backup`, or a snapshot of single people.
 
+- **วันแรกที่พบว่าทำแล้ว (`First day an item was seen done`, `volunteer_item_first_done` — [ADR-0028](docs/adr/0028-two-forms-of-every-report-tab.md))**
+  The day of the first sync that saw one item of an **อสม.** done, in Thai time. The sync writes it after a commit and when a file is unchanged; nobody enters it, and it never changes. An item that was already done when recording of its job and fiscal year began is marked, because its day is not the day of the work. Two อสม. of one name in a unit share one entry. No page shows it yet.
+  - _Avoid_: `วันที่ทำงาน`; the source does not say on which day the work was done.
+
 - **TH Sync Runner (`scripts/th-sync-runner.mjs`)**
   Headless Node.js CLI scheduled daily (`08:00 ICT` via `3doctor-sync.timer`) on a Thailand host to trigger automatic multi-year syncing (including Oct-1 `getCurrentBudgetYear()` rollover) and resumable `PERSONAL` / `PERSONAL_LIST` / `PERSONAL_DETAIL` backfills. Its weekly `PERSONAL` run ends with a **Registry Snapshot**. Authenticates via `SYNC_RUNNER_TOKEN` (`Authorization: Bearer`, timing-safe SHA-256 verification), keeping Cloudflare Anycast routed through **`colo: "BKK"`**.
   - _Avoid_: relying on Cloudflare Workers Cron Triggers (`scheduled()`) for direct `3doctor.hss.moph.go.th` requests (Cron does not guarantee Thailand `colo: "BKK"` and gets blocked by `uproxy-3`).
@@ -322,7 +326,7 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
   - _Avoid_: pointing the timers at a development checkout, or switching branches in the Sync Checkout.
 
 - **Content-Hash Skip (`POST /api/sync/touch`)**
-  D1 write-efficiency optimization: before staging chunks, the caller computes a deterministic SHA-256 `content_hash` of everything that is stored (title lines, headers and rows) and of how many full national IDs were cut, but for the date and time of the export in a title line; when unchanged, `/api/sync/touch` updates only `sync_meta` timestamps (`1` row write) and ensures a daily snapshot exists (`skipIfExistsForDate: true`).
+  D1 write-efficiency optimization: before staging chunks, the caller computes a deterministic SHA-256 `content_hash` of everything that is stored (title lines, headers and rows) and of how many full national IDs were cut, but for the date and time of the export in a title line; when unchanged, `/api/sync/touch` updates only `sync_meta` timestamps (`1` row write) and ensures that a daily snapshot exists (`skipIfExistsForDate: true`) and that the **วันแรกที่พบว่าทำแล้ว** of each item is recorded.
 
 - **จับคู่หน่วยบริการใหม่ (`Forced Re-Resolve`)**
   Operator-initiated re-sync of a dataset whose source content has not changed, bypassing the Content-Hash Skip so that every record is matched to a service unit again using the current unit and registry data and the current order of the steps.
@@ -338,9 +342,9 @@ Use the exact terms below in specs, issues, ADRs, tests, and code reviews, and a
 
 ---
 
-## D1 Table-to-Entity Mapping (`migrations/0001_init.sql` – `0015_registry_source_fields.sql` — 18 Tables)
+## D1 Table-to-Entity Mapping (`migrations/0001_init.sql` – `0016_volunteer_item_first_done.sql` — 19 Tables)
 
-All 18 tables live in Cloudflare D1 (`DB` binding), preserving multi-year `budget_year` (`2565..2650`), Service-Unit Scoping (`UNIT_ADMIN`/`STAFF`), four-tier RBAC, Paid D1 composite read indexes (`0007`), and PDPA invariants:
+All 19 tables live in Cloudflare D1 (`DB` binding), preserving multi-year `budget_year` (`2565..2650`), Service-Unit Scoping (`UNIT_ADMIN`/`STAFF`), four-tier RBAC, Paid D1 composite read indexes (`0007`), and PDPA invariants:
 
 | D1 Table | Category | Primary Key / Partition | Purpose & Key Invariants |
 | --- | --- | --- | --- |
@@ -349,13 +353,14 @@ All 18 tables live in Cloudflare D1 (`DB` binding), preserving multi-year `budge
 | `audit_log` | Fixed Security & Ops Log | `id` (autoincrement) | Append-only event log (`timestamp_ict`, `email`, `scope`, `action`, PII-masked `details`). |
 | `oauth_states` | Auth Transient Store | `state` | One-shot OAuth 2.0 CSRF `state` + PKCE `code_verifier` (`expires_at`, 5-min TTL). Consumed atomically via `DELETE ... RETURNING`. |
 | `sessions` | Auth Session Store | `token_hash` (SHA-256 hex) | Server-side rolling 1-hour sessions (`user_email`, `expires_at`, `created_at`, `last_seen_at`). Raw opaque token lives only in `HttpOnly; Secure; SameSite=Lax` cookie. |
-| `sync_meta` | Multi-Year Sync Pointer | `(budget_year, module_key)` | Live `active_run_id`, `content_hash`, `row_count`, `updated_at`, `last_run`, `last_status`. |
+| `sync_meta` | Multi-Year Sync Pointer | `(budget_year, module_key)` | Live `active_run_id`, `content_hash`, `row_count`, `updated_at`, `last_run`, `last_status`. `items_recorded_since` (`0016`) is the day on which `volunteer_item_first_done` began for that job and year. |
 | `sync_runs` | Staging & Audit Ledger | `run_id` | Tracks `staged` / `committed` / `aborted` chunked ingest runs (`expected_rows`, `received_rows`, `actor_email`, `source`). `title_lines_json` and `headers_json` hold the two title lines and the column names of the source file (`0012`, ADR-0027), `NULL` where they are unknown (runs staged before it, or by a sync host that is not updated yet; a Google Sheets import has no title lines). `cut_id_count` is the number of cells whose full national ID was cut (`0013`). `column_changes_json` names the columns that differ from the run in use at that time (`0014`), `NULL` when there is nothing to report. |
 | `ncds_records` | Multi-Year Data (`NCDS`) | `(sync_run_id, tambon, row_index)` `WITHOUT ROWID` | 1 row per **อสม.** with inline `unit_code` + Paid read index `idx_ncds_run_unit_tambon`; names are returned only inside the reader's Service-Unit Scoping. |
 | `carb_records` | Multi-Year Data (`CARB`) | `(sync_run_id, tambon, row_index)` `WITHOUT ROWID` | 1 row per **อสม.** with inline `unit_code` + Paid read index `idx_carb_run_unit_tambon`; the นับคาร์บ tab gets counts only; names are returned only in the list of อสม. on the ภาพรวม of one service unit (ADR-0026), inside the reader's Service-Unit Scoping. |
 | `elderly_wait_records` | Multi-Year Data (`ELDERLY_WAIT`) | `(sync_run_id, tambon, row_index)` `WITHOUT ROWID` | 1 row per awaiting elderly person with inline `unit_code` + `idx_elderly_wait_run_unit_tambon`; `เลขบัตรประชาชน` only as the source masks it, a full number blocked by `CHECK` (`0013`); names are returned only inside the reader's Service-Unit Scoping. |
 | `elderly_ok_records` | Multi-Year Data (`ELDERLY_OK`) | `(sync_run_id, tambon, row_index)` `WITHOUT ROWID` | Normalized relational columns (`prefix`, `full_name`, `birth_year_be`, `summary_result`, `screener`, `dim1`..`dim9`, inline `unit_code` found by screener, village or tambon per ADR-0023 and ADR-0027) + `idx_elderly_ok_run_unit_tambon`; `record_json` holds the whole source row (`0011`, ADR-0027), with `เลขบัตรประชาชน` only as the source masks it and the same `CHECK` (`0013`), `NULL` in rows stored before it. Endpoints return only `บ้านเลขที่` and `หมู่ที่` of it (`RESPONSE_COLUMNS`, #186). |
 | `unit_progress_snapshots` | Daily Trend Snapshots | `(budget_year, snapshot_date, unit_code)` `WITHOUT ROWID` | Aggregate-only daily per-unit coverage & risk metrics, volunteers done per item, volunteers not started and citizens reached (`Asia/Bangkok` `YYYY-MM-DD`, zero PII) + `idx_unit_progress_snapshots_year_unit_date` powering `GET /api/dashboard/trends` (`ADR-0012`, `ADR-0024`). |
+| `volunteer_item_first_done` | First Day of Each Item | `(budget_year, module_key, unit_code, tambon, name_key, item)` `WITHOUT ROWID` | The day (`Asia/Bangkok` `YYYY-MM-DD`) on which a sync first saw an item of an **อสม.** done, for the six NCDs and the two นับคาร์บ items (`0016`, ADR-0028). `tambon` is filled only where `unit_code = ''`. `done_at_start = 1`: already done when recording began. Holds the name of the อสม.; rows are only added, kept permanently, and no endpoint returns them. |
 | `personal_records` | Master Registry (`PERSONAL`) | `personal_id` (`TEXT PRIMARY KEY`) | Non-fiscal-year citizen master registry (`hospcode`, profile, address, phone, 3 doctors, elderly group, อสค., 7 diseases, `cid_masked`, AES-256-GCM `cid_encrypted`/`doctor1_cid_encrypted`, `cid_hmac`, `is_active`). `source_fields_json` (`0015`, ADR-0027) holds the raw codes and every field that no column holds in full, without `form` until the details are fetched again; no page or response has it. Strictly `SUPER_ADMIN` / `ADMIN` read-only. |
 | `personal_sync_meta` | Master Sync Status (`PERSONAL`) | `id = 1` | Tracks latest Stage 1/Stage 2 counts (`records_total`, `active_count`, `detail_synced_count`), timestamps, status, and `last_colo`. |
 | `personal_unit_snapshots` | Weekly Registry Snapshots | `(snapshot_date, unit_code)` `WITHOUT ROWID` | Aggregate-only head counts per service unit, written when a weekly registry refresh completes, under the day it started (`Asia/Bangkok` `YYYY-MM-DD`; `unit_code = ''` for people without a unit). Zero PII ([ADR-0022](docs/adr/0022-weekly-registry-snapshots.md)). |

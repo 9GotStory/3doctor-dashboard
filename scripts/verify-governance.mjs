@@ -20,8 +20,9 @@
  *     - Zero tracked spreadsheet exports (`.xlsx`, `.xls`, `.csv`)
  *     - Zero unwanted tracked artifacts (`.impeccable/`, `dist/`, `.wrangler/`, `.scratch/`, `*.bak`)
  *     - Synthetic-only test & seed fixtures (zero real emails, real 13-digit national IDs, or real phones)
- *     - Cloudflare D1 schema: required tables, no column of a plaintext national ID, and a CHECK
- *       on both elderly tables against 13 digits in a row (`scripts/lib/schema-check.mjs`)
+ *     - Cloudflare D1 schema: required tables, the tables that keep history, no column of a
+ *       plaintext national ID, and a CHECK on both elderly tables against 13 digits in a row
+ *       (`scripts/lib/schema-check.mjs`)
  */
 
 import { execFileSync } from 'node:child_process';
