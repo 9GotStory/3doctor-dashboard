@@ -74,7 +74,7 @@
    - **Shared Encrypted CI4 Session (`moph_upstream_session`):** Worker แคชคุกกี้ CI4 ที่เข้ารหัสด้วย AES-256-GCM ไว้ใน D1 นาน 20 นาที เพื่อให้การดึงหลายโมดูลในรอบเดียวกันใช้การ login เพียง **1 ครั้ง**
    - **Worker Proxy-Fetch + External Parse:** Worker ส่งไฟล์ `.xlsx` ดิบกลับมาโดยไม่ parse ใน Worker; Browser แปลง `.xlsx`, **ตัดเลขบัตรประชาชนที่เต็ม 13 หลักให้เหลือ 8 หลักแรกก่อนส่งเสมอ** และคำนวณ SHA-256 `content_hash`
    - **ต้นทางส่งเลขบัตรเต็ม 13 หลัก:** ปกติต้นทางปิด 5 หลักท้ายมาให้ หากวันใดส่งเลขเต็มมา ระบบซิงก์ต่อโดยเก็บเพียง 8 หลักแรก แล้วแจ้งจำนวนช่องที่ตัดในหน้า `/sync` และใน `audit_log` (`RUN_FETCH … cutIds=…`) โปรดแจ้งผู้ดูแลระบบ 3 หมอ
-   - **Content-Hash Skip & Atomic Swap:** หากข้อมูลไม่เปลี่ยน `/api/sync/touch` เขียนเพียง 1 แถว; หากเปลี่ยนจะใช้ `stage` → `chunk` (250 แถว) → `commit` (`active_run_id` swap + `abort` อัตโนมัติหากล้มเหลว) พร้อมบันทึก snapshot รายวันลง `unit_progress_snapshots` อัตโนมัติ
+   - **Content-Hash Skip & Atomic Swap:** หากข้อมูลไม่เปลี่ยน `/api/sync/touch` ไม่เขียนข้อมูลรายงานซ้ำ แก้เพียงสถานะการซิงก์ 1 แถว; หากเปลี่ยนจะใช้ `stage` → `chunk` (250 แถว) → `commit` (`active_run_id` swap + `abort` อัตโนมัติหากล้มเหลว) ทั้งสองกรณีบันทึก snapshot รายวันลง `unit_progress_snapshots` และวันแรกที่พบว่าทำแล้วของแต่ละรายการลง `volunteer_item_first_done` อัตโนมัติ
 
 ### 2.2 Auto-Sync บนเครื่องในประเทศไทย (`scripts/th-sync-runner.mjs`)
 ตั้งเวลาผ่าน `systemd --user` timers (ใช้ไฟล์ `~/.config/3doctor-sync/prod.env` เก็บ `WORKER_URL` และ `SYNC_RUNNER_TOKEN` เท่านั้น — ไม่มีรหัสผ่าน 3doctor บนเครื่อง):

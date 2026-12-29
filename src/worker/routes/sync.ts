@@ -57,6 +57,7 @@ const DETAIL_FETCH_CONCURRENCY = 4;
 
 /** The daily data comes first: a failure here never fails the sync. */
 async function tryRecordFirstDoneItems(
+  step: 'touch' | 'commit',
   ...args: Parameters<typeof recordFirstDoneItems>
 ): Promise<void> {
   try {
@@ -64,7 +65,7 @@ async function tryRecordFirstDoneItems(
   } catch (err) {
     // The message of D1 names the table and the rule, never a value of the row
     console.error(
-      '[sync] first day of items skipped:',
+      `[sync/${step}] first day of items skipped:`,
       err instanceof Error ? err.message : 'unknown',
     );
   }
@@ -515,7 +516,7 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
               err instanceof Error ? err.message : 'unknown',
             );
           }
-          await tryRecordFirstDoneItems(c.env.DB, { budgetYear, moduleKey, nowMs });
+          await tryRecordFirstDoneItems('touch', c.env.DB, { budgetYear, moduleKey, nowMs });
         }
         return c.json(touched, 200);
       },
@@ -627,7 +628,7 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
             err instanceof Error ? err.message : 'unknown',
           );
         }
-        await tryRecordFirstDoneItems(c.env.DB, { ...response, nowMs });
+        await tryRecordFirstDoneItems('commit', c.env.DB, { ...response, nowMs });
 
         await appendAudit(c.env.DB, {
           email: user.email,

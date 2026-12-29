@@ -35,6 +35,8 @@ export async function recordFirstDoneItems(
     )
     .bind(budgetYear, budgetYear, moduleKey)
     .all<ReportRow>();
+  // Recording begins with a file that has rows, else the next one would read as work of its day
+  if (results.length === 0) return;
 
   const volunteers = results.flatMap((row) => {
     const nameKey = volunteerNameKey(row.name);

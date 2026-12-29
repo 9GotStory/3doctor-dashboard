@@ -107,7 +107,7 @@ Opening one person's details in `/personal` also needs a `PERSONAL_PII_KEY` in `
 | ID | Test | Steps | Expected |
 | --- | --- | --- | --- |
 | D1 | Full Sync, Session Reuse & `X-CF-Colo` | Press `ทุกงาน` or `5 บทบาท NCDs` on `/sync` | Reuses encrypted `moph_upstream_session` (`colo=BKK` / `local`), cuts any full national ID and shows how many cells were cut, commits atomically, captures daily `unit_progress_snapshots` |
-| D2 | Content-hash skip & failure rollback | Re-sync unchanged dataset; inject chunk error | Unchanged skips via `/api/sync/touch` (1 row write); mid-sync error calls `/api/sync/abort` preserving prior committed data; a file with fewer than half of the rows in use is refused (`ROWS_DROPPED`), and so is one without a column that figures use (`COLUMNS_MISSING`); another new or missing column is named in the card of its dataset |
+| D2 | Content-hash skip & failure rollback | Re-sync unchanged dataset; inject chunk error | Unchanged skips via `/api/sync/touch` (no report row is written again); mid-sync error calls `/api/sync/abort` preserving prior committed data; a file with fewer than half of the rows in use is refused (`ROWS_DROPPED`), and so is one without a column that figures use (`COLUMNS_MISSING`); another new or missing column is named in the card of its dataset |
 | D3 | Fail-closed deploy guard dry-run | Run `node scripts/deploy-worker.mjs staging --dry-run` & `production --dry-run` | Verifies `.wrangler/deploy/config.json` target (`3doctor-staging` / `3doctor` + real D1 IDs) and blocks local/mismatched builds |
 
 ### E — Mobile Responsive (`390×844` / `375×667`) & Desktop (`1440×900`)

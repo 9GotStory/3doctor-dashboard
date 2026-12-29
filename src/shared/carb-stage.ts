@@ -1,6 +1,9 @@
 import { isStatusDone, readStatusHeadCount } from './ncds-stage';
 
-/** The two นับคาร์บ items in the order of the source columns: for oneself, then for citizens. */
+/**
+ * The two นับคาร์บ items in the order of the source columns: for oneself, then for citizens.
+ * `volunteer_item_first_done` stores these positions for good: never reorder them.
+ */
 export const CARB_STATUS_COLUMNS = ['สถานะนับคาร์บตนเอง', 'สถานะนับคาร์บประชาชน'] as const;
 
 /** ขั้นของงานนับคาร์บ (GLOSSARY.md), from not started to both items done. */

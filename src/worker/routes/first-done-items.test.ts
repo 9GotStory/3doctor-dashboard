@@ -67,12 +67,14 @@ async function sync(at: string, moduleKey: Job, rows: readonly Row[], budgetYear
   if (staged.status === 409) return 'refused';
   expect(staged.status).toBe(201);
   const { runId } = (await staged.json()) as { runId: string };
-  const chunk = await post('chunk', {
-    runId,
-    moduleKey,
-    rows: rows.map((record, rowIndex) => ({ rowIndex, tambon: record['ตำบล'], record })),
-  });
-  expect(chunk.status).toBe(200);
+  if (rows.length > 0) {
+    const chunk = await post('chunk', {
+      runId,
+      moduleKey,
+      rows: rows.map((record, rowIndex) => ({ rowIndex, tambon: record['ตำบล'], record })),
+    });
+    expect(chunk.status).toBe(200);
+  }
   expect((await post('commit', { runId })).status).toBe(200);
   return 'committed';
 }
@@ -143,6 +145,12 @@ describe('the first day each item of an อสม. was seen done (#200, ADR-0028
 
     await sync('2027-10-02T08:00:00+07:00', 'NCDS', [volunteer('NCDS', 'สมมติ หนึ่ง', [0])], '2571');
     expect(await readRecord('NCDS', '2571')).toEqual(['6415|นางสมมติ หนึ่ง|0|2027-10-02']);
+  });
+
+  it('does not begin with a file without rows', async () => {
+    expect(await sync('2026-12-29T08:00:00+07:00', 'CARB', [])).toBe('committed');
+    await sync('2026-12-30T08:00:00+07:00', 'CARB', [volunteer('CARB', 'สมมติ หนึ่ง', [0])]);
+    expect(await readRecord('CARB')).toEqual(['6415|นางสมมติ หนึ่ง|0|2026-12-30|start']);
   });
 
   it('begins on its own for each job and each fiscal year', async () => {

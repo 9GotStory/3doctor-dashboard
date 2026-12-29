@@ -19,7 +19,7 @@
 ## 2. Prerequisites
 
 - **Node.js 26** (`.nvmrc`) and **pnpm 12+** (`packageManager` in [package.json](../package.json))
-- **Cloudflare account** (Cloudflare Workers + D1 Paid Plan for 18-table schema & Paid read indexes `0007`) authenticated via `pnpm exec wrangler login`
+- **Cloudflare account** (Cloudflare Workers + D1 Paid Plan for 19-table schema & Paid read indexes `0007`) authenticated via `pnpm exec wrangler login`
 - **Google Cloud Console** access to the `3doctor` OAuth 2.0 Client (`Authorized redirect URIs` & `Test users`)
 - **Gitleaks** installed locally (`gitleaks dir . --redact=100` / `gitleaks git . --redact=100`)
 

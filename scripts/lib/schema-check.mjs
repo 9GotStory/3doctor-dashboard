@@ -1,6 +1,7 @@
 /**
  * National ID rules of the D1 schema (ADR-0008, ADR-0027) and the tables of this system's own
- * history, checked on the schema that the migrations end up with: they run in an in-memory SQLite database, without D1 or the network.
+ * history, checked on the schema that the migrations end up with: they run in an in-memory SQLite
+ * database, without D1 or the network.
  */
 
 import { DatabaseSync } from 'node:sqlite';

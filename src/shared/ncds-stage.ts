@@ -1,4 +1,7 @@
-/** The six NCDs items in the order of the source columns: self-screening, then the five roles. */
+/**
+ * The six NCDs items in the order of the source columns: self-screening, then the five roles.
+ * `volunteer_item_first_done` stores these positions for good: never reorder them.
+ */
 export const NCDS_STATUS_COLUMNS = [
   'สถานะการคัดกรองตนเอง',
   'สถานะการคัดกรองประชาชนกลุ่มเป้าหมาย 35 ปีขึ้นไป',
