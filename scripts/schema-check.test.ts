@@ -43,6 +43,12 @@ describe('the schema check of the governance verifier (#184, ADR-0027)', () => {
     ]);
   });
 
+  it('fails when a table that keeps history is gone', () => {
+    expect(findSchemaFailures([...MIGRATIONS, 'DROP TABLE volunteer_item_first_done;'])).toEqual([
+      'volunteer_item_first_done is missing: a new sync cannot bring its history back',
+    ]);
+  });
+
   it('fails when an elderly table refuses the masked form', () => {
     const byHeader = `record_json TEXT CHECK (
       instr(record_json, '"เลขบัตรประชาชน"') = 0 AND instr(record_json, '1111111111111') = 0

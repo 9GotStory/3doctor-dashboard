@@ -29,7 +29,7 @@ On 2026-12-25 this hid 152 of 7,358 screened rows of fiscal year 2570 from every
    | --- | --- |
    | thaiphc | subdistricts, service units, villages, the unit of each village |
    | 3-doctor system | 5 บทบาท NCDs, นับคาร์บ, the elderly lists, the population registry |
-   | this system | accounts, the audit log, daily and weekly snapshots |
+   | this system | accounts, the audit log, daily and weekly snapshots, the first day each item was seen done ([ADR-0028](0028-two-forms-of-every-report-tab.md), since #200) |
 
 2. A page may say that data is missing or does not match, and in which system to correct it. It offers no field to correct it here.
 3. An import from thaiphc always wins, including the unit of a village.

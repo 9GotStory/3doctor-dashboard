@@ -1,6 +1,6 @@
 # 3Doctor Dashboard — สสอ.สอง
 
-Single Cloudflare Worker (React 19 Static Assets + Hono API) + Cloudflare D1 (**18 ตาราง**) สำหรับ **สำนักงานสาธารณสุขอำเภอสอง (สสอ.สอง, อำเภอสอง จังหวัดแพร่)** ดึงข้อมูล อสม., ผู้สูงอายุ และทะเบียนประชากรจาก `3doctor.hss.moph.go.th` มาแสดงผลหลายปีงบประมาณพร้อมสิทธิ์ระดับหน่วยบริการ (Service-Unit Scoping), ระบบจัดการ `/admin`, ทะเบียนประชากร `/personal` และ Sync Console `/sync`
+Single Cloudflare Worker (React 19 Static Assets + Hono API) + Cloudflare D1 (**19 ตาราง**) สำหรับ **สำนักงานสาธารณสุขอำเภอสอง (สสอ.สอง, อำเภอสอง จังหวัดแพร่)** ดึงข้อมูล อสม., ผู้สูงอายุ และทะเบียนประชากรจาก `3doctor.hss.moph.go.th` มาแสดงผลหลายปีงบประมาณพร้อมสิทธิ์ระดับหน่วยบริการ (Service-Unit Scoping), ระบบจัดการ `/admin`, ทะเบียนประชากร `/personal` และ Sync Console `/sync`
 
 ## 📚 คู่มือและเอกสาร SSOT
 
@@ -101,7 +101,7 @@ Timers รันจาก sync checkout แยกที่มีเฉพาะ 
 ├── GLOSSARY.md              ← Canonical Domain Glossary & 18-Table D1 Mapping
 ├── wrangler.jsonc           ← Single Worker + Static Assets + D1 config (local / staging / production)
 ├── package.json             ← pnpm 12 scripts (`pnpm verify`, `pnpm deploy:staging`, `pnpm deploy:production`)
-├── migrations/              ← Ordered Cloudflare D1 SQL migrations (`0001_init.sql` – `0015_registry_source_fields.sql`)
+├── migrations/              ← Ordered Cloudflare D1 SQL migrations (`0001_init.sql` – `0016_volunteer_item_first_done.sql`)
 ├── scripts/                 ← Operational & verification scripts
 │   ├── deploy-worker.mjs    ← Fail-closed staging/production deploy guard
 │   ├── deployment-preflight.mjs
