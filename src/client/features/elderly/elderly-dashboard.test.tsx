@@ -1125,6 +1125,17 @@ describe('รายชื่อและใบงาน (#107)', () => {
     expect(screen.queryByRole('table', { name: 'รายชื่อผู้สูงอายุ' })).toBeNull();
   });
 
+  it('offers the villages of the only unit with people in the chosen tambon, and keeps to that unit (#201)', async () => {
+    const user = userEvent.setup();
+    showSummary({ units: [makeUnit(), makeUnit({ unitCode: '90002', screened: 0, waiting: 0 })] });
+    renderElderly(list, '2570', { unitOptions: UNITS, tambons: ['บ้านกลาง'] });
+    await user.selectOptions(await choose('หมู่บ้าน'), 'หมู่ที่ 2 บ้านสมมติ');
+    // The link keeps a village only beside its unit (ADR-0014)
+    await waitFor(() =>
+      expect(lastQuery()).toMatchObject({ village: 'บ้านกลาง|2', units: ['90001'] }),
+    );
+  });
+
   it('gives a reader of one unit no choice of units, and the villages at once', async () => {
     showSummary({ units: [makeUnit()] });
     renderElderly(list, '2570', { unitOptions: UNITS.slice(0, 1) });

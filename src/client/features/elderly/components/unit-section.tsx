@@ -304,7 +304,7 @@ export type BacklogView = 'coverage' | 'volunteers' | 'villages';
 
 /** Which service unit, which of its อสม. and which village hold the backlog. */
 export function UnitSection({
-  units: { units },
+  units: { units, onlyUnitCode },
   summaryUnits,
   registryStatus,
   year,
@@ -340,12 +340,13 @@ export function UnitSection({
 
   const hasScreened = knowsScreenedVillages(summaryUnits, registryStatus);
   const missing = hasScreened ? null : describeMissing(registryStatus, isRunning);
+  const isOnlyUnit = unit.code === onlyUnitCode;
   const card = (
     <UnitCard
       unit={unit}
       isRunning={isRunning}
       topDimension={topDimensions.get(unit.code) ?? null}
-      isWide={units.length === 1}
+      isWide={isOnlyUnit}
       onOpenList={() => onOpenList(unit.code)}
     />
   );
@@ -353,7 +354,7 @@ export function UnitSection({
     <UnitVillages unit={unit} isRunning={isRunning} hasScreened={hasScreened} missing={missing} />
   );
 
-  if (units.length === 1) {
+  if (isOnlyUnit) {
     return (
       <section aria-labelledby="elderly-units-heading">
         <h2 id="elderly-units-heading" className="text-xl font-semibold lg:text-2xl">

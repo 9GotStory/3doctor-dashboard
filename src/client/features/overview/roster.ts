@@ -1,12 +1,18 @@
+import { getUnitOnView, type AreaChoice } from '@/lib/unit-on-view';
 import type { DashboardOverviewUnitRow } from '@/types/api';
 import { formatCount } from './format';
 
 type UnitRow = DashboardOverviewUnitRow;
 
-/** The service unit when only one is on view, which decides the form of the page (ADR-0026). */
-export function getOnlyUnit(units: readonly UnitRow[]): UnitRow | undefined {
+const hasRows = (row: UnitRow) =>
+  row.ncdsTotal + row.carbTotal + row.elderlyScreened + row.elderlyWait > 0;
+
+/** The row of the one unit on view. This tab also lists the units of the area without data. */
+export function getOnlyUnit(units: readonly UnitRow[], area: AreaChoice): UnitRow | undefined {
   const mapped = units.filter((row) => !row.isUnmapped);
-  return mapped.length === 1 ? mapped[0] : undefined;
+  const codesOf = (rows: readonly UnitRow[]) => rows.map((row) => row.unitCode);
+  const code = getUnitOnView(area, codesOf(mapped.filter(hasRows)), codesOf(mapped));
+  return mapped.find((row) => row.unitCode === code);
 }
 
 /** Positions in `ncdsDone` and `carbDone`, which keep the order of the source columns. */

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useAnsweredArea } from '@/hooks/use-answered-area';
 import type { DashboardUnitOption } from '@/types/api';
 import { getFiscalYearProgress } from '@/features/overview/pace';
 import {
@@ -72,11 +73,11 @@ export function ElderlyDashboard({
   const { data, isLoading, isFetching, isPlaceholderData, error, refetch } = useQuery(
     elderlySummaryQueryOptions(budgetYear, tambons, units),
   );
-  // Every pick rewrites the URL, and with it the array of tambons. The charts need stable data
-  const tambonKey = tambons.join(',');
+  // Every pick rewrites the URL, and the charts need stable data
+  const answered = useAnsweredArea({ tambons, units }, isPlaceholderData);
   const built = useMemo(
-    () => buildUnits(data?.units ?? [], unitOptions, tambonKey ? tambonKey.split(',') : []),
-    [data, unitOptions, tambonKey],
+    () => buildUnits(data?.units ?? [], unitOptions, answered.tambons, answered.units),
+    [data, unitOptions, answered],
   );
   const year = useMemo(
     () => getFiscalYearProgress(data?.budgetYear ?? budgetYear),

@@ -3,10 +3,11 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Download, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { budgetYearsQueryOptions } from '@/features/sync/queries';
+import { useAnsweredArea } from '@/hooks/use-answered-area';
 import { downloadExcel, formatLocalDate } from '@/lib/excel';
 import { DataNotes } from '@/features/report/data-notes';
 import { ReloadingNotice, REPORT_CONTENT, ReportError } from '@/features/report/report-states';
-import type { DashboardOverviewUnitRow } from '@/types/api';
+import type { DashboardOverviewUnitRow, DashboardUnitOption } from '@/types/api';
 import { PaceHeader } from './components/pace-header';
 import { UnitDetail, type DrilldownModuleTab } from './components/unit-detail';
 import { UnitRoster } from './components/unit-roster';
@@ -21,6 +22,8 @@ import { getOnlyUnit } from './roster';
 import type { OpenPeople } from './volunteer-start';
 
 export type { DrilldownModuleTab };
+
+const EMPTY_UNIT_OPTIONS: DashboardUnitOption[] = [];
 
 function OverviewSkeleton() {
   return (
@@ -44,6 +47,7 @@ export function OverviewDashboard({
   budgetYear,
   tambons,
   units,
+  unitOptions = EMPTY_UNIT_OPTIONS,
   compareYear,
   onCompareYearChange,
   onDrillDown,
@@ -53,6 +57,7 @@ export function OverviewDashboard({
   budgetYear?: string;
   tambons: string[];
   units: string[];
+  unitOptions?: DashboardUnitOption[];
   compareYear: string | null;
   onCompareYearChange: (year: string | null) => void;
   onDrillDown?: (unitCode: string, targetTab: DrilldownModuleTab) => void;
@@ -66,6 +71,7 @@ export function OverviewDashboard({
     // Keeps the chosen sort, filter and open row while another area or year loads
     placeholderData: keepPreviousData,
   });
+  const answered = useAnsweredArea({ tambons, units }, isPlaceholderData);
   const { data: budgetYearsData } = useQuery(budgetYearsQueryOptions);
   const [exporting, setExporting] = useState(false);
 
@@ -120,7 +126,9 @@ export function OverviewDashboard({
 
   const progress = getFiscalYearProgress(data.budgetYear);
   const unmappedRows = data.units.filter((row) => row.isUnmapped);
-  const onlyUnit = getOnlyUnit(data.units);
+  const area = { ...answered, unitOptions };
+  const onlyUnit = getOnlyUnit(data.units, area);
+  const hasOtherUnits = data.units.some((row) => !row.isUnmapped && row !== onlyUnit);
 
   return (
     <>
@@ -132,6 +140,7 @@ export function OverviewDashboard({
           onlyUnit={onlyUnit}
           // The filter bar names a chosen unit, but not the only one of a chosen tambon
           namesUnit={units.length === 0 && tambons.length > 0}
+          hasOtherUnits={hasOtherUnits}
           previous={previous?.totals}
           previousYear={activeCompareYear}
           controls={
@@ -236,10 +245,11 @@ export function OverviewDashboard({
           <WorkByPeriodCard
             budgetYear={budgetYear}
             tambons={tambons}
-            units={units}
+            // This card counts whole units, also what the others did outside the chosen tambon
+            units={onlyUnit && hasOtherUnits && !isPlaceholderData ? [onlyUnit.unitCode] : units}
             isRunning={progress.isRunning}
           />
-          <DataNotes notes={buildNotes(data, progress)} />
+          <DataNotes notes={buildNotes(data, progress, area)} />
         </div>
       </div>
     </>

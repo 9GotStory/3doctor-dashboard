@@ -481,6 +481,7 @@ export function DashboardPage() {
                       budgetYear={activeBudgetYear}
                       tambons={globalTambons}
                       units={globalUnits}
+                      unitOptions={unitOptions}
                       compareYear={view.compare}
                       onCompareYearChange={(compare) => updateView({ compare }, 'replace')}
                       onDrillDown={(unitCode, tab) =>

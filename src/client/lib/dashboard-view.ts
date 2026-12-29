@@ -14,6 +14,7 @@ import {
   type ScreenerState,
 } from '@shared/index';
 import { normalizeBudgetYear } from '@/lib/budget-year';
+import { getOnlyFilteredUnit } from '@/lib/unit-on-view';
 
 const DASHBOARD_TABS = ['overview', 'ncds', 'carb', 'elderly'] as const;
 export type DashboardTab = (typeof DASHBOARD_TABS)[number];
@@ -177,7 +178,7 @@ function resolveElderlyView(
 ): ElderlyView {
   const isList = section === 'list';
   const isPeople = isList && sheets === null;
-  const hasOneUnit = units.length === 1 || (units.length === 0 && new Set(unitCodes).size === 1);
+  const hasOneUnit = getOnlyFilteredUnit(units, unitCodes ?? []) !== undefined;
   return {
     section,
     focus: focus !== null && isAllowed(focus, unitCodes) ? focus : null,

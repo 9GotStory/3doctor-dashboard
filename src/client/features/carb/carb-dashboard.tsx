@@ -1,5 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import type { DashboardUnitOption } from '@/types/api';
+import { useAnsweredArea } from '@/hooks/use-answered-area';
 import { getFiscalYearProgress } from '@/features/overview/pace';
 import { CareNotice } from '@/features/report/care-notice';
 import { DataNotes } from '@/features/report/data-notes';
@@ -37,6 +38,8 @@ export function CarbDashboard({
     // The Worker adds up each area, so a filter asks again; the page stays until the answer
     placeholderData: keepPreviousData,
   });
+
+  const answered = useAnsweredArea({ tambons, units }, isPlaceholderData);
 
   if (isLoading) return <ReportSkeleton label="นับคาร์บ" />;
   // A failed retry keeps the figures already on the page
@@ -88,13 +91,12 @@ export function CarbDashboard({
             />
             <UnitSection
               summaryUnits={data.units}
-              unitOptions={unitOptions}
-              tambons={tambons}
+              area={{ ...answered, unitOptions }}
               year={year}
               budgetYear={data.budgetYear}
               careNotice={careNotice}
             />
-            <DataNotes notes={buildNotes(data, year, unitOptions, tambons)} />
+            <DataNotes notes={buildNotes(data, year, unitOptions, answered.tambons)} />
           </div>
         )}
       </div>

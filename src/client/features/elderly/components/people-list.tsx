@@ -20,6 +20,7 @@ import {
   type ElderlyView,
 } from '@/lib/dashboard-view';
 import { formatUnitName } from '@/lib/unit';
+import { getUnitOnView } from '@/lib/unit-on-view';
 import {
   buildPeopleRows,
   describeDependency,
@@ -32,7 +33,7 @@ import {
 import { explainRegistry, TRAIT_NAMES } from '../priority';
 import { countPeople, getGroupName } from '../progress';
 import { elderlyPeopleQueryOptions } from '../queries';
-import type { ElderlySummaryUnit } from '../units';
+import { findWithPeople, type ElderlySummaryUnit } from '../units';
 import { useDownload } from '@/features/report/use-download';
 import { usePage } from '@/features/report/use-page';
 import { saveExcel } from '../work-sheets';
@@ -176,11 +177,14 @@ function useSettled(text: string): string {
 export function PeopleList({
   view: { group: chosenGroup, only, dimension, village, screenerHash },
   summaryUnits,
+  isStale: isOldSummary,
   onOpenOverview,
   ...area
 }: ListArea & {
   view: PeopleFilters;
   summaryUnits: readonly ElderlySummaryUnit[];
+  /** `summaryUnits` still belong to the area chosen before. */
+  isStale: boolean;
   onOpenOverview: () => void;
 }) {
   const { tambons, units, unitOptions, budgetYear, isRunning, onChange } = area;
@@ -195,12 +199,11 @@ export function PeopleList({
   const shouldReveal = useRef(screenerHash !== null);
   const download = useDownload();
 
-  const unitCode =
-    units.length === 1
-      ? units[0]
-      : units.length === 0 && unitOptions.length === 1
-        ? unitOptions[0]?.code
-        : undefined;
+  // By the filters of now, not of the figures: a pick below acts on them
+  const unitCode = getUnitOnView(
+    area,
+    isOldSummary ? [] : findWithPeople(summaryUnits).map((u) => u.unitCode),
+  );
   const unit = summaryUnits.find((u) => u.unitCode === unitCode);
   const villages = unit?.villages.filter((v) => countPeople(v) > 0) ?? [];
   const inManyTambons = areInManyTambons(villages);
@@ -313,7 +316,17 @@ export function PeopleList({
             label="หมู่บ้าน"
             value={village ?? ''}
             disabled={!unitCode}
-            onChange={(value) => onChange({ village: value || null })}
+            onChange={(value) =>
+              onChange({
+                village: value || null,
+                // A link keeps a village only beside its unit, which the tambon alone may have left.
+                // It is the unit on view already, so the อสม. stays
+                ...(value &&
+                  unitCode &&
+                  units.length !== 1 &&
+                  unitOptions.length > 1 && { units: [unitCode], screenerHash }),
+              })
+            }
           >
             <option value="">{unitCode ? 'ทุกหมู่บ้าน' : 'เลือกหน่วยบริการก่อน'}</option>
             {/* Of a link, or of another year: nobody of it is on the lists */}

@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import type { CarbSummaryResponse, DashboardUnitOption } from '@/types/api';
+import { getUnitOnView, type AreaChoice } from '@/lib/unit-on-view';
+import type { CarbSummaryResponse } from '@/types/api';
 import { formatCount, joinThaiList, keepWords, NO_DATA_LABEL } from '@/features/overview/format';
 import type { FiscalYearProgress } from '@/features/overview/pace';
 import { StageBars, StageLegend } from '@/features/report/stage-bars';
@@ -85,23 +86,21 @@ function UnitVillages({ unit, isRunning }: { unit: CarbUnit; isRunning: boolean 
 /** The work of each service unit, and of the villages of the picked one. */
 export function UnitSection({
   summaryUnits,
-  unitOptions,
-  tambons,
+  area,
   year,
   budgetYear,
   careNotice,
 }: {
   summaryUnits: CarbSummaryResponse['units'];
-  /** For the tambons of a unit. */
-  unitOptions: readonly DashboardUnitOption[];
-  /** The tambon filter; empty = all. */
-  tambons: readonly string[];
+  /** The area that the figures belong to. */
+  area: AreaChoice;
   year: FiscalYearProgress;
   budgetYear: string;
   /** Stands in for the population when the registry has none for this area. */
   careNotice: ReactNode;
 }) {
   const { isRunning } = year;
+  const { unitOptions, tambons } = area;
   const [view, setView] = useState<'stages' | 'reach'>('stages');
   const { units } = useMemo(
     () => buildUnits(summaryUnits, unitOptions, tambons),
@@ -114,7 +113,11 @@ export function UnitSection({
   const card = <UnitCard unit={unit} isRunning={isRunning} />;
   const villages = <UnitVillages unit={unit} isRunning={isRunning} />;
 
-  if (units.length === 1) {
+  const onlyUnitCode = getUnitOnView(
+    area,
+    units.map((u) => u.code),
+  );
+  if (unit.code === onlyUnitCode) {
     return (
       <section aria-labelledby="carb-units-heading" tabIndex={-1} className="outline-none">
         <h2 id="carb-units-heading" className="text-xl font-semibold lg:text-2xl">

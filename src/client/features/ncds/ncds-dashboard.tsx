@@ -6,6 +6,7 @@ import { CareNotice } from '@/features/report/care-notice';
 import { DataNotes } from '@/features/report/data-notes';
 import { REPORT_CONTENT, ReportError, ReportSkeleton } from '@/features/report/report-states';
 import { StageHeader } from '@/features/report/stage-header';
+import { getUnitOnView } from '@/lib/unit-on-view';
 import type { DashboardUnitOption } from '@/types/api';
 import { ncdsLastYearQueryOptions, ncdsQueryOptions } from './queries';
 import type { NcdsRecord } from './types';
@@ -71,6 +72,10 @@ export function NcdsDashboard({
   });
   const lastYear = lastYearQuery.data?.lastYear ?? null;
   const { units: unitProgress, withoutUnit } = useMemo(() => summarizeUnits(scoped), [scoped]);
+  const onlyUnitCode = getUnitOnView(
+    { tambons, units, unitOptions },
+    unitProgress.map((unit) => unit.code),
+  );
   const year = getFiscalYearProgress(activeYear);
   const care = data?.care ?? null;
   const careOf = useMemo<CareByRecord | null>(
@@ -151,7 +156,12 @@ export function NcdsDashboard({
               budgetYear={activeYear}
               isRunning={year.isRunning}
             />
-            <UnitSection units={unitProgress} careOf={usableCare} isRunning={year.isRunning} />
+            <UnitSection
+              units={unitProgress}
+              onlyUnitCode={onlyUnitCode}
+              careOf={usableCare}
+              isRunning={year.isRunning}
+            />
             <DataNotes
               notes={buildNotes({
                 records: scoped,

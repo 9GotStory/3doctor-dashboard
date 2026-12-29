@@ -105,10 +105,11 @@ export function buildProgressNotes(
   total: ElderlyTotal,
   data: Pick<ElderlySummaryResponse, 'registryStatus' | 'registryUpdatedAt' | 'budgetYear'>,
   year: FiscalYearProgress,
-  { units, withoutUnit, withoutPeople }: ReturnType<typeof buildUnits>,
+  { units, onlyUnitCode, withoutUnit, withoutPeople }: ReturnType<typeof buildUnits>,
 ): string[] {
   const { isRunning } = year;
   const { budgetYear } = data;
+  const comparesUnits = units.length > 0 && onlyUnitCode === undefined;
   const waits = nameWaitingPeople(isRunning);
   const unknown = countUnknownResults(total);
   const panels = buildCoveragePanels(total);
@@ -117,13 +118,13 @@ export function buildProgressNotes(
     WORK,
     ...when(unknown > 0, `ผู้ที่คัดกรองแล้ว ${formatCount(unknown)} คนมีผลไม่ครบทุกด้าน จึงไม่อยู่ในกลุ่มใด`),
     ...describeRiskWithoutDimension(total),
-    ...when(isRunning && (hasDays || units.length > 1), PACE_NOTE),
+    ...when(isRunning && (hasDays || comparesUnits), PACE_NOTE),
     ...when(
       computeScreeningRate(total, year) !== null,
       `อัตราต่อวัน${hasDays ? 'และเส้นประของกราฟ' : ''}ถือว่างานกระจายเท่ากันทุกวัน ไม่ใช่เป้าหมายที่ทางการกำหนด`,
     ),
     describeDays(total, year, budgetYear),
-    ...when(units.length > 1, 'สัดส่วนที่คัดกรองแล้วคิดจากผู้สูงอายุในบัญชีของหน่วยบริการนั้น'),
+    ...when(comparesUnits, 'สัดส่วนที่คัดกรองแล้วคิดจากผู้สูงอายุในบัญชีของหน่วยบริการนั้น'),
     ...when(
       withoutUnit > 0,
       `ผู้สูงอายุ ${formatCount(withoutUnit)} คนยังระบุหน่วยบริการไม่ได้ จึงไม่อยู่ในผลงานรายหน่วยบริการ`,

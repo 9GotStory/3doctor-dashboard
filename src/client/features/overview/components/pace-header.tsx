@@ -45,6 +45,7 @@ export function PaceHeader({
   progress,
   onlyUnit,
   namesUnit,
+  hasOtherUnits,
   previous,
   previousYear,
   controls,
@@ -55,6 +56,8 @@ export function PaceHeader({
   onlyUnit: DashboardOverviewUnitRow | undefined;
   /** Say which unit it is. */
   namesUnit: boolean;
+  /** The area has units without data as well. */
+  hasOtherUnits: boolean;
   previous: DashboardOverviewResponse['totals'] | undefined;
   previousYear: string;
   controls?: ReactNode;
@@ -99,7 +102,9 @@ export function PaceHeader({
           {keepWords(
             [
               ...(onlyUnit && namesUnit
-                ? [`ตำบลที่เลือกมีหน่วยบริการแห่งเดียวคือ ${formatUnitName(onlyUnit.unitName)}`]
+                ? [
+                    `ตำบลที่เลือกมี${hasOtherUnits ? 'ข้อมูลของ' : ''}หน่วยบริการแห่งเดียวคือ ${formatUnitName(onlyUnit.unitName)}`,
+                  ]
                 : []),
               ...(latest ? [`ข้อมูลวันที่ ${latest}`] : []),
               ...describeDataDates(data.moduleUpdatedAt, data.updatedAt),

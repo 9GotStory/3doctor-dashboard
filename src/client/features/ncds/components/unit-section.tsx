@@ -115,11 +115,14 @@ function UnitCare({
 
 export function UnitSection({
   units,
+  onlyUnitCode,
   isRunning,
   careOf,
 }: {
   careOf: CareByRecord | null;
   units: readonly UnitProgress[];
+  /** Of the one unit on view, if there is one. */
+  onlyUnitCode: string | undefined;
   isRunning: boolean;
 }) {
   const [view, setView] = useState<'stages' | 'items'>('stages');
@@ -134,7 +137,7 @@ export function UnitSection({
     <UnitCare unit={unit} careOf={careOf} isRunning={isRunning} isOnlyUnit={isOnlyUnit} />
   );
 
-  if (units.length === 1) {
+  if (unit.code === onlyUnitCode) {
     return (
       <section aria-labelledby="ncds-units-heading" tabIndex={-1} className="outline-none">
         <h2 id="ncds-units-heading" className="text-xl font-semibold lg:text-2xl">
