@@ -163,14 +163,14 @@ systemctl --user start --no-block 3doctor-sync.service
 
 ---
 
-## 3. โครงสร้างฐานข้อมูล Cloudflare D1 (18 ตาราง — `migrations/0001` – `0014`)
+## 3. โครงสร้างฐานข้อมูล Cloudflare D1 (18 ตาราง — `migrations/0001` – `0015`)
 
 - **ตารางปฏิบัติการและสิทธิ์ (8 ตาราง):** `users`, `units`, `audit_log`, `oauth_states`, `sessions` (SHA-256 `token_hash`), `sync_runs` (มีชื่อรายงานสองบรรทัดแรก รายชื่อคอลัมน์ของไฟล์ต้นทาง จำนวนเลขบัตรเต็มที่ถูกตัด และคอลัมน์ที่ต่างจากไฟล์ก่อนหน้า), `sync_meta`, `moph_upstream_session` (AES-256-GCM)
 - **ตารางข้อมูลพื้นที่อำเภอสอง (2 ตาราง):** `subdistricts` (8 ตำบล `540601`–`540608`), `villages` (85 หมู่บ้าน ผูก `unit_code` 1:1)
 - **ตารางข้อมูลประจำปีงบประมาณ (4 ตาราง, `WITHOUT ROWID`, เก็บถาวร `2565..2650`):** `ncds_records`, `carb_records`, `elderly_wait_records` (เก็บ `เลขบัตรประชาชน` เฉพาะแบบที่ต้นทางปิดไว้ และมี SQL `CHECK` ไม่รับตัวเลข 13 หลักติดกัน), `elderly_ok_records` (normalized columns และ `record_json` ที่เก็บทุกคอลัมน์จากไฟล์ต้นทาง โดยมี SQL `CHECK` เดียวกัน; หน่วยบริการจับคู่ตามลำดับในข้อ 2.3) — ทุกตารางมี composite read index `idx_*_run_unit_tambon` (`0007`) สำหรับ Paid D1
 - **ตารางผลงานรายวัน (1 ตาราง, Zero-PII):** `unit_progress_snapshots` (`0008` และ `0009` ซึ่งเพิ่มจำนวน อสม. ที่ทำแต่ละบทบาทและจำนวนประชาชน)
 - **ตารางยอดรวมทะเบียนรายสัปดาห์ (1 ตาราง, Zero-PII):** `personal_unit_snapshots` (`0010`) เก็บจำนวนคนรายหน่วยบริการเมื่อการรีเฟรชทะเบียนประจำสัปดาห์เสร็จสมบูรณ์ ยังไม่มีหน้าใดแสดงข้อมูลนี้ ([ADR-0022](adr/0022-weekly-registry-snapshots.md))
-- **ตารางทะเบียนประชากร (2 ตาราง, Non-Fiscal-Year):** `personal_records` (AES-256-GCM `cid_encrypted` / `doctor1_cid_encrypted` + `cid_masked` + `cid_hmac`), `personal_sync_meta`
+- **ตารางทะเบียนประชากร (2 ตาราง, Non-Fiscal-Year):** `personal_records` (AES-256-GCM `cid_encrypted` / `doctor1_cid_encrypted` + `cid_masked` + `cid_hmac` และ `source_fields_json` ซึ่งเก็บรหัสดิบและทุกช่องของทะเบียนต้นทางที่ไม่มีคอลัมน์ของตัวเอง โดยเข้ารหัสค่าที่มีเลขบัตรประชาชน ไม่มีหน้าใดแสดงข้อมูลนี้), `personal_sync_meta`
 
 ---
 

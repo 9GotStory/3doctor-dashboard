@@ -15,7 +15,7 @@
 import * as XLSX from 'xlsx';
 import { MODULE_CONFIG, type DatasetModuleKey } from './budget-year';
 import { cutNationalIds } from './pdpa';
-import { readDimension } from './source-columns';
+import { nameByPosition, readDimension, uniqueName } from './source-columns';
 
 const ICT_OFFSET_MS = 7 * 60 * 60 * 1000;
 const PROTOTYPE_POLLUTION_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
@@ -228,13 +228,6 @@ function readHeader(
   return top;
 }
 
-/** The first column of a name keeps it. The next ones get a number: `หมายเหตุ (2)`. */
-function uniqueName(name: string, taken: ReadonlySet<string>): string {
-  let unique = name;
-  for (let n = 2; taken.has(unique); n++) unique = `${name} (${n})`;
-  return unique;
-}
-
 /**
  * Rounds a decimal with 13 decimals or more (an average, a time) to 10. It is no national ID, but
  * the Worker and D1 refuse 13 digits in a row wherever they stand (ADR-0027).
@@ -284,7 +277,7 @@ function readColumns(
     const header = readHeader(headerRows, index);
     if (header === null) continue;
     if (!header && dataRows.every((row) => isEmptyCell(row[index]))) continue;
-    const name = uniqueName(header || `คอลัมน์ที่ ${index + 1}`, taken);
+    const name = uniqueName(header || nameByPosition(index), taken);
     taken.add(name);
     columns.push({ index, name });
   }

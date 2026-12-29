@@ -76,11 +76,16 @@ Production, totals only, 2026-12-27, screened rows of fiscal year 2570. The vill
 - Decision 6 is in force since #186. A `หมู่ที่` in the file counts also when the area data has no village of that number, as on the waiting list. The PO decided on 2026-12-27:
   - The page shows a house number only where the source has one, because the file of 2570 has `-` in every row. The Excel file always has the column, as the source sends it.
   - For a year without source rows the house number reads `ไม่มีข้อมูล`. `หมู่ที่` keeps the number of the registry, and reads `ไม่มีข้อมูล` only for a person whom the registry does not know.
+- Decision 11 is in force since #190 (`migrations/0015_registry_source_fields.sql`). `personal_records.source_fields_json` holds the raw codes and every field that no column holds in full. Each person gets it when their details are next fetched.
+  - The detail hash covers every stored field but `ses_idName` and `csrf_test_name`, which belong to the session and not to the person (decided by the PO on 2026-12-27). They are stored as they were when the person was last written.
+  - A plain column that was sent a national ID holds it cut to 8 digits and 5 X, so that `/personal` still shows the rest of the text to the district roles. The full text is stored as ciphertext. A value that is nothing but 13 digits counts as a national ID with any spaces and dashes, so a telephone number with an extension can be cut too.
+  - `inputCid` and `cidDoctor1`, and the cell and the button of the list with the same number, are fields of a national ID. What their columns cannot take, because it is not 13 digits, is stored as ciphertext too.
+  - A cell that the source adds to the list is kept by its position. The list hash then changes for each person whose cell has a value, so their details are fetched again.
 - A refused file leaves a dataset at its last state until a `SUPER_ADMIN` looks at the `ซิงก์ข้อมูล` page. Nothing outside this system tells them.
 
 ### Invariants & Guardrails
 - Never store a full 13-digit national ID in a dataset table.
-- Never return the source-masked ID from an endpoint, a download or a log.
+- Never return the source-masked ID of the elderly lists from an endpoint, a download or a log.
 - Never drop a column, a cell with a value or a row without recording it.
 - Never show a new column on a page or in a download before someone has decided.
 - Never delete the rows of a fiscal year that the source no longer sends. To challenge this record:

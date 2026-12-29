@@ -1,6 +1,6 @@
 # Deployment & Rollout Runbook — 3Doctor Dashboard v6.x
 
-> **Architecture:** Single Cloudflare Worker with Static Assets + Cloudflare D1 Paid Plan (**18 tables**, `migrations/0001_init.sql` – `0014_source_column_changes.sql`, [ADR-0007](adr/0007-cloudflare-workers-d1-single-worker-migration.md) – [ADR-0013](adr/0013-personal-analytics-and-elderly-unit-resolution.md))
+> **Architecture:** Single Cloudflare Worker with Static Assets + Cloudflare D1 Paid Plan (**18 tables**, `migrations/0001_init.sql` – `0015_registry_source_fields.sql`, [ADR-0007](adr/0007-cloudflare-workers-d1-single-worker-migration.md) – [ADR-0013](adr/0013-personal-analytics-and-elderly-unit-resolution.md))
 > **Rollback Baseline:** GAS `@160` (`git tag gas-deployed/v5.7.0`) + `https://3doctor-dashboard.pages.dev`
 
 ---
@@ -115,6 +115,15 @@ pnpm exec wrangler d1 execute DB --remote --env <env> \
 ```
 
 Order: the migration, then the Worker, then the Sync Checkout of the Thailand host. The new runner sends `เลขบัตรประชาชน` as the source masks it, which the Worker before `0013` refuses; a rollback of the Worker needs the older Sync Checkout too.
+
+### Migration `0015` (every field of the registry)
+
+Order: the migration, then the Worker. The runner does not change. The migration adds one empty column; the first refresh after it writes each person again, because the detail hash covers more fields. Compare the totals before and after a refresh (read-only):
+
+```bash
+pnpm exec wrangler d1 execute DB --remote --env <env> \
+  --command "SELECT COUNT(*) AS active, SUM(detail_synced_at IS NOT NULL) AS with_details, SUM(source_fields_json -> '$.form' IS NOT NULL) AS with_source_fields FROM personal_records WHERE is_active = 1;"
+```
 
 ### Live Staging Verification Checklist
 
