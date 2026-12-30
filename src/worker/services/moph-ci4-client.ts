@@ -30,6 +30,10 @@ const DEFAULT_DOWNLOAD_SETTLE_DELAY_MS = 1500;
 const DEFAULT_TRANSIENT_RETRY_DELAY_MS = 1500;
 const LOGIN_TIMEOUT_MS = 15_000;
 const EXPORT_TIMEOUT_MS = 60_000;
+/** The sync runner stops waiting for a file after 60 s; the answer must reach it before that. */
+export const FETCH_RAW_BUDGET_MS = 55_000;
+/** Cloudflare gives up on a connection after 19 s, so a shorter attempt would hide its 522. */
+const MIN_RETRY_MS = 20_000;
 const TRANSIENT_UPSTREAM_STATUSES = new Set([502, 503, 504, 520, 521, 522, 523, 524]);
 
 function createTimeoutSignal(ms: number): AbortSignal | undefined {
@@ -57,6 +61,8 @@ export interface FetchModuleRawExcelOptions {
   downloadDelayMs?: number;
   /** Optional delay (ms) before retrying transient upstream 522/5xx download errors. */
   retryDelayMs?: number;
+  /** When the caller stops waiting (epoch ms). Default: `FETCH_RAW_BUDGET_MS` from now. */
+  deadlineAt?: number;
 }
 
 export type FetchModuleRawExcelResult =
@@ -348,33 +354,70 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+type UpstreamStep = 'login-page' | 'login' | 'csrf' | 'export' | 'download';
+
+/**
+ * Writes one line to Workers Logs for every call of one step, so that a failed sync shows which
+ * step got no answer and after how long (#233). It never holds a URL (the query names a file), a
+ * cookie, a body, or the message of an error, which may quote any of them.
+ */
+function withUpstreamLog(
+  fetchFn: typeof fetch,
+  step: UpstreamStep,
+  moduleKey?: DatasetModuleKey,
+): typeof fetch {
+  let attempt = 0;
+  return async (input, init) => {
+    const startedAt = Date.now();
+    const entry = { event: 'upstream', step, moduleKey, attempt: ++attempt };
+    try {
+      const res = await fetchFn(input, init);
+      console.log({
+        ...entry,
+        status: res.status,
+        ms: Date.now() - startedAt,
+        cfRay: res.headers.get('cf-ray'),
+        cacheStatus: res.headers.get('cf-cache-status'),
+      });
+      return res;
+    } catch (err) {
+      console.log({
+        ...entry,
+        error: err instanceof Error ? err.name : 'unknown',
+        ms: Date.now() - startedAt,
+      });
+      throw err;
+    }
+  };
+}
+
 async function fetchWithTransientRetry(
   fetchFn: typeof fetch,
-  url: string,
+  url: string | ((attempt: number) => string),
   createInit: () => RequestInit,
-  options: { maxAttempts: number; retryDelayMs: number },
+  options: { maxAttempts: number; retryDelayMs: number; deadlineAt?: number },
 ): Promise<Response> {
-  let lastError: unknown;
-  for (let attempt = 1; attempt <= options.maxAttempts; attempt++) {
+  const { maxAttempts, retryDelayMs, deadlineAt = Infinity } = options;
+  const isLast = (attempt: number) =>
+    attempt >= maxAttempts || deadlineAt - Date.now() < retryDelayMs + MIN_RETRY_MS;
+  for (let attempt = 1; ; attempt++) {
     try {
-      const res = await fetchFn(url, createInit());
-      if (!TRANSIENT_UPSTREAM_STATUSES.has(res.status) || attempt === options.maxAttempts) {
+      const res = await fetchFn(typeof url === 'string' ? url : url(attempt), createInit());
+      if (!TRANSIENT_UPSTREAM_STATUSES.has(res.status) || isLast(attempt)) {
         return res;
       }
       // Drain transient error body to release the upstream socket before retrying
       await res.text().catch(() => '');
     } catch (err) {
-      lastError = err;
-      if (attempt === options.maxAttempts) {
+      if (isLast(attempt)) {
         throw err;
       }
     }
 
-    if (options.retryDelayMs > 0) {
-      await sleep(options.retryDelayMs);
+    if (retryDelayMs > 0) {
+      await sleep(retryDelayMs);
     }
   }
-  throw lastError ?? new Error('Upstream request failed after retries');
 }
 
 async function loginToMoph(
@@ -389,7 +432,7 @@ async function loginToMoph(
   let loginPageRes: Response;
   try {
     loginPageRes = await fetchWithTransientRetry(
-      fetchFn,
+      withUpstreamLog(fetchFn, 'login-page'),
       LOGIN_PAGE_URL,
       () => ({
         method: 'GET',
@@ -436,7 +479,7 @@ async function loginToMoph(
 
   let loginRes: Response;
   try {
-    loginRes = await fetchFn(LOGIN_POST_URL, {
+    loginRes = await withUpstreamLog(fetchFn, 'login')(LOGIN_POST_URL, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
@@ -574,6 +617,9 @@ export async function fetchModuleRawExcel(
     options.downloadDelayMs ?? (options.fetchFn ? 0 : DEFAULT_DOWNLOAD_SETTLE_DELAY_MS);
   const retryDelayMs =
     options.retryDelayMs ?? (options.fetchFn ? 0 : DEFAULT_TRANSIENT_RETRY_DELAY_MS);
+  const deadlineAt = options.deadlineAt ?? Date.now() + FETCH_RAW_BUDGET_MS;
+  const signalWithin = (ms: number) =>
+    createTimeoutSignal(Math.max(1, Math.min(ms, deadlineAt - Date.now())));
   const secrets = [options.pid, options.password];
   const cfg = MODULE_CONFIG[options.moduleKey];
 
@@ -604,7 +650,11 @@ export async function fetchModuleRawExcel(
   };
 
   // Step 2: Refresh CSRF token & rotate cookies before export POST
-  const csrfRefresh = await refreshCsrfToken(session, cfg.referer, fetchFn);
+  const csrfRefresh = await refreshCsrfToken(
+    session,
+    cfg.referer,
+    withUpstreamLog(fetchFn, 'csrf', options.moduleKey),
+  );
   if (!csrfRefresh.ok) {
     return {
       ok: false,
@@ -622,7 +672,11 @@ export async function fetchModuleRawExcel(
   // Step 3: POST export endpoint -> JSON { filePath, fileName }
   let exportRes: Response;
   try {
-    exportRes = await fetchFn(cfg.url, {
+    exportRes = await withUpstreamLog(
+      fetchFn,
+      'export',
+      options.moduleKey,
+    )(cfg.url, {
       method: 'POST',
       headers: {
         ...baseHeaders,
@@ -633,7 +687,7 @@ export async function fetchModuleRawExcel(
       },
       body: exportPayload,
       redirect: 'follow',
-      signal: createTimeoutSignal(EXPORT_TIMEOUT_MS),
+      signal: signalWithin(EXPORT_TIMEOUT_MS),
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -706,30 +760,28 @@ export async function fetchModuleRawExcel(
   let fileRes: Response;
   try {
     fileRes = await fetchWithTransientRetry(
-      fetchFn,
-      downloadUrl,
-      () =>
-        ({
-          method: 'GET',
-          headers: {
-            'User-Agent': BROWSER_USER_AGENT,
-            Accept: '*/*',
-            'Accept-Language': 'th-TH,th;q=0.9',
-            'Cache-Control': 'no-cache, no-store',
-            Pragma: 'no-cache',
-            Cookie: buildCookieHeader(session.allCookies),
-            Referer: `${UPSTREAM_BASE_URL}/main/${cfg.referer}`,
-          },
-          redirect: 'follow',
-          signal: createTimeoutSignal(EXPORT_TIMEOUT_MS),
-          // Force Cloudflare Workers to bypass GET cache/tiered-cache routing for .xlsx downloads
-          // so the request egresses directly from the Thailand BKK PoP instead of an upper-tier colo.
-          cf: {
-            cacheTtl: -1,
-            cacheEverything: false,
-          },
-        }) as RequestInit,
-      { maxAttempts: 3, retryDelayMs },
+      withUpstreamLog(fetchFn, 'download', options.moduleKey),
+      // The way out of Cloudflare may depend on the URL, so a retry asks at another one (#233).
+      // A new export would not do: the names of the elderly files carry the day only.
+      (attempt) => (attempt === 1 ? downloadUrl : `${downloadUrl}&_=${Date.now() + attempt}`),
+      () => ({
+        method: 'GET',
+        headers: {
+          'User-Agent': BROWSER_USER_AGENT,
+          Accept: '*/*',
+          'Accept-Language': 'th-TH,th;q=0.9',
+          'Cache-Control': 'no-cache, no-store',
+          Pragma: 'no-cache',
+          Cookie: buildCookieHeader(session.allCookies),
+          Referer: `${UPSTREAM_BASE_URL}/main/${cfg.referer}`,
+        },
+        redirect: 'follow',
+        signal: signalWithin(EXPORT_TIMEOUT_MS),
+        // The source drops connections from outside Thailand, and the cache of Cloudflare may
+        // send a request out from another country. `no-store` goes past the cache (#233).
+        cache: 'no-store',
+      }),
+      { maxAttempts: 3, retryDelayMs, deadlineAt },
     );
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);

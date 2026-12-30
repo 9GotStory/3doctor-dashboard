@@ -40,6 +40,7 @@ import { appendAudit } from '../services/audit';
 import {
   createMophSession,
   CSRF_COOKIE_NAME,
+  FETCH_RAW_BUDGET_MS,
   fetchModuleRawExcel,
   fetchPersonalListPage,
   fetchPersonalModalDetail,
@@ -386,6 +387,7 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
       }),
       async (c) => {
         const { moduleKey, budgetYear } = c.req.valid('json');
+        const deadlineAt = Date.now() + FETCH_RAW_BUDGET_MS;
         const nowMs = getNowMs();
         const colo = resolveRequestColo(c.req.raw, c.env.APP_ENV);
 
@@ -433,6 +435,7 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
           password,
           existingSession: sessionHandle.session,
           fetchFn: options.fetchFn,
+          deadlineAt,
         });
 
         // If a cached session expired upstream, invalidate once, re-login once, and retry
@@ -458,6 +461,7 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
             password,
             existingSession: sessionHandle.session,
             fetchFn: options.fetchFn,
+            deadlineAt,
           });
         }
 
