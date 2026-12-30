@@ -40,6 +40,7 @@ import { appendAudit } from '../services/audit';
 import {
   createMophSession,
   CSRF_COOKIE_NAME,
+  FETCH_RAW_BUDGET_MS,
   fetchModuleRawExcel,
   fetchPersonalListPage,
   fetchPersonalModalDetail,
@@ -95,6 +96,7 @@ async function createUpstreamSessionHandle(
     piiKey: string | undefined;
     nowMs: number;
     fetchFn?: typeof fetch;
+    deadlineAt?: number;
   },
 ): Promise<{ ok: true; handle: UpstreamSessionHandle } | { ok: false; message: string }> {
   const cached = await loadCachedMophSession(db, opts.piiKey, opts.nowMs);
@@ -113,6 +115,7 @@ async function createUpstreamSessionHandle(
       pid: opts.pid,
       password: opts.password,
       fetchFn: opts.fetchFn,
+      deadlineAt: opts.deadlineAt,
     });
     if (!login.ok) {
       return { ok: false, message: login.message };
@@ -161,6 +164,7 @@ async function createUpstreamSessionHandle(
         pid: opts.pid,
         password: opts.password,
         fetchFn: opts.fetchFn,
+        deadlineAt: opts.deadlineAt,
       });
       if (!login.ok) {
         invalidated = true;
@@ -386,6 +390,7 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
       }),
       async (c) => {
         const { moduleKey, budgetYear } = c.req.valid('json');
+        const deadlineAt = Date.now() + FETCH_RAW_BUDGET_MS;
         const nowMs = getNowMs();
         const colo = resolveRequestColo(c.req.raw, c.env.APP_ENV);
 
@@ -411,6 +416,7 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
           piiKey,
           nowMs,
           fetchFn: options.fetchFn,
+          deadlineAt,
         });
         if (!acquired.ok) {
           c.header('X-CF-Colo', colo);
@@ -433,6 +439,7 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
           password,
           existingSession: sessionHandle.session,
           fetchFn: options.fetchFn,
+          deadlineAt,
         });
 
         // If a cached session expired upstream, invalidate once, re-login once, and retry
@@ -458,6 +465,7 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
             password,
             existingSession: sessionHandle.session,
             fetchFn: options.fetchFn,
+            deadlineAt,
           });
         }
 

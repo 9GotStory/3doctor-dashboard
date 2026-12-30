@@ -9,7 +9,7 @@ import {
   syncTouchResponseSchema,
   type SyncElderlyOkChunkRow,
 } from '@shared/index';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app';
 import { CSRF_HEADER_NAME, CSRF_HEADER_VALUE } from '../middleware/auth';
 import { CSRF_COOKIE_NAME } from '../services/moph-ci4-client';
@@ -329,6 +329,62 @@ describe('Worker Sync API routes (/api/sync/*)', () => {
     );
     expect(missingCredsRes.status).toBe(503);
     expect(missingCredsRes.headers.get('X-CF-Colo')).toBe('BKK');
+  });
+
+  it('POST /api/sync/fetch-raw counts a slow login in the time that the sync runner waits', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: FIXED_NOW_MS });
+    try {
+      let downloads = 0;
+      const mockFetch: typeof fetch = async (input) => {
+        const url = String(input);
+        if (url.endsWith('/main/login')) {
+          vi.setSystemTime(Date.now() + 14_000);
+          return makeMultiCookieResponse('<input name="csrf_test_name" value="c1" />', 200, {}, [
+            '3doctor_ci4_session=s-slow-1; Path=/',
+          ]);
+        }
+        if (url.endsWith('/main/checkLogin')) {
+          vi.setSystemTime(Date.now() + 14_000);
+          return makeMultiCookieResponse('{"status":true}', 200, {});
+        }
+        if (url.endsWith('/main/csrf/refresh')) {
+          return makeMultiCookieResponse('{"csrf_test_name":"c2"}', 200, {});
+        }
+        if (url.endsWith('/main/export-osm-ncds')) {
+          return makeMultiCookieResponse(
+            '{"filePath":"ncds.xlsx","fileName":"ncds.xlsx"}',
+            200,
+            {},
+          );
+        }
+        downloads += 1;
+        vi.setSystemTime(Date.now() + 19_000);
+        return makeMultiCookieResponse('error code: 522', 522, {});
+      };
+      const app = createApp({ fetchFn: mockFetch, now: () => FIXED_NOW_MS });
+
+      const res = await app.fetch(
+        makeRequestWithColo(
+          '/api/sync/fetch-raw',
+          {
+            method: 'POST',
+            headers: { ...runnerHeaders(), 'Content-Type': 'application/json' },
+            body: JSON.stringify({ moduleKey: 'NCDS', budgetYear: '2570' }),
+          },
+          'BKK',
+        ),
+        // Without the key no session is kept, so this request has to log in
+        { ...testEnv, PERSONAL_PII_KEY: '' },
+      );
+
+      expect(res.status).toBe(502);
+      const { error } = apiErrorEnvelopeSchema.parse(await res.json());
+      expect(error.message).toContain('522');
+      // 28 s of login and 19 s of download leave no room for another attempt before 60 s
+      expect(downloads).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('refuses to commit when one rowIndex was ingested under two tambons', async () => {

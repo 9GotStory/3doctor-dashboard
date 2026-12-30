@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   appendCsrfToPayload,
   buildCookieHeader,
@@ -370,56 +370,250 @@ describe('fetchModuleRawExcel (mocked CI4 CSRF rotation & streaming download)', 
     expect(result.message).not.toContain('1234567890123');
     expect(result.message).not.toContain('synthetic-password');
   });
+});
 
-  it('retries GET /main/generate_excel on transient Cloudflare HTTP 522 without re-running login or export', async () => {
-    let downloadAttempts = 0;
-    let exportCalls = 0;
-    const fakeXlsxBytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04]);
+/** The elderly files carry the day only, so a second export of the day has the same name. */
+const SOURCE_FILE = '3DOCTOR_ELDERLY_SCREENSUCCESS_20261230.xlsx';
 
-    const mockFetch: typeof fetch = async (input) => {
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-      if (url.endsWith('/main/login')) {
-        return makeMultiCookieResponse('<input name="csrf_test_name" value="c1" />', 200, {}, [
-          '3doctor_ci4_session=s1; Path=/',
-        ]);
-      }
-      if (url.endsWith('/main/checkLogin')) {
-        return makeMultiCookieResponse('{"status":true}', 200, {}, [
-          '3doctor_ci4_session=s2; Path=/',
-        ]);
-      }
-      if (url.endsWith('/main/csrf/refresh')) {
-        return makeMultiCookieResponse('{"csrf_test_name":"c2"}', 200, {});
-      }
-      if (url.includes('/main/export-')) {
-        exportCalls += 1;
-        return makeMultiCookieResponse(
-          '{"filePath":"ncds_2570.xlsx","fileName":"ncds_2570.xlsx"}',
-          200,
-          {},
-        );
-      }
-      downloadAttempts += 1;
-      if (downloadAttempts === 1) {
-        return makeMultiCookieResponse('error code: 522', 522, { 'Content-Type': 'text/plain' });
-      }
-      return makeMultiCookieResponse(fakeXlsxBytes, 200, {
-        'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+/** The source on a bad day: it makes the file, then the first downloads get no answer. */
+function makeSource(options: {
+  failedDownloads: number;
+  onExport?: () => void;
+  onDownload?: (url: URL, init: RequestInit | undefined) => void;
+}) {
+  let exports = 0;
+  let downloads = 0;
+  const fetchFn: typeof fetch = async (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    if (url.pathname.endsWith('/main/csrf/refresh')) {
+      return makeMultiCookieResponse('{"csrf_test_name":"c2"}', 200, {});
+    }
+    if (url.pathname.includes('/main/export-')) {
+      exports += 1;
+      options.onExport?.();
+      return makeMultiCookieResponse(
+        JSON.stringify({ filePath: SOURCE_FILE, fileName: SOURCE_FILE }),
+        200,
+        {},
+      );
+    }
+    downloads += 1;
+    options.onDownload?.(url, init);
+    if (downloads <= options.failedDownloads) {
+      return makeMultiCookieResponse('error code: 522', 522, {
+        'Content-Type': 'text/plain',
+        'CF-Ray': `synthetic-ray-${downloads}`,
       });
-    };
+    }
+    return makeMultiCookieResponse(new Uint8Array([0x50, 0x4b, 0x03, 0x04]), 200, {
+      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+  };
+  return { fetchFn, exportCount: () => exports };
+}
+
+const SIGNED_IN: MophSession = {
+  ciSession: 'synthetic-session',
+  csrfCookie: 'c1',
+  allCookies: { '3doctor_ci4_session': 'synthetic-session', csrf_cookie_name: 'c1' },
+};
+
+describe('download of the source file when the source does not answer (#233)', () => {
+  const request = {
+    moduleKey: 'NCDS',
+    budgetYear: '2570',
+    pid: '1234567890123',
+    password: 'synthetic-password',
+    existingSession: SIGNED_IN,
+  } as const;
+
+  it('asks for the same file at another URL after a 522, without a new export', async () => {
+    const urls: URL[] = [];
+    const source = makeSource({ failedDownloads: 2, onDownload: (url) => urls.push(url) });
 
     const result = await fetchModuleRawExcel({
-      moduleKey: 'NCDS',
-      budgetYear: '2570',
-      pid: '1234567890123',
-      password: 'synthetic-password',
-      fetchFn: mockFetch,
-      downloadDelayMs: 0,
-      retryDelayMs: 0,
+      ...request,
+      moduleKey: 'ELDERLY_OK',
+      fetchFn: source.fetchFn,
     });
 
     expect(result.ok).toBe(true);
-    expect(exportCalls).toBe(1);
-    expect(downloadAttempts).toBe(2);
+    expect(new Set(urls.map((url) => url.href)).size).toBe(3);
+    expect(urls.map((url) => url.searchParams.get('file'))).toEqual(Array(3).fill(SOURCE_FILE));
+    // A first attempt goes out as the page of the source sends it
+    expect(urls[0]?.search).toBe(`?download=1&file=${SOURCE_FILE}`);
+    expect(source.exportCount()).toBe(1);
+  });
+
+  it('downloads past the cache of Cloudflare, which may leave from outside Thailand', async () => {
+    const inits: (RequestInit | undefined)[] = [];
+    const source = makeSource({ failedDownloads: 0, onDownload: (_url, init) => inits.push(init) });
+
+    await fetchModuleRawExcel({ ...request, fetchFn: source.fetchFn });
+
+    expect(inits).toHaveLength(1);
+    expect(inits[0]?.cache).toBe('no-store');
+  });
+
+  it('answers with the 522 before the sync runner stops waiting at 60 s', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 11, 30, 1, 0, 0) });
+    try {
+      const startedAt = Date.now();
+      // Cloudflare waits 19 s for the source to accept a connection
+      const source = makeSource({
+        failedDownloads: Infinity,
+        onExport: () => vi.setSystemTime(Date.now() + 8_000),
+        onDownload: () => vi.setSystemTime(Date.now() + 19_000),
+      });
+
+      const result = await fetchModuleRawExcel({ ...request, fetchFn: source.fetchFn });
+
+      expect(Date.now() - startedAt).toBe(46_000);
+      expect(result).toMatchObject({
+        ok: false,
+        code: 'UPSTREAM_DOWNLOAD_FAILED',
+        message: 'Upstream Excel download HTTP 522: error code: 522',
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('tries another URL for a file that took long to make, and still reports the 522', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 11, 30, 1, 0, 0) });
+    try {
+      const source = makeSource({
+        failedDownloads: 1,
+        onExport: () => vi.setSystemTime(Date.now() + 17_000),
+      });
+      let downloads = 0;
+      const fetchFn: typeof fetch = async (input, init) => {
+        const url = String(input);
+        if (url.includes('/main/generate_excel')) {
+          downloads += 1;
+          vi.setSystemTime(Date.now() + 19_000);
+          if (downloads === 2) throw new DOMException('timed out', 'TimeoutError');
+        }
+        return source.fetchFn(input, init);
+      };
+
+      const result = await fetchModuleRawExcel({ ...request, moduleKey: 'ELDERLY_OK', fetchFn });
+
+      expect(downloads).toBe(2);
+      expect(result).toMatchObject({
+        ok: false,
+        message: 'Upstream Excel download HTTP 522: error code: 522',
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ['login page', '/main/login', { ok: false, code: 'UPSTREAM_LOGIN_FAILED' }],
+    ['login', '/main/checkLogin', { ok: false, code: 'UPSTREAM_LOGIN_FAILED' }],
+    // Without a new token the export goes on with the one of the login
+    ['CSRF refresh', '/main/csrf/refresh', {}],
+    ['export', '/main/export-osm-ncds', { ok: false, code: 'UPSTREAM_EXPORT_FAILED' }],
+    ['download', '/main/generate_excel', { ok: false, code: 'UPSTREAM_DOWNLOAD_FAILED' }],
+  ])(
+    'stops a %s that never answers when the time of the request is over',
+    async (_, path, expected) => {
+      const source = makeSource({ failedDownloads: 0 });
+      const answer: typeof fetch = async (input, init) => {
+        if (String(input).endsWith('/main/login')) {
+          return makeMultiCookieResponse('<input name="csrf_test_name" value="c1" />', 200, {}, [
+            '3doctor_ci4_session=s1; Path=/',
+          ]);
+        }
+        if (String(input).endsWith('/main/checkLogin')) {
+          return makeMultiCookieResponse('{"status":true}', 200, {});
+        }
+        return source.fetchFn(input, init);
+      };
+      const fetchFn: typeof fetch = (input, init) =>
+        init?.signal?.aborted
+          ? Promise.reject(init.signal.reason)
+          : new URL(String(input)).pathname === path
+            ? new Promise((_resolve, reject) => {
+                init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+              })
+            : answer(input, init);
+
+      const result = await fetchModuleRawExcel({
+        ...request,
+        existingSession: undefined,
+        fetchFn,
+        deadlineAt: Date.now() + 200,
+      });
+
+      expect(result).toMatchObject(expected);
+    },
+  );
+
+  it('logs the step, status, duration and ray of every attempt, and nothing that is private', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 11, 30, 1, 0, 0) });
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      const source = makeSource({
+        failedDownloads: 1,
+        onDownload: () => vi.setSystemTime(Date.now() + 19_000),
+      });
+
+      await fetchModuleRawExcel({ ...request, fetchFn: source.fetchFn });
+
+      const base = { event: 'upstream', moduleKey: 'NCDS', attempt: 1, cacheStatus: null };
+      expect(log.mock.calls.map(([entry]) => entry)).toEqual([
+        { ...base, step: 'csrf', status: 200, ms: 0, cfRay: null },
+        { ...base, step: 'export', status: 200, ms: 0, cfRay: null },
+        { ...base, step: 'download', status: 522, ms: 19_000, cfRay: 'synthetic-ray-1' },
+        { ...base, step: 'download', attempt: 2, status: 200, ms: 19_000, cfRay: null },
+      ]);
+    } finally {
+      log.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('logs a call that got no answer by the name of the error only', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      const source = makeSource({ failedDownloads: 0 });
+      const fetchFn: typeof fetch = async (input, init) => {
+        if (String(input).includes('/main/export-')) {
+          throw new TypeError(`cannot reach ${String(input)} with synthetic-session`);
+        }
+        return source.fetchFn(input, init);
+      };
+
+      await fetchModuleRawExcel({ ...request, fetchFn });
+
+      expect(log).toHaveBeenLastCalledWith(
+        expect.objectContaining({ step: 'export', attempt: 1, error: 'TypeError' }),
+      );
+      expect(JSON.stringify(log.mock.calls)).not.toMatch(/synthetic-session|cannot reach|https?:/);
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it('logs both steps of a login without the account', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      const fetchFn: typeof fetch = async (input) =>
+        String(input).endsWith('/main/login')
+          ? makeMultiCookieResponse('<input name="csrf_test_name" value="c1" />', 200, {})
+          : makeMultiCookieResponse('error code: 522', 522, {});
+
+      await fetchModuleRawExcel({ ...request, existingSession: undefined, fetchFn });
+
+      expect(log.mock.calls.map(([entry]) => [entry.step, entry.status])).toEqual([
+        ['login-page', 200],
+        ['login', 522],
+      ]);
+      expect(JSON.stringify(log.mock.calls)).not.toMatch(/1234567890123|synthetic-password/);
+    } finally {
+      log.mockRestore();
+    }
   });
 });

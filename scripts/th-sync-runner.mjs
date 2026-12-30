@@ -38,6 +38,7 @@ const DEFAULT_PERSONAL_DETAIL_BATCH = 15;
 const DEFAULT_PERSONAL_BATCH_DELAY_MS = 1000;
 // A few people can fail for their own reasons. This many whole batches means upstream is down.
 const MAX_FAILED_DETAIL_BATCHES_IN_A_ROW = 10;
+// Keep above FETCH_RAW_BUDGET_MS of the Worker (moph-ci4-client.ts), or its errors never arrive here
 const REQUEST_TIMEOUT_MS = 60_000;
 
 const PERSONAL_MODULE_MODES = new Set(['PERSONAL', 'PERSONAL_LIST', 'PERSONAL_DETAIL']);
