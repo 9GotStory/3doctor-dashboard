@@ -287,12 +287,12 @@ systemctl --user stop 3doctor-sync.service
 systemctl --user enable --now 3doctor-sync.timer
 ```
 
-**When fetching a file fails** (`fetch-raw HTTP 502`), Workers Logs of the Worker hold one line per call to the 3-doctor system, kept for 7 days. Filter by `event = upstream`:
+**When fetching a file fails** (`fetch-raw HTTP 502`), Workers Logs of the Worker hold one line for every login to the 3-doctor system and every call that fetches a file, kept for 7 days. Filter by `event = upstream`:
 
-- `step` (`login-page`, `login`, `csrf`, `export`, `download`) and `attempt` tell which call failed, `status` or `error` how, and `ms` after how long. `cfRay` and `cacheStatus` are there when the answer had them.
+- `step` (`login-page`, `login`, `csrf`, `export`, `download`) and `attempt` tell which call failed, `status` or `error` how, and `ms` after how long, up to the start of the answer. A file that stops halfway therefore shows as `status` 200. After an expired session everything runs again, and `attempt` starts again at 1. `cfRay` and `cacheStatus` are there when the answer had them.
 - `status` 522 after about 19,000 ms means that the source did not accept the connection. It drops connections from outside Thailand without an answer, so the likely cause is the way out of Cloudflare, not the source ([#233](https://github.com/9GotStory/3doctor-dashboard/issues/233)).
 - The lines never hold a URL, file name, cookie or content. Keep it so.
-- One `fetch-raw` request ends within 55 s, before the runner stops waiting at 60 s. A 522 leaves time for two download attempts.
+- One `fetch-raw` request ends within 55 s, before the runner stops waiting at 60 s. After a 522 there is normally time for one more attempt, which asks at another URL. If that one runs out of time, the message still shows the 522.
 
 The runner automatically computes the current Thai fiscal year (`Asia/Bangkok`, UTC+7) and rolls over on **October 1 00:00:00 ICT** (`2569` → `2570` → `2571`, ...).
 

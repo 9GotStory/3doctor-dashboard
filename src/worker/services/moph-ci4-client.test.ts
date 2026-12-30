@@ -378,6 +378,7 @@ const SOURCE_FILE = '3DOCTOR_ELDERLY_SCREENSUCCESS_20261230.xlsx';
 /** The source on a bad day: it makes the file, then the first downloads get no answer. */
 function makeSource(options: {
   failedDownloads: number;
+  onExport?: () => void;
   onDownload?: (url: URL, init: RequestInit | undefined) => void;
 }) {
   let exports = 0;
@@ -389,6 +390,7 @@ function makeSource(options: {
     }
     if (url.pathname.includes('/main/export-')) {
       exports += 1;
+      options.onExport?.();
       return makeMultiCookieResponse(
         JSON.stringify({ filePath: SOURCE_FILE, fileName: SOURCE_FILE }),
         200,
@@ -425,7 +427,7 @@ describe('download of the source file when the source does not answer (#233)', (
     existingSession: SIGNED_IN,
   } as const;
 
-  it('asks for the same file at another URL after a 522, with one login and one export', async () => {
+  it('asks for the same file at another URL after a 522, without a new export', async () => {
     const urls: URL[] = [];
     const source = makeSource({ failedDownloads: 2, onDownload: (url) => urls.push(url) });
 
@@ -460,12 +462,13 @@ describe('download of the source file when the source does not answer (#233)', (
       // Cloudflare waits 19 s for the source to accept a connection
       const source = makeSource({
         failedDownloads: Infinity,
+        onExport: () => vi.setSystemTime(Date.now() + 8_000),
         onDownload: () => vi.setSystemTime(Date.now() + 19_000),
       });
 
       const result = await fetchModuleRawExcel({ ...request, fetchFn: source.fetchFn });
 
-      expect(Date.now() - startedAt).toBe(38_000);
+      expect(Date.now() - startedAt).toBe(46_000);
       expect(result).toMatchObject({
         ok: false,
         code: 'UPSTREAM_DOWNLOAD_FAILED',
@@ -476,23 +479,77 @@ describe('download of the source file when the source does not answer (#233)', (
     }
   });
 
-  it('stops a download that never answers when the time of the request is over', async () => {
-    const source = makeSource({ failedDownloads: 0 });
-    const fetchFn: typeof fetch = (input, init) =>
-      String(input).includes('/main/generate_excel')
-        ? new Promise((_resolve, reject) => {
-            init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
-          })
-        : source.fetchFn(input, init);
+  it('tries another URL for a file that took long to make, and still reports the 522', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 11, 30, 1, 0, 0) });
+    try {
+      const source = makeSource({
+        failedDownloads: 1,
+        onExport: () => vi.setSystemTime(Date.now() + 17_000),
+      });
+      let downloads = 0;
+      const fetchFn: typeof fetch = async (input, init) => {
+        const url = String(input);
+        if (url.includes('/main/generate_excel')) {
+          downloads += 1;
+          vi.setSystemTime(Date.now() + 19_000);
+          if (downloads === 2) throw new DOMException('timed out', 'TimeoutError');
+        }
+        return source.fetchFn(input, init);
+      };
 
-    const result = await fetchModuleRawExcel({
-      ...request,
-      fetchFn,
-      deadlineAt: Date.now() + 200,
-    });
+      const result = await fetchModuleRawExcel({ ...request, moduleKey: 'ELDERLY_OK', fetchFn });
 
-    expect(result).toMatchObject({ ok: false, code: 'UPSTREAM_DOWNLOAD_FAILED' });
+      expect(downloads).toBe(2);
+      expect(result).toMatchObject({
+        ok: false,
+        message: 'Upstream Excel download HTTP 522: error code: 522',
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
+
+  it.each([
+    ['login page', '/main/login', { ok: false, code: 'UPSTREAM_LOGIN_FAILED' }],
+    ['login', '/main/checkLogin', { ok: false, code: 'UPSTREAM_LOGIN_FAILED' }],
+    // Without a new token the export goes on with the one of the login
+    ['CSRF refresh', '/main/csrf/refresh', {}],
+    ['export', '/main/export-osm-ncds', { ok: false, code: 'UPSTREAM_EXPORT_FAILED' }],
+    ['download', '/main/generate_excel', { ok: false, code: 'UPSTREAM_DOWNLOAD_FAILED' }],
+  ])(
+    'stops a %s that never answers when the time of the request is over',
+    async (_, path, expected) => {
+      const source = makeSource({ failedDownloads: 0 });
+      const answer: typeof fetch = async (input, init) => {
+        if (String(input).endsWith('/main/login')) {
+          return makeMultiCookieResponse('<input name="csrf_test_name" value="c1" />', 200, {}, [
+            '3doctor_ci4_session=s1; Path=/',
+          ]);
+        }
+        if (String(input).endsWith('/main/checkLogin')) {
+          return makeMultiCookieResponse('{"status":true}', 200, {});
+        }
+        return source.fetchFn(input, init);
+      };
+      const fetchFn: typeof fetch = (input, init) =>
+        init?.signal?.aborted
+          ? Promise.reject(init.signal.reason)
+          : new URL(String(input)).pathname === path
+            ? new Promise((_resolve, reject) => {
+                init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+              })
+            : answer(input, init);
+
+      const result = await fetchModuleRawExcel({
+        ...request,
+        existingSession: undefined,
+        fetchFn,
+        deadlineAt: Date.now() + 200,
+      });
+
+      expect(result).toMatchObject(expected);
+    },
+  );
 
   it('logs the step, status, duration and ray of every attempt, and nothing that is private', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 11, 30, 1, 0, 0) });

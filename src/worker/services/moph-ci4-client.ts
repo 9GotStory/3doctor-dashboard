@@ -32,13 +32,13 @@ const LOGIN_TIMEOUT_MS = 15_000;
 const EXPORT_TIMEOUT_MS = 60_000;
 /** The sync runner stops waiting for a file after 60 s; the answer must reach it before that. */
 export const FETCH_RAW_BUDGET_MS = 55_000;
-/** Cloudflare gives up on a connection after 19 s, so a shorter attempt would hide its 522. */
-const MIN_RETRY_MS = 20_000;
+/** A download that works answers within seconds, so a retry with less time than this can help. */
+const MIN_RETRY_MS = 10_000;
 const TRANSIENT_UPSTREAM_STATUSES = new Set([502, 503, 504, 520, 521, 522, 523, 524]);
 
-function createTimeoutSignal(ms: number): AbortSignal | undefined {
+function createTimeoutSignal(ms: number, deadlineAt = Infinity): AbortSignal | undefined {
   if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
-    return AbortSignal.timeout(ms);
+    return AbortSignal.timeout(Math.max(1, Math.min(ms, deadlineAt - Date.now())));
   }
   return undefined;
 }
@@ -400,6 +400,7 @@ async function fetchWithTransientRetry(
   const { maxAttempts, retryDelayMs, deadlineAt = Infinity } = options;
   const isLast = (attempt: number) =>
     attempt >= maxAttempts || deadlineAt - Date.now() < retryDelayMs + MIN_RETRY_MS;
+  let failed: Response | undefined;
   for (let attempt = 1; ; attempt++) {
     try {
       const res = await fetchFn(typeof url === 'string' ? url : url(attempt), createInit());
@@ -407,9 +408,11 @@ async function fetchWithTransientRetry(
         return res;
       }
       // Drain transient error body to release the upstream socket before retrying
-      await res.text().catch(() => '');
+      failed = new Response(await res.text().catch(() => ''), res);
     } catch (err) {
       if (isLast(attempt)) {
+        // A last attempt cut short by the deadline says less than the answer before it
+        if (failed) return failed;
         throw err;
       }
     }
@@ -425,6 +428,7 @@ async function loginToMoph(
   password: string,
   fetchFn: typeof fetch,
   retryDelayMs: number,
+  deadlineAt?: number,
 ): Promise<{ ok: true; session: MophSession } | { ok: false; message: string }> {
   const secrets = [pid, password];
 
@@ -440,9 +444,9 @@ async function loginToMoph(
           'User-Agent': 'Mozilla/5.0',
         },
         redirect: 'follow',
-        signal: createTimeoutSignal(LOGIN_TIMEOUT_MS),
+        signal: createTimeoutSignal(LOGIN_TIMEOUT_MS, deadlineAt),
       }),
-      { maxAttempts: 2, retryDelayMs },
+      { maxAttempts: 2, retryDelayMs, deadlineAt },
     );
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -491,7 +495,7 @@ async function loginToMoph(
       },
       body: payloadParts.join('&'),
       redirect: 'manual',
-      signal: createTimeoutSignal(LOGIN_TIMEOUT_MS),
+      signal: createTimeoutSignal(LOGIN_TIMEOUT_MS, deadlineAt),
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -557,6 +561,7 @@ async function refreshCsrfToken(
   session: MophSession,
   refererPath: string,
   fetchFn: typeof fetch,
+  deadlineAt?: number,
 ): Promise<{ ok: true; csrfToken: string } | { ok: false; sessionExpired: true; message: string }> {
   const fallback = session.csrfCookie || session.allCookies[CSRF_COOKIE_NAME] || '';
 
@@ -574,7 +579,7 @@ async function refreshCsrfToken(
         Origin: UPSTREAM_BASE_URL,
       },
       redirect: 'follow',
-      signal: createTimeoutSignal(LOGIN_TIMEOUT_MS),
+      signal: createTimeoutSignal(LOGIN_TIMEOUT_MS, deadlineAt),
     });
   } catch {
     return { ok: true, csrfToken: fallback };
@@ -618,8 +623,7 @@ export async function fetchModuleRawExcel(
   const retryDelayMs =
     options.retryDelayMs ?? (options.fetchFn ? 0 : DEFAULT_TRANSIENT_RETRY_DELAY_MS);
   const deadlineAt = options.deadlineAt ?? Date.now() + FETCH_RAW_BUDGET_MS;
-  const signalWithin = (ms: number) =>
-    createTimeoutSignal(Math.max(1, Math.min(ms, deadlineAt - Date.now())));
+  const logged = (step: UpstreamStep) => withUpstreamLog(fetchFn, step, options.moduleKey);
   const secrets = [options.pid, options.password];
   const cfg = MODULE_CONFIG[options.moduleKey];
 
@@ -632,7 +636,13 @@ export async function fetchModuleRawExcel(
       allCookies: { ...options.existingSession.allCookies },
     };
   } else {
-    const login = await loginToMoph(options.pid, options.password, fetchFn, retryDelayMs);
+    const login = await loginToMoph(
+      options.pid,
+      options.password,
+      fetchFn,
+      retryDelayMs,
+      deadlineAt,
+    );
     if (!login.ok) {
       return {
         ok: false,
@@ -650,11 +660,7 @@ export async function fetchModuleRawExcel(
   };
 
   // Step 2: Refresh CSRF token & rotate cookies before export POST
-  const csrfRefresh = await refreshCsrfToken(
-    session,
-    cfg.referer,
-    withUpstreamLog(fetchFn, 'csrf', options.moduleKey),
-  );
+  const csrfRefresh = await refreshCsrfToken(session, cfg.referer, logged('csrf'), deadlineAt);
   if (!csrfRefresh.ok) {
     return {
       ok: false,
@@ -672,11 +678,7 @@ export async function fetchModuleRawExcel(
   // Step 3: POST export endpoint -> JSON { filePath, fileName }
   let exportRes: Response;
   try {
-    exportRes = await withUpstreamLog(
-      fetchFn,
-      'export',
-      options.moduleKey,
-    )(cfg.url, {
+    exportRes = await logged('export')(cfg.url, {
       method: 'POST',
       headers: {
         ...baseHeaders,
@@ -687,7 +689,7 @@ export async function fetchModuleRawExcel(
       },
       body: exportPayload,
       redirect: 'follow',
-      signal: signalWithin(EXPORT_TIMEOUT_MS),
+      signal: createTimeoutSignal(EXPORT_TIMEOUT_MS, deadlineAt),
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -760,7 +762,7 @@ export async function fetchModuleRawExcel(
   let fileRes: Response;
   try {
     fileRes = await fetchWithTransientRetry(
-      withUpstreamLog(fetchFn, 'download', options.moduleKey),
+      logged('download'),
       // The way out of Cloudflare may depend on the URL, so a retry asks at another one (#233).
       // A new export would not do: the names of the elderly files carry the day only.
       (attempt) => (attempt === 1 ? downloadUrl : `${downloadUrl}&_=${Date.now() + attempt}`),
@@ -776,7 +778,7 @@ export async function fetchModuleRawExcel(
           Referer: `${UPSTREAM_BASE_URL}/main/${cfg.referer}`,
         },
         redirect: 'follow',
-        signal: signalWithin(EXPORT_TIMEOUT_MS),
+        signal: createTimeoutSignal(EXPORT_TIMEOUT_MS, deadlineAt),
         // The source drops connections from outside Thailand, and the cache of Cloudflare may
         // send a request out from another country. `no-store` goes past the cache (#233).
         cache: 'no-store',
@@ -857,6 +859,8 @@ export interface CreateMophSessionOptions {
   password: string;
   fetchFn?: typeof fetch;
   retryDelayMs?: number;
+  /** When the caller stops waiting (epoch ms). Default: only the timeout of each call. */
+  deadlineAt?: number;
 }
 
 /**
@@ -869,7 +873,7 @@ export async function createMophSession(
   const fetchFn = options.fetchFn ?? fetch;
   const retryDelayMs =
     options.retryDelayMs ?? (options.fetchFn ? 0 : DEFAULT_TRANSIENT_RETRY_DELAY_MS);
-  return loginToMoph(options.pid, options.password, fetchFn, retryDelayMs);
+  return loginToMoph(options.pid, options.password, fetchFn, retryDelayMs, options.deadlineAt);
 }
 
 /**

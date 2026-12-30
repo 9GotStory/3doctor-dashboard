@@ -96,6 +96,7 @@ async function createUpstreamSessionHandle(
     piiKey: string | undefined;
     nowMs: number;
     fetchFn?: typeof fetch;
+    deadlineAt?: number;
   },
 ): Promise<{ ok: true; handle: UpstreamSessionHandle } | { ok: false; message: string }> {
   const cached = await loadCachedMophSession(db, opts.piiKey, opts.nowMs);
@@ -114,6 +115,7 @@ async function createUpstreamSessionHandle(
       pid: opts.pid,
       password: opts.password,
       fetchFn: opts.fetchFn,
+      deadlineAt: opts.deadlineAt,
     });
     if (!login.ok) {
       return { ok: false, message: login.message };
@@ -162,6 +164,7 @@ async function createUpstreamSessionHandle(
         pid: opts.pid,
         password: opts.password,
         fetchFn: opts.fetchFn,
+        deadlineAt: opts.deadlineAt,
       });
       if (!login.ok) {
         invalidated = true;
@@ -413,6 +416,7 @@ export function createSyncRoutes(options: WorkerAppOptions = {}) {
           piiKey,
           nowMs,
           fetchFn: options.fetchFn,
+          deadlineAt,
         });
         if (!acquired.ok) {
           c.header('X-CF-Colo', colo);
