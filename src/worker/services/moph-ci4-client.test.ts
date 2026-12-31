@@ -455,31 +455,7 @@ describe('download of the source file when the source does not answer (#233)', (
     expect(inits[0]?.cache).toBe('no-store');
   });
 
-  it('answers with the 522 before the sync runner stops waiting at 60 s', async () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 11, 30, 1, 0, 0) });
-    try {
-      const startedAt = Date.now();
-      // Cloudflare waits 19 s for the source to accept a connection
-      const source = makeSource({
-        failedDownloads: Infinity,
-        onExport: () => vi.setSystemTime(Date.now() + 8_000),
-        onDownload: () => vi.setSystemTime(Date.now() + 19_000),
-      });
-
-      const result = await fetchModuleRawExcel({ ...request, fetchFn: source.fetchFn });
-
-      expect(Date.now() - startedAt).toBe(46_000);
-      expect(result).toMatchObject({
-        ok: false,
-        code: 'UPSTREAM_DOWNLOAD_FAILED',
-        message: 'Upstream Excel download HTTP 522: error code: 522',
-      });
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('tries another URL for a file that took long to make, and still reports the 522', async () => {
+  it('still reports a 522 when the attempts after it get no answer', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 11, 30, 1, 0, 0) });
     try {
       const source = makeSource({
@@ -491,15 +467,15 @@ describe('download of the source file when the source does not answer (#233)', (
         const url = String(input);
         if (url.includes('/main/generate_excel')) {
           downloads += 1;
-          vi.setSystemTime(Date.now() + 19_000);
-          if (downloads === 2) throw new DOMException('timed out', 'TimeoutError');
+          vi.setSystemTime(Date.now() + 9_000);
+          if (downloads > 1) throw new DOMException('timed out', 'TimeoutError');
         }
         return source.fetchFn(input, init);
       };
 
       const result = await fetchModuleRawExcel({ ...request, moduleKey: 'ELDERLY_OK', fetchFn });
 
-      expect(downloads).toBe(2);
+      expect(downloads).toBe(3);
       expect(result).toMatchObject({
         ok: false,
         message: 'Upstream Excel download HTTP 522: error code: 522',
@@ -518,8 +494,8 @@ describe('download of the source file when the source does not answer (#233)', (
     });
 
     /** Each download answers after its delay in ms, unless the Worker gives it up before. */
-    function makeSlowSource(delays: number[], exportMs = 0) {
-      const source = makeSource({ failedDownloads: 0 });
+    function makeSlowSource(delays: number[], exportMs = 0, failedDownloads = 0) {
+      const source = makeSource({ failedDownloads });
       const signals: (AbortSignal | null | undefined)[] = [];
       const fetchFn: typeof fetch = async (input, init) => {
         const isDownload = String(input).includes('/main/generate_excel');
@@ -579,6 +555,33 @@ describe('download of the source file when the source does not answer (#233)', (
       expect((await pending).ok).toBe(true);
     });
 
+    it('tries again also when the timer fires a little late', async () => {
+      const source = makeSlowSource([Infinity, 0], 35_000);
+      const pending = fetchModuleRawExcel({ ...request, fetchFn: source.fetchFn });
+      await vi.advanceTimersByTimeAsync(35_000);
+      vi.setSystemTime(Date.now() + 5);
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      expect(source.signals).toHaveLength(2);
+      expect((await pending).ok).toBe(true);
+    });
+
+    it('answers with the 522 of the last attempt before the sync runner stops at 60 s', async () => {
+      const startedAt = Date.now();
+      // Cloudflare waits 19 s for the source to accept a connection
+      const source = makeSlowSource([Infinity, Infinity, 19_000], 8_000, Infinity);
+      const pending = fetchModuleRawExcel({ ...request, fetchFn: source.fetchFn });
+      const answeredAt = pending.then(() => Date.now());
+      await vi.advanceTimersByTimeAsync(55_000);
+
+      expect((await answeredAt) - startedAt).toBe(47_000);
+      expect(await pending).toMatchObject({
+        ok: false,
+        code: 'UPSTREAM_DOWNLOAD_FAILED',
+        message: 'Upstream Excel download HTTP 522: error code: 522',
+      });
+    });
+
     it('does not cut a file whose answer has begun', async () => {
       const source = makeSlowSource([0]);
       expect((await fetchModuleRawExcel({ ...request, fetchFn: source.fetchFn })).ok).toBe(true);
@@ -636,7 +639,7 @@ describe('download of the source file when the source does not answer (#233)', (
     try {
       const source = makeSource({
         failedDownloads: 1,
-        onDownload: () => vi.setSystemTime(Date.now() + 19_000),
+        onDownload: () => vi.setSystemTime(Date.now() + 9_000),
       });
 
       await fetchModuleRawExcel({ ...request, fetchFn: source.fetchFn });
@@ -645,8 +648,8 @@ describe('download of the source file when the source does not answer (#233)', (
       expect(log.mock.calls.map(([entry]) => entry)).toEqual([
         { ...base, step: 'csrf', status: 200, ms: 0, cfRay: null },
         { ...base, step: 'export', status: 200, ms: 0, cfRay: null },
-        { ...base, step: 'download', status: 522, ms: 19_000, cfRay: 'synthetic-ray-1' },
-        { ...base, step: 'download', attempt: 2, status: 200, ms: 19_000, cfRay: null },
+        { ...base, step: 'download', status: 522, ms: 9_000, cfRay: 'synthetic-ray-1' },
+        { ...base, step: 'download', attempt: 2, status: 200, ms: 9_000, cfRay: null },
       ]);
     } finally {
       log.mockRestore();

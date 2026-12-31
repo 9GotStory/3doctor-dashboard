@@ -32,10 +32,10 @@ const LOGIN_TIMEOUT_MS = 15_000;
 const EXPORT_TIMEOUT_MS = 60_000;
 /** The sync runner stops waiting for a file after 60 s; the answer must reach it before that. */
 export const FETCH_RAW_BUDGET_MS = 55_000;
-/** A download that works answers within seconds, so a retry with less time than this can help. */
+/** With less time left than this, no further attempt is made. */
 const MIN_RETRY_MS = 10_000;
-/** A download that works begins to answer in under 0.1 s; one that hangs may never end (#233). */
-const DOWNLOAD_ANSWER_MS = 10_000;
+/** A download that hangs may never end by itself, and a new attempt can get the file (#233). */
+const DOWNLOAD_ANSWER_TIMEOUT_MS = 10_000;
 const TRANSIENT_UPSTREAM_STATUSES = new Set([502, 503, 504, 520, 521, 522, 523, 524]);
 
 function createTimeoutSignal(ms: number, deadlineAt = Infinity): AbortSignal | undefined {
@@ -423,32 +423,33 @@ async function fetchWithTransientRetry(
     retryDelayMs: number;
     deadlineAt?: number;
     /** Gives up an attempt without an answer after this time, if another one can follow. */
-    answerMs?: number;
+    answerTimeoutMs?: number;
   },
 ): Promise<Response> {
-  const { maxAttempts, retryDelayMs, deadlineAt = Infinity, answerMs } = options;
+  const { maxAttempts, retryDelayMs, deadlineAt = Infinity, answerTimeoutMs } = options;
   const isLast = (attempt: number, msFromNow = 0) =>
     attempt >= maxAttempts || deadlineAt - Date.now() - msFromNow < retryDelayMs + MIN_RETRY_MS;
   let failed: Response | undefined;
   for (let attempt = 1; ; attempt++) {
+    // Settled before the attempt: a timer that fires a little late must not cost the retry
+    const canGiveUp = answerTimeoutMs !== undefined && !isLast(attempt, answerTimeoutMs);
     try {
       const target = typeof url === 'string' ? url : url(attempt);
       const init = createInit();
-      const res =
-        answerMs === undefined || isLast(attempt, answerMs)
-          ? await fetchFn(target, init)
-          : await giveUpWithoutAnswer(
-              (signal) => fetchFn(target, { ...init, signal }),
-              answerMs,
-              init.signal,
-            );
-      if (!TRANSIENT_UPSTREAM_STATUSES.has(res.status) || isLast(attempt)) {
+      const res = canGiveUp
+        ? await giveUpWithoutAnswer(
+            (signal) => fetchFn(target, { ...init, signal }),
+            answerTimeoutMs,
+            init.signal,
+          )
+        : await fetchFn(target, init);
+      if (!TRANSIENT_UPSTREAM_STATUSES.has(res.status) || (!canGiveUp && isLast(attempt))) {
         return res;
       }
       // Drain transient error body to release the upstream socket before retrying
       failed = new Response(await res.text().catch(() => ''), res);
     } catch (err) {
-      if (isLast(attempt)) {
+      if (!canGiveUp && isLast(attempt)) {
         // A last attempt cut short by the deadline says less than the answer before it
         if (failed) return failed;
         throw err;
@@ -821,7 +822,7 @@ export async function fetchModuleRawExcel(
         // send a request out from another country. `no-store` goes past the cache (#233).
         cache: 'no-store',
       }),
-      { maxAttempts: 3, retryDelayMs, deadlineAt, answerMs: DOWNLOAD_ANSWER_MS },
+      { maxAttempts: 3, retryDelayMs, deadlineAt, answerTimeoutMs: DOWNLOAD_ANSWER_TIMEOUT_MS },
     );
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);

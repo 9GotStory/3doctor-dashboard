@@ -351,6 +351,7 @@ describe('Worker Sync API routes (/api/sync/*)', () => {
           return makeMultiCookieResponse('{"csrf_test_name":"c2"}', 200, {});
         }
         if (url.endsWith('/main/export-osm-ncds')) {
+          vi.setSystemTime(Date.now() + 8_000);
           return makeMultiCookieResponse(
             '{"filePath":"ncds.xlsx","fileName":"ncds.xlsx"}',
             200,
@@ -380,7 +381,7 @@ describe('Worker Sync API routes (/api/sync/*)', () => {
       expect(res.status).toBe(502);
       const { error } = apiErrorEnvelopeSchema.parse(await res.json());
       expect(error.message).toContain('522');
-      // 28 s of login and 19 s of download leave no room for another attempt before 60 s
+      // 28 s of login and 8 s of export leave the download 19 s: room for one attempt only
       expect(downloads).toBe(1);
     } finally {
       vi.useRealTimers();
