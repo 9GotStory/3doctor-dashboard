@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   appendCsrfToPayload,
   buildCookieHeader,
@@ -507,6 +507,85 @@ describe('download of the source file when the source does not answer (#233)', (
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe('when a download hangs without any answer, as on 2026-12-31', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /** Each download answers after its delay in ms, unless the Worker gives it up before. */
+    function makeSlowSource(delays: number[], exportMs = 0) {
+      const source = makeSource({ failedDownloads: 0 });
+      const signals: (AbortSignal | null | undefined)[] = [];
+      const fetchFn: typeof fetch = async (input, init) => {
+        const isDownload = String(input).includes('/main/generate_excel');
+        if (isDownload) signals.push(init?.signal);
+        const delay = isDownload
+          ? (delays[signals.length - 1] ?? 0)
+          : String(input).includes('/main/export-')
+            ? exportMs
+            : 0;
+        await new Promise<void>((resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+          if (delay === 0) resolve();
+          else if (delay !== Infinity) setTimeout(resolve, delay);
+        });
+        return source.fetchFn(input, init);
+      };
+      return { fetchFn, signals };
+    }
+
+    it('gives it up after 10 s and gets the file from the next attempt', async () => {
+      const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+      try {
+        const source = makeSlowSource([Infinity, 0]);
+        const pending = fetchModuleRawExcel({ ...request, fetchFn: source.fetchFn });
+        await vi.advanceTimersByTimeAsync(10_000);
+
+        expect(source.signals).toHaveLength(2);
+        expect((await pending).ok).toBe(true);
+        expect(log).toHaveBeenCalledWith(
+          expect.objectContaining({
+            step: 'download',
+            attempt: 1,
+            error: 'TimeoutError',
+            ms: 10_000,
+          }),
+        );
+      } finally {
+        log.mockRestore();
+      }
+    });
+
+    it('leaves the last attempt the rest of the time', async () => {
+      const source = makeSlowSource([Infinity, Infinity, 25_000]);
+      const pending = fetchModuleRawExcel({ ...request, fetchFn: source.fetchFn });
+      await vi.advanceTimersByTimeAsync(45_000);
+
+      expect(source.signals).toHaveLength(3);
+      expect((await pending).ok).toBe(true);
+    });
+
+    it('does not give up a download when no time is left for another one', async () => {
+      const source = makeSlowSource([15_000], 36_000);
+      const pending = fetchModuleRawExcel({ ...request, fetchFn: source.fetchFn });
+      await vi.advanceTimersByTimeAsync(51_000);
+
+      expect(source.signals).toHaveLength(1);
+      expect((await pending).ok).toBe(true);
+    });
+
+    it('does not cut a file whose answer has begun', async () => {
+      const source = makeSlowSource([0]);
+      expect((await fetchModuleRawExcel({ ...request, fetchFn: source.fetchFn })).ok).toBe(true);
+      await vi.advanceTimersByTimeAsync(20_000);
+
+      expect(source.signals[0]?.aborted).toBe(false);
+    });
   });
 
   it.each([
