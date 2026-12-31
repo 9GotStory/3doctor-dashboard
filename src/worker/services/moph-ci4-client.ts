@@ -32,8 +32,10 @@ const LOGIN_TIMEOUT_MS = 15_000;
 const EXPORT_TIMEOUT_MS = 60_000;
 /** The sync runner stops waiting for a file after 60 s; the answer must reach it before that. */
 export const FETCH_RAW_BUDGET_MS = 55_000;
-/** A download that works answers within seconds, so a retry with less time than this can help. */
+/** With less time left than this, no further attempt is made. */
 const MIN_RETRY_MS = 10_000;
+/** A download that hangs may never end by itself, and a new attempt can get the file (#233). */
+const DOWNLOAD_ANSWER_TIMEOUT_MS = 10_000;
 const TRANSIENT_UPSTREAM_STATUSES = new Set([502, 503, 504, 520, 521, 522, 523, 524]);
 
 function createTimeoutSignal(ms: number, deadlineAt = Infinity): AbortSignal | undefined {
@@ -41,6 +43,27 @@ function createTimeoutSignal(ms: number, deadlineAt = Infinity): AbortSignal | u
     return AbortSignal.timeout(Math.max(1, Math.min(ms, deadlineAt - Date.now())));
   }
   return undefined;
+}
+
+/**
+ * Calls `send` and gives it up when no answer has begun after `ms`. Once it has, the body may take
+ * longer: only `signal` still ends it.
+ */
+async function giveUpWithoutAnswer(
+  send: (signal: AbortSignal) => Promise<Response>,
+  ms: number,
+  signal: AbortSignal | null | undefined,
+): Promise<Response> {
+  const noAnswer = new AbortController();
+  const timer = setTimeout(
+    () => noAnswer.abort(new DOMException('No answer from the source', 'TimeoutError')),
+    ms,
+  );
+  try {
+    return await send(signal ? AbortSignal.any([signal, noAnswer.signal]) : noAnswer.signal);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export interface MophSession {
@@ -395,22 +418,38 @@ async function fetchWithTransientRetry(
   fetchFn: typeof fetch,
   url: string | ((attempt: number) => string),
   createInit: () => RequestInit,
-  options: { maxAttempts: number; retryDelayMs: number; deadlineAt?: number },
+  options: {
+    maxAttempts: number;
+    retryDelayMs: number;
+    deadlineAt?: number;
+    /** Gives up an attempt without an answer after this time, if another one can follow. */
+    answerTimeoutMs?: number;
+  },
 ): Promise<Response> {
-  const { maxAttempts, retryDelayMs, deadlineAt = Infinity } = options;
-  const isLast = (attempt: number) =>
-    attempt >= maxAttempts || deadlineAt - Date.now() < retryDelayMs + MIN_RETRY_MS;
+  const { maxAttempts, retryDelayMs, deadlineAt = Infinity, answerTimeoutMs } = options;
+  const isLast = (attempt: number, msFromNow = 0) =>
+    attempt >= maxAttempts || deadlineAt - Date.now() - msFromNow < retryDelayMs + MIN_RETRY_MS;
   let failed: Response | undefined;
   for (let attempt = 1; ; attempt++) {
+    // Settled before the attempt: a timer that fires a little late must not cost the retry
+    const canGiveUp = answerTimeoutMs !== undefined && !isLast(attempt, answerTimeoutMs);
     try {
-      const res = await fetchFn(typeof url === 'string' ? url : url(attempt), createInit());
-      if (!TRANSIENT_UPSTREAM_STATUSES.has(res.status) || isLast(attempt)) {
+      const target = typeof url === 'string' ? url : url(attempt);
+      const init = createInit();
+      const res = canGiveUp
+        ? await giveUpWithoutAnswer(
+            (signal) => fetchFn(target, { ...init, signal }),
+            answerTimeoutMs,
+            init.signal,
+          )
+        : await fetchFn(target, init);
+      if (!TRANSIENT_UPSTREAM_STATUSES.has(res.status) || (!canGiveUp && isLast(attempt))) {
         return res;
       }
       // Drain transient error body to release the upstream socket before retrying
       failed = new Response(await res.text().catch(() => ''), res);
     } catch (err) {
-      if (isLast(attempt)) {
+      if (!canGiveUp && isLast(attempt)) {
         // A last attempt cut short by the deadline says less than the answer before it
         if (failed) return failed;
         throw err;
@@ -783,7 +822,7 @@ export async function fetchModuleRawExcel(
         // send a request out from another country. `no-store` goes past the cache (#233).
         cache: 'no-store',
       }),
-      { maxAttempts: 3, retryDelayMs, deadlineAt },
+      { maxAttempts: 3, retryDelayMs, deadlineAt, answerTimeoutMs: DOWNLOAD_ANSWER_TIMEOUT_MS },
     );
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);

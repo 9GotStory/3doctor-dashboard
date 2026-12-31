@@ -292,7 +292,9 @@ systemctl --user enable --now 3doctor-sync.timer
 - `step` (`login-page`, `login`, `csrf`, `export`, `download`) and `attempt` tell which call failed, `status` or `error` how, and `ms` after how long, up to the start of the answer. A file that stops halfway therefore shows as `status` 200. After an expired session everything runs again, and `attempt` starts again at 1. `cfRay` and `cacheStatus` are there when the answer had them.
 - `status` 522 after about 19,000 ms means that the source did not accept the connection. It drops connections from outside Thailand without an answer, so the likely cause is the way out of Cloudflare, not the source ([#233](https://github.com/9GotStory/3doctor-dashboard/issues/233)).
 - The lines never hold a URL, file name, cookie or content. Keep it so.
-- One `fetch-raw` request ends within 55 s, before the runner stops waiting at 60 s. After a 522 there is normally time for one more attempt, which asks at another URL. If that one runs out of time, the message still shows the 522.
+- `download` with `error` `TimeoutError` after about 10,000 ms means that the Worker gave up an attempt without an answer. It tried again if a line with the next `attempt` follows. A download that works begins to answer in under 100 ms.
+- An attempt that is given up has no `status` or `cfRay`. A 522 usually takes 19 s, so it shows only on an attempt that is not given up and has that much time left. After a slow export there may be none, and the fault then shows as `TimeoutError` only.
+- One `fetch-raw` request ends within 55 s, before the runner stops waiting at 60 s. A download gets up to 3 attempts in that time, fewer when the export was slow; each new one asks at another URL. If the last one runs out of time after a 522, the message still shows the 522.
 
 The runner automatically computes the current Thai fiscal year (`Asia/Bangkok`, UTC+7) and rolls over on **October 1 00:00:00 ICT** (`2569` → `2570` → `2571`, ...).
 
